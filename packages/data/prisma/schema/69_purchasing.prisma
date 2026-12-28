@@ -81,6 +81,7 @@ model PurchaseOrderLine {
 }
 
 model VendorBill {
+  supplierInvoiceDetails Json?
   id                        String           @id @default(cuid())
   tenantId                  String
   workspaceId               String?
@@ -212,6 +213,8 @@ model PurchasingAccountMapping {
 }
 
 model SupplierInvoiceRequest {
+  emailSubject    String?
+  emailMessage    String?
   id              String    @id @db.Uuid
   tenantId        String
   workspaceId     String

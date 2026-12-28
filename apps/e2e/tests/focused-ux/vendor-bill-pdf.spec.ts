@@ -27,6 +27,23 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
     currency: wholeDong ? "VND" : "EUR",
     amountScale: wholeDong ? 0 : null,
     notes: "Saved invoice request note.",
+    supplierInvoiceDetails: {
+      supplierPartyId: "synthetic-supplier",
+      currency: wholeDong ? "VND" : "EUR",
+      netCents: wholeDong ? amount * 100 : amount,
+      details: {
+        legalName: "Linden Paper Supply",
+        billingAddress: "12 Example Street",
+        billingEmail: "billing@example.invalid",
+        payment: {
+          method: "LOCAL",
+          bankCountry: "United States",
+          accountHolder: "Linden Paper Supply",
+          accountNumber: "00001234",
+          routingCode: "TEST-ROUTING",
+        },
+      },
+    },
     lineItems: [{ id: "paper", description: "Recycled paper", quantity: 1, unitCostCents: amount }],
     totals: {
       subtotalCents: amount,
@@ -73,6 +90,10 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   await expect(printable).toContainText(bill.notes!);
   await expect(printable).not.toContainText("Unsaved edit.");
   await expect(printable).toContainText("Recycled paper");
+  await expect(printable).toContainText("billing@example.invalid");
+  await expect(printable).toContainText("00001234");
+  await expect(printable).toContainText("TEST-ROUTING");
+  await expect(printable).not.toContainText("IBAN");
   await expect(printable).toContainText(wholeDong ? /150[.\s]000/ : /35[.,]00/);
 
   await page.pdf({ path: info.outputPath("vendor-bill.pdf"), format: "A4" });

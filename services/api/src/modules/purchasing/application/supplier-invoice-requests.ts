@@ -1,7 +1,14 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { ConflictException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import type {
   PurchaseOrderStatus,
+  SendSupplierInvoiceRequestInput,
+  SubmittedSupplierInvoice,
   SubmitSupplierInvoiceInput,
   SupplierInvoiceRequestStatus,
   SupplierInvoiceReview,
@@ -14,9 +21,11 @@ import {
   type OutboxPort,
   type TransactionContext,
   type UnitOfWorkPort,
+  ValidationError,
 } from "@corely/kernel";
 import { z } from "zod";
 import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
+import type { VendorBillDocumentsPort } from "../../documents/public";
 import type { SupplierQueryPort } from "./ports/supplier-query.port";
 import type {
   SupplierInvoiceOrder,
@@ -24,6 +33,7 @@ import type {
   SupplierInvoiceRequestRepository,
 } from "./ports/supplier-invoice-request.repository";
 import { buildLineItems } from "./use-cases/purchasing-bill.helpers";
+import { validateVendorBillOriginal } from "./validate-vendor-bill-original";
 
 export const SUPPLIER_INVOICE_REQUESTED = "purchasing.supplier-invoice-requested.v1";
 
@@ -33,7 +43,12 @@ type Dependencies = {
   requests: SupplierInvoiceRequestRepository;
   suppliers: SupplierQueryPort;
   workspaceName: (scope: WorkspaceScope) => Promise<string | null>;
-  createBill: (bill: VendorBillAggregate, tx: TransactionContext) => Promise<boolean>;
+  createBill: (
+    bill: VendorBillAggregate,
+    tx: TransactionContext,
+    details?: SubmittedSupplierInvoice
+  ) => Promise<boolean>;
+  documents: Pick<VendorBillDocumentsPort, "stage" | "register">;
   wholeDongForVnd: (scope: WorkspaceScope, tx: TransactionContext) => Promise<boolean>;
   unitOfWork: UnitOfWorkPort;
   outbox: OutboxPort;
@@ -67,7 +82,11 @@ export class SupplierInvoiceRequests {
     return this.statusFor(scope, existing, supplierEmail, order.status === "CANCELED");
   }
 
-  async request(buyer: Buyer, orderId: string): Promise<SupplierInvoiceRequestStatus> {
+  async request(
+    buyer: Buyer,
+    orderId: string,
+    email?: SendSupplierInvoiceRequestInput
+  ): Promise<SupplierInvoiceRequestStatus> {
     this.signingKey();
     this.requestUrl();
     return this.deps.unitOfWork.withinTransaction(async (tx) => {
@@ -93,6 +112,11 @@ export class SupplierInvoiceRequests {
           "Add a valid email address to the supplier before requesting an invoice."
         );
       }
+      if (email && email.recipient !== supplierEmail) {
+        throw new ConflictException(
+          "The supplier email changed. Refresh the purchase order and try again."
+        );
+      }
 
       const request: SupplierInvoiceRequest = {
         id: existing?.id ?? randomUUID(),
@@ -102,6 +126,8 @@ export class SupplierInvoiceRequests {
         supplierPartyId: order.supplierPartyId,
         requestedBy: buyer.userId,
         recipient: supplierEmail,
+        emailSubject: email?.subject ?? null,
+        emailMessage: email?.message ?? null,
         deliveryId: randomUUID(),
         expiresAt: new Date(now.getTime() + REQUEST_LIFETIME_MS),
         deliveredAt: null,
@@ -138,18 +164,39 @@ export class SupplierInvoiceRequests {
     if (request.vendorBillId) {
       return { submitted: true };
     }
+    const supplier = await this.deps.suppliers.getSupplierById(
+      request.tenantId,
+      request.supplierPartyId
+    );
     return {
       submitted: false,
       buyerName,
       orderReference: order.poNumber ?? order.id,
       currency: order.currency,
+      billingEmail: request.recipient,
+      supplierName: supplier?.displayName,
       lineItems: order.lineItems.slice(0, 100),
     };
   }
 
-  async submit(input: SubmitSupplierInvoiceInput): Promise<{ submitted: true }> {
+  async submit(
+    input: SubmitSupplierInvoiceInput,
+    original?: { filename: string; contentType: string; bytes: Buffer }
+  ): Promise<{ submitted: true }> {
     const initialRequest = await this.authenticatedRequest(input.token);
-    await this.buyerName(initialRequest);
+    await this.activeOrder(initialRequest);
+    if (initialRequest.vendorBillId) {
+      return { submitted: true };
+    }
+    if (initialRequest.emailSubject && (!input.details || !original)) {
+      throw new BadRequestException("Enter supplier details and attach the original invoice.");
+    }
+    const owner = {
+      tenantId: initialRequest.tenantId,
+      workspaceId: initialRequest.workspaceId,
+      billId: initialRequest.id,
+    };
+    const document = original ? await this.stageOriginal(owner, original) : undefined;
     return this.deps.unitOfWork.withinTransaction(async (tx) => {
       await this.deps.requests.lockOrder(
         initialRequest.tenantId,
@@ -161,7 +208,6 @@ export class SupplierInvoiceRequests {
       if (request.vendorBillId) {
         return { submitted: true };
       }
-
       const wholeDong =
         order.currency === "VND" &&
         input.lineItems.every(({ unitCostCents }) => unitCostCents % 100 === 0) &&
@@ -170,11 +216,12 @@ export class SupplierInvoiceRequests {
         ? input.lineItems.map((line) => ({ ...line, unitCostCents: line.unitCostCents / 100 }))
         : input.lineItems;
       const bill = VendorBillAggregate.createDraft({
-        id: randomUUID(),
+        id: owner.billId,
         tenantId: request.tenantId,
         workspaceId: request.workspaceId,
         supplierPartyId: request.supplierPartyId,
         purchaseOrderId: request.purchaseOrderId,
+        sourceFilename: document?.filename,
         billNumber: input.billNumber,
         billDate: parseLocalDate(input.billDate),
         dueDate: parseLocalDate(input.dueDate),
@@ -187,10 +234,19 @@ export class SupplierInvoiceRequests {
         }),
         now: this.deps.clock.now(),
       });
-      if (!(await this.deps.createBill(bill, tx))) {
+      const submittedDetails = input.details && {
+        details: input.details,
+        supplierPartyId: request.supplierPartyId,
+        currency: order.currency,
+        netCents: bill.totals.subtotalCents * (wholeDong ? 100 : 1),
+      };
+      if (!(await this.deps.createBill(bill, tx, submittedDetails))) {
         throw new ConflictException(
           "An invoice with this number already exists. Contact the buyer."
         );
+      }
+      if (document) {
+        await this.deps.documents.register(owner, document, tx);
       }
       await this.deps.requests.markSubmitted(request, bill.id, tx);
       await this.deps.audit.log(
@@ -210,6 +266,21 @@ export class SupplierInvoiceRequests {
       );
       return { submitted: true };
     });
+  }
+
+  private async stageOriginal(
+    owner: Parameters<VendorBillDocumentsPort["stage"]>[0],
+    original: Parameters<VendorBillDocumentsPort["stage"]>[1]
+  ) {
+    try {
+      const file = await validateVendorBillOriginal(original);
+      return await this.deps.documents.stage(owner, { ...file, bytes: original.bytes });
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
   }
 
   async deliver(
@@ -236,9 +307,10 @@ export class SupplierInvoiceRequests {
         tenantId,
         to: [request.recipient],
         idempotencyKey: request.deliveryId,
-        subject: "Invoice requested",
+        subject: request.emailSubject ?? "Invoice requested",
         text: [
-          `${buyerName} has requested your invoice for purchase order ${order.poNumber ?? order.id}.`,
+          request.emailMessage ??
+            `${buyerName} has requested your invoice for purchase order ${order.poNumber ?? order.id}.`,
           "Open your private sign-in link to review the order and submit the invoice:",
           link.href,
           "The link expires in 14 days. Anyone with this link can access the request.",

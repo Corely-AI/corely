@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { localDateSchema } from "../shared/local-date.schema";
 import { VendorBillLineInputSchema } from "./create-vendor-bill.schema";
+import { SupplierInvoiceDetailsSchema } from "./supplier-invoice-details.schema";
 
 export const SupplierInvoiceAccessSchema = z
   .object({ token: z.string().regex(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/) })
@@ -23,6 +24,7 @@ export const SubmitSupplierInvoiceSchema = SupplierInvoiceAccessSchema.extend({
   billDate: localDateSchema,
   dueDate: localDateSchema,
   notes: z.string().trim().max(2000).optional(),
+  details: SupplierInvoiceDetailsSchema.optional(),
   lineItems: z.array(SupplierInvoiceLineSchema).min(1).max(100),
 })
   .strict()
@@ -31,8 +33,9 @@ export const SubmitSupplierInvoiceSchema = SupplierInvoiceAccessSchema.extend({
     message: "The due date must be on or after the invoice date.",
   })
   .refine(
-    ({ lineItems }) =>
-      lineItems.reduce((total, line) => total + line.unitCostCents * line.quantity, 0) <=
+    ({ lineItems, details }) =>
+      lineItems.reduce((total, line) => total + line.unitCostCents * line.quantity, 0) +
+        (details?.declaredVatCents ?? 0) <=
       2_000_000_000,
     { path: ["lineItems"], message: "The invoice amount is too large." }
   );
@@ -57,6 +60,8 @@ export const SupplierInvoiceReviewSchema = z.discriminatedUnion("submitted", [
     buyerName: z.string(),
     orderReference: z.string(),
     currency: z.string(),
+    billingEmail: z.string().email().optional(),
+    supplierName: z.string().optional(),
     lineItems: z.array(SupplierInvoiceLineSchema),
   }),
 ]);

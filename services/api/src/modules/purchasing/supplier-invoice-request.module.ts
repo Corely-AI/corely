@@ -13,6 +13,8 @@ import {
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { CLOCK_PORT_TOKEN } from "../../shared/ports/clock.port";
 import { AccountingApplication, AccountingModule } from "../accounting";
+import { DocumentsModule } from "../documents";
+import { VENDOR_BILL_DOCUMENTS, type VendorBillDocumentsPort } from "../documents/public";
 import { IdentityModule } from "../identity";
 import { PlatformModule } from "../platform";
 import { TenantEntitlementService } from "../platform/public";
@@ -33,6 +35,7 @@ import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-ven
     DataModule,
     KernelModule,
     AccountingModule,
+    DocumentsModule,
     IdentityModule,
     PlatformModule,
     WorkspacesModule,
@@ -48,6 +51,7 @@ import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-ven
         requests: PrismaSupplierInvoiceRequestRepository,
         suppliers: PrismaSupplierQueryAdapter,
         bills: PrismaVendorBillRepository,
+        documents: VendorBillDocumentsPort,
         workspaces: WorkspaceRepositoryPort,
         accounting: AccountingApplication,
         entitlements: TenantEntitlementService,
@@ -60,7 +64,8 @@ import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-ven
         new SupplierInvoiceRequests({
           requests,
           suppliers,
-          createBill: (bill, tx) => bills.createSupplierInvoiceDraft(bill, tx),
+          createBill: (bill, tx, details) => bills.createSupplierInvoiceDraft(bill, tx, details),
+          documents,
           wholeDongForVnd: async (scope, tx) =>
             Boolean(
               await resolveVietnameseSupplierLedger(
@@ -92,6 +97,7 @@ import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-ven
         PrismaSupplierInvoiceRequestRepository,
         PrismaSupplierQueryAdapter,
         PrismaVendorBillRepository,
+        VENDOR_BILL_DOCUMENTS,
         WORKSPACE_REPOSITORY_PORT,
         AccountingApplication,
         TenantEntitlementService,

@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { VendorBillDto } from "@corely/contracts";
 import { formatVendorBillMoney } from "../vendor-bill-money";
+import { SubmittedSupplierInvoice } from "./submitted-supplier-invoice";
 import "./vendor-bill-print.css";
 
 export function VendorBillPrint({
@@ -82,6 +83,16 @@ export function VendorBillPrint({
           </div>
         ))}
       </dl>
+
+      {bill.supplierInvoiceDetails && (
+        <SubmittedSupplierInvoice
+          invoice={bill.supplierInvoiceDetails}
+          billTotal={bill.totals.totalCents}
+          billCurrency={bill.currency}
+          billAmountScale={bill.amountScale}
+          print
+        />
+      )}
 
       {bill.notes && (
         <section>

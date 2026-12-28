@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
 import { SubmitSupplierInvoiceSchema } from "@corely/contracts";
 import {
   PrismaAuditAdapter,
@@ -34,6 +35,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     provider: "test",
     providerMessageId: "fake-message",
   }));
+  const registerOriginal = vi.fn();
 
   beforeAll(async () => {
     const target = new URL(database!);
@@ -66,7 +68,16 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       suppliers: new PrismaSupplierQueryAdapter(prisma),
       workspaceName: async (scope) =>
         scope.tenantId === tenantId && scope.workspaceId === workspaceId ? "Example Buyer" : null,
-      createBill: (bill, tx) => bills.createSupplierInvoiceDraft(bill, tx),
+      createBill: (bill, tx, details) => bills.createSupplierInvoiceDraft(bill, tx, details),
+      documents: {
+        stage: async (_owner, file) => ({
+          filename: file.filename,
+          contentType: file.contentType,
+          sizeBytes: file.bytes.length,
+          objectKey: "test-invoice",
+        }),
+        register: registerOriginal,
+      },
       wholeDongForVnd: async (scope) =>
         scope.tenantId === tenantId && scope.workspaceId === workspaceId,
       unitOfWork: new PrismaUnitOfWork(prisma),
@@ -146,6 +157,68 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],
     });
 
+  it("saves editable billing details, a local bank account, and the original exactly once", async () => {
+    const order = await createOrder();
+    const subject = "Custom invoice invitation";
+    await requests.request(buyer, order.id, {
+      recipient: supplierEmail,
+      subject,
+      message: "Please submit the development invoice.",
+    });
+    await requests.deliver(tenantId, (await eventFor(order.id)).payload, { sendEmail });
+    expect(sendEmail.mock.lastCall?.[0]).toMatchObject({
+      subject,
+      text: expect.stringContaining("Please submit the development invoice."),
+    });
+    const token = latestToken();
+    expect(await requests.review(token)).toMatchObject({ billingEmail: supplierEmail });
+    const base = invoice(token, `INV-${order.id}`);
+    const details = {
+      legalName: "Example Supplier",
+      billingAddress: "1 Test Street",
+      billingEmail: "accounts@example.invalid",
+      declaredVatCents: 500,
+      payment: {
+        method: "LOCAL",
+        bankCountry: "United States",
+        accountHolder: "Example Supplier",
+        accountNumber: "00001234",
+        routingCode: "LOCAL-TEST",
+      },
+    };
+    const input = SubmitSupplierInvoiceSchema.parse({ ...base, details });
+    await expect(requests.submit(input)).rejects.toThrow("attach the original");
+    await expect(
+      requests.submit(input, {
+        filename: "invalid.pdf",
+        contentType: "application/pdf",
+        bytes: Buffer.from("Not a PDF"),
+      })
+    ).rejects.toThrow("Upload a valid PDF");
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    const original = {
+      filename: "development.pdf",
+      contentType: "application/pdf",
+      bytes: Buffer.from(await pdf.save()),
+    };
+    registerOriginal.mockClear();
+    await Promise.all([requests.submit(input, original), requests.submit(input, original)]);
+    const { request } = await requests.status(buyer, order.id);
+    const bill = await bills.findById(tenantId, request!.vendorBillId!, workspaceId);
+    expect(bill?.sourceFilename).toBe(original.filename);
+    expect(await bills.findSupplierInvoiceDetails(tenantId, workspaceId, bill!.id)).toEqual({
+      details,
+      supplierPartyId,
+      currency: "EUR",
+      netCents: 5000,
+    });
+    expect(
+      await bills.findSupplierInvoiceDetails(tenantId, otherWorkspace.workspaceId, bill!.id)
+    ).toBeUndefined();
+    expect(registerOriginal).toHaveBeenCalledTimes(1);
+  });
+
   it("queues one email and turns concurrent submissions into one workspace-scoped draft", async () => {
     sendEmail.mockClear();
     const order = await createOrder();
@@ -185,6 +258,8 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     expect(await requests.review(token)).toEqual({
       submitted: false,
       buyerName: "Example Buyer",
+      supplierName: "Example Supplier",
+      billingEmail: supplierEmail,
       orderReference: order.poNumber,
       currency: "EUR",
       lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],

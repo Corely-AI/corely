@@ -9,6 +9,8 @@ export type SupplierInvoiceRequest = {
   supplierPartyId: string;
   requestedBy: string;
   recipient: string;
+  emailSubject?: string | null;
+  emailMessage?: string | null;
   deliveryId: string;
   expiresAt: Date;
   deliveredAt: Date | null;

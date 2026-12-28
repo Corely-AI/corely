@@ -1,4 +1,8 @@
-import { moneyAmountFromStorage } from "@corely/contracts";
+import {
+  moneyAmountFromStorage,
+  SubmittedSupplierInvoiceSchema,
+  type SubmittedSupplierInvoice,
+} from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
 import {
   expandedMoneyColumns,
@@ -222,7 +226,8 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
 
   async createSupplierInvoiceDraft(
     bill: VendorBillAggregate,
-    tx: TransactionContext
+    tx: TransactionContext,
+    details?: SubmittedSupplierInvoice
   ): Promise<boolean> {
     const client = getPrismaClient(this.prisma, tx);
     const { count } = await client.vendorBill.createMany({
@@ -233,6 +238,8 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         supplierPartyId: bill.supplierPartyId,
         purchaseOrderId: bill.purchaseOrderId,
         billNumber: bill.billNumber,
+        sourceFilename: bill.sourceFilename,
+        supplierInvoiceDetails: details,
         billDate: toPrismaDate(bill.billDate),
         dueDate: toPrismaDate(bill.dueDate),
         currency: bill.currency,
@@ -259,6 +266,20 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       })),
     });
     return true;
+  }
+
+  async findSupplierInvoiceDetails(
+    tenantId: string,
+    workspaceId: string,
+    vendorBillId: string,
+    tx?: TransactionContext
+  ) {
+    const bill = await getPrismaClient(this.prisma, tx).vendorBill.findFirst({
+      where: { id: vendorBillId, tenantId, workspaceId },
+      select: { supplierInvoiceDetails: true },
+    });
+    const result = SubmittedSupplierInvoiceSchema.safeParse(bill?.supplierInvoiceDetails);
+    return result.success ? result.data : undefined;
   }
 
   async findByIdForUpdate(

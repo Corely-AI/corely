@@ -1,0 +1,129 @@
+import { expect, test } from "@playwright/test";
+import type { PurchaseOrderDto } from "@corely/contracts";
+import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
+
+test("shows the vendor recipient and queues the reviewed invoice request", async ({
+  page,
+  context,
+}, info) => {
+  const origin = process.env.PURCHASING_E2E_ORIGIN ?? "http://127.0.0.1:5192";
+  const order: PurchaseOrderDto = {
+    id: "synthetic-order",
+    tenantId: "tenant-a",
+    poNumber: "PO-1042",
+    status: "APPROVED",
+    supplierPartyId: "synthetic-supplier",
+    currency: "EUR",
+    lineItems: [],
+    totals: { subtotalCents: 5000, taxCents: 0, totalCents: 5000 },
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+  };
+  const path = `/purchasing/purchase-orders/${order.id}`;
+  const recipient = "invitation@example.invalid";
+  const subject = "December development invoice";
+  let queued = false;
+  await legacyInvoiceTransport(context);
+  await page.addInitScript(() => localStorage.setItem("Corely One ERP-language", "en"));
+  await page.route(
+    (url) => url.pathname === "/api" + path,
+    (route) => route.fulfill({ json: { purchaseOrder: order } })
+  );
+  await page.route(
+    (url) => url.pathname === `/api${path}/invoice-request`,
+    async (route) => {
+      if (route.request().method() === "POST") {
+        expect(route.request().postDataJSON()).toEqual({
+          recipient,
+          subject,
+          message: "Please include your payment instructions.",
+        });
+        queued = true;
+      }
+      await route.fulfill({
+        json: {
+          supplierEmail: recipient,
+          canRequest: !queued,
+          request: queued
+            ? {
+                recipient,
+                state: "QUEUED",
+                expiresAt: "2027-01-15T00:00:00.000Z",
+                vendorBillId: null,
+              }
+            : null,
+        },
+      });
+    }
+  );
+  await page.goto(origin + path);
+  await page.getByRole("button", { name: "Send invoice request" }).press("Enter");
+  const composer = page.getByRole("dialog");
+  await expect(composer.getByLabel("To", { exact: true })).toHaveValue(recipient);
+  await composer.getByLabel("Subject").fill(subject);
+  await composer.getByLabel("Message").fill("Please include your payment instructions.");
+  await page.screenshot({ path: info.outputPath("request-composer.png"), animations: "disabled" });
+  await composer.getByRole("button", { name: "Send invoice request" }).click();
+  await expect(composer).toHaveCount(0);
+  await expect(page.getByText("Email queued.", { exact: true })).toBeVisible();
+});
+
+test("submits a supplier invoice with an editable billing email and local bank account", async ({
+  page,
+}, info) => {
+  const origin = process.env.PURCHASING_E2E_ORIGIN ?? "http://127.0.0.1:5192";
+  await page.addInitScript(() => localStorage.setItem("Corely One ERP-language", "en"));
+  await page.setViewportSize(
+    info.project.name === "en" ? { width: 1440, height: 900 } : { width: 390, height: 844 }
+  );
+  await page.route("**/public/supplier-invoice-requests/review", (route) =>
+    route.fulfill({
+      json: {
+        submitted: false,
+        buyerName: "Example Buyer",
+        orderReference: "PO-1042",
+        currency: "EUR",
+        supplierName: "Example Supplier",
+        billingEmail: "invitation@example.invalid",
+        lineItems: [{ description: "Software development", quantity: 1, unitCostCents: 5000 }],
+      },
+    })
+  );
+  await page.route("**/public/supplier-invoice-requests/submit", async (route) => {
+    const body = route.request().postData() ?? "";
+    expect(body).toContain('"billingEmail":"accounts@example.invalid"');
+    expect(body).not.toContain('"vatId"');
+    expect(body).toContain('"method":"LOCAL"');
+    expect(body).toContain('"accountNumber":"00001234"');
+    expect(body).toContain('filename="development.pdf"');
+    await route.fulfill({ json: { submitted: true } });
+  });
+  const token = `00000000-0000-4000-8000-000000000910.${"a".repeat(43)}`;
+  await page.goto(`${origin}/supplier/invoice-request#${token}`);
+  const email = page.getByLabel("Billing email");
+  await expect(email).toHaveValue("invitation@example.invalid", { timeout: 25_000 });
+  await email.fill("accounts@example.invalid");
+  await page.getByLabel("Billing address").fill("12 Example Street");
+  await page.getByLabel("Invoice number").fill("INV-1042");
+  await page.getByLabel("Invoice date").fill("2026-12-01");
+  await page.getByLabel("Due date").fill("2026-12-31");
+  await page.getByLabel("Upload original invoice").setInputFiles({
+    name: "development.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("Synthetic browser transport fixture"),
+  });
+  await expect(page.getByLabel("IBAN", { exact: true })).toBeVisible();
+  await page.getByLabel("Payment method").selectOption("LOCAL");
+  await expect(page.getByLabel("IBAN", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Bank country").fill("United States");
+  await page.getByLabel("Account holder").fill("Example Supplier");
+  await page.getByLabel("Account number").fill("00001234");
+  await page.getByLabel("Routing code (if applicable)").fill("TEST-ROUTING");
+  await page.screenshot({
+    path: info.outputPath("supplier-form.png"),
+    fullPage: true,
+    animations: "disabled",
+  });
+  await page.getByRole("button", { name: "Submit invoice" }).click();
+  await expect(page.getByRole("status")).toContainText("Your invoice was submitted");
+});

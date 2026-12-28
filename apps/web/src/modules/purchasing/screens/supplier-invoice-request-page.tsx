@@ -8,6 +8,11 @@ import {
 } from "@corely/contracts";
 import { Button, Card, CardContent, Input, Label, LoadingSkeleton, Textarea } from "@corely/ui";
 import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
+import {
+  SupplierBillingFields,
+  SupplierInvoiceOriginalFields,
+  SupplierPaymentFields,
+} from "../components/supplier-invoice-details-fields";
 
 type OpenInvoiceRequest = Extract<SupplierInvoiceReview, { submitted?: false }>;
 type OrderLine = NonNullable<OpenInvoiceRequest["lineItems"]>[number];
@@ -29,10 +34,13 @@ const post = (action: "review" | "submit", body: unknown, signal?: AbortSignal) 
     credentials: "omit",
     cache: "no-store",
     referrerPolicy: "no-referrer",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    headers: body instanceof FormData ? undefined : { "Content-Type": "application/json" },
+    body: body instanceof FormData ? body : JSON.stringify(body),
     signal,
   });
+
+const minorAmount = (value: string) =>
+  /^\d+(?:[.,]\d{1,2})?$/.test(value) ? Math.round(Number(value.replace(",", ".")) * 100) : NaN;
 
 export default function SupplierInvoiceRequestPage() {
   const { t } = useTranslation();
@@ -149,18 +157,50 @@ function InvoiceForm({
       return;
     }
     const form = new FormData(event.currentTarget);
+    const value = (name: string) => String(form.get(name) ?? "").trim() || undefined;
+    const file = form.get("file");
+    if (!(file instanceof File) || file.size === 0 || file.size > 10 * 1024 * 1024) {
+      setError("invalid");
+      return;
+    }
+    const method = value("paymentMethod");
+    const bank = {
+      bankCountry: value("bankCountry"),
+      accountHolder: value("accountHolder"),
+      swiftBic: value("swiftBic")?.toUpperCase(),
+      reference: value("reference"),
+    };
+    const vat = value("declaredVat");
     const input = SubmitSupplierInvoiceSchema.safeParse({
       token,
       billNumber: form.get("billNumber"),
       billDate: form.get("billDate"),
       dueDate: form.get("dueDate"),
       notes: form.get("notes"),
+      details: {
+        legalName: value("legalName"),
+        billingAddress: value("billingAddress"),
+        billingEmail: value("billingEmail"),
+        vatId: value("vatId"),
+        serviceFrom: value("serviceFrom"),
+        serviceTo: value("serviceTo"),
+        declaredVatCents: vat === undefined ? undefined : minorAmount(vat),
+        payment:
+          method === "OTHER"
+            ? { method, instructions: value("instructions") }
+            : method === "IBAN"
+              ? { method, ...bank, iban: value("iban")?.replace(/\s/g, "").toUpperCase() }
+              : {
+                  method,
+                  ...bank,
+                  accountNumber: value("accountNumber"),
+                  routingCode: value("routingCode"),
+                },
+      },
       lineItems: lines.map((line) => ({
         description: line.description,
         quantity: Number(line.quantity),
-        unitCostCents: /^\d+(?:[.,]\d{1,2})?$/.test(line.unitPrice)
-          ? Math.round(Number(line.unitPrice.replace(",", ".")) * 100)
-          : undefined,
+        unitCostCents: minorAmount(line.unitPrice),
       })),
     });
     if (!input.success) {
@@ -171,7 +211,10 @@ function InvoiceForm({
     setError(undefined);
     try {
       const payload: SubmitSupplierInvoiceInput = input.data;
-      const response = await post("submit", payload);
+      const upload = new FormData();
+      upload.set("invoice", JSON.stringify(payload));
+      upload.set("file", file);
+      const response = await post("submit", upload);
       if (response.ok) {
         onSubmitted();
       } else {
@@ -180,7 +223,7 @@ function InvoiceForm({
             ? "duplicate"
             : response.status === 404
               ? "unavailable"
-              : response.status === 400
+              : response.status === 400 || response.status === 413
                 ? "invalid"
                 : "network";
         setError(failure);
@@ -201,6 +244,11 @@ function InvoiceForm({
         })}
       </p>
       <fieldset disabled={pending} className="space-y-5">
+        <SupplierBillingFields
+          supplierName={review.supplierName}
+          billingEmail={review.billingEmail}
+        />
+        <h2 className="font-semibold">{t("purchasing.supplierInvoice.details.invoiceTitle")}</h2>
         <div className="space-y-1">
           <Label htmlFor="supplier-bill-number">{t("purchasing.supplierInvoice.billNumber")}</Label>
           <Input id="supplier-bill-number" name="billNumber" maxLength={100} required />
@@ -297,6 +345,8 @@ function InvoiceForm({
             {t("purchasing.supplierInvoice.addLine")}
           </Button>
         </div>
+        <SupplierInvoiceOriginalFields currency={review.currency} />
+        <SupplierPaymentFields />
         <div className="space-y-1">
           <Label htmlFor="supplier-notes">{t("purchasing.supplierInvoice.notes")}</Label>
           <Textarea id="supplier-notes" name="notes" maxLength={2000} />
