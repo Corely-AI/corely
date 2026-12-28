@@ -70,6 +70,7 @@ model PurchaseOrderLine {
   description     String
   quantity        Int
   unitCostCents   Int
+  unitPriceUnset  Boolean @default(false)
   taxCode         String?
   category        String?
   sortOrder       Int?

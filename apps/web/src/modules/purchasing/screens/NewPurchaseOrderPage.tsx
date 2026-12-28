@@ -13,7 +13,7 @@ import { purchasingApi } from "@/lib/purchasing-api";
 type LineItem = {
   description: string;
   quantity: number;
-  unitCostCents: number;
+  unitCostCents: string;
 };
 
 export default function NewPurchaseOrderPage() {
@@ -32,7 +32,7 @@ export default function NewPurchaseOrderPage() {
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState("");
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState<LineItem[]>([
-    { description: "", quantity: 1, unitCostCents: 0 },
+    { description: "", quantity: 1, unitCostCents: "" },
   ]);
 
   useEffect(() => {
@@ -53,6 +53,7 @@ export default function NewPurchaseOrderPage() {
           description: item.description,
           quantity: Number(item.quantity),
           unitCostCents: Number(item.unitCostCents),
+          ...(item.unitCostCents === "" ? { unitPriceUnset: true } : {}),
         })),
       }),
     onSuccess: (po) => {
@@ -72,7 +73,7 @@ export default function NewPurchaseOrderPage() {
   };
 
   const addLineItem = () => {
-    setLineItems([...lineItems, { description: "", quantity: 1, unitCostCents: 0 }]);
+    setLineItems([...lineItems, { description: "", quantity: 1, unitCostCents: "" }]);
   };
 
   const removeLineItem = (index: number) => {
@@ -174,13 +175,16 @@ export default function NewPurchaseOrderPage() {
                     />
                   </div>
                   <div className="sm:col-span-4">
-                    <Label>{t("purchasing.invoiceEmail.lineUnitCents")}</Label>
+                    <Label htmlFor={`purchase-order-unit-cost-${index}`}>
+                      {t("purchasing.invoiceEmail.lineUnitCents")} · {t("common.optional")}
+                    </Label>
                     <Input
+                      id={`purchase-order-unit-cost-${index}`}
                       type="number"
                       min="0"
                       value={item.unitCostCents}
                       onChange={(event) =>
-                        updateLineItem(index, "unitCostCents", Number(event.target.value))
+                        updateLineItem(index, "unitCostCents", event.target.value)
                       }
                     />
                   </div>

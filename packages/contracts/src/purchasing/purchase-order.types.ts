@@ -17,6 +17,7 @@ export const PurchaseOrderLineItemSchema = z.object({
   description: z.string(),
   quantity: z.number().positive(),
   unitCostCents: z.number().int().nonnegative(),
+  unitPriceUnset: z.boolean().optional(),
   taxCode: z.string().optional(),
   category: z.string().optional(),
   sortOrder: z.number().int().nonnegative().optional(),

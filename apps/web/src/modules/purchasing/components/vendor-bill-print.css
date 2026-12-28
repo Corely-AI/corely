@@ -3,12 +3,18 @@
 }
 
 @media print {
-  @page {
-    margin: 16mm;
+  @page vendor-bill {
+    size: A4;
+    margin: 14mm 0;
+  }
+
+  @page vendor-bill:first {
+    margin-top: 0;
   }
 
   body:has(> .vendor-bill-print) {
-    background: white;
+    background: #f1f1f1;
+    print-color-adjust: exact;
   }
 
   body:has(> .vendor-bill-print) > :not(.vendor-bill-print) {
@@ -16,24 +22,51 @@
   }
 
   .vendor-bill-print {
+    --bill-accent: #b9e9ff;
+    --bill-muted: #595959;
+
+    page: vendor-bill;
     display: block;
-    color: #17212b;
+    padding-inline: 20mm;
+    color: #4a4a4a;
     font:
-      10pt/1.45 system-ui,
+      9.5pt/1.35 Helvetica,
+      Arial,
       sans-serif;
     overflow-wrap: anywhere;
   }
 
-  .vendor-bill-print header {
-    border-bottom: 2pt solid #17212b;
-    margin-bottom: 7mm;
-    padding-bottom: 4mm;
+  .vendor-bill-print::before {
+    display: block;
+    content: "";
+    height: 22mm;
+    margin: 0 -20mm 22mm;
+    border-bottom-left-radius: 55% 10mm;
+    border-bottom-right-radius: 45% 8mm;
+    background: var(--bill-accent);
   }
 
-  .vendor-bill-print h1 {
-    font-size: 24pt;
-    font-weight: 650;
-    margin: 1mm 0;
+  .vendor-bill-print__company {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 3mm;
+    row-gap: 0.6mm;
+    margin-bottom: 5mm;
+    color: var(--bill-muted);
+    font-size: 8.8pt;
+    break-inside: avoid;
+  }
+
+  .vendor-bill-print__company h1 {
+    color: #333;
+    font-size: 10pt;
+    font-weight: 700;
+  }
+
+  .vendor-bill-print__buyer-label {
+    flex-basis: 100%;
+    font-weight: 600;
   }
 
   .vendor-bill-print address {
@@ -41,22 +74,56 @@
   }
 
   .vendor-bill-print h2,
-  .vendor-bill-print caption {
-    font-weight: 650;
-    margin-bottom: 2mm;
-    text-align: left;
+  .vendor-bill-print h3,
+  .vendor-bill-print caption,
+  .vendor-bill-print th,
+  .vendor-bill-print dt {
+    color: var(--bill-muted);
+    font-size: 8.5pt;
+    font-weight: 600;
   }
 
+  .vendor-bill-print h2,
+  .vendor-bill-print h3,
+  .vendor-bill-print caption {
+    margin-bottom: 1.5mm;
+    letter-spacing: 0.3px;
+    text-align: left;
+    break-after: avoid;
+  }
+
+  .vendor-bill-print__summary,
   .vendor-bill-print__details {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4mm 7mm;
-    margin-bottom: 7mm;
+    gap: 2mm 7mm;
+  }
+
+  .vendor-bill-print__summary {
+    margin-bottom: 5mm;
     break-inside: avoid;
   }
 
-  .vendor-bill-print dt {
-    font-weight: 650;
+  .vendor-bill-print__supplier-name dd {
+    margin-top: 1mm;
+    font-weight: 700;
+  }
+
+  .vendor-bill-print__supplier-name .vendor-bill-print__supplier-contact {
+    color: var(--bill-muted);
+    font-weight: normal;
+  }
+
+  .vendor-bill-print__metadata > div {
+    display: grid;
+    grid-template-columns: minmax(0, 33mm) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 2mm;
+    margin-bottom: 1mm;
+  }
+
+  .vendor-bill-print__balance dd {
+    font-weight: 700;
   }
 
   .vendor-bill-print table {
@@ -64,19 +131,31 @@
     border-collapse: collapse;
   }
 
+  .vendor-bill-print thead {
+    display: table-header-group;
+  }
+
   .vendor-bill-print th,
   .vendor-bill-print td {
-    border-bottom: 0.5pt solid #bcc6cf;
-    padding: 2.5mm 1mm;
+    padding: 1.8mm 1.6mm;
     vertical-align: top;
   }
 
-  .vendor-bill-print tr {
+  .vendor-bill-print th {
+    border-bottom: 1px solid var(--bill-accent);
+  }
+
+  .vendor-bill-print td {
+    border-bottom: 1px solid #dedede;
+  }
+
+  .vendor-bill-print tr,
+  .vendor-bill-print__details > div {
     break-inside: avoid;
   }
 
   .vendor-bill-print th:first-child {
-    width: 62%;
+    width: 49%;
     text-align: left;
   }
 
@@ -86,8 +165,8 @@
   }
 
   .vendor-bill-print__amounts {
-    width: min(100%, 76mm);
-    margin: 6mm 0 7mm auto;
+    width: min(100%, 68mm);
+    margin: 4mm 0 0 auto;
     break-inside: avoid;
   }
 
@@ -95,7 +174,43 @@
     display: flex;
     justify-content: space-between;
     gap: 3mm;
-    padding: 0.8mm 0;
+    padding-block: 0.9mm;
+  }
+
+  .vendor-bill-print__amounts dt {
+    color: inherit;
+    font: inherit;
+  }
+
+  .vendor-bill-print__amounts dd {
+    text-align: right;
+  }
+
+  .vendor-bill-print__total {
+    border-top: 1px solid #cfd8dc;
+    margin-top: 1mm;
+    font-size: 10.2pt;
+    font-weight: 700;
+  }
+
+  .vendor-bill-print__submission {
+    margin-top: 12mm;
+    padding-top: 3mm;
+    border-top: 1px solid var(--bill-accent);
+  }
+
+  .vendor-bill-print__payment {
+    margin-top: 3mm;
+    break-inside: avoid;
+  }
+
+  .vendor-bill-print__submission p {
+    margin-block: 2mm;
+    font-size: inherit;
+  }
+
+  .vendor-bill-print__notes-section {
+    margin-top: 5mm;
   }
 
   .vendor-bill-print__notes {

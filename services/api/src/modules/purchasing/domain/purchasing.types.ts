@@ -18,6 +18,7 @@ export type PurchaseOrderLineItem = {
   description: string;
   quantity: number;
   unitCostCents: number;
+  unitPriceUnset?: boolean;
   taxCode?: string;
   category?: string;
   sortOrder?: number;

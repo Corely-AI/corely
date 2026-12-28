@@ -302,6 +302,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           supplierInvoiceRequestedHandler,
           supplierInvoiceRequestedHandler.composedHandler(),
           supplierInvoiceRequestedHandler.uploadCleanupHandler(),
+          supplierInvoiceRequestedHandler.receiptHandler(),
           ...createSsoRecordedEventHandlers(),
           ...createEmployeeTaskEventHandlers(),
           ...createExpenseClaimEventHandlers(),

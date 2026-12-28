@@ -2,7 +2,10 @@ import { z } from "zod";
 import { localDateSchema } from "../shared/local-date.schema";
 import { PurchaseOrderLineItemSchema } from "./purchase-order.types";
 import { VendorBillLineInputSchema } from "./create-vendor-bill.schema";
-import { SupplierInvoiceDetailsSchema } from "./supplier-invoice-details.schema";
+import {
+  SupplierInvoiceBankNameSchema,
+  SupplierInvoiceDetailsSchema,
+} from "./supplier-invoice-details.schema";
 
 export const SupplierInvoiceAccessSchema = z
   .object({ token: z.string().regex(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/) })
@@ -24,6 +27,7 @@ const SuggestedOrderLineSchema = PurchaseOrderLineItemSchema.pick({
   description: true,
   quantity: true,
   unitCostCents: true,
+  unitPriceUnset: true,
 }).strict();
 
 export const SubmitSupplierInvoiceSchema = SupplierInvoiceAccessSchema.extend({
@@ -32,6 +36,7 @@ export const SubmitSupplierInvoiceSchema = SupplierInvoiceAccessSchema.extend({
   dueDate: localDateSchema,
   notes: z.string().trim().max(2000).optional(),
   details: SupplierInvoiceDetailsSchema.optional(),
+  bankName: SupplierInvoiceBankNameSchema.optional(),
   lineItems: z.array(SupplierInvoiceLineSchema).min(1).max(100),
 })
   .strict()
@@ -39,6 +44,13 @@ export const SubmitSupplierInvoiceSchema = SupplierInvoiceAccessSchema.extend({
     path: ["dueDate"],
     message: "The due date must be on or after the invoice date.",
   })
+  .refine(
+    ({ bankName, details }) =>
+      bankName === undefined ||
+      details?.payment.method === "IBAN" ||
+      details?.payment.method === "LOCAL",
+    { path: ["bankName"], message: "A bank name applies to bank transfers." }
+  )
   .refine(
     ({ lineItems, details }) =>
       lineItems.reduce((total, line) => total + line.unitCostCents * line.quantity, 0) +

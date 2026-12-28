@@ -23,7 +23,7 @@ export class PrismaSupplierInvoiceRequestRepository extends SupplierInvoiceReque
         currency: true,
         lines: {
           orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-          select: { description: true, quantity: true, unitCostCents: true },
+          select: { description: true, quantity: true, unitCostCents: true, unitPriceUnset: true },
         },
       },
     });
@@ -31,7 +31,13 @@ export class PrismaSupplierInvoiceRequestRepository extends SupplierInvoiceReque
       return null;
     }
     const { lines, ...header } = order;
-    return { ...header, lineItems: lines };
+    return {
+      ...header,
+      lineItems: lines.map(({ unitPriceUnset, ...line }) => ({
+        ...line,
+        ...(unitPriceUnset ? { unitPriceUnset } : {}),
+      })),
+    };
   }
 
   async lockOrder(tenantId: string, orderId: string, tx: TransactionContext): Promise<void> {
