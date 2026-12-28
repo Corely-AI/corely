@@ -35,11 +35,13 @@ import type {
   SupplierInvoiceRequestRepository,
 } from "./ports/supplier-invoice-request.repository";
 import { buildLineItems } from "./use-cases/purchasing-bill.helpers";
+import { renderSupplierInvoiceReceipt } from "./supplier-invoice-receipt";
 import { validateVendorBillOriginal } from "./validate-vendor-bill-original";
 
 export const SUPPLIER_INVOICE_REQUESTED = "purchasing.supplier-invoice-requested.v1";
 export const COMPOSED_SUPPLIER_INVOICE_REQUESTED = "purchasing.supplier-invoice-requested.v2";
 export const SUPPLIER_INVOICE_UPLOAD_CLEANUP = "purchasing.supplier-invoice-upload-cleanup.v1";
+export const SUPPLIER_INVOICE_RECEIPT = "purchasing.supplier-invoice-receipt.v1";
 
 type WorkspaceScope = { tenantId: string; workspaceId: string };
 type Buyer = WorkspaceScope & { userId: string };
@@ -315,6 +317,19 @@ export class SupplierInvoiceRequests {
           fingerprint,
           tx
         );
+        await this.deps.outbox.enqueue(
+          {
+            tenantId: request.tenantId,
+            eventType: SUPPLIER_INVOICE_RECEIPT,
+            correlationId: request.id,
+            dispatch: "outbox-only",
+            payload: {
+              requestId: request.id,
+              ...renderSupplierInvoiceReceipt(input, order, document?.filename),
+            },
+          },
+          tx
+        );
         await this.deps.audit.log(
           {
             tenantId: request.tenantId,
@@ -421,6 +436,28 @@ export class SupplierInvoiceRequests {
       throw new Error("Supplier invoice request delivery failed");
     }
     await this.deps.requests.recordDelivery(request, "sent", this.deps.clock.now());
+  }
+
+  async deliverReceipt(
+    tenantId: string,
+    { requestId, ...body }: { requestId: string; text: string; html: string },
+    sender: EmailSenderPort
+  ): Promise<void> {
+    const request = await this.deps.requests.findById(requestId);
+    if (!request || request.tenantId !== tenantId || !request.vendorBillId) {
+      return;
+    }
+    try {
+      await sender.sendEmail({
+        ...body,
+        tenantId,
+        to: [request.recipient],
+        subject: "Invoice submission received",
+        idempotencyKey: `supplier-invoice-receipt-${requestId}`,
+      });
+    } catch {
+      throw new Error("Supplier invoice receipt delivery failed");
+    }
   }
 
   private async statusFor(

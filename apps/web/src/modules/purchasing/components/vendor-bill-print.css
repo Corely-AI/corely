@@ -64,6 +64,11 @@
     font-weight: 700;
   }
 
+  .vendor-bill-print__buyer-label {
+    flex-basis: 100%;
+    font-weight: 600;
+  }
+
   .vendor-bill-print address {
     font-style: normal;
   }
@@ -104,12 +109,21 @@
     font-weight: 700;
   }
 
+  .vendor-bill-print__supplier-name .vendor-bill-print__supplier-contact {
+    color: var(--bill-muted);
+    font-weight: normal;
+  }
+
   .vendor-bill-print__metadata > div {
     display: grid;
-    grid-template-columns: minmax(0, 26mm) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 33mm) minmax(0, 1fr);
     align-items: baseline;
     gap: 2mm;
     margin-bottom: 1mm;
+  }
+
+  .vendor-bill-print__balance dd {
+    font-weight: 700;
   }
 
   .vendor-bill-print table {
@@ -141,7 +155,7 @@
   }
 
   .vendor-bill-print th:first-child {
-    width: 62%;
+    width: 49%;
     text-align: left;
   }
 

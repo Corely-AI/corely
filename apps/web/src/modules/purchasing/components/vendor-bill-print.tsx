@@ -22,6 +22,7 @@ export function VendorBillPrint({
   const companyName = workspace?.legalName?.trim() || workspace?.name;
   const isVoid = bill.status === "VOID";
   const companyEmail = workspace?.email?.trim();
+  const supplierDetails = bill.supplierInvoiceDetails?.details;
   const address = workspace?.address;
   const companyAddress = [
     address?.line1?.trim(),
@@ -48,6 +49,7 @@ export function VendorBillPrint({
     <article className="vendor-bill-print" lang={locale}>
       {(companyName || companyEmail || companyAddress) && (
         <header className="vendor-bill-print__company">
+          <div className="vendor-bill-print__buyer-label">{t("invoices.billedTo")}</div>
           {companyName && <h1>{companyName}</h1>}
           {companyEmail && <p>{companyEmail}</p>}
           {companyAddress && <address>{companyAddress}</address>}
@@ -58,6 +60,12 @@ export function VendorBillPrint({
         <dl className="vendor-bill-print__supplier-name">
           <dt>{t("purchasing.fields.supplier")}</dt>
           <dd>{bill.supplierName ?? bill.supplierPartyId ?? "—"}</dd>
+          {supplierDetails && (
+            <dd className="vendor-bill-print__supplier-contact">
+              <address>{supplierDetails.billingAddress}</address>
+              <p>{supplierDetails.billingEmail}</p>
+            </dd>
+          )}
         </dl>
         <dl className="vendor-bill-print__metadata">
           {fields.map(([label, value]) => (
@@ -66,6 +74,12 @@ export function VendorBillPrint({
               <dd>{value}</dd>
             </div>
           ))}
+          {!isVoid && bill.currency && (
+            <div className="vendor-bill-print__balance">
+              <dt>{`${t("purchasing.vendorBills.amounts.due")} (${bill.currency})`}</dt>
+              <dd>{money(bill.totals.dueCents)}</dd>
+            </div>
+          )}
         </dl>
       </div>
 
@@ -79,6 +93,7 @@ export function VendorBillPrint({
               <th scope="col">
                 {t("purchasing.supplierInvoice.unitPrice", { currency: bill.currency ?? "—" })}
               </th>
+              <th scope="col">{t("common.amount")}</th>
             </tr>
           </thead>
           <tbody>
@@ -87,6 +102,7 @@ export function VendorBillPrint({
                 <td>{line.description}</td>
                 <td>{quantityFormatter.format(line.quantity)}</td>
                 <td>{money(line.unitCostCents)}</td>
+                <td>{money(line.quantity * line.unitCostCents)}</td>
               </tr>
             ))}
           </tbody>

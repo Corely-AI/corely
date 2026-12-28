@@ -15,6 +15,7 @@ import {
   SUPPLIER_INVOICE_REQUESTED,
   COMPOSED_SUPPLIER_INVOICE_REQUESTED,
   SUPPLIER_INVOICE_UPLOAD_CLEANUP,
+  SUPPLIER_INVOICE_RECEIPT,
   SupplierInvoiceRequests,
 } from "../application/supplier-invoice-requests";
 import { PrismaSupplierInvoiceRequestRepository } from "../infrastructure/adapters/prisma-supplier-invoice-request.repository";
@@ -284,6 +285,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       ...base,
       details,
       bankName: " Example Bank ",
+      notes: "Development <December>",
     });
     await expect(requests.submit(input)).rejects.toThrow("attach the original");
     await expect(
@@ -304,7 +306,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     discardOriginal.mockClear();
     const differentInput = SubmitSupplierInvoiceSchema.parse({
       ...input,
-      details: { ...details, payment: { ...details.payment, accountNumber: "different" } },
+      details: { ...details, payment: { ...details.payment, accountNumber: "98765432" } },
     });
     const competing = await Promise.all([
       requests.submit(input, original),
@@ -345,6 +347,33 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       await bills.findSupplierInvoiceDetails(tenantId, otherWorkspace.workspaceId, bill!.id)
     ).toBeUndefined();
     expect(registerOriginal).toHaveBeenCalledTimes(1);
+    const receiptEvents = await prisma.outboxEvent.findMany({
+      where: { tenantId, eventType: SUPPLIER_INVOICE_RECEIPT, correlationId: bill!.id },
+    });
+    expect(receiptEvents).toHaveLength(1);
+    const receipt = new SupplierInvoiceRequestedHandler(requests, { sendEmail }).receiptHandler();
+    const [receiptEvent] = receiptEvents;
+    const emailCount = sendEmail.mock.calls.length;
+    const payload = JSON.parse(receiptEvent.payloadJson);
+    await receipt.handle({ ...receiptEvent, tenantId: randomUUID(), payload });
+    expect(sendEmail).toHaveBeenCalledTimes(emailCount);
+    await receipt.handle({ ...receiptEvent, tenantId, payload });
+    expect(sendEmail).toHaveBeenLastCalledWith({
+      tenantId,
+      to: [supplierEmail],
+      subject: "Invoice submission received",
+      idempotencyKey: `supplier-invoice-receipt-${bill!.id}`,
+      text: expect.stringContaining(acceptedOriginal.filename),
+      html: expect.stringContaining("Development &lt;December&gt;"),
+    });
+    const email = sendEmail.mock.lastCall![0];
+    expect(email.text).toContain(acceptedInput.billNumber);
+    expect(email.text).toMatch(/Submitted total: EUR\s55\.00/);
+    expect(email.text).toContain(acceptedInput.details!.billingEmail);
+    expect(email.text).not.toContain(token);
+    expect(email.html).toContain("<table");
+    expect(email.html).toContain(firstWon ? "Ending in 1234" : "Ending in 5432");
+    expect(email.html).not.toContain(firstWon ? "00001234" : "98765432");
     expect(discardOriginal).toHaveBeenCalledTimes(2);
     expect(discardOriginal.mock.calls[0][1]).not.toBe(discardOriginal.mock.calls[1][1]);
     const cleanupEvents = await prisma.outboxEvent.findMany({

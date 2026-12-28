@@ -4,12 +4,18 @@ import { z } from "zod";
 import {
   COMPOSED_SUPPLIER_INVOICE_REQUESTED,
   SUPPLIER_INVOICE_REQUESTED,
+  SUPPLIER_INVOICE_RECEIPT,
   SUPPLIER_INVOICE_UPLOAD_CLEANUP,
   SupplierInvoiceRequests,
 } from "../../../../purchasing/public";
 import type { EventHandler, OutboxEvent } from "./event-handler.interface";
 
 const payloadSchema = z.object({ requestId: z.string().uuid(), deliveryId: z.string().uuid() });
+const receiptPayloadSchema = z.object({
+  requestId: z.string().uuid(),
+  text: z.string().min(1),
+  html: z.string().min(1),
+});
 const cleanupPayloadSchema = z.object({
   requestId: z.string().uuid(),
   workspaceId: z.string().min(1),
@@ -41,6 +47,19 @@ export class SupplierInvoiceRequestedHandler implements EventHandler {
         }
         const { workspaceId, requestId, attemptId } = cleanupPayloadSchema.parse(payload);
         await this.requests.cleanupUpload(tenantId, { workspaceId, requestId, attemptId });
+      },
+    };
+  }
+
+  receiptHandler(): EventHandler {
+    return {
+      eventType: SUPPLIER_INVOICE_RECEIPT,
+      handle: async ({ tenantId, payload }) => {
+        if (!tenantId) {
+          throw new Error("Missing tenant for supplier invoice receipt");
+        }
+        const { requestId, text, html } = receiptPayloadSchema.parse(payload);
+        await this.requests.deliverReceipt(tenantId, { requestId, text, html }, this.email);
       },
     };
   }

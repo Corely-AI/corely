@@ -47,7 +47,9 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
         },
       },
     },
-    lineItems: [{ id: "paper", description: "Recycled paper", quantity: 1, unitCostCents: amount }],
+    lineItems: [
+      { id: "paper", description: "Recycled paper", quantity: 2, unitCostCents: amount / 2 },
+    ],
     totals: {
       subtotalCents: amount,
       taxCents: 0,
@@ -108,7 +110,9 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   await expect(page.locator("#bill-supplier")).toBeDisabled();
   await expect(page.locator("#bill-supplier")).toHaveValue(bill.supplierName!);
   await expect(notes).toHaveValue(bill.notes!);
-  await expect(page.getByText("billing@example.invalid", { exact: true })).toBeVisible();
+  await expect(
+    page.locator("#root").getByText("billing@example.invalid", { exact: true })
+  ).toBeVisible();
   await notes.fill("Unsaved edit.");
   await page.screenshot({ path: info.outputPath("bill-detail.png"), animations: "disabled" });
 
@@ -120,6 +124,7 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   await expect(printable).toBeVisible();
   await expect(page.locator("#root")).toBeHidden();
   const header = printable.locator("header");
+  await expect(header.locator(".vendor-bill-print__buyer-label")).not.toBeEmpty();
   await expect(header.getByRole("heading")).toHaveText("Linden Studio GmbH");
   await expect(header.locator("p")).toHaveText("finance@example.invalid");
   await expect(header.locator("address")).toHaveText(
@@ -130,8 +135,16 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   await expect(printable).toContainText(bill.notes!);
   await expect(printable).not.toContainText("Unsaved edit.");
   await expect(printable).toContainText("Recycled paper");
-  await expect(printable).not.toContainText("billing@example.invalid");
-  await expect(printable).not.toContainText("12 Example Street");
+  const supplier = printable.locator(".vendor-bill-print__supplier-contact");
+  await expect(supplier).toContainText("billing@example.invalid");
+  await expect(supplier).toContainText("12 Example Street");
+  const balance = printable.locator(".vendor-bill-print__balance");
+  await expect(balance).toContainText(bill.currency!);
+  const line = printable.getByRole("row").filter({ hasText: "Recycled paper" });
+  const lineAmounts = line.getByRole("cell");
+  await expect(lineAmounts.nth(1)).toHaveText("2");
+  await expect(lineAmounts.nth(2)).toContainText(wholeDong ? /75[.\s]000/ : /17[.,]50/);
+  await expect(lineAmounts.nth(3)).toContainText(wholeDong ? /150[.\s]000/ : /35[.,]00/);
   await expect(printable).toContainText("00001234");
   await expect(printable).toContainText("Example Bank");
   await expect(printable).toContainText("TEST-ROUTING");
