@@ -47,7 +47,7 @@ const ProposalCard: React.FC<{
           </div>
           {onApply && (
             <Button size="sm" onClick={onApply}>
-              {t("common.apply")}
+              {t("purchasing.copilot.apply")}
             </Button>
           )}
         </div>
@@ -194,7 +194,7 @@ export default function PurchasingCopilotPage() {
               addToolApprovalResponse?.({ id: part.approval?.id ?? "", approved: true })
             }
           >
-            {t("common.allow")}
+            {t("purchasing.copilot.allow")}
           </Button>
           <Button
             size="sm"
@@ -203,7 +203,7 @@ export default function PurchasingCopilotPage() {
               addToolApprovalResponse?.({ id: part.approval?.id ?? "", approved: false })
             }
           >
-            {t("common.deny")}
+            {t("purchasing.copilot.deny")}
           </Button>
         </div>
       );
@@ -298,7 +298,7 @@ export default function PurchasingCopilotPage() {
               onChange={handleInputChange}
               placeholder={t("purchasing.copilot.placeholder")}
             />
-            <Button type="submit">{t("common.send")}</Button>
+            <Button type="submit">{t("purchasing.copilot.send")}</Button>
           </form>
         </CardContent>
       </Card>

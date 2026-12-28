@@ -35,6 +35,25 @@ export class GetVendorBillUseCase extends BaseUseCase<GetVendorBillInput, GetVen
     }
 
     const dto = toVendorBillDto(vendorBill);
+    if (ctx.workspaceId && vendorBill.workspaceId === ctx.workspaceId) {
+      const submitted = await this.services.repo.findSupplierInvoiceDetails?.(
+        tenantId,
+        ctx.workspaceId,
+        vendorBill.id,
+        ctx.transaction
+      );
+      if (submitted && submitted.supplierPartyId === vendorBill.supplierPartyId) {
+        dto.supplierInvoiceDetails = submitted;
+      }
+    }
+    if (vendorBill.supplierPartyId) {
+      const supplier = await this.services.supplierQuery.getSupplierById(
+        tenantId,
+        vendorBill.supplierPartyId,
+        ctx.transaction
+      );
+      dto.supplierName = supplier?.displayName;
+    }
     const posted = ["POSTED", "PARTIALLY_PAID", "PAID"].includes(vendorBill.status);
     if (posted && vendorBill.postedJournalEntryId && vendorBill.amountScale !== 0) {
       // Tells the backoffice to offer correction by reversal. The commands re-check this.

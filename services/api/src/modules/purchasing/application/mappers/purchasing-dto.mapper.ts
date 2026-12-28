@@ -66,6 +66,7 @@ export const toVendorBillDto = (bill: VendorBillAggregate): VendorBillDto => ({
   internalBillRef: bill.internalBillRef ?? undefined,
   status: bill.status,
   sourceFilename: bill.sourceFilename ?? undefined,
+  supplierLocked: bill.supplierInvoiceOrigin ? true : undefined,
   supplierPartyId: bill.supplierPartyId,
   supplierContactPartyId: bill.supplierContactPartyId ?? undefined,
   billDate: bill.billDate,

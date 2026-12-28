@@ -1,4 +1,5 @@
 import type { TransactionContext } from "@corely/kernel";
+import type { SubmittedSupplierInvoice } from "@corely/contracts";
 import type { VendorBillAggregate } from "../../domain/vendor-bill.aggregate";
 import type { VendorBillStatus } from "../../domain/purchasing.types";
 
@@ -26,6 +27,12 @@ export type ListVendorBillsResult = {
 };
 
 export interface VendorBillRepositoryPort {
+  findSupplierInvoiceDetails?(
+    tenantId: string,
+    workspaceId: string,
+    vendorBillId: string,
+    tx?: TransactionContext
+  ): Promise<SubmittedSupplierInvoice | undefined>;
   findById(
     tenantId: string,
     vendorBillId: string,

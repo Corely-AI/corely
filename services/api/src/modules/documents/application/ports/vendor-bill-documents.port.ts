@@ -11,8 +11,10 @@ export type StagedVendorBillDocument = {
 export interface VendorBillDocumentsPort {
   stage(
     owner: VendorBillDocumentOwner,
-    input: { filename: string; contentType: string; bytes: Buffer }
+    input: { filename: string; contentType: string; bytes: Buffer },
+    attemptId?: string
   ): Promise<StagedVendorBillDocument>;
+  discardUnregisteredAttempt(owner: VendorBillDocumentOwner, attemptId: string): Promise<void>;
   register(
     owner: VendorBillDocumentOwner,
     document: StagedVendorBillDocument,

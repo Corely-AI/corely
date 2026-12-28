@@ -25,9 +25,18 @@ export class VendorBillDocumentsAdapter implements VendorBillDocumentsPort {
 
   stage(
     owner: VendorBillDocumentOwner,
-    input: { filename: string; contentType: string; bytes: Buffer }
+    input: { filename: string; contentType: string; bytes: Buffer },
+    attemptId?: string
   ) {
-    return this.originals.stage({ ...owner, id: owner.billId }, input, "bill-originals");
+    return this.originals.stage({ ...owner, id: owner.billId }, input, "bill-originals", attemptId);
+  }
+
+  discardUnregisteredAttempt(owner: VendorBillDocumentOwner, attemptId: string) {
+    return this.originals.discardUnregisteredAttempt(
+      { ...owner, id: owner.billId },
+      "bill-originals",
+      attemptId
+    );
   }
 
   register(

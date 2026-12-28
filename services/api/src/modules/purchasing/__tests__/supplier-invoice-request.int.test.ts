@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
 import { SubmitSupplierInvoiceSchema } from "@corely/contracts";
 import {
   PrismaAuditAdapter,
   PrismaOutboxAdapter,
+  OutboxRepository,
   PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
@@ -11,6 +13,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SupplierInvoiceRequestedHandler } from "../../background/runtime/modules/outbox/supplier-invoice-requested.handler";
 import {
   SUPPLIER_INVOICE_REQUESTED,
+  COMPOSED_SUPPLIER_INVOICE_REQUESTED,
+  SUPPLIER_INVOICE_UPLOAD_CLEANUP,
   SupplierInvoiceRequests,
 } from "../application/supplier-invoice-requests";
 import { PrismaSupplierInvoiceRequestRepository } from "../infrastructure/adapters/prisma-supplier-invoice-request.repository";
@@ -34,6 +38,8 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     provider: "test",
     providerMessageId: "fake-message",
   }));
+  const registerOriginal = vi.fn();
+  const discardOriginal = vi.fn(async (_owner: { billId: string }, _attemptId: string) => {});
 
   beforeAll(async () => {
     const target = new URL(database!);
@@ -61,16 +67,36 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       },
     });
     now = new Date();
+    const outboxRepository = new OutboxRepository(prisma);
     requests = new SupplierInvoiceRequests({
       requests: new PrismaSupplierInvoiceRequestRepository(prisma),
       suppliers: new PrismaSupplierQueryAdapter(prisma),
       workspaceName: async (scope) =>
         scope.tenantId === tenantId && scope.workspaceId === workspaceId ? "Example Buyer" : null,
-      createBill: (bill, tx) => bills.createSupplierInvoiceDraft(bill, tx),
+      createBill: (bill, tx, details) => bills.createSupplierInvoiceDraft(bill, tx, details),
+      documents: {
+        stage: async (_owner, file, attemptId) => ({
+          filename: file.filename,
+          contentType: file.contentType,
+          sizeBytes: file.bytes.length,
+          objectKey: `test-invoice/${attemptId}`,
+        }),
+        register: registerOriginal,
+        discardUnregisteredAttempt: discardOriginal,
+      },
       wholeDongForVnd: async (scope) =>
         scope.tenantId === tenantId && scope.workspaceId === workspaceId,
       unitOfWork: new PrismaUnitOfWork(prisma),
       outbox: new PrismaOutboxAdapter(prisma),
+      composedDeliveryFailed: ({ tenantId, deliveryId }, tx) =>
+        outboxRepository.hasFailedEvent(
+          {
+            tenantId,
+            eventType: COMPOSED_SUPPLIER_INVOICE_REQUESTED,
+            correlationId: deliveryId,
+          },
+          tx
+        ),
       audit: new PrismaAuditAdapter(prisma),
       clock: { now: () => now },
       signingSecret: "test-signing-key",
@@ -119,7 +145,10 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       where: { purchaseOrderId: orderId },
     });
     const records = await prisma.outboxEvent.findMany({
-      where: { tenantId, eventType: SUPPLIER_INVOICE_REQUESTED },
+      where: {
+        tenantId,
+        eventType: { in: [SUPPLIER_INVOICE_REQUESTED, COMPOSED_SUPPLIER_INVOICE_REQUESTED] },
+      },
     });
     const events = records.map((event) => ({
       ...event,
@@ -145,6 +174,173 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       dueDate: "2027-01-02",
       lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],
     });
+
+  it("keeps composed requests on the evidence-collecting form when an older client retries", async () => {
+    const order = await createOrder();
+    const email = {
+      recipient: supplierEmail,
+      subject: "Development invoice",
+      message: "Please include your payment instructions.",
+    };
+    await requests.request(buyer, order.id, email);
+    const event = await eventFor(order.id);
+    const handler = new SupplierInvoiceRequestedHandler(requests, { sendEmail }).composedHandler();
+    expect(event.eventType).toBe(handler.eventType);
+    await expect(
+      requests.request(buyer, order.id, { ...email, subject: "Different subject" })
+    ).rejects.toThrow("Another invoice request");
+    await prisma.outboxEvent.update({
+      where: { id: event.id },
+      data: { status: "FAILED", lastError: "NO_HANDLER" },
+    });
+    expect((await requests.status(buyer, order.id)).request?.state).toBe("DELIVERY_RETRY");
+    await expect(requests.request(buyer, order.id)).rejects.toThrow("Use the invoice request form");
+    await expect(
+      prisma.supplierInvoiceRequest.update({
+        where: { purchaseOrderId: order.id },
+        data: { recipient: "replacement@example.com", deliveryId: randomUUID() },
+      })
+    ).rejects.toThrow("SupplierInvoiceRequest_confirmed_delivery_required");
+    expect(
+      await prisma.supplierInvoiceRequest.findUnique({
+        where: { purchaseOrderId: order.id },
+      })
+    ).toMatchObject({ emailSubject: email.subject, deliveryId: event.payload.deliveryId });
+    await requests.request(buyer, order.id, email);
+    const retry = await eventFor(order.id);
+    expect(retry.payload.deliveryId).not.toBe(event.payload.deliveryId);
+    await handler.handle(retry);
+    expect(sendEmail.mock.lastCall?.[0]).toMatchObject({
+      to: [email.recipient],
+      subject: email.subject,
+      text: expect.stringContaining(email.message),
+    });
+  });
+
+  it("saves editable billing details, a local bank account, and the original exactly once", async () => {
+    const order = await createOrder();
+    const subject = "Custom invoice invitation";
+    await requests.request(buyer, order.id, {
+      recipient: supplierEmail,
+      subject,
+      message: "Please submit the development invoice.",
+    });
+    await requests.deliver(tenantId, (await eventFor(order.id)).payload, { sendEmail });
+    expect(sendEmail.mock.lastCall?.[0]).toMatchObject({
+      subject,
+      text: expect.stringContaining("Please submit the development invoice."),
+    });
+    const token = latestToken();
+    expect(await requests.review(token)).toMatchObject({ billingEmail: supplierEmail });
+    const oldDraft = await prisma.vendorBill.create({
+      data: {
+        tenantId,
+        workspaceId,
+        subtotalCents: 0,
+        taxCents: 0,
+        totalCents: 0,
+        paidCents: 0,
+        dueCents: 0,
+      },
+    });
+    await expect(
+      prisma.supplierInvoiceRequest.update({
+        where: { purchaseOrderId: order.id },
+        data: { vendorBillId: oldDraft.id },
+      })
+    ).rejects.toThrow("SupplierInvoiceRequest_complete_submission_required");
+    const base = invoice(token, `INV-${order.id}`);
+    const details = {
+      legalName: "Example Supplier",
+      billingAddress: "1 Test Street",
+      billingEmail: "accounts@example.invalid",
+      declaredVatCents: 500,
+      payment: {
+        method: "LOCAL",
+        bankCountry: "United States",
+        accountHolder: "Example Supplier",
+        accountNumber: "00001234",
+        routingCode: "LOCAL-TEST",
+      },
+    };
+    const input = SubmitSupplierInvoiceSchema.parse({ ...base, details });
+    await expect(requests.submit(input)).rejects.toThrow("attach the original");
+    await expect(
+      requests.submit(input, {
+        filename: "invalid.pdf",
+        contentType: "application/pdf",
+        bytes: Buffer.from("Not a PDF"),
+      })
+    ).rejects.toThrow("Upload a valid PDF");
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    const original = {
+      filename: "development.pdf",
+      contentType: "application/pdf",
+      bytes: Buffer.from(await pdf.save()),
+    };
+    registerOriginal.mockClear();
+    discardOriginal.mockClear();
+    const differentInput = SubmitSupplierInvoiceSchema.parse({
+      ...input,
+      details: { ...details, payment: { ...details.payment, accountNumber: "different" } },
+    });
+    const competing = await Promise.all([
+      requests.submit(input, original),
+      requests.submit(differentInput, { ...original, filename: "different.pdf" }),
+    ]);
+    expect(competing).toContainEqual({ submitted: true });
+    expect(competing).toContainEqual({ submitted: true, alreadySubmitted: true });
+    const firstWon = !competing[0].alreadySubmitted;
+    const acceptedInput = firstWon ? input : differentInput;
+    const acceptedOriginal = firstWon ? original : { ...original, filename: "different.pdf" };
+    await expect(requests.submit(acceptedInput, acceptedOriginal)).resolves.toEqual({
+      submitted: true,
+    });
+    const { request } = await requests.status(buyer, order.id);
+    const bill = await bills.findById(tenantId, request!.vendorBillId!, workspaceId);
+    expect(bill?.sourceFilename).toBe(acceptedOriginal.filename);
+    expect(bill?.supplierInvoiceOrigin).toEqual({ supplierPartyId, purchaseOrderId: order.id });
+    expect(() => bill!.updateHeader({ supplierPartyId: "different-supplier" }, now)).toThrow(
+      "must stay linked to its supplier and purchase order"
+    );
+    expect(() => bill!.updateHeader({ purchaseOrderId: null }, now)).toThrow(
+      "must stay linked to its supplier and purchase order"
+    );
+    await expect(
+      prisma.vendorBill.update({
+        where: { id: bill!.id },
+        data: { supplierPartyId: "different-supplier" },
+      })
+    ).rejects.toThrow("must stay linked to its supplier and purchase order");
+    expect(await bills.findSupplierInvoiceDetails(tenantId, workspaceId, bill!.id)).toEqual({
+      details: acceptedInput.details,
+      supplierPartyId,
+      currency: "EUR",
+      netCents: 5000,
+    });
+    expect(
+      await bills.findSupplierInvoiceDetails(tenantId, otherWorkspace.workspaceId, bill!.id)
+    ).toBeUndefined();
+    expect(registerOriginal).toHaveBeenCalledTimes(1);
+    expect(discardOriginal).toHaveBeenCalledTimes(2);
+    expect(discardOriginal.mock.calls[0][1]).not.toBe(discardOriginal.mock.calls[1][1]);
+    const cleanupEvents = await prisma.outboxEvent.findMany({
+      where: { tenantId, eventType: SUPPLIER_INVOICE_UPLOAD_CLEANUP },
+    });
+    expect(cleanupEvents).toHaveLength(2);
+    const cleanup = new SupplierInvoiceRequestedHandler(requests, {
+      sendEmail,
+    }).uploadCleanupHandler();
+    for (const event of cleanupEvents) {
+      expect(event.availableAt.getTime()).toBe(now.getTime() + 24 * 60 * 60 * 1_000);
+      await cleanup.handle({ ...event, tenantId, payload: JSON.parse(event.payloadJson) });
+      expect(discardOriginal).toHaveBeenLastCalledWith(
+        { tenantId, workspaceId, billId: bill!.id },
+        event.correlationId
+      );
+    }
+  });
 
   it("queues one email and turns concurrent submissions into one workspace-scoped draft", async () => {
     sendEmail.mockClear();
@@ -185,6 +381,8 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     expect(await requests.review(token)).toEqual({
       submitted: false,
       buyerName: "Example Buyer",
+      supplierName: "Example Supplier",
+      billingEmail: supplierEmail,
       orderReference: order.poNumber,
       currency: "EUR",
       lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],

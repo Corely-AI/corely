@@ -58,9 +58,9 @@ export default function PurchaseOrdersPage() {
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-h1 text-foreground">{t("purchasing.purchaseOrders.title")}</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="accent" onClick={() => navigate("/purchasing/purchase-orders/new")}>
             <Plus className="h-4 w-4" />
             {t("purchasing.purchaseOrders.new")}
@@ -102,7 +102,7 @@ export default function PurchaseOrdersPage() {
                       {t("purchasing.fields.expectedDelivery")}
                     </th>
                     <th className="text-right text-sm font-medium text-muted-foreground px-4 py-3">
-                      {t("common.total")}
+                      {t("purchasing.vendorBills.amounts.total")}
                     </th>
                     <th className="w-12"></th>
                   </tr>
@@ -131,7 +131,12 @@ export default function PurchaseOrdersPage() {
                       <td className="px-2 py-3 text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              aria-label={t("common.actions")}
+                            >
                               <MoreHorizontal className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
@@ -158,7 +163,7 @@ export default function PurchaseOrdersPage() {
                             {(order.status === "SENT" || order.status === "APPROVED") && (
                               <DropdownMenuItem onClick={() => markReceived.mutate(order.id)}>
                                 <PackageCheck className="mr-2 h-4 w-4" />
-                                {t("purchasing.actions.markReceived")}
+                                {t("purchasing.actions.receive")}
                               </DropdownMenuItem>
                             )}
                             {(order.status === "SENT" ||
