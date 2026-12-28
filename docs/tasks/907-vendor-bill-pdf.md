@@ -1,7 +1,7 @@
 # #907 Export an individual vendor bill as PDF
 
 - [Issue #907](https://github.com/Corely-AI/corely/issues/907) targets `development`
-  from `907-vendor-bill-pdf`.
+  from `907-vendor-bill-pdf`. [Draft PR #909](https://github.com/Corely-AI/corely/pull/909).
 - **Export PDF** on a saved vendor bill opens a print layout for the browser's
   **Save as PDF** option. It includes the bill status, supplier, dates, lines,
   amounts and saved notes. Existing bill read authorization applies.
@@ -19,9 +19,9 @@
   edit was absent, and the Vietnamese PDF showed the whole-dong value.
 - Scoped ESLint reported no errors and flagged the existing non-null assertion
   in the detail use case. Prettier and the diff whitespace check passed.
-- The full API typecheck reported missing declarations in unbuilt workspace
-  dependencies and AI SDK type errors outside Purchasing. No live bill was
-  accessed for validation.
+- After resolving workspace build dependencies, the full API typecheck reports
+  two missing AI SDK type exports in the deterministic model registry. No live
+  bill was accessed for validation.
 
 ## UI evidence
 
