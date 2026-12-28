@@ -1,0 +1,100 @@
+.vendor-bill-print {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  body:has(> .vendor-bill-print) {
+    background: white;
+  }
+
+  body:has(> .vendor-bill-print) > :not(.vendor-bill-print) {
+    display: none !important;
+  }
+
+  .vendor-bill-print {
+    display: block;
+    color: #17212b;
+    font:
+      10pt/1.45 system-ui,
+      sans-serif;
+    overflow-wrap: anywhere;
+  }
+
+  .vendor-bill-print header {
+    border-bottom: 2pt solid #17212b;
+    margin-bottom: 7mm;
+    padding-bottom: 4mm;
+  }
+
+  .vendor-bill-print h1 {
+    font-size: 24pt;
+    font-weight: 650;
+    margin: 1mm 0;
+  }
+
+  .vendor-bill-print h2,
+  .vendor-bill-print caption {
+    font-weight: 650;
+    margin-bottom: 2mm;
+    text-align: left;
+  }
+
+  .vendor-bill-print__details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4mm 7mm;
+    margin-bottom: 7mm;
+    break-inside: avoid;
+  }
+
+  .vendor-bill-print dt {
+    font-weight: 650;
+  }
+
+  .vendor-bill-print table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .vendor-bill-print th,
+  .vendor-bill-print td {
+    border-bottom: 0.5pt solid #bcc6cf;
+    padding: 2.5mm 1mm;
+    vertical-align: top;
+  }
+
+  .vendor-bill-print tr {
+    break-inside: avoid;
+  }
+
+  .vendor-bill-print th:first-child {
+    width: 62%;
+    text-align: left;
+  }
+
+  .vendor-bill-print th:not(:first-child),
+  .vendor-bill-print td:not(:first-child) {
+    text-align: right;
+  }
+
+  .vendor-bill-print__amounts {
+    width: min(100%, 76mm);
+    margin: 6mm 0 7mm auto;
+    break-inside: avoid;
+  }
+
+  .vendor-bill-print__amounts > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 3mm;
+    padding: 0.8mm 0;
+  }
+
+  .vendor-bill-print__notes {
+    white-space: pre-wrap;
+  }
+}

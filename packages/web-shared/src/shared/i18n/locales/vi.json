@@ -5065,6 +5065,7 @@
       }
     },
     "vendorBills": {
+      "exportPdf": "Xuất PDF",
       "amounts": {
         "total": "Tổng cộng",
         "totals": "Tổng tiền",

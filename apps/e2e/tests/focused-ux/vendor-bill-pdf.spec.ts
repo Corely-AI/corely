@@ -1,0 +1,79 @@
+import { expect, test } from "@playwright/test";
+import type { VendorBillDto } from "@corely/contracts";
+import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
+
+const exportLabel: Record<string, string> = {
+  en: "Export PDF",
+  de: "Als PDF exportieren",
+  vi: "Xuất PDF",
+};
+
+test("exports the saved vendor bill without the Backoffice controls or unsaved edits", async ({
+  page,
+  context,
+}, info) => {
+  const locale = info.project.name;
+  const wholeDong = locale === "vi";
+  const amount = wholeDong ? 150000 : 3500;
+  const bill: VendorBillDto = {
+    id: "synthetic-bill",
+    tenantId: "tenant-a",
+    billNumber: "VB-2026-0024",
+    status: "DRAFT",
+    supplierPartyId: "synthetic-supplier",
+    supplierName: "Linden Paper Supply",
+    billDate: "2026-12-28",
+    dueDate: "2027-01-11",
+    currency: wholeDong ? "VND" : "EUR",
+    amountScale: wholeDong ? 0 : null,
+    notes: "Saved invoice request note.",
+    lineItems: [{ id: "paper", description: "Recycled paper", quantity: 1, unitCostCents: amount }],
+    totals: {
+      subtotalCents: amount,
+      taxCents: 0,
+      totalCents: amount,
+      paidCents: 0,
+      dueCents: amount,
+    },
+    createdAt: "2026-12-28T00:00:00.000Z",
+    updatedAt: "2026-12-28T00:00:00.000Z",
+  };
+  const path = `/purchasing/vendor-bills/${bill.id}`;
+  const origin = process.env.PURCHASING_E2E_ORIGIN ?? "http://127.0.0.1:5192";
+  await legacyInvoiceTransport(context);
+  await context.addInitScript((language) => {
+    localStorage.setItem("Corely One ERP-language", language);
+    window.print = () => document.body.setAttribute("data-print-requested", "true");
+  }, locale);
+  await context.route(
+    (url) => url.pathname === "/api" + path,
+    (route) => route.fulfill({ json: { vendorBill: bill } })
+  );
+
+  await page.setViewportSize(
+    wholeDong ? { width: 390, height: 844 } : { width: 1440, height: 900 }
+  );
+  await page.goto(origin + path);
+  const exportButton = page.getByRole("button", { name: exportLabel[locale], exact: true });
+  await expect(exportButton).toBeVisible({ timeout: 25_000 });
+  const notes = page.locator("#bill-notes");
+  await expect(notes).toHaveValue(bill.notes!);
+  await notes.fill("Unsaved edit.");
+  await page.screenshot({ path: info.outputPath("bill-detail.png"), animations: "disabled" });
+
+  await exportButton.press("Enter");
+  await expect(page.locator("body")).toHaveAttribute("data-print-requested", "true");
+  const printable = page.locator(".vendor-bill-print");
+  await expect(printable).toBeHidden();
+  await page.emulateMedia({ media: "print" });
+  await expect(printable).toBeVisible();
+  await expect(page.locator("#root")).toBeHidden();
+  await expect(printable).toContainText(bill.billNumber!);
+  await expect(printable).toContainText(bill.supplierName!);
+  await expect(printable).toContainText(bill.notes!);
+  await expect(printable).not.toContainText("Unsaved edit.");
+  await expect(printable).toContainText("Recycled paper");
+  await expect(printable).toContainText(wholeDong ? /150[.\s]000/ : /35[.,]00/);
+
+  await page.pdf({ path: info.outputPath("vendor-bill.pdf"), format: "A4" });
+});

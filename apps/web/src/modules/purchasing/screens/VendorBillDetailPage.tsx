@@ -13,6 +13,7 @@ import {
   XCircle,
   ExternalLink,
   Undo2,
+  Printer,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent } from "@corely/ui";
@@ -28,6 +29,7 @@ import { VietnameseVatReviewCard } from "../components/vietnamese-vat-review-car
 import { VendorBillSettlement } from "../components/vendor-bill-settlement";
 import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
+import { VendorBillPrint } from "../components/vendor-bill-print";
 import { VendorBillReviewCard } from "../components/vendor-bill-review-card";
 import { VendorBillSuggestionsCard } from "../components/vendor-bill-suggestions-card";
 import {
@@ -48,7 +50,7 @@ export default function VendorBillDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { activeWorkspaceId } = useWorkspace();
+  const { activeWorkspaceId, activeWorkspace } = useWorkspace();
   const permissions = useEffectivePermissions().data?.permissions;
   const canWrite = hasPermission(permissions, "purchasing.write");
   const billQueryKey = ["vendorBills", activeWorkspaceId, id];
@@ -249,6 +251,7 @@ export default function VendorBillDetailPage() {
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
+      <VendorBillPrint bill={data} workspaceName={activeWorkspace?.name} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <Button
@@ -270,6 +273,10 @@ export default function VendorBillDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" type="button" onClick={() => window.print()}>
+            <Printer className="h-4 w-4" />
+            {t("purchasing.vendorBills.exportPdf")}
+          </Button>
           {editable && (
             <Button
               variant="accent"

@@ -3740,6 +3740,7 @@
       "send": "Wyślij"
     },
     "vendorBills": {
+      "exportPdf": "Eksportuj PDF",
       "correction": {
         "correctBill": "Skoryguj fakturę",
         "correctBillTitle": "Skoryguj zaksięgowaną fakturę",

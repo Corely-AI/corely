@@ -5107,6 +5107,7 @@
       }
     },
     "vendorBills": {
+      "exportPdf": "Export PDF",
       "amounts": {
         "total": "Total",
         "totals": "Totals",
