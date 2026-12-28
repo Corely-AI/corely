@@ -5027,6 +5027,8 @@
         },
         "instructions": "Hướng dẫn thanh toán",
         "bankCountry": "Quốc gia của ngân hàng",
+        "bankName": "Tên ngân hàng",
+        "bankNameInput": "Tên ngân hàng (không bắt buộc)",
         "accountHolder": "Chủ tài khoản",
         "iban": "IBAN",
         "accountNumber": "Số tài khoản",

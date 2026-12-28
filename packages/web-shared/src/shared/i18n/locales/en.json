@@ -5069,6 +5069,8 @@
         },
         "instructions": "Payment instructions",
         "bankCountry": "Bank country",
+        "bankName": "Bank name",
+        "bankNameInput": "Bank name (optional)",
         "accountHolder": "Account holder",
         "iban": "IBAN",
         "accountNumber": "Account number",

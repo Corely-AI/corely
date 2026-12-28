@@ -280,7 +280,11 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
         routingCode: "LOCAL-TEST",
       },
     };
-    const input = SubmitSupplierInvoiceSchema.parse({ ...base, details });
+    const input = SubmitSupplierInvoiceSchema.parse({
+      ...base,
+      details,
+      bankName: " Example Bank ",
+    });
     await expect(requests.submit(input)).rejects.toThrow("attach the original");
     await expect(
       requests.submit(input, {
@@ -332,6 +336,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     ).rejects.toThrow("must stay linked to its supplier and purchase order");
     expect(await bills.findSupplierInvoiceDetails(tenantId, workspaceId, bill!.id)).toEqual({
       details: acceptedInput.details,
+      bankName: "Example Bank",
       supplierPartyId,
       currency: "EUR",
       netCents: 5000,

@@ -126,6 +126,7 @@ test("submits a supplier invoice from an order with a blank line description", a
     expect(body).toContain('"billingAddress":"24 Updated Street, 10115 Berlin, DE"');
     expect(body).not.toContain('"vatId"');
     expect(body).toContain('"method":"LOCAL"');
+    expect(body).toContain('"bankName":"Example Bank"');
     expect(body).toContain('"accountNumber":"00001234"');
     expect(body).toContain('"description":"Software development"');
     expect(body).toContain('"quantity":2');
@@ -171,8 +172,11 @@ test("submits a supplier invoice from an order with a blank line description", a
     buffer: Buffer.from("Synthetic browser transport fixture"),
   });
   await expect(page.getByLabel("IBAN", { exact: true })).toBeVisible();
+  const bankName = page.getByLabel("Bank name (optional)");
+  await expect(bankName).toBeVisible();
   await page.getByLabel("Payment method").selectOption("LOCAL");
   await expect(page.getByLabel("IBAN", { exact: true })).toHaveCount(0);
+  await bankName.fill("Example Bank");
   await page.getByLabel("Bank country").fill("United States");
   await page.getByLabel("Account holder").fill("Example Supplier");
   await page.getByLabel("Account number").fill("00001234");

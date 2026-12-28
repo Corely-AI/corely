@@ -295,6 +295,7 @@ export class SupplierInvoiceRequests {
         });
         const submittedDetails = input.details && {
           details: input.details,
+          ...(input.bankName ? { bankName: input.bankName } : {}),
           supplierPartyId: request.supplierPartyId,
           currency: order.currency,
           netCents: bill.totals.subtotalCents * (wholeDong ? 100 : 1),

@@ -6,6 +6,8 @@ The supplier opens a private link in the email. It expires after 14 days. The fo
 
 Purchase order lines are suggestions. If an order line has no description, the form keeps its quantity and price and asks the supplier to enter a description before submitting.
 
+For an IBAN or local bank transfer, the supplier can also enter the bank name. The saved bill and PDF show the bank name with the other payment instructions when supplied.
+
 The buyer reviews the resulting draft and original under **Purchasing → Vendor bills**. **Export PDF** shows the buyer's company name, email and address from the workspace profile, followed by the bill, supplier submission and payment instructions. Supplier-declared VAT and totals remain visible alongside the recorded bill amounts. Finance reconciles any differences and independently verifies new or changed payment instructions before transferring funds outside Corely.
 
 For voided bills, the PDF omits payment instructions and the amount due. A supplier-submitted draft stays linked to the supplier and purchase order on the request. If another submission already won, the form tells the supplier when their changes were not saved.
@@ -17,6 +19,7 @@ If the link expires or the email fails to send, the buyer can send a new link. T
 ## Deployment
 
 - Apply the supplier invoice request and supplier invoice payment details migrations before releasing the updated Backoffice and API.
+- Release the API before the Backoffice when enabling the optional bank name field. Existing supplier submissions require no backfill.
 - Set `WEB_BASE_URL` to the Backoffice origin. The email opens `/supplier/invoice-request` on that origin.
 - Delivery uses the existing API-hosted outbox and Resend configuration.
 - Links use the API's configured `JWT_SECRET` with a separate signing context. Rotating that secret invalidates existing links.

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { localDateSchema } from "../shared/local-date.schema";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
+export const SupplierInvoiceBankNameSchema = text(160);
 const email = z.string().trim().max(254).email();
 const bankTransfer = z.object({
   bankCountry: text(80),
@@ -62,6 +63,7 @@ export const SendSupplierInvoiceRequestSchema = z
 
 export const SubmittedSupplierInvoiceSchema = z.object({
   details: SupplierInvoiceDetailsSchema,
+  bankName: SupplierInvoiceBankNameSchema.optional(),
   supplierPartyId: z.string().min(1),
   currency: z.string().length(3),
   netCents: z.number().int().min(0).max(2_000_000_000),

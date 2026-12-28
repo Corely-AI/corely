@@ -31,6 +31,7 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
     notes: "Saved invoice request note.",
     supplierInvoiceDetails: {
       supplierPartyId: "synthetic-supplier",
+      bankName: "Example Bank",
       currency: wholeDong ? "VND" : "EUR",
       netCents: wholeDong ? amount * 100 : amount,
       details: {
@@ -130,6 +131,7 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   await expect(printable).toContainText("Recycled paper");
   await expect(printable).toContainText("billing@example.invalid");
   await expect(printable).toContainText("00001234");
+  await expect(printable).toContainText("Example Bank");
   await expect(printable).toContainText("TEST-ROUTING");
   await expect(printable).not.toContainText("IBAN");
   await expect(printable).toContainText(wholeDong ? /150[.\s]000/ : /35[.,]00/);
@@ -148,7 +150,30 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
     await expect(printable).not.toContainText("Payment instructions");
     await expect(printable).toContainText("The supplier's invoice total differs");
     await expect(printable).not.toContainText("00001234");
+    await expect(printable).not.toContainText("Example Bank");
     await expect(printable).toContainText(bill.billNumber!);
     await page.pdf({ path: info.outputPath("void-vendor-bill.pdf"), format: "A4" });
+
+    bill.status = "DRAFT";
+    bill.lineItems = Array.from({ length: 42 }, (_, index) => ({
+      id: `paper-${index + 1}`,
+      description: `Recycled paper ${index + 1}`,
+      quantity: 1,
+      unitCostCents: amount,
+    }));
+    const total = bill.lineItems.length * amount;
+    bill.totals = {
+      subtotalCents: total,
+      taxCents: 0,
+      totalCents: total,
+      paidCents: 0,
+      dueCents: total,
+    };
+    bill.supplierInvoiceDetails!.netCents = total;
+    await page.reload();
+    await expect(printable.getByRole("cell", { name: "Recycled paper 42" })).toBeVisible({
+      timeout: 25_000,
+    });
+    await page.pdf({ path: info.outputPath("multipage-vendor-bill.pdf"), format: "A4" });
   }
 });

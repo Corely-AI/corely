@@ -34,35 +34,40 @@ export function VendorBillPrint({
 
   const fields = [
     [t("purchasing.fields.billNumber"), bill.billNumber ?? "—"],
-    [t("purchasing.fields.supplier"), bill.supplierName ?? bill.supplierPartyId ?? "—"],
     [t("purchasing.fields.billDate"), date(bill.billDate)],
     [t("purchasing.fields.dueDate"), date(bill.dueDate)],
   ];
   const amounts = [
-    [t("purchasing.vendorBills.amounts.subtotal"), bill.totals.subtotalCents],
-    [t("purchasing.vendorBills.amounts.tax"), bill.totals.taxCents],
-    [t("purchasing.vendorBills.amounts.total"), bill.totals.totalCents],
-    [t("purchasing.vendorBills.amounts.paid"), bill.totals.paidCents],
+    ["subtotal", bill.totals.subtotalCents],
+    ["tax", bill.totals.taxCents],
+    ["total", bill.totals.totalCents],
+    ["paid", bill.totals.paidCents],
   ] as const;
 
   return createPortal(
     <article className="vendor-bill-print" lang={locale}>
       {(companyName || companyEmail || companyAddress) && (
-        <header>
+        <header className="vendor-bill-print__company">
           {companyName && <h1>{companyName}</h1>}
           {companyEmail && <p>{companyEmail}</p>}
           {companyAddress && <address>{companyAddress}</address>}
         </header>
       )}
 
-      <dl className="vendor-bill-print__details">
-        {fields.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="vendor-bill-print__summary">
+        <dl className="vendor-bill-print__supplier-name">
+          <dt>{t("purchasing.fields.supplier")}</dt>
+          <dd>{bill.supplierName ?? bill.supplierPartyId ?? "—"}</dd>
+        </dl>
+        <dl className="vendor-bill-print__metadata">
+          {fields.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
 
       {bill.lineItems.length > 0 && (
         <table>
@@ -89,9 +94,9 @@ export function VendorBillPrint({
       )}
 
       <dl className="vendor-bill-print__amounts">
-        {amounts.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
+        {amounts.map(([key, value]) => (
+          <div key={key} className={key === "total" ? "vendor-bill-print__total" : undefined}>
+            <dt>{t(`purchasing.vendorBills.amounts.${key}`)}</dt>
             <dd>{money(value)}</dd>
           </div>
         ))}
@@ -115,7 +120,7 @@ export function VendorBillPrint({
       )}
 
       {bill.notes && (
-        <section>
+        <section className="vendor-bill-print__notes-section">
           <h2>{t("common.notes")}</h2>
           <p className="vendor-bill-print__notes">{bill.notes}</p>
         </section>

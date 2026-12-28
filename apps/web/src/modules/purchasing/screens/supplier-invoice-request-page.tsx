@@ -194,6 +194,7 @@ function InvoiceForm({
       billDate: form.get("billDate"),
       dueDate: form.get("dueDate"),
       notes: form.get("notes"),
+      bankName: method === "IBAN" || method === "LOCAL" ? value("bankName") : undefined,
       details: {
         legalName: value("legalName"),
         billingAddress: value("billingAddress"),
