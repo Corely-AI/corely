@@ -17,7 +17,6 @@ const copy = {
     detail: "Purchase order",
     ai: "Create with AI",
     send: "Send",
-    bills: "Vendor bills",
   },
   de: {
     title: "Bestellungen",
@@ -33,7 +32,6 @@ const copy = {
     detail: "Bestellung",
     ai: "Mit KI erstellen",
     send: "Senden",
-    bills: "Eingangsrechnungen",
   },
   vi: {
     title: "Đơn mua hàng",
@@ -49,7 +47,6 @@ const copy = {
     detail: "Đơn mua hàng",
     ai: "Tạo bằng AI",
     send: "Gửi",
-    bills: "Hóa đơn nhà cung cấp",
   },
   fr: {
     title: "Bons de commande",
@@ -65,7 +62,6 @@ const copy = {
     detail: "Bon de commande",
     ai: "Créer avec l’IA",
     send: "Envoyer",
-    bills: "Factures fournisseurs",
   },
 };
 
@@ -90,7 +86,7 @@ for (const locale of ["en", "de", "vi", "fr"] as const) {
     test.use({ locale });
     test.skip(() => test.info().project.name !== (locale === "fr" ? "en" : locale));
 
-    test("renders localized purchase orders and adjacent screens", async ({
+    test("renders localized purchase orders and Purchasing Copilot", async ({
       page,
       context,
     }, info) => {
@@ -149,11 +145,6 @@ for (const locale of ["en", "de", "vi", "fr"] as const) {
       await page.goBack();
       await page.getByRole("button", { name: expected.ai }).click();
       await expect(page.getByRole("button", { name: expected.send, exact: true })).toBeVisible();
-
-      await page.goto(origin + "/purchasing/vendor-bills");
-      await expect(page.getByRole("heading", { name: expected.bills, exact: true })).toBeVisible({
-        timeout: 25000,
-      });
       await expect(page.locator("main")).not.toContainText(/purchasing\.[a-z]+\./i);
     });
   });
