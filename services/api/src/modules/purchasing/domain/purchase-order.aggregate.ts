@@ -130,8 +130,8 @@ export class PurchaseOrderAggregate {
 
   approve(number: string, approvedAt: Date, now: Date) {
     this.ensureDraft();
-    if (!this.lineItems.length || this.totals.totalCents <= 0) {
-      throw new Error("Purchase order must have at least one line item with total > 0");
+    if (!this.lineItems.length || this.totals.totalCents < 0) {
+      throw new Error("Purchase order must have at least one line item and a nonnegative total");
     }
     this.poNumber = number;
     this.status = "APPROVED";
