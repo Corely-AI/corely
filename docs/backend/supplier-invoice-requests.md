@@ -4,6 +4,8 @@ Open an approved purchase order in Purchasing. Select **Send invoice request** a
 
 The supplier opens a private link in the email. It expires after 14 days. The form prefills the supplier name and billing email, which the supplier can edit for this bill. The supplier adds their billing address, an optional VAT ID, invoice and due dates, optional service period, line items and any declared VAT. They attach the original invoice (PDF, JPEG, PNG or supported XML, up to 10 MiB) and supply payment instructions for an IBAN, local bank account or another method.
 
+Purchase order lines are suggestions. If an order line has no description, the form keeps its quantity and price and asks the supplier to enter a description before submitting.
+
 The buyer reviews the resulting draft and original under **Purchasing → Vendor bills**. **Export PDF** shows the buyer's company name, email and address from the workspace profile, followed by the bill, supplier submission and payment instructions. Supplier-declared VAT and totals remain visible alongside the recorded bill amounts. Finance reconciles any differences and independently verifies new or changed payment instructions before transferring funds outside Corely.
 
 For voided bills, the PDF omits payment instructions and the amount due. A supplier-submitted draft stays linked to the supplier and purchase order on the request. If another submission already won, the form tells the supplier when their changes were not saved.
