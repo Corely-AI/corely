@@ -71,9 +71,9 @@ export function SubmittedSupplierInvoice({
     <section className="space-y-3">
       <h2 className="font-semibold">{label("submittedTitle")}</h2>
       <dl className={listClass}>{renderFields(fields)}</dl>
+      {amountsDiffer && <p className="text-sm font-medium">{label("amountMismatch")}</p>}
       {showPayment && (
         <>
-          {amountsDiffer && <p className="text-sm font-medium">{label("amountMismatch")}</p>}
           <h3 className="font-medium">{label("paymentTitle")}</h3>
           <p className="text-sm">{label("verifyPayment")}</p>
           <dl className={listClass}>{renderFields(paymentFields)}</dl>

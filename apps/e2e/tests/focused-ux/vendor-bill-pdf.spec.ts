@@ -137,6 +137,8 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
   await page.pdf({ path: info.outputPath("vendor-bill.pdf"), format: "A4" });
   if (locale === "en") {
     bill.status = "VOID";
+    bill.totals.taxCents = 500;
+    bill.totals.totalCents += bill.totals.taxCents;
     await page.reload();
     await expect(printable.getByText(bill.billNumber!, { exact: true })).toBeVisible({
       timeout: 25_000,
@@ -144,6 +146,7 @@ test("exports the saved vendor bill without the Backoffice controls or unsaved e
     await expect(printable).not.toContainText("Amount due");
     await expect(printable).not.toContainText(/\bVoid\b/);
     await expect(printable).not.toContainText("Payment instructions");
+    await expect(printable).toContainText("The supplier's invoice total differs");
     await expect(printable).not.toContainText("00001234");
     await expect(printable).toContainText(bill.billNumber!);
     await page.pdf({ path: info.outputPath("void-vendor-bill.pdf"), format: "A4" });

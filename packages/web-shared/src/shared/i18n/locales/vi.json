@@ -5035,7 +5035,7 @@
         "reference": "Nội dung thanh toán (không bắt buộc)",
         "submittedTitle": "Thông tin nhà cung cấp đã gửi",
         "verifyPayment": "Xác minh hướng dẫn thanh toán mới hoặc đã thay đổi với nhà cung cấp trước khi thanh toán.",
-        "amountMismatch": "Tổng tiền trên hóa đơn khác với số tiền đã ghi nhận. Hãy đối chiếu trước khi thanh toán.",
+        "amountMismatch": "Tổng tiền trên hóa đơn khác với số tiền đã ghi nhận.",
         "to": "Đến",
         "linkExpiry": "Corely thêm liên kết riêng đến biểu mẫu, hết hạn sau 14 ngày.",
         "emailSubject": "Yêu cầu hóa đơn cho {{reference}}",

@@ -5024,7 +5024,7 @@
         "reference": "Verwendungszweck (optional)",
         "submittedTitle": "Angaben des Lieferanten",
         "verifyPayment": "Neue oder geänderte Zahlungsanweisungen vor der Zahlung beim Lieferanten verifizieren.",
-        "amountMismatch": "Der Rechnungsbetrag des Lieferanten weicht vom erfassten Betrag ab. Gleichen Sie die Beträge vor der Zahlung ab.",
+        "amountMismatch": "Der Rechnungsbetrag des Lieferanten weicht vom erfassten Betrag ab.",
         "to": "An",
         "linkExpiry": "Corely fügt einen privaten Link zum Formular hinzu, der nach 14 Tagen abläuft.",
         "emailSubject": "Rechnungsanfrage für {{reference}}",

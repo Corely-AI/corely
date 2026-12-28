@@ -5077,7 +5077,7 @@
         "reference": "Payment reference (optional)",
         "submittedTitle": "Supplier submission",
         "verifyPayment": "Verify new or changed payment instructions with the supplier before paying.",
-        "amountMismatch": "The supplier's invoice total differs from the recorded bill amount. Reconcile the amounts before paying.",
+        "amountMismatch": "The supplier's invoice total differs from the recorded bill amount.",
         "to": "To",
         "linkExpiry": "Corely adds a private form link that expires in 14 days.",
         "emailSubject": "Invoice request for {{reference}}",

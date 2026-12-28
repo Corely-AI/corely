@@ -54,10 +54,11 @@ export class PrismaSupplierInvoiceRequestRepository extends SupplierInvoiceReque
 
   async save(request: SupplierInvoiceRequest, tx: TransactionContext): Promise<void> {
     const { id, tenantId, workspaceId, purchaseOrderId, supplierPartyId, ...mutable } = request;
+    const confirmedDeliveryId = request.emailSubject ? request.deliveryId : null;
     await getPrismaClient(this.prisma, tx).supplierInvoiceRequest.upsert({
       where: { id, tenantId, workspaceId, purchaseOrderId, supplierPartyId },
-      create: request,
-      update: mutable,
+      create: { ...request, confirmedDeliveryId },
+      update: { ...mutable, confirmedDeliveryId },
     });
   }
 

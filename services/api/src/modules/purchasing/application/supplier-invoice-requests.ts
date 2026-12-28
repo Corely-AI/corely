@@ -39,6 +39,7 @@ import { validateVendorBillOriginal } from "./validate-vendor-bill-original";
 
 export const SUPPLIER_INVOICE_REQUESTED = "purchasing.supplier-invoice-requested.v1";
 export const COMPOSED_SUPPLIER_INVOICE_REQUESTED = "purchasing.supplier-invoice-requested.v2";
+export const SUPPLIER_INVOICE_UPLOAD_CLEANUP = "purchasing.supplier-invoice-upload-cleanup.v1";
 
 type WorkspaceScope = { tenantId: string; workspaceId: string };
 type Buyer = WorkspaceScope & { userId: string };
@@ -66,6 +67,8 @@ type Dependencies = {
 };
 
 const REQUEST_LIFETIME_MS = 14 * 24 * 60 * 60 * 1_000;
+const UPLOAD_LIFETIME_MS = 60 * 60 * 1_000;
+const UPLOAD_CLEANUP_DELAY_MS = 24 * 60 * 60 * 1_000;
 const INVALID_LINK = "This invoice request link is invalid, expired or unavailable.";
 const ORDER_STATUSES = new Set<PurchaseOrderStatus>([
   "APPROVED",
@@ -122,7 +125,7 @@ export class SupplierInvoiceRequests {
         ) {
           throw new ConflictException("Another invoice request already exists for this order.");
         }
-        return this.statusFor(buyer, existing, supplierEmail);
+        return this.statusFor(buyer, existing, supplierEmail, false, tx);
       }
       if (!supplierEmail) {
         throw new ConflictException(
@@ -175,7 +178,7 @@ export class SupplierInvoiceRequests {
         },
         tx
       );
-      return this.statusFor(buyer, request, supplierEmail);
+      return this.statusFor(buyer, request, supplierEmail, false, tx);
     });
   }
 
@@ -235,8 +238,12 @@ export class SupplierInvoiceRequests {
       billId: initialRequest.id,
     };
     const attemptId = original ? randomUUID() : undefined;
+    const uploadStartedAt = this.deps.clock.now().getTime();
     try {
-      const document = original ? await this.stageOriginal(owner, original, attemptId) : undefined;
+      const document =
+        original && attemptId
+          ? await this.stageOriginal(owner, original, attemptId, uploadStartedAt)
+          : undefined;
       return await this.deps.unitOfWork.withinTransaction(async (tx) => {
         await this.deps.requests.lockOrder(
           initialRequest.tenantId,
@@ -247,6 +254,9 @@ export class SupplierInvoiceRequests {
         const order = await this.requestOrder(request, tx);
         if (request.vendorBillId) {
           return completed(request);
+        }
+        if (document && this.deps.clock.now().getTime() >= uploadStartedAt + UPLOAD_LIFETIME_MS) {
+          throw new ConflictException("This invoice upload timed out. Please try again.");
         }
         const wholeDong =
           order.currency === "VND" &&
@@ -321,13 +331,36 @@ export class SupplierInvoiceRequests {
     }
   }
 
+  async cleanupUpload(
+    tenantId: string,
+    {
+      workspaceId,
+      requestId,
+      attemptId,
+    }: { workspaceId: string; requestId: string; attemptId: string }
+  ): Promise<void> {
+    await this.deps.documents.discardUnregisteredAttempt(
+      { tenantId, workspaceId, billId: requestId },
+      attemptId
+    );
+  }
+
   private async stageOriginal(
     owner: Parameters<VendorBillDocumentsPort["stage"]>[0],
     original: Parameters<VendorBillDocumentsPort["stage"]>[1],
-    attemptId: string | undefined
+    attemptId: string,
+    uploadStartedAt: number
   ) {
     try {
       const file = await validateVendorBillOriginal(original);
+      await this.deps.outbox.enqueue({
+        tenantId: owner.tenantId,
+        eventType: SUPPLIER_INVOICE_UPLOAD_CLEANUP,
+        payload: { workspaceId: owner.workspaceId, requestId: owner.billId, attemptId },
+        correlationId: attemptId,
+        availableAt: new Date(uploadStartedAt + UPLOAD_CLEANUP_DELAY_MS),
+        dispatch: "outbox-only",
+      });
       return await this.deps.documents.stage(owner, { ...file, bytes: original.bytes }, attemptId);
     } catch (error) {
       if (error instanceof ValidationError) {
@@ -384,7 +417,8 @@ export class SupplierInvoiceRequests {
     scope: WorkspaceScope,
     request: SupplierInvoiceRequest | null,
     supplierEmail: string | null,
-    canceled = false
+    canceled = false,
+    tx?: TransactionContext
   ): Promise<SupplierInvoiceRequestStatus> {
     if (!request) {
       return { request: null, supplierEmail, canRequest: Boolean(supplierEmail) };
@@ -401,7 +435,7 @@ export class SupplierInvoiceRequests {
       state = "EXPIRED";
     } else if (request.deliveredAt) {
       state = "SENT";
-    } else if (await this.deliveryNeedsRetry(request)) {
+    } else if (await this.deliveryNeedsRetry(request, tx)) {
       state = "DELIVERY_RETRY";
     }
     return {

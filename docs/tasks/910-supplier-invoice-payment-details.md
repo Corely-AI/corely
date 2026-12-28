@@ -15,7 +15,7 @@
 
 The migration adds nullable invitation copy, a vendor bill snapshot and a completion constraint for composed requests. Purchase order locking, request expiry, private Documents storage and the transactional submission audit are reused. Each upload attempt has its own storage prefix. Cleanup checks for a registered original before discarding an attempt. The snapshot is read only in the bill workspace and while the saved bill is linked to the submitting supplier.
 
-The composer uses a dedicated endpoint and versioned outbox event. The buyer can resend a composed invitation whose event failed under an older sender after the current API is restored. The migration enforces supplier and purchase-order provenance, and a submission fingerprint distinguishes the accepted evidence from a competing upload.
+The composer uses a dedicated endpoint and versioned outbox event. The buyer can resend a composed invitation whose event failed under an older sender after the current API is restored. The migration ties composed email copy to the confirmed delivery ID and enforces supplier and purchase-order provenance. A submission fingerprint distinguishes the accepted evidence from a competing upload. A delayed outbox job retries cleanup of unregistered upload attempts if immediate cleanup fails or the upload process exits.
 
 ## Verification
 
@@ -25,7 +25,7 @@ The composer uses a dedicated endpoint and versioned outbox event. The buyer can
 - Full API and web typechecks passed. Ten targeted Copilot tests and five supplier invoice integration tests passed. The integration suite verifies the completion constraint on a fresh Docker PostgreSQL database and isolates storage cleanup across concurrent attempts.
 - Nine Chromium checks passed against the Docker web app with mocked API transport. The buyer composer and supplier form were checked in English. PDF rendering was checked in English, German and Vietnamese. The supplier form was checked at 1440 × 900 and 390 × 844. The keyboard activates the composer and PDF export.
 - After the company header change, the Docker web build, web typecheck and all three PDF checks passed again. The tests verify the legal name, email and full address in the exported header.
-- The final Chromium checks cover refreshing a changed supplier email with the edited message intact and identify a voided bill in the PDF. Eight checks passed in the full run, and the English PDF check passed on its own after extending the cold-load assertion for the voided bill.
+- The Chromium checks cover refreshing a changed supplier email with the edited message intact. After removing the void label, all three PDF checks passed. The English check confirms that voided exports omit the label, the amount due and payment instructions.
 - Six supplier invoice integration tests passed on a new Docker PostgreSQL database with the updated migration, covering old sender recovery, overlapping submissions and the supplier binding.
 - Four neighboring invoice email integration tests passed on a separate disposable database after the same migration.
 - All nine Chromium checks passed in the follow-up run. The public form covered switching links during a pending upload and displaying a competing-submission result. The PDF checks verified the supplier binding and the omission of payment instructions and amount due on a voided bill.

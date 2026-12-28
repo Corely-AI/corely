@@ -14,6 +14,7 @@ import { SupplierInvoiceRequestedHandler } from "../../background/runtime/module
 import {
   SUPPLIER_INVOICE_REQUESTED,
   COMPOSED_SUPPLIER_INVOICE_REQUESTED,
+  SUPPLIER_INVOICE_UPLOAD_CLEANUP,
   SupplierInvoiceRequests,
 } from "../application/supplier-invoice-requests";
 import { PrismaSupplierInvoiceRequestRepository } from "../infrastructure/adapters/prisma-supplier-invoice-request.repository";
@@ -194,6 +195,12 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     });
     expect((await requests.status(buyer, order.id)).request?.state).toBe("DELIVERY_RETRY");
     await expect(requests.request(buyer, order.id)).rejects.toThrow("Use the invoice request form");
+    await expect(
+      prisma.supplierInvoiceRequest.update({
+        where: { purchaseOrderId: order.id },
+        data: { recipient: "replacement@example.com", deliveryId: randomUUID() },
+      })
+    ).rejects.toThrow("SupplierInvoiceRequest_confirmed_delivery_required");
     expect(
       await prisma.supplierInvoiceRequest.findUnique({
         where: { purchaseOrderId: order.id },
@@ -318,6 +325,21 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     expect(registerOriginal).toHaveBeenCalledTimes(1);
     expect(discardOriginal).toHaveBeenCalledTimes(2);
     expect(discardOriginal.mock.calls[0][1]).not.toBe(discardOriginal.mock.calls[1][1]);
+    const cleanupEvents = await prisma.outboxEvent.findMany({
+      where: { tenantId, eventType: SUPPLIER_INVOICE_UPLOAD_CLEANUP },
+    });
+    expect(cleanupEvents).toHaveLength(2);
+    const cleanup = new SupplierInvoiceRequestedHandler(requests, {
+      sendEmail,
+    }).uploadCleanupHandler();
+    for (const event of cleanupEvents) {
+      expect(event.availableAt.getTime()).toBe(now.getTime() + 24 * 60 * 60 * 1_000);
+      await cleanup.handle({ ...event, tenantId, payload: JSON.parse(event.payloadJson) });
+      expect(discardOriginal).toHaveBeenLastCalledWith(
+        { tenantId, workspaceId, billId: bill!.id },
+        event.correlationId
+      );
+    }
   });
 
   it("queues one email and turns concurrent submissions into one workspace-scoped draft", async () => {

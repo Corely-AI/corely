@@ -217,6 +217,7 @@ model SupplierInvoiceRequest {
   completedWithOriginal Boolean @default(false)
   emailSubject    String?
   emailMessage    String?
+  confirmedDeliveryId String? @db.Uuid
   id              String    @id @db.Uuid
   tenantId        String
   workspaceId     String

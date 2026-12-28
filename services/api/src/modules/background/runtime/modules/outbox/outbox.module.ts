@@ -301,6 +301,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           openBukBookingCreatedHandler,
           supplierInvoiceRequestedHandler,
           supplierInvoiceRequestedHandler.composedHandler(),
+          supplierInvoiceRequestedHandler.uploadCleanupHandler(),
           ...createSsoRecordedEventHandlers(),
           ...createEmployeeTaskEventHandlers(),
           ...createExpenseClaimEventHandlers(),

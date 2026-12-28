@@ -145,8 +145,12 @@ export class VendorBillAggregate {
     const origin = this.supplierInvoiceOrigin;
     if (
       origin &&
-      ((patch.supplierPartyId !== undefined && patch.supplierPartyId !== origin.supplierPartyId) ||
-        (patch.purchaseOrderId !== undefined && patch.purchaseOrderId !== origin.purchaseOrderId))
+      ((patch.supplierPartyId !== undefined &&
+        patch.supplierPartyId !== this.supplierPartyId &&
+        patch.supplierPartyId !== origin.supplierPartyId) ||
+        (patch.purchaseOrderId !== undefined &&
+          patch.purchaseOrderId !== this.purchaseOrderId &&
+          patch.purchaseOrderId !== origin.purchaseOrderId))
     ) {
       throw new ValidationError(
         "A supplier-submitted bill must stay linked to its supplier and purchase order."

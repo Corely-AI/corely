@@ -2,10 +2,13 @@ ALTER TABLE "commerce"."VendorBill" ADD COLUMN "supplierInvoiceDetails" JSONB;
 ALTER TABLE "commerce"."SupplierInvoiceRequest"
     ADD COLUMN "emailSubject" TEXT,
     ADD COLUMN "emailMessage" TEXT,
+    ADD COLUMN "confirmedDeliveryId" UUID,
     ADD COLUMN "submissionFingerprint" TEXT,
     ADD COLUMN "completedWithOriginal" BOOLEAN NOT NULL DEFAULT FALSE,
     ADD CONSTRAINT "SupplierInvoiceRequest_complete_submission_required"
-        CHECK ("emailSubject" IS NULL OR "vendorBillId" IS NULL OR "completedWithOriginal");
+        CHECK ("emailSubject" IS NULL OR "vendorBillId" IS NULL OR "completedWithOriginal"),
+    ADD CONSTRAINT "SupplierInvoiceRequest_confirmed_delivery_required"
+        CHECK ("emailSubject" IS NULL OR "confirmedDeliveryId" IS NOT DISTINCT FROM "deliveryId");
 
 CREATE FUNCTION "commerce"."preserve_supplier_invoice_origin"() RETURNS trigger
 LANGUAGE plpgsql AS $$
