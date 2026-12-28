@@ -263,7 +263,9 @@ function InvoiceForm({
       <fieldset disabled={pending} className="space-y-5">
         <SupplierBillingFields
           supplierName={review.supplierName}
+          billingAddress={review.billingAddress}
           billingEmail={review.billingEmail}
+          vatId={review.vatId}
         />
         <h2 className="font-semibold">{t("purchasing.supplierInvoice.details.invoiceTitle")}</h2>
         <div className="space-y-1">

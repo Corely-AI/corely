@@ -192,11 +192,20 @@ export class SupplierInvoiceRequests {
       request.tenantId,
       request.supplierPartyId
     );
+    const address = supplier?.billingAddress;
+    const locality = [address?.postalCode, address?.city].filter(Boolean).join(" ");
+    const billingAddress = [address?.line1, address?.line2, locality, address?.country]
+      .map((part) => part?.replace(/\s+/g, " ").trim())
+      .filter(Boolean)
+      .join(", ");
+    const vatId = supplier?.vatId?.trim();
     return {
       submitted: false,
       buyerName,
       orderReference: order.poNumber ?? order.id,
       currency: order.currency,
+      billingAddress: billingAddress && billingAddress.length <= 500 ? billingAddress : undefined,
+      vatId: vatId && vatId.length <= 60 ? vatId : undefined,
       billingEmail: request.recipient,
       supplierName: supplier?.displayName,
       lineItems: order.lineItems.slice(0, 100),
