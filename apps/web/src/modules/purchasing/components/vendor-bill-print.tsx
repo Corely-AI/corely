@@ -1,15 +1,16 @@
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import type { VendorBillDto } from "@corely/contracts";
+import type { VendorBillDto, WorkspaceDto } from "@corely/contracts";
 import { formatVendorBillMoney } from "../vendor-bill-money";
+import { SubmittedSupplierInvoice } from "./submitted-supplier-invoice";
 import "./vendor-bill-print.css";
 
 export function VendorBillPrint({
   bill,
-  workspaceName,
+  workspace,
 }: {
   bill: VendorBillDto;
-  workspaceName?: string;
+  workspace: Pick<WorkspaceDto, "name" | "legalName" | "email" | "address"> | null;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language;
@@ -18,6 +19,18 @@ export function VendorBillPrint({
   const date = (value: string | null) => (value ? dateFormatter.format(new Date(value)) : "—");
   const money = (value: number) =>
     formatVendorBillMoney(value, bill.currency, locale, bill.amountScale);
+  const companyName = workspace?.legalName?.trim() || workspace?.name;
+  const isVoid = bill.status === "VOID";
+  const companyEmail = workspace?.email?.trim();
+  const address = workspace?.address;
+  const companyAddress = [
+    address?.line1?.trim(),
+    address?.line2?.trim(),
+    [address?.postalCode?.trim(), address?.city?.trim()].filter(Boolean).join(" "),
+    address?.countryCode,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   const fields = [
     [t("purchasing.fields.billNumber"), bill.billNumber ?? "—"],
@@ -30,16 +43,17 @@ export function VendorBillPrint({
     [t("purchasing.vendorBills.amounts.tax"), bill.totals.taxCents],
     [t("purchasing.vendorBills.amounts.total"), bill.totals.totalCents],
     [t("purchasing.vendorBills.amounts.paid"), bill.totals.paidCents],
-    [t("purchasing.vendorBills.amounts.due"), bill.totals.dueCents],
   ] as const;
 
   return createPortal(
     <article className="vendor-bill-print" lang={locale}>
-      <header>
-        {workspaceName && <p>{workspaceName}</p>}
-        <h1>{t("purchasing.vendorBills.detailTitle")}</h1>
-        <p>{t(`purchasing.statuses.${bill.status.toLowerCase()}`)}</p>
-      </header>
+      {(companyName || companyEmail || companyAddress) && (
+        <header>
+          {companyName && <h1>{companyName}</h1>}
+          {companyEmail && <p>{companyEmail}</p>}
+          {companyAddress && <address>{companyAddress}</address>}
+        </header>
+      )}
 
       <dl className="vendor-bill-print__details">
         {fields.map(([label, value]) => (
@@ -81,7 +95,24 @@ export function VendorBillPrint({
             <dd>{money(value)}</dd>
           </div>
         ))}
+        {!isVoid && (
+          <div>
+            <dt>{t("purchasing.vendorBills.amounts.due")}</dt>
+            <dd>{money(bill.totals.dueCents)}</dd>
+          </div>
+        )}
       </dl>
+
+      {bill.supplierInvoiceDetails && (
+        <SubmittedSupplierInvoice
+          invoice={bill.supplierInvoiceDetails}
+          billTotal={bill.totals.totalCents}
+          billCurrency={bill.currency}
+          billAmountScale={bill.amountScale}
+          showPayment={!isVoid}
+          print
+        />
+      )}
 
       {bill.notes && (
         <section>

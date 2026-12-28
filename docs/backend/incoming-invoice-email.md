@@ -51,3 +51,5 @@ Corely accepts PDF, JPEG, and PNG attachments up to 10 MiB each, checks their fi
 An attachment is keyed by workspace, provider message ID, and provider attachment ID. Failed downloads or writes return a retryable webhook error after Corely attempts the remaining files. Replays preserve any drafts already imported or reviewed. Logs identify failed or rejected attachments by provider IDs and reason, without including the message or file contents.
 
 To pause intake for one workspace, disable it in workspace settings. To pause intake globally, disable the receiving webhook or remove `INVOICE_EMAIL_DOMAIN` from the API configuration. Existing drafts and originals remain available.
+
+For an approved purchase order, the [supplier invoice request](./supplier-invoice-requests.md) can also collect payment instructions for the vendor bill PDF.

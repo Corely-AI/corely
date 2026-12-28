@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { EnvService } from "@corely/config";
-import { DataModule } from "@corely/data";
+import { DataModule, OutboxRepository } from "@corely/data";
 import {
   AUDIT_PORT,
   OUTBOX_PORT,
@@ -13,6 +13,8 @@ import {
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { CLOCK_PORT_TOKEN } from "../../shared/ports/clock.port";
 import { AccountingApplication, AccountingModule } from "../accounting";
+import { DocumentsModule } from "../documents";
+import { VENDOR_BILL_DOCUMENTS, type VendorBillDocumentsPort } from "../documents/public";
 import { IdentityModule } from "../identity";
 import { PlatformModule } from "../platform";
 import { TenantEntitlementService } from "../platform/public";
@@ -22,7 +24,10 @@ import {
   ManageSupplierInvoiceRequestController,
   PublicSupplierInvoiceRequestController,
 } from "./adapters/http/supplier-invoice-request.controller";
-import { SupplierInvoiceRequests } from "./application/supplier-invoice-requests";
+import {
+  COMPOSED_SUPPLIER_INVOICE_REQUESTED,
+  SupplierInvoiceRequests,
+} from "./application/supplier-invoice-requests";
 import { resolveVietnameseSupplierLedger } from "./application/vietnamese-supplier-ledger-scope";
 import { PrismaSupplierInvoiceRequestRepository } from "./infrastructure/adapters/prisma-supplier-invoice-request.repository";
 import { PrismaSupplierQueryAdapter } from "./infrastructure/adapters/prisma-supplier-query.adapter";
@@ -33,6 +38,7 @@ import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-ven
     DataModule,
     KernelModule,
     AccountingModule,
+    DocumentsModule,
     IdentityModule,
     PlatformModule,
     WorkspacesModule,
@@ -48,11 +54,13 @@ import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-ven
         requests: PrismaSupplierInvoiceRequestRepository,
         suppliers: PrismaSupplierQueryAdapter,
         bills: PrismaVendorBillRepository,
+        documents: VendorBillDocumentsPort,
         workspaces: WorkspaceRepositoryPort,
         accounting: AccountingApplication,
         entitlements: TenantEntitlementService,
         unitOfWork: UnitOfWorkPort,
         outbox: OutboxPort,
+        outboxRepository: OutboxRepository,
         audit: AuditPort,
         clock: ClockPort,
         env: EnvService
@@ -60,7 +68,8 @@ import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-ven
         new SupplierInvoiceRequests({
           requests,
           suppliers,
-          createBill: (bill, tx) => bills.createSupplierInvoiceDraft(bill, tx),
+          createBill: (bill, tx, details) => bills.createSupplierInvoiceDraft(bill, tx, details),
+          documents,
           wholeDongForVnd: async (scope, tx) =>
             Boolean(
               await resolveVietnameseSupplierLedger(
@@ -81,6 +90,15 @@ import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-ven
           },
           unitOfWork,
           outbox,
+          composedDeliveryFailed: ({ tenantId, deliveryId }, tx) =>
+            outboxRepository.hasFailedEvent(
+              {
+                tenantId,
+                eventType: COMPOSED_SUPPLIER_INVOICE_REQUESTED,
+                correlationId: deliveryId,
+              },
+              tx
+            ),
           audit,
           clock,
           signingSecret: env.JWT_SECRET,
@@ -92,11 +110,13 @@ import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-ven
         PrismaSupplierInvoiceRequestRepository,
         PrismaSupplierQueryAdapter,
         PrismaVendorBillRepository,
+        VENDOR_BILL_DOCUMENTS,
         WORKSPACE_REPOSITORY_PORT,
         AccountingApplication,
         TenantEntitlementService,
         UNIT_OF_WORK,
         OUTBOX_PORT,
+        OutboxRepository,
         AUDIT_PORT,
         CLOCK_PORT_TOKEN,
         EnvService,

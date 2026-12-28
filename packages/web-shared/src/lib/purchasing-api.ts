@@ -20,6 +20,7 @@ import type {
   VendorBillMoneyBasis,
   InvoiceEmailSettings,
   SupplierInvoiceRequestStatus,
+  SendSupplierInvoiceRequestInput,
   VendorBillOriginal,
   VendorBillExportBatch,
   VendorBillSuggestions,
@@ -84,11 +85,12 @@ export class PurchasingApi {
 
   sendSupplierInvoiceRequest(
     orderId: string,
-    workspaceId: string
+    workspaceId: string,
+    input: SendSupplierInvoiceRequestInput
   ): Promise<SupplierInvoiceRequestStatus> {
     return apiClient.post(
-      `/purchasing/purchase-orders/${encodeURIComponent(orderId)}/invoice-request`,
-      undefined,
+      `/purchasing/purchase-orders/${encodeURIComponent(orderId)}/invoice-request/send`,
+      input,
       { headers: { "X-Workspace-Id": workspaceId }, workspaceScope: "none" }
     );
   }

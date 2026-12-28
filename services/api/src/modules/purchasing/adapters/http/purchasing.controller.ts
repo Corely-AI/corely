@@ -213,6 +213,7 @@ export class PurchasingController {
   }
 
   @Get("vendor-bills/:id")
+  @Header("Cache-Control", "private, no-store")
   @RequirePermission("purchasing.read")
   async getVendorBill(@Param("id") id: string, @Req() req: Request) {
     const input = GetVendorBillInputSchema.parse({ vendorBillId: id });

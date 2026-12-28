@@ -36,6 +36,10 @@
     margin: 1mm 0;
   }
 
+  .vendor-bill-print address {
+    font-style: normal;
+  }
+
   .vendor-bill-print h2,
   .vendor-bill-print caption {
     font-weight: 650;

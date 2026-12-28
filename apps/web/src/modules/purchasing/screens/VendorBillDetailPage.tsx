@@ -30,6 +30,7 @@ import { VendorBillSettlement } from "../components/vendor-bill-settlement";
 import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
 import { VendorBillPrint } from "../components/vendor-bill-print";
+import { SubmittedSupplierInvoice } from "../components/submitted-supplier-invoice";
 import { VendorBillReviewCard } from "../components/vendor-bill-review-card";
 import { VendorBillSuggestionsCard } from "../components/vendor-bill-suggestions-card";
 import {
@@ -90,7 +91,7 @@ export default function VendorBillDetailPage() {
   const { data: suppliers } = useQuery({
     queryKey: ["bill-draft-suppliers", activeWorkspaceId, supplierSearch],
     queryFn: () => purchasingApi.listSuppliers({ search: supplierSearch || undefined }),
-    enabled: Boolean(data?.sourceFilename && data.status === "DRAFT"),
+    enabled: Boolean(data?.sourceFilename && !data.supplierLocked && data.status === "DRAFT"),
   });
   const currencyCode = header.currency.trim().toUpperCase();
   const importedHeader = {
@@ -165,7 +166,14 @@ export default function VendorBillDetailPage() {
         lineItems: parsedLines,
       }),
     onSuccess: (bill) => {
-      queryClient.setQueryData(billQueryKey, bill);
+      queryClient.setQueryData(billQueryKey, {
+        ...bill,
+        supplierName:
+          bill.supplierName ??
+          (bill.supplierPartyId === data?.supplierPartyId ? data?.supplierName : undefined),
+        supplierInvoiceDetails:
+          bill.supplierPartyId === data?.supplierPartyId ? data?.supplierInvoiceDetails : undefined,
+      });
       void queryClient.invalidateQueries({ queryKey: ["vendorBills", activeWorkspaceId] });
     },
   });
@@ -199,7 +207,14 @@ export default function VendorBillDetailPage() {
   const post = useMutation({
     mutationFn: () => purchasingApi.postVendorBill(id || ""),
     onSuccess: (bill) => {
-      queryClient.setQueryData(billQueryKey, bill);
+      queryClient.setQueryData(billQueryKey, {
+        ...bill,
+        supplierName:
+          bill.supplierName ??
+          (bill.supplierPartyId === data?.supplierPartyId ? data?.supplierName : undefined),
+        supplierInvoiceDetails:
+          bill.supplierPartyId === data?.supplierPartyId ? data?.supplierInvoiceDetails : undefined,
+      });
       void queryClient.invalidateQueries({ queryKey: ["vendorBills", activeWorkspaceId] });
     },
   });
@@ -251,7 +266,7 @@ export default function VendorBillDetailPage() {
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
-      <VendorBillPrint bill={data} workspaceName={activeWorkspace?.name} />
+      <VendorBillPrint bill={data} workspace={activeWorkspace} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <Button
@@ -382,7 +397,7 @@ export default function VendorBillDetailPage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="bill-supplier">{t("purchasing.fields.supplier")}</Label>
-                {importedDraft ? (
+                {importedDraft && !data.supplierLocked ? (
                   <>
                     <Input
                       aria-label={t("purchasing.invoiceEmail.searchSuppliers")}
@@ -411,7 +426,11 @@ export default function VendorBillDetailPage() {
                     </select>
                   </>
                 ) : (
-                  <Input id="bill-supplier" value={header.supplierPartyId} disabled />
+                  <Input
+                    id="bill-supplier"
+                    value={data.supplierName ?? header.supplierPartyId}
+                    disabled
+                  />
                 )}
               </div>
               <div className="space-y-2">
@@ -488,6 +507,18 @@ export default function VendorBillDetailPage() {
               workspaceId={activeWorkspaceId}
               bill={data}
             />
+          )}
+          {data.supplierInvoiceDetails && (
+            <Card>
+              <CardContent className="pt-6">
+                <SubmittedSupplierInvoice
+                  invoice={data.supplierInvoiceDetails}
+                  billTotal={data.totals.totalCents}
+                  billCurrency={data.currency}
+                  billAmountScale={data.amountScale}
+                />
+              </CardContent>
+            </Card>
           )}
           {data.sourceFilename && (
             <Card className="order-1 lg:order-none">

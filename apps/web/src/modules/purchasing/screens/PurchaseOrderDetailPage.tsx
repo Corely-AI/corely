@@ -219,7 +219,12 @@ export default function PurchaseOrderDetailPage() {
         </Card>
 
         <div className="flex flex-col gap-4">
-          <SupplierInvoiceRequestCard orderId={data.id} orderStatus={data.status} />
+          <SupplierInvoiceRequestCard
+            key={data.id}
+            orderId={data.id}
+            orderStatus={data.status}
+            orderReference={data.poNumber ?? data.id}
+          />
           <Card>
             <CardContent className="p-6 space-y-3">
               <h2 className="text-lg font-semibold">

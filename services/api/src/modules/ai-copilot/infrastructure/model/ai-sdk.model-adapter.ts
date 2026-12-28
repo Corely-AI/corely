@@ -27,7 +27,7 @@ import {
   type PosVerticalId,
   type SurfaceId,
 } from "@corely/contracts";
-import { DeterministicLanguageModelV1 } from "./deterministic-model-registry";
+import { DeterministicLanguageModel } from "./deterministic-model-registry";
 
 const normalizePromptLanguage = (locale?: string): string => {
   const normalized = locale?.trim().toLowerCase();
@@ -154,7 +154,7 @@ export class AiSdkModelAdapter implements LanguageModelPort {
 
     let model;
     if (provider === "deterministic") {
-      model = new DeterministicLanguageModelV1(toolTenantId);
+      model = new DeterministicLanguageModel(toolTenantId);
     } else {
       model = provider === "anthropic" ? this.anthropic(modelId) : this.openai(modelId);
     }

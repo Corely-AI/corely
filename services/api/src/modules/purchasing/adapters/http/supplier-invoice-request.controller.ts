@@ -8,9 +8,17 @@ import {
   Param,
   Post,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
-import { SubmitSupplierInvoiceSchema, SupplierInvoiceAccessSchema } from "@corely/contracts";
+import { FileInterceptor } from "@nestjs/platform-express";
+import {
+  SendSupplierInvoiceRequestSchema,
+  SubmitSupplierInvoiceSchema,
+  SupplierInvoiceAccessSchema,
+} from "@corely/contracts";
+import { MAX_INBOUND_ATTACHMENT_BYTES } from "../../../../shared/inbound-email/receipt-attachment";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
 import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
 import { RequireWorkspaceCapability, WorkspaceCapabilityGuard } from "../../../platform";
@@ -40,8 +48,34 @@ export class ManageSupplierInvoiceRequestController {
   @Post()
   @Header("Cache-Control", "private, no-store")
   @RequirePermission("purchasing.write")
-  async send(@Req() req: ContextAwareRequest, @Param("orderId") orderId: string) {
-    return this.requests.request(await this.authorize(req), orderId);
+  async sendLegacy(
+    @Req() req: ContextAwareRequest,
+    @Param("orderId") orderId: string,
+    @Body() body: unknown
+  ) {
+    const buyer = await this.authorize(req);
+    if (body && (typeof body !== "object" || Array.isArray(body) || Object.keys(body).length > 0)) {
+      throw new BadRequestException(
+        "Use the invoice request form to confirm the recipient and email."
+      );
+    }
+    return this.requests.request(buyer, orderId);
+  }
+
+  @Post("send")
+  @Header("Cache-Control", "private, no-store")
+  @RequirePermission("purchasing.write")
+  async send(
+    @Req() req: ContextAwareRequest,
+    @Param("orderId") orderId: string,
+    @Body() body: unknown
+  ) {
+    const buyer = await this.authorize(req);
+    const input = SendSupplierInvoiceRequestSchema.safeParse(body);
+    if (!input.success) {
+      throw new BadRequestException("Check the invoice request email and try again.");
+    }
+    return this.requests.request(buyer, orderId, input.data);
   }
 
   private async authorize(req: ContextAwareRequest) {
@@ -79,11 +113,39 @@ export class PublicSupplierInvoiceRequestController {
   @Post("submit")
   @Header("Cache-Control", "private, no-store")
   @Header("Referrer-Policy", "no-referrer")
-  submit(@Body() body: unknown) {
-    const input = SubmitSupplierInvoiceSchema.safeParse(body);
+  @UseInterceptors(
+    FileInterceptor("file", {
+      limits: {
+        fileSize: MAX_INBOUND_ATTACHMENT_BYTES,
+        files: 1,
+        fields: 1,
+        fieldSize: 256 * 1024,
+      },
+    })
+  )
+  submit(
+    @Body() body: unknown,
+    @UploadedFile() file?: { originalname: string; mimetype: string; buffer: Buffer }
+  ) {
+    let payload: unknown = body;
+    if (body && typeof body === "object" && "invoice" in body && typeof body.invoice === "string") {
+      try {
+        payload = JSON.parse(body.invoice);
+      } catch {
+        throw new BadRequestException("Check the invoice details and try again.");
+      }
+    }
+    const input = SubmitSupplierInvoiceSchema.safeParse(payload);
     if (!input.success) {
       throw new BadRequestException("Check the invoice details and try again.");
     }
-    return this.requests.submit(input.data);
+    return this.requests.submit(
+      input.data,
+      file && {
+        filename: file.originalname,
+        contentType: file.mimetype,
+        bytes: file.buffer,
+      }
+    );
   }
 }

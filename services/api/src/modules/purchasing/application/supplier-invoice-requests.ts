@@ -1,10 +1,19 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { ConflictException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+  Logger,
+} from "@nestjs/common";
 import type {
   PurchaseOrderStatus,
+  SendSupplierInvoiceRequestInput,
+  SubmittedSupplierInvoice,
   SubmitSupplierInvoiceInput,
   SupplierInvoiceRequestStatus,
   SupplierInvoiceReview,
+  SupplierInvoiceSubmission,
 } from "@corely/contracts";
 import {
   parseLocalDate,
@@ -14,9 +23,11 @@ import {
   type OutboxPort,
   type TransactionContext,
   type UnitOfWorkPort,
+  ValidationError,
 } from "@corely/kernel";
 import { z } from "zod";
 import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
+import type { VendorBillDocumentsPort } from "../../documents/public";
 import type { SupplierQueryPort } from "./ports/supplier-query.port";
 import type {
   SupplierInvoiceOrder,
@@ -24,8 +35,11 @@ import type {
   SupplierInvoiceRequestRepository,
 } from "./ports/supplier-invoice-request.repository";
 import { buildLineItems } from "./use-cases/purchasing-bill.helpers";
+import { validateVendorBillOriginal } from "./validate-vendor-bill-original";
 
 export const SUPPLIER_INVOICE_REQUESTED = "purchasing.supplier-invoice-requested.v1";
+export const COMPOSED_SUPPLIER_INVOICE_REQUESTED = "purchasing.supplier-invoice-requested.v2";
+export const SUPPLIER_INVOICE_UPLOAD_CLEANUP = "purchasing.supplier-invoice-upload-cleanup.v1";
 
 type WorkspaceScope = { tenantId: string; workspaceId: string };
 type Buyer = WorkspaceScope & { userId: string };
@@ -33,10 +47,19 @@ type Dependencies = {
   requests: SupplierInvoiceRequestRepository;
   suppliers: SupplierQueryPort;
   workspaceName: (scope: WorkspaceScope) => Promise<string | null>;
-  createBill: (bill: VendorBillAggregate, tx: TransactionContext) => Promise<boolean>;
+  createBill: (
+    bill: VendorBillAggregate,
+    tx: TransactionContext,
+    details?: SubmittedSupplierInvoice
+  ) => Promise<boolean>;
+  documents: Pick<VendorBillDocumentsPort, "stage" | "register" | "discardUnregisteredAttempt">;
   wholeDongForVnd: (scope: WorkspaceScope, tx: TransactionContext) => Promise<boolean>;
   unitOfWork: UnitOfWorkPort;
   outbox: OutboxPort;
+  composedDeliveryFailed: (
+    request: SupplierInvoiceRequest,
+    tx?: TransactionContext
+  ) => Promise<boolean>;
   audit: AuditPort;
   clock: ClockPort;
   signingSecret: string | undefined;
@@ -44,6 +67,8 @@ type Dependencies = {
 };
 
 const REQUEST_LIFETIME_MS = 14 * 24 * 60 * 60 * 1_000;
+const UPLOAD_LIFETIME_MS = 60 * 60 * 1_000;
+const UPLOAD_CLEANUP_DELAY_MS = 24 * 60 * 60 * 1_000;
 const INVALID_LINK = "This invoice request link is invalid, expired or unavailable.";
 const ORDER_STATUSES = new Set<PurchaseOrderStatus>([
   "APPROVED",
@@ -56,6 +81,7 @@ const emailSchema = z.string().email();
 const requestIdSchema = z.string().uuid();
 
 export class SupplierInvoiceRequests {
+  private readonly logger = new Logger(SupplierInvoiceRequests.name);
   constructor(private readonly deps: Dependencies) {}
 
   async status(scope: WorkspaceScope, orderId: string): Promise<SupplierInvoiceRequestStatus> {
@@ -67,7 +93,11 @@ export class SupplierInvoiceRequests {
     return this.statusFor(scope, existing, supplierEmail, order.status === "CANCELED");
   }
 
-  async request(buyer: Buyer, orderId: string): Promise<SupplierInvoiceRequestStatus> {
+  async request(
+    buyer: Buyer,
+    orderId: string,
+    email?: SendSupplierInvoiceRequestInput
+  ): Promise<SupplierInvoiceRequestStatus> {
     this.signingKey();
     this.requestUrl();
     return this.deps.unitOfWork.withinTransaction(async (tx) => {
@@ -84,13 +114,30 @@ export class SupplierInvoiceRequests {
       const now = this.deps.clock.now();
       if (
         existing &&
-        (existing.vendorBillId || (existing.expiresAt > now && !existing.deliveryErrorAt))
+        (existing.vendorBillId ||
+          (existing.expiresAt > now && !(await this.deliveryNeedsRetry(existing, tx))))
       ) {
-        return this.statusFor(buyer, existing, supplierEmail);
+        if (
+          email &&
+          (existing.recipient !== email.recipient ||
+            existing.emailSubject !== email.subject ||
+            existing.emailMessage !== email.message)
+        ) {
+          throw new ConflictException("Another invoice request already exists for this order.");
+        }
+        return this.statusFor(buyer, existing, supplierEmail, false, tx);
       }
       if (!supplierEmail) {
         throw new ConflictException(
           "Add a valid email address to the supplier before requesting an invoice."
+        );
+      }
+      if (existing?.emailSubject && !email) {
+        throw new ConflictException("Use the invoice request form to send a new link.");
+      }
+      if (email && email.recipient !== supplierEmail) {
+        throw new ConflictException(
+          "The supplier email changed. Refresh the purchase order and try again."
         );
       }
 
@@ -102,6 +149,8 @@ export class SupplierInvoiceRequests {
         supplierPartyId: order.supplierPartyId,
         requestedBy: buyer.userId,
         recipient: supplierEmail,
+        emailSubject: email?.subject ?? null,
+        emailMessage: email?.message ?? null,
         deliveryId: randomUUID(),
         expiresAt: new Date(now.getTime() + REQUEST_LIFETIME_MS),
         deliveredAt: null,
@@ -112,8 +161,9 @@ export class SupplierInvoiceRequests {
       await this.deps.outbox.enqueue(
         {
           tenantId: buyer.tenantId,
-          eventType: SUPPLIER_INVOICE_REQUESTED,
+          eventType: email ? COMPOSED_SUPPLIER_INVOICE_REQUESTED : SUPPLIER_INVOICE_REQUESTED,
           payload: { requestId: request.id, deliveryId: request.deliveryId },
+          correlationId: email ? request.deliveryId : undefined,
         },
         tx
       );
@@ -128,7 +178,7 @@ export class SupplierInvoiceRequests {
         },
         tx
       );
-      return this.statusFor(buyer, request, supplierEmail);
+      return this.statusFor(buyer, request, supplierEmail, false, tx);
     });
   }
 
@@ -138,78 +188,186 @@ export class SupplierInvoiceRequests {
     if (request.vendorBillId) {
       return { submitted: true };
     }
+    const supplier = await this.deps.suppliers.getSupplierById(
+      request.tenantId,
+      request.supplierPartyId
+    );
     return {
       submitted: false,
       buyerName,
       orderReference: order.poNumber ?? order.id,
       currency: order.currency,
+      billingEmail: request.recipient,
+      supplierName: supplier?.displayName,
       lineItems: order.lineItems.slice(0, 100),
     };
   }
 
-  async submit(input: SubmitSupplierInvoiceInput): Promise<{ submitted: true }> {
-    const initialRequest = await this.authenticatedRequest(input.token);
-    await this.buyerName(initialRequest);
-    return this.deps.unitOfWork.withinTransaction(async (tx) => {
-      await this.deps.requests.lockOrder(
-        initialRequest.tenantId,
-        initialRequest.purchaseOrderId,
-        tx
-      );
-      const request = await this.authenticatedRequest(input.token, tx);
-      const order = await this.requestOrder(request, tx);
-      if (request.vendorBillId) {
-        return { submitted: true };
-      }
-
-      const wholeDong =
-        order.currency === "VND" &&
-        input.lineItems.every(({ unitCostCents }) => unitCostCents % 100 === 0) &&
-        (await this.deps.wholeDongForVnd(request, tx));
-      const lineItems = wholeDong
-        ? input.lineItems.map((line) => ({ ...line, unitCostCents: line.unitCostCents / 100 }))
-        : input.lineItems;
-      const bill = VendorBillAggregate.createDraft({
-        id: randomUUID(),
-        tenantId: request.tenantId,
-        workspaceId: request.workspaceId,
-        supplierPartyId: request.supplierPartyId,
-        purchaseOrderId: request.purchaseOrderId,
-        billNumber: input.billNumber,
-        billDate: parseLocalDate(input.billDate),
-        dueDate: parseLocalDate(input.dueDate),
-        currency: order.currency,
-        amountScale: wholeDong ? 0 : undefined,
-        notes: input.notes,
-        lineItems: buildLineItems({
-          idGenerator: { newId: randomUUID },
-          lineItems,
-        }),
-        now: this.deps.clock.now(),
-      });
-      if (!(await this.deps.createBill(bill, tx))) {
-        throw new ConflictException(
-          "An invoice with this number already exists. Contact the buyer."
-        );
-      }
-      await this.deps.requests.markSubmitted(request, bill.id, tx);
-      await this.deps.audit.log(
-        {
-          tenantId: request.tenantId,
-          userId: "system",
-          entityType: "VendorBill",
-          entityId: bill.id,
-          action: "purchasing.supplier-invoice.submitted",
-          metadata: {
-            workspaceId: request.workspaceId,
-            requestId: request.id,
-            requestedBy: request.requestedBy,
+  async submit(
+    input: SubmitSupplierInvoiceInput,
+    original?: { filename: string; contentType: string; bytes: Buffer }
+  ): Promise<SupplierInvoiceSubmission> {
+    const { token, ...invoice } = input;
+    const initialRequest = await this.authenticatedRequest(token);
+    await this.activeOrder(initialRequest);
+    const fingerprint = createHash("sha256")
+      .update(
+        JSON.stringify([
+          invoice,
+          original && {
+            filename: original.filename,
+            contentType: original.contentType,
+            checksum: createHash("sha256").update(original.bytes).digest("hex"),
           },
-        },
-        tx
-      );
-      return { submitted: true };
-    });
+        ])
+      )
+      .digest("hex");
+    const completed = (request: SupplierInvoiceRequest): SupplierInvoiceSubmission =>
+      request.submissionFingerprint === fingerprint
+        ? { submitted: true }
+        : { submitted: true, alreadySubmitted: true };
+    if (initialRequest.vendorBillId) {
+      return completed(initialRequest);
+    }
+    if (initialRequest.emailSubject && (!input.details || !original)) {
+      throw new BadRequestException("Enter supplier details and attach the original invoice.");
+    }
+    const owner = {
+      tenantId: initialRequest.tenantId,
+      workspaceId: initialRequest.workspaceId,
+      billId: initialRequest.id,
+    };
+    const attemptId = original ? randomUUID() : undefined;
+    const uploadStartedAt = this.deps.clock.now().getTime();
+    try {
+      const document =
+        original && attemptId
+          ? await this.stageOriginal(owner, original, attemptId, uploadStartedAt)
+          : undefined;
+      return await this.deps.unitOfWork.withinTransaction(async (tx) => {
+        await this.deps.requests.lockOrder(
+          initialRequest.tenantId,
+          initialRequest.purchaseOrderId,
+          tx
+        );
+        const request = await this.authenticatedRequest(token, tx);
+        const order = await this.requestOrder(request, tx);
+        if (request.vendorBillId) {
+          return completed(request);
+        }
+        if (document && this.deps.clock.now().getTime() >= uploadStartedAt + UPLOAD_LIFETIME_MS) {
+          throw new ConflictException("This invoice upload timed out. Please try again.");
+        }
+        const wholeDong =
+          order.currency === "VND" &&
+          input.lineItems.every(({ unitCostCents }) => unitCostCents % 100 === 0) &&
+          (await this.deps.wholeDongForVnd(request, tx));
+        const lineItems = wholeDong
+          ? input.lineItems.map((line) => ({ ...line, unitCostCents: line.unitCostCents / 100 }))
+          : input.lineItems;
+        const bill = VendorBillAggregate.createDraft({
+          id: owner.billId,
+          tenantId: request.tenantId,
+          workspaceId: request.workspaceId,
+          supplierPartyId: request.supplierPartyId,
+          purchaseOrderId: request.purchaseOrderId,
+          sourceFilename: document?.filename,
+          billNumber: input.billNumber,
+          billDate: parseLocalDate(input.billDate),
+          dueDate: parseLocalDate(input.dueDate),
+          currency: order.currency,
+          amountScale: wholeDong ? 0 : undefined,
+          notes: input.notes,
+          lineItems: buildLineItems({
+            idGenerator: { newId: randomUUID },
+            lineItems,
+          }),
+          now: this.deps.clock.now(),
+        });
+        const submittedDetails = input.details && {
+          details: input.details,
+          supplierPartyId: request.supplierPartyId,
+          currency: order.currency,
+          netCents: bill.totals.subtotalCents * (wholeDong ? 100 : 1),
+        };
+        if (!(await this.deps.createBill(bill, tx, submittedDetails))) {
+          throw new ConflictException(
+            "An invoice with this number already exists. Contact the buyer."
+          );
+        }
+        if (document) {
+          await this.deps.documents.register(owner, document, tx);
+        }
+        await this.deps.requests.markSubmitted(
+          request,
+          bill.id,
+          Boolean(document && submittedDetails),
+          fingerprint,
+          tx
+        );
+        await this.deps.audit.log(
+          {
+            tenantId: request.tenantId,
+            userId: "system",
+            entityType: "VendorBill",
+            entityId: bill.id,
+            action: "purchasing.supplier-invoice.submitted",
+            metadata: {
+              workspaceId: request.workspaceId,
+              requestId: request.id,
+              requestedBy: request.requestedBy,
+            },
+          },
+          tx
+        );
+        return { submitted: true };
+      });
+    } finally {
+      if (attemptId) {
+        await this.deps.documents.discardUnregisteredAttempt(owner, attemptId).catch(() => {
+          this.logger.warn("Could not clean up an unregistered supplier invoice upload");
+        });
+      }
+    }
+  }
+
+  async cleanupUpload(
+    tenantId: string,
+    {
+      workspaceId,
+      requestId,
+      attemptId,
+    }: { workspaceId: string; requestId: string; attemptId: string }
+  ): Promise<void> {
+    await this.deps.documents.discardUnregisteredAttempt(
+      { tenantId, workspaceId, billId: requestId },
+      attemptId
+    );
+  }
+
+  private async stageOriginal(
+    owner: Parameters<VendorBillDocumentsPort["stage"]>[0],
+    original: Parameters<VendorBillDocumentsPort["stage"]>[1],
+    attemptId: string,
+    uploadStartedAt: number
+  ) {
+    try {
+      const file = await validateVendorBillOriginal(original);
+      await this.deps.outbox.enqueue({
+        tenantId: owner.tenantId,
+        eventType: SUPPLIER_INVOICE_UPLOAD_CLEANUP,
+        payload: { workspaceId: owner.workspaceId, requestId: owner.billId, attemptId },
+        correlationId: attemptId,
+        availableAt: new Date(uploadStartedAt + UPLOAD_CLEANUP_DELAY_MS),
+        dispatch: "outbox-only",
+      });
+      return await this.deps.documents.stage(owner, { ...file, bytes: original.bytes }, attemptId);
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
   }
 
   async deliver(
@@ -236,9 +394,10 @@ export class SupplierInvoiceRequests {
         tenantId,
         to: [request.recipient],
         idempotencyKey: request.deliveryId,
-        subject: "Invoice requested",
+        subject: request.emailSubject ?? "Invoice requested",
         text: [
-          `${buyerName} has requested your invoice for purchase order ${order.poNumber ?? order.id}.`,
+          request.emailMessage ??
+            `${buyerName} has requested your invoice for purchase order ${order.poNumber ?? order.id}.`,
           "Open your private sign-in link to review the order and submit the invoice:",
           link.href,
           "The link expires in 14 days. Anyone with this link can access the request.",
@@ -254,12 +413,13 @@ export class SupplierInvoiceRequests {
     await this.deps.requests.recordDelivery(request, "sent", this.deps.clock.now());
   }
 
-  private statusFor(
+  private async statusFor(
     scope: WorkspaceScope,
     request: SupplierInvoiceRequest | null,
     supplierEmail: string | null,
-    canceled = false
-  ): SupplierInvoiceRequestStatus {
+    canceled = false,
+    tx?: TransactionContext
+  ): Promise<SupplierInvoiceRequestStatus> {
     if (!request) {
       return { request: null, supplierEmail, canRequest: Boolean(supplierEmail) };
     }
@@ -275,7 +435,7 @@ export class SupplierInvoiceRequests {
       state = "EXPIRED";
     } else if (request.deliveredAt) {
       state = "SENT";
-    } else if (request.deliveryErrorAt) {
+    } else if (await this.deliveryNeedsRetry(request, tx)) {
       state = "DELIVERY_RETRY";
     }
     return {
@@ -288,6 +448,14 @@ export class SupplierInvoiceRequests {
         vendorBillId: request.vendorBillId,
       },
     };
+  }
+
+  private async deliveryNeedsRetry(request: SupplierInvoiceRequest, tx?: TransactionContext) {
+    return Boolean(
+      !request.deliveredAt &&
+      (request.deliveryErrorAt ||
+        (request.emailSubject && (await this.deps.composedDeliveryFailed(request, tx))))
+    );
   }
 
   private inWorkspace(request: SupplierInvoiceRequest, scope: WorkspaceScope): boolean {
