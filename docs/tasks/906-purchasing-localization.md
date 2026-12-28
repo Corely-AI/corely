@@ -1,6 +1,6 @@
 # 906 Purchasing localization
 
-[Issue #906](https://github.com/Corely-AI/corely/issues/906) tracks the Backoffice fix on `906-purchasing-localization`, based on `development`.
+[Issue #906](https://github.com/Corely-AI/corely/issues/906) tracks the Backoffice fix on `906-purchasing-localization`, based on `development`. [Draft PR #908](https://github.com/Corely-AI/corely/pull/908) contains the implementation and evidence.
 
 The shared catalogs lacked the purchase-order list and create copy. Both purchasing lists referenced a missing total key, the purchase-order row menu referenced a missing receiving action, and Purchasing Copilot referenced missing action keys. Seven locales also fell back to English for much of the existing vendor-bill and supplier-invoice workflow.
 
@@ -11,7 +11,8 @@ The fix uses the shared Purchasing catalogs for all ten supported languages. The
 - Catalog check resolved 251 literal Purchasing screen keys with English fallback disabled in all ten locales. It also checked the complete Purchasing sections for key and interpolation-placeholder parity, including the export batch labels.
 - Web typecheck and targeted Prettier checks passed.
 - Targeted ESLint completed with zero errors and the existing hook dependency warning in the purchase-order form.
-- The focused Playwright spec uses synthetic workspace and Purchasing API responses. No bill, payment, invoice request, or AI operation is sent to a live service.
+- The focused Playwright spec passed on the Docker-hosted Backoffice in English, German, Vietnamese, and French. The run exercises the purchase-order list, create form, keyboard action menu, order detail, and Copilot entry point with synthetic API responses. Eight duplicate project and locale combinations were skipped by design.
+- The neighboring vendor-bill import spec passed in English, German, and Vietnamese on the local Vite server.
 
 ## Rendered evidence
 
