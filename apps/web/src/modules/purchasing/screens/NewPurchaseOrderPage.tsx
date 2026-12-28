@@ -84,7 +84,7 @@ export default function NewPurchaseOrderPage() {
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"
@@ -93,7 +93,7 @@ export default function NewPurchaseOrderPage() {
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
-          <h1 className="text-h1 text-foreground">{t("purchasing.purchaseOrders.newTitle")}</h1>
+          <h1 className="text-h1 text-foreground">{t("purchasing.purchaseOrders.new")}</h1>
         </div>
         <Button variant="outline" onClick={() => navigate("/purchasing/purchase-orders")}>
           {t("common.cancel")}
@@ -146,24 +146,24 @@ export default function NewPurchaseOrderPage() {
             </div>
 
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <Label>{t("purchasing.fields.lineItems")}</Label>
                 <Button variant="outline" size="sm" onClick={addLineItem}>
                   <Plus className="h-4 w-4" />
-                  {t("purchasing.lineItems.add")}
+                  {t("purchasing.invoiceEmail.addLine")}
                 </Button>
               </div>
               {lineItems.map((item, index) => (
-                <div key={index} className="grid grid-cols-12 gap-3 items-end">
-                  <div className="col-span-6">
+                <div key={index} className="grid grid-cols-1 gap-3 items-end sm:grid-cols-12">
+                  <div className="sm:col-span-5">
                     <Label>{t("common.description")}</Label>
                     <Input
                       value={item.description}
                       onChange={(event) => updateLineItem(index, "description", event.target.value)}
                     />
                   </div>
-                  <div className="col-span-2">
-                    <Label>{t("purchasing.lineItems.quantity")}</Label>
+                  <div className="sm:col-span-2">
+                    <Label>{t("purchasing.invoiceEmail.lineQuantity")}</Label>
                     <Input
                       type="number"
                       min="1"
@@ -173,8 +173,8 @@ export default function NewPurchaseOrderPage() {
                       }
                     />
                   </div>
-                  <div className="col-span-3">
-                    <Label>{t("purchasing.lineItems.unitCostCents")}</Label>
+                  <div className="sm:col-span-4">
+                    <Label>{t("purchasing.invoiceEmail.lineUnitCents")}</Label>
                     <Input
                       type="number"
                       min="0"
@@ -184,7 +184,7 @@ export default function NewPurchaseOrderPage() {
                       }
                     />
                   </div>
-                  <div className="col-span-1 flex justify-end">
+                  <div className="flex justify-end sm:col-span-1">
                     <Button variant="ghost" size="icon" onClick={() => removeLineItem(index)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -198,8 +198,12 @@ export default function NewPurchaseOrderPage() {
         <div className="flex flex-col gap-4">
           <Card>
             <CardContent className="p-6 space-y-4">
-              <h2 className="text-lg font-semibold">{t("purchasing.review.title")}</h2>
-              <p className="text-sm text-muted-foreground">{t("purchasing.review.description")}</p>
+              <h2 className="text-lg font-semibold">
+                {t("purchasing.purchaseOrders.review.title")}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {t("purchasing.purchaseOrders.review.description")}
+              </p>
               <Button
                 variant="accent"
                 className="w-full"
@@ -207,8 +211,8 @@ export default function NewPurchaseOrderPage() {
                 disabled={!supplierPartyId || createMutation.isPending}
               >
                 {createMutation.isPending
-                  ? t("purchasing.review.creating")
-                  : t("purchasing.review.createDraft")}
+                  ? t("purchasing.purchaseOrders.review.creating")
+                  : t("purchasing.purchaseOrders.review.createDraft")}
               </Button>
             </CardContent>
           </Card>

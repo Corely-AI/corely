@@ -5037,7 +5037,21 @@
       }
     },
     "purchaseOrders": {
-      "detailTitle": "Bestellung"
+      "detailTitle": "Bestellung",
+      "title": "Bestellungen",
+      "new": "Neue Bestellung",
+      "aiCreate": "Mit KI erstellen",
+      "emptyTitle": "Keine Bestellungen",
+      "emptyDescription": "Erstellen Sie eine Bestellung, um zu beginnen.",
+      "columns": {
+        "number": "Bestellnummer"
+      },
+      "review": {
+        "title": "Prüfen",
+        "description": "Prüfen Sie die Bestelldaten, bevor Sie den Entwurf erstellen.",
+        "creating": "Entwurf wird erstellt…",
+        "createDraft": "Entwurf erstellen"
+      }
     },
     "vendorBills": {
       "amounts": {
@@ -5283,7 +5297,11 @@
       "promptBillLabel": "Rechnung extrahieren",
       "promptPo": "Erstellen Sie einen Bestellentwurf für 50 Laptops von Dell",
       "promptPoLabel": "Bestellung entwerfen",
-      "placeholder": "Fragen Sie den Einkaufsassistenten alles..."
+      "placeholder": "Fragen Sie den Einkaufsassistenten alles...",
+      "apply": "Anwenden",
+      "allow": "Erlauben",
+      "deny": "Ablehnen",
+      "send": "Senden"
     }
   },
   "workspace": {
