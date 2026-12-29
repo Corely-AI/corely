@@ -22,7 +22,7 @@ import { CustomAttributesSection } from "@corely/web-shared/shared/custom-attrib
 import {
   EMAILED_EXPENSE_PREFIX,
   FINANCE_MANUAL_EXPENSE_PREFIX,
-  type FinanceDocumentDetail,
+  FinanceDocumentDetailSchema,
   type ExpenseDeductibilityResult,
 } from "@corely/contracts";
 
@@ -120,11 +120,17 @@ export const ExpenseDetailPage = ({
       : undefined;
   const manualReceipts = useQuery({
     queryKey: ["expense-linked-receipts", workspaceId, manualReceiptId],
-    queryFn: () =>
-      apiClient.get<FinanceDocumentDetail>(
-        `/finance/documents/expense/${encodeURIComponent(manualReceiptId ?? "")}`,
-        { workspaceId }
-      ),
+    queryFn: async () => {
+      if (!workspaceId || !manualReceiptId) {
+        throw new Error(t("common.error"));
+      }
+      const result = await apiClient.request(
+        `/finance/documents/expense/${encodeURIComponent(manualReceiptId)}`,
+        { headers: { "X-Workspace-Id": workspaceId } },
+        { workspaceScope: "none" }
+      );
+      return FinanceDocumentDetailSchema.parse(result);
+    },
     enabled: Boolean(
       workspaceId && manualReceiptId && hasPermission(effective.data?.permissions, "documents.read")
     ),
