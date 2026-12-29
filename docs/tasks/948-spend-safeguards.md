@@ -19,7 +19,15 @@ Docker PostgreSQL at the ticket-specific loopback port applied all 38 baseline m
 
 - The 44-test focused API run passed. The Docker-backed integration suite verified concurrent approval/submission for the same original, legacy hash lookup, workspace isolation, rejection of stale clearance after a changed beneficiary, reopened claims with active reimbursements, and replay of the same clearance without another audit action.
 - Matcher and claim regression tests covered same-file and plausible matches, re-encoded evidence, repeats, and exact conversion across amount scales.
-- UI verification uses the rendered Backoffice and synthetic API responses. The browser test exercises unavailability, retry, a blocked approval, and reason-based clearance on desktop and phone.
+- The API package typecheck, architecture check, and targeted ESLint completed. ESLint reported no errors.
+- Two Playwright cases passed on the Docker-hosted Backoffice with synthetic authentication and finance API responses. Both tested unavailability, retry, a blocked approval, and reason-based clearance. The desktop case was rerun after improving the hold panel's text contrast.
+
+## UI evidence
+
+The vendor bill detail review was exercised in English at 1440 × 900 and Vietnamese at 390 × 844. On both viewports the test checked that the page fits horizontally, a hold disables approval, and a documented clearance enables it.
+
+- Desktop [held](948-assets/desktop-held.png) and [cleared](948-assets/desktop-cleared.png)
+- Phone [held](948-assets/phone-held.png) and [cleared](948-assets/phone-cleared.png)
 
 ## Rollback
 

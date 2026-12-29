@@ -49,7 +49,7 @@ export function SpendSafetyPanel({ query, clear }: ReturnType<typeof useSpendSaf
   if (query.isError) {
     return (
       <Alert variant="destructive">
-        <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+        <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-foreground">
           {t("spendSafety.unavailable")}
           <Button type="button" size="sm" variant="outline" onClick={() => void query.refetch()}>
             {t("spendSafety.retry")}
@@ -64,7 +64,7 @@ export function SpendSafetyPanel({ query, clear }: ReturnType<typeof useSpendSaf
   const { status, canClear, revision, reasons, clearance } = query.data;
   return (
     <Alert variant={status === "HELD" ? "destructive" : "default"}>
-      <AlertDescription className="space-y-3 break-words">
+      <AlertDescription className="space-y-3 break-words text-foreground">
         <p className="font-semibold">
           {t(status === "HELD" ? "spendSafety.held" : "spendSafety.cleared")}
         </p>
