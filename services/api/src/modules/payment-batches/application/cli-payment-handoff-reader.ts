@@ -4,7 +4,7 @@ import type { z } from "zod";
 
 type View = z.infer<typeof CliPaymentBatchDetailSchema>;
 
-export const CLI_PAYMENT_HANDOFF_READER = Symbol("CLI_PAYMENT_HANDOFF_READER");
+export { CLI_PAYMENT_HANDOFF_READER } from "./cli-payment-handoff-reader.token";
 
 /** Optional native approval/handoff read. The caller has already authorized the same batch. */
 export interface CliPaymentHandoffReader {

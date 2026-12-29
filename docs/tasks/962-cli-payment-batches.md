@@ -5,6 +5,8 @@
 
 The CLI lists and previews existing native batches, prepares drafts from an explicitly reviewed selection, and records evidence of completed external payments. CLI ingress and session opt-in expose only batch list, get, draft preview, draft create, and evidence confirmation. Corely checks the same ownership, workspace, app, and role rules as Backoffice. A response separates accepted items, unresolved items, and stale revisions. Unknown outcomes can be recovered using the same key and original request. Review decisions, internal requests and messages stay in authorized Backoffice actions.
 
+When the [native handoff PR #976](https://github.com/Corely-AI/corely/pull/976) shares the integration base, the CLI reads the approval and delivery status from the owning records. The API response projection keeps reviewer identity, delivery recipients and decision notes private.
+
 ## Verification
 
 - 58 CLI tests passed, including legacy expense receipt commands and checks for safe diagnostics, explicit confirmation, mixed currency, and disabled automatic write retries.

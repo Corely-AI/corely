@@ -50,6 +50,10 @@ import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import { PaymentBatchService } from "../application/payment-batch.service";
 import { ExtPaymentBatchStore } from "../infrastructure/ext-payment-batch.store";
 import { CliPaymentBatchController } from "../adapters/http/cli-payment-batch.controller";
+import {
+  CLI_PAYMENT_HANDOFF_READER,
+  type CliPaymentHandoffReader,
+} from "../application/cli-payment-handoff-reader";
 import { PaymentReconciliationController } from "../reconciliation/payment-reconciliation.controller";
 import { PaymentReconciliationService } from "../reconciliation/payment-reconciliation.service";
 import { PaymentBatchHandoffDeliveredHandler } from "../reconciliation/payment-batch-handoff-delivered.handler";
@@ -82,6 +86,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
   let batchService: PaymentBatchService;
   let delivery: PaymentBatchHandoffDeliveredHandler;
   let record: RecordBillPaymentUseCase;
+  let handoff: ReturnType<typeof mock<CliPaymentHandoffReader>>;
 
   beforeEach(async () => {
     f = await createClaimFixture();
@@ -203,6 +208,8 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
     const crypto = mock<SsoCryptoPort>();
     crypto.equal.mockImplementation((left, right) => left === right);
     const sessions = mock<SsoSessionService>();
+    handoff = mock<CliPaymentHandoffReader>();
+    handoff.read.mockResolvedValue(null);
     sessions.authenticateCli.mockImplementation(async (handle) => {
       if (handle !== cliHandle) {
         throw new UnauthorizedException();
@@ -223,6 +230,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
       providers: [
         { provide: PaymentReconciliationService, useValue: service },
         { provide: PaymentBatchService, useValue: batchService },
+        { provide: CLI_PAYMENT_HANDOFF_READER, useValue: handoff },
         { provide: SsoSessionService, useValue: sessions },
         { provide: SsoHttpSecurity, useValue: new SsoHttpSecurity(registrations, crypto) },
         {
@@ -470,6 +478,16 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
       review: { status: "UNAVAILABLE" },
       delivery: { status: "UNAVAILABLE", deliveredAt: null },
     });
+    const privateHandoff = {
+      review: { status: "APPROVED" as const, reviewer: "PRIVATE-REVIEWER" },
+      delivery: { status: "FAILED" as const, deliveredAt: null, recipient: "PRIVATE-RECIPIENT" },
+    };
+    handoff.read.mockResolvedValueOnce(privateHandoff);
+    const projected = await server.get(`${cli}/${id}`).set(headers);
+    expect(projected.status).toBe(200);
+    expect(projected.body.review).toEqual({ status: "APPROVED" });
+    expect(projected.body.delivery).toEqual({ status: "FAILED", deliveredAt: null });
+    expect(handoff.read).toHaveBeenLastCalledWith(id, version, expect.objectContaining(actor));
     expect(
       (await server.get(`${cli}/${id}`).set({ ...headers, "x-workspace-id": other.workspaceId }))
         .status
