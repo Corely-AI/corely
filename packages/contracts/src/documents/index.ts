@@ -9,3 +9,5 @@ export * from "./list-linked-documents.schema";
 export * from "./unlink-document.schema";
 export * from "./request-invoice-pdf.schema";
 export * from "./upload-file.schema";
+export * from "./finance-document-file.schema";
+export * from "./finance-document.schema";

@@ -1,0 +1,50 @@
+import { z } from "zod";
+import { FinanceDocumentFileSchema } from "./finance-document-file.schema";
+export {
+  FinanceDocumentFileSchema,
+  type FinanceDocumentFile,
+} from "./finance-document-file.schema";
+
+export const FinanceDocumentSourceSchema = z.enum(["supplier", "expense", "claim", "invoice"]);
+export type FinanceDocumentSource = z.infer<typeof FinanceDocumentSourceSchema>;
+
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const token = z.string().trim().min(1).max(200);
+export const FinanceDocumentListQuerySchema = z
+  .object({
+    source: FinanceDocumentSourceSchema.default("supplier"),
+    search: z.string().trim().max(120).optional(),
+    supplierId: token.optional(),
+    category: token.optional(),
+    from: date.optional(),
+    to: date.optional(),
+    audience: z.enum(["mine", "review", "bookkeeping"]).default("mine"),
+    cursor: z.string().max(500).optional(),
+    pageSize: z.coerce.number().int().min(1).max(25).default(15),
+  })
+  .strict()
+  .refine(({ from, to }) => !from || !to || from <= to, "The end date must follow the start date");
+export type FinanceDocumentListQuery = z.infer<typeof FinanceDocumentListQuerySchema>;
+
+export const FinanceDocumentItemSchema = z.object({
+  id: token,
+  recordId: token,
+  reference: z.string(),
+  title: z.string(),
+  counterparty: z.string().nullable(),
+  category: z.string(),
+  date: date,
+});
+export const FinanceDocumentListSchema = z.object({
+  items: z.array(FinanceDocumentItemSchema),
+  nextCursor: z.string().nullable(),
+});
+export const FinanceDocumentDetailSchema = z.object({
+  item: FinanceDocumentItemSchema,
+  files: z.array(FinanceDocumentFileSchema),
+  paymentPdfs: z.array(z.object({ id: token, paidOn: date, reversed: z.boolean() })),
+});
+export const FinanceDocumentDownloadSchema = z.object({ url: z.string().url() });
+export type FinanceDocumentItem = z.infer<typeof FinanceDocumentItemSchema>;
+export type FinanceDocumentList = z.infer<typeof FinanceDocumentListSchema>;
+export type FinanceDocumentDetail = z.infer<typeof FinanceDocumentDetailSchema>;

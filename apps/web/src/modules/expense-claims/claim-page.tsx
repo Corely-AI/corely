@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import type { ExpenseClaim } from "@corely/contracts";
 import { Button, Card, CardContent, CardHeader, CardTitle, LoadingSkeleton } from "@corely/ui";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
@@ -32,6 +33,7 @@ type ClaimSectionProps = {
 export function ClaimPage() {
   const { id } = useParams<{ id?: string }>();
   const { copy, locale } = useClaimsCopy();
+  const { t } = useTranslation();
   const { client, loading, queryKey } = useClaimsScope();
   const { activeWorkspace } = useWorkspace();
   const queryClient = useQueryClient();
@@ -111,6 +113,17 @@ export function ClaimPage() {
                 }}
                 copy={copy}
               />
+              {(claim.receipts.length > 0 ||
+                claim.submissions.some(({ receipts }) => receipts.length > 0) ||
+                Boolean(claim.bookkeeping?.reimbursements.length)) && (
+                <Button asChild variant="outline">
+                  <Link
+                    to={`/finance/documents?source=claim&recordId=${encodeURIComponent(claim.id)}`}
+                  >
+                    {t("financeDocuments.title")}
+                  </Link>
+                </Button>
+              )}
               {claim.actions.canRecall && client && (
                 <Button
                   variant="outline"

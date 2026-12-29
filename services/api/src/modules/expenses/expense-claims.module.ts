@@ -60,5 +60,6 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     { provide: ReceiptReaderPort, useClass: AiSdkReceiptReader },
     { provide: ExpenseClaimRepository, useClass: ExtExpenseClaimRepository },
   ],
+  exports: [ExpenseClaimsUseCase],
 })
 export class ExpenseClaimsModule {}

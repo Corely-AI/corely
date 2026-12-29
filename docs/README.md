@@ -115,6 +115,7 @@ Backend specific documentation.
 - [Working-time period review and export verification](./tasks/341-time-period-export.md)
 - [Appointment invoice drafts](./backend/appointment-invoice-drafts.md) — reviewed billing from OpenBuk appointments
 - [Expense claims](./backend/expense-claims.md) — employee claims, original receipts, immutable submissions, access and storage
+- [Finance documents](./backend/finance-documents.md) — native originals, payment evidence and document revisions
 - [Employee claim capture verification](./tasks/342-employee-claim-capture.md)
 - [Claim review routing verification](./tasks/343-claim-review-routing.md)
 - [Claim reimbursement and export verification](./tasks/344-claim-reimbursement-export.md)

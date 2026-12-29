@@ -1,9 +1,10 @@
+import { OBJECT_STORAGE_PORT } from "@corely/kernel";
 import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { getPrismaClient, PrismaService } from "@corely/data";
 import type { ObjectStoragePort, TransactionContext } from "@corely/kernel";
-import { GcsObjectStorageAdapter } from "@corely/storage";
+import type { GcsObjectStorageAdapter } from "@corely/storage";
 import type { StagedVendorBillDocument } from "../../application/ports/vendor-bill-documents.port";
 
 type OriginalOwner = { tenantId: string; workspaceId: string; id: string };
@@ -12,7 +13,7 @@ type OriginalOwner = { tenantId: string; workspaceId: string; id: string };
 export class PrivateEmailOriginalsAdapter {
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(GcsObjectStorageAdapter)
+    @Inject(OBJECT_STORAGE_PORT)
     private readonly storage: ObjectStoragePort &
       Partial<Pick<GcsObjectStorageAdapter, "deleteObjectsByPrefix">>,
     private readonly env: EnvService

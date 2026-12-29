@@ -16,6 +16,7 @@ import { ReportingModule } from "./modules/reporting";
 import { TestHarnessModule } from "./modules/test-harness";
 import { PartyModule } from "./modules/party";
 import { CrmModule } from "./modules/crm";
+import { FinanceDocumentsModule } from "./modules/documents/finance-documents.module";
 import { DocumentsModule } from "./modules/documents";
 import { VendorBillVatReviewModule } from "./modules/purchasing/vendor-bill-vat-review.module";
 import { TaxModule } from "./modules/tax/tax.module";
@@ -109,6 +110,7 @@ import { SignModule } from "./modules/sign/sign.module";
     InvoicesModule,
     VietnameseEInvoiceModule,
     DocumentsModule,
+    FinanceDocumentsModule,
     TaxModule,
     AccountingModule,
     SalesModule,

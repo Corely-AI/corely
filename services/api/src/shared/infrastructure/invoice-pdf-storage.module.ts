@@ -6,21 +6,26 @@ import {
   createSupabaseInvoiceStorage,
   GcsObjectStorageAdapter,
 } from "@corely/storage";
+import { documentObjectStorage } from "./document-object-storage";
 
 export class InvoicePdfStorage {
   constructor(
     private readonly gcs: ObjectStoragePort,
     private readonly supabase: ObjectStoragePort | undefined,
-    private readonly writeToSupabase: boolean
+    private readonly writeToSupabase: boolean,
+    private readonly primary: ObjectStoragePort = gcs
   ) {}
 
   get writer() {
-    return this.writeToSupabase && this.supabase ? this.supabase : this.gcs;
+    return this.writeToSupabase && this.supabase ? this.supabase : this.primary;
   }
 
   forFile = (file: { storageProvider: string; bucket: string }): ObjectStoragePort => {
     if (file.storageProvider !== "s3") {
       return this.gcs;
+    }
+    if (this.primary.provider() === "s3" && this.primary.bucket() === file.bucket) {
+      return this.primary;
     }
     if (!this.supabase || file.bucket !== this.supabase.bucket()) {
       throw new Error("Invoice PDF storage bucket is unavailable");
@@ -57,16 +62,18 @@ export class InvoicePdfStorage {
             bucket,
           });
         }
+        const gcs = new GcsObjectStorageAdapter(
+          createGcsClient({
+            projectId: env.GOOGLE_CLOUD_PROJECT,
+            keyFilename: env.GOOGLE_APPLICATION_CREDENTIALS,
+          }),
+          env.STORAGE_BUCKET
+        );
         return new InvoicePdfStorage(
-          new GcsObjectStorageAdapter(
-            createGcsClient({
-              projectId: env.GOOGLE_CLOUD_PROJECT,
-              keyFilename: env.GOOGLE_APPLICATION_CREDENTIALS,
-            }),
-            env.STORAGE_BUCKET
-          ),
+          gcs,
           supabase,
-          provider === "supabase"
+          provider === "supabase",
+          documentObjectStorage(env, gcs)
         );
       },
       inject: [EnvService],

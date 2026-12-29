@@ -55,3 +55,9 @@ export {
   type EquipmentDocumentsPort,
   type EquipmentDocumentScope,
 } from "../application/ports/equipment-documents.port";
+export {
+  FINANCE_EVIDENCE_DOCUMENTS,
+  type FinanceEvidenceDocumentsPort,
+  type FinanceEvidenceOwner,
+  type FinanceEvidenceScope,
+} from "../application/ports/finance-evidence-documents.port";

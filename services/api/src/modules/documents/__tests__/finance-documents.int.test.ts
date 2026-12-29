@@ -1,0 +1,321 @@
+import { randomUUID } from "node:crypto";
+import type { INestApplication } from "@nestjs/common";
+import { Test, type TestingModule } from "@nestjs/testing";
+import { PrismaService } from "@corely/data";
+import { UNIT_OF_WORK, ok, type UnitOfWorkPort } from "@corely/kernel";
+import { GcsObjectStorageAdapter } from "@corely/storage";
+import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/testkit";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
+import { InvoicePdfStorage } from "../../../shared/infrastructure/invoice-pdf-storage.module";
+import { HEADER_WORKSPACE_ID } from "../../../shared/request-context";
+import {
+  TOKEN_SERVICE_TOKEN,
+  type TokenServicePort,
+} from "../../identity/application/ports/token-service.port";
+import { SignUpUseCase } from "../../identity/application/use-cases/sign-up.usecase";
+import { buildSignUpInput } from "../../identity/testkit/builders/build-signup-input";
+import { GetWorkspacePermissionsUseCase } from "../../identity/public";
+import { InvoicesApplication } from "../../invoices/public";
+import { TenantEntitlementService } from "../../platform/public";
+import { PurchasingApplication, VendorBillLinkAccess } from "../../purchasing/public";
+import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/create-workspace.usecase";
+import {
+  FINANCE_EVIDENCE_DOCUMENTS,
+  type FinanceEvidenceDocumentsPort,
+} from "../application/ports/finance-evidence-documents.port";
+import {
+  INVOICE_PDF_PUBLICATION,
+  type InvoicePdfPublicationPort,
+} from "../application/ports/invoice-pdf-publication.port";
+import {
+  VENDOR_BILL_DOCUMENTS,
+  type VendorBillDocumentsPort,
+} from "../application/ports/vendor-bill-documents.port";
+import { FinanceDocumentsModule } from "../finance-documents.module";
+import { FakeObjectStoragePort } from "../testkit/fakes/fake-object-storage";
+
+vi.setConfig({ hookTimeout: 240_000, testTimeout: 60_000 });
+const base = "/finance/documents";
+const bytes = Buffer.from("%PDF-1.7\nSynthetic invoice\n%%EOF");
+const stamp = "2026-12-19T10:00:00.000Z";
+const runId = randomUUID();
+const email = `finance-docs-${runId}@example.invalid`;
+const bill = {
+  id: `synthetic-bill-${runId}`,
+  tenantId: "unused-test-field",
+  sourceFilename: "supplier-original.pdf",
+  billNumber: "INV-DOC-2026",
+  status: "APPROVED",
+  supplierPartyId: "synthetic-supplier",
+  supplierName: "Example Supplies",
+  billDate: "2026-12-19",
+  currency: "EUR",
+  amountScale: 2,
+  createdAt: stamp,
+  updatedAt: stamp,
+};
+const payment = {
+  id: "payment-1",
+  vendorBillId: bill.id,
+  paymentDate: "2026-12-22",
+  amountCents: 16099,
+  currency: "EUR",
+  reference: "SYNTHETIC-TRANSFER",
+};
+const invoice = {
+  id: `synthetic-invoice-${runId}`,
+  number: "SALES-2026-1",
+  billToName: "Example Customer",
+  invoiceDate: "2026-12-19",
+  createdAt: stamp,
+};
+
+describe("Native finance documents through HTTP and PostgreSQL", () => {
+  let db: PostgresTestDb | undefined;
+  let prisma: PrismaService;
+  let module: TestingModule;
+  let app: INestApplication;
+  let tenantId: string;
+  let ownerId: string;
+  let primary: string;
+  let secondary: string;
+  const storage = new FakeObjectStoragePort();
+  const api = () => request(app.getHttpServer());
+
+  function headers(userId: string, workspaceId: string, userEmail = email) {
+    const access = module
+      .get<TokenServicePort>(TOKEN_SERVICE_TOKEN, { strict: false })
+      .generateAccessToken({
+        userId,
+        email: userEmail,
+        tenantId,
+        roleIds: [],
+      });
+    return { authorization: `Bearer ${access}`, [HEADER_WORKSPACE_ID]: workspaceId };
+  }
+
+  beforeAll(async () => {
+    const local = process.env.FINANCE_DOCUMENTS_TEST_DATABASE_URL;
+    if (local) {
+      const url = new URL(local);
+      if (!["127.0.0.1", "localhost"].includes(url.hostname) || !url.port) {
+        throw new Error("Use a disposable local PostgreSQL database for this test.");
+      }
+      vi.stubEnv("DATABASE_URL", local);
+      prisma = new PrismaService();
+    } else {
+      db = await createTestDb();
+      prisma = db.client;
+    }
+    const purchasing = {
+      listVendorBills: {
+        execute: async (
+          query: { search?: string; cursor?: string },
+          ctx: { workspaceId: string }
+        ) => {
+          if (ctx.workspaceId !== primary) return ok({ items: [], nextCursor: null });
+          if (!query.cursor) return ok({ items: [], nextCursor: "older-bill-page" });
+          const numberMatches = !query.search || bill.billNumber.includes(query.search);
+          return ok({ items: numberMatches ? [bill] : [], nextCursor: null });
+        },
+      },
+      getVendorBill: { execute: async () => ok({ vendorBill: bill }) },
+      listBillPayments: { execute: async () => ok({ payments: [payment] }) },
+    };
+    module = await Test.createTestingModule({ imports: [FinanceDocumentsModule] })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .overrideProvider(GcsObjectStorageAdapter)
+      .useValue(storage)
+      .overrideProvider(InvoicePdfStorage)
+      .useValue(new InvoicePdfStorage(storage, undefined, false))
+      .overrideProvider(TenantEntitlementService)
+      .useValue({
+        isAppEnabled: async () => true,
+        getTenantEntitlement: async () => ({ isAppEnabled: () => true, hasCapability: () => true }),
+      })
+      .overrideProvider(PurchasingApplication)
+      .useValue(purchasing)
+      .overrideProvider(InvoicesApplication)
+      .useValue({
+        listInvoices: {
+          execute: async (_query: unknown, ctx: { workspaceId: string }) =>
+            ok({ items: ctx.workspaceId === primary ? [invoice] : [], nextCursor: null }),
+        },
+        getInvoiceById: { execute: async () => ok({ invoice }) },
+      })
+      .overrideProvider(VendorBillLinkAccess)
+      .useValue({
+        find: async (id: string, ctx: { workspaceId: string }) =>
+          id === bill.id && ctx.workspaceId === primary ? { vendorBillId: id } : null,
+      })
+      .compile();
+
+    app = module.createNestApplication();
+    app.useGlobalFilters(new ProblemDetailsExceptionFilter());
+    await app.listen(0, "127.0.0.1");
+    const owner = await module
+      .get(SignUpUseCase)
+      .execute(buildSignUpInput({ email, idempotencyKey: email }));
+    ({ tenantId, userId: ownerId } = owner);
+    const create = module.get(CreateWorkspaceUseCase, { strict: false });
+    const workspace = async (name: string) =>
+      (await create.execute({ tenantId, userId: ownerId, kind: "COMPANY", name })).workspace.id;
+    primary = await workspace("Synthetic original workspace");
+    secondary = await workspace("Synthetic separate workspace");
+
+    const documents = module.get<VendorBillDocumentsPort>(VENDOR_BILL_DOCUMENTS);
+    const uow = module.get<UnitOfWorkPort>(UNIT_OF_WORK);
+    const scope = { tenantId, workspaceId: primary, billId: bill.id };
+    const source = await documents.stage(scope, {
+      filename: bill.sourceFilename,
+      contentType: "application/pdf",
+      bytes,
+    });
+    await uow.withinTransaction((tx) => documents.register(scope, source, tx));
+  });
+
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await app?.close();
+    await db?.down();
+    await stopSharedContainer();
+  });
+
+  it("finds authorized originals, signs the exact object, and refuses another workspace", async () => {
+    const owner = headers(ownerId, primary);
+    const outside = headers(ownerId, secondary);
+    await api().get(base).expect(401);
+    const list = await api()
+      .get(base)
+      .set(owner)
+      .query({ source: "supplier", search: "supplier-original.pdf", from: "2026-12-01" })
+      .expect(200);
+    expect(list.body.items).toMatchObject([
+      { id: bill.id, reference: bill.billNumber, counterparty: bill.supplierName },
+    ]);
+    expect(
+      (await api().get(base).set(outside).query({ source: "supplier" }).expect(200)).body.items
+    ).toEqual([]);
+    const detail = await api().get(`${base}/supplier/${bill.id}`).set(owner).expect(200);
+    expect(detail.body.files[0]).toMatchObject({
+      title: "supplier-original.pdf",
+      kind: "original",
+      revision: 1,
+    });
+    const file = detail.body.files[0].id;
+    const url = await api().get(`${base}/supplier/${bill.id}/files/${file}`).set(owner).expect(200);
+    expect(url.headers["cache-control"]).toBe("no-store");
+    expect(url.body.url).toContain("bill-originals");
+    await api().get(`${base}/supplier/${bill.id}/files/${file}`).set(outside).expect(404);
+  });
+
+  it("rejects private documents and PDF generation for a role without purchasing access", async () => {
+    const permissions = vi.spyOn(module.get(GetWorkspacePermissionsUseCase), "execute");
+    permissions.mockResolvedValue({
+      permissions: { allowAll: false, allowed: ["expenses.read"], denied: ["purchasing.read"] },
+    });
+    try {
+      const actor = headers(ownerId, primary);
+      await api().get(base).set(actor).query({ source: "supplier" }).expect(403);
+      await api().get(`${base}/supplier/${bill.id}`).set(actor).expect(403);
+      await api()
+        .post(`${base}/supplier/${bill.id}/payments/${payment.id}/pdf`)
+        .set(actor)
+        .expect(403);
+    } finally {
+      permissions.mockRestore();
+    }
+  });
+
+  it("associates ready originals without a duplicate upload and returns one generated PDF on replay", async () => {
+    const evidence = module.get<FinanceEvidenceDocumentsPort>(FINANCE_EVIDENCE_DOCUMENTS);
+    const uow = module.get<UnitOfWorkPort>(UNIT_OF_WORK);
+    const owner = {
+      tenantId,
+      workspaceId: primary,
+      kind: "VENDOR_BILL_PAYMENT" as const,
+      id: payment.id,
+    };
+    const scope = { ...owner, workspaceId: secondary };
+    const documentId = "vendor-bill-private-" + bill.id;
+    expect(
+      await uow.withinTransaction((tx) => evidence.attachExisting(scope, documentId, tx))
+    ).toBe(false);
+    expect(
+      await uow.withinTransaction((tx) => evidence.attachExisting(owner, documentId, tx))
+    ).toBe(true);
+    expect(await evidence.list(owner)).toHaveLength(1);
+    const path = `${base}/supplier/${bill.id}/payments/${payment.id}/pdf`;
+    await api().post(path).set(headers(ownerId, secondary)).expect(404);
+    await api().post(path).set(headers(ownerId, primary)).expect(201);
+    await api().post(path).set(headers(ownerId, primary)).expect(201);
+    const files = await evidence.list(owner);
+    expect(files).toHaveLength(2);
+    expect(files.find(({ kind }) => kind === "generated")).toMatchObject({
+      contentType: "application/pdf",
+      revision: 1,
+    });
+    expect(await evidence.list(scope)).toEqual([]);
+  });
+
+  it("keeps earlier invoice PDF objects linked to their authorized invoice", async () => {
+    const issued = new Date(stamp);
+    const baseKey = `tenant/${primary}/invoices/${invoice.id}`;
+    const documentId = `synthetic-invoice-pdf-${runId}`;
+    const fileId = `synthetic-invoice-pdf-current-${runId}`;
+    await prisma.document.create({
+      data: {
+        id: documentId,
+        tenantId: primary,
+        type: "INVOICE_PDF",
+        status: "PENDING",
+        updatedAt: issued,
+        files: {
+          create: {
+            id: fileId,
+            tenantId: primary,
+            kind: "GENERATED",
+            storageProvider: "gcs",
+            bucket: storage.bucket(),
+            objectKey: `${baseKey}/prior/invoice.pdf`,
+            sizeBytes: bytes.length,
+            contentType: "application/pdf",
+            sha256: "1".repeat(64),
+            isPublic: false,
+          },
+        },
+        links: { create: { tenantId: primary, entityType: "INVOICE", entityId: invoice.id } },
+      },
+    });
+    const publication = module.get<InvoicePdfPublicationPort>(INVOICE_PDF_PUBLICATION);
+    expect(
+      await publication.publish(
+        { tenantId: primary, documentId, invoiceId: invoice.id, fileId, documentUpdatedAt: issued },
+        {
+          objectKey: `${baseKey}/current/invoice.pdf`,
+          sizeBytes: bytes.length,
+          sha256: "2".repeat(64),
+        }
+      )
+    ).toBe(true);
+    const actor = headers(ownerId, primary);
+    const endpoint = `${base}/invoice/${invoice.id}`;
+    const result = await api().get(endpoint).set(actor).expect(200);
+    expect(result.body.files).toMatchObject([
+      { revision: 2, current: true },
+      { revision: 1, current: false },
+    ]);
+    const older = await api()
+      .get(`${endpoint}/files/${result.body.files[1].id}`)
+      .set(actor)
+      .expect(200);
+    expect(older.body.url).toContain("prior/invoice.pdf");
+    const outside = headers(ownerId, secondary);
+    const foreign = await api().get(endpoint).set(outside).expect(200);
+    expect(foreign.body.files).toEqual([]);
+    await api().get(`${endpoint}/files/${result.body.files[1].id}`).set(outside).expect(404);
+  });
+});

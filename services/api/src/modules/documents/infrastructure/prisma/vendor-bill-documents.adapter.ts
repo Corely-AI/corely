@@ -1,9 +1,9 @@
+import { OBJECT_STORAGE_PORT } from "@corely/kernel";
 import { Inject, Injectable } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { PrismaService } from "@corely/data";
 import { VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
 import type { ObjectStoragePort, TransactionContext } from "@corely/kernel";
-import { GcsObjectStorageAdapter } from "@corely/storage";
 import type {
   StagedVendorBillDocument,
   VendorBillDocumentOwner,
@@ -17,7 +17,7 @@ export class VendorBillDocumentsAdapter implements VendorBillDocumentsPort {
 
   constructor(
     prisma: PrismaService,
-    @Inject(GcsObjectStorageAdapter) storage: ObjectStoragePort,
+    @Inject(OBJECT_STORAGE_PORT) storage: ObjectStoragePort,
     env: EnvService
   ) {
     this.originals = new PrivateEmailOriginalsAdapter(prisma, storage, env);

@@ -91,5 +91,6 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
       ],
     },
   ],
+  exports: [ExpenseReceiptEmail],
 })
 export class ExpenseReceiptEmailModule {}

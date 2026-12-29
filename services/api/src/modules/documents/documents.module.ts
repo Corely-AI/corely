@@ -1,3 +1,5 @@
+import { OBJECT_STORAGE_PORT, type ObjectStoragePort } from "@corely/kernel";
+import { documentObjectStorage } from "../../shared/infrastructure/document-object-storage";
 import { SupportTicketDocuments } from "./application/ports/support-ticket-documents.port";
 import { SupportTicketDocumentsAdapter } from "./infrastructure/prisma/support-ticket-documents.adapter";
 import { CRM_TABULAR_DOCUMENTS } from "./application/ports/crm-tabular-documents.port";
@@ -21,6 +23,8 @@ import {
 } from "./public";
 import { ProcedureDocumentsAdapter } from "./infrastructure/prisma/procedure-documents.adapter";
 import { ExpenseReceiptDocumentsAdapter } from "./infrastructure/prisma/expense-receipt-documents.adapter";
+import { FinanceEvidenceDocumentsAdapter } from "./infrastructure/prisma/finance-evidence-documents.adapter";
+import { FINANCE_EVIDENCE_DOCUMENTS } from "./application/ports/finance-evidence-documents.port";
 import { PrivateEmailOriginalsAdapter } from "./infrastructure/prisma/private-email-originals.adapter";
 import { VietnameseEInvoiceXmlAdapter } from "./infrastructure/prisma/vietnamese-einvoice-xml.adapter";
 import { VendorBillDocumentsAdapter } from "./infrastructure/prisma/vendor-bill-documents.adapter";
@@ -97,6 +101,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     EquipmentDocumentsAdapter,
     { provide: EQUIPMENT_DOCUMENTS, useExisting: EquipmentDocumentsAdapter },
     { provide: EXPENSE_RECEIPT_DOCUMENTS, useClass: ExpenseReceiptDocumentsAdapter },
+    { provide: FINANCE_EVIDENCE_DOCUMENTS, useClass: FinanceEvidenceDocumentsAdapter },
     { provide: VENDOR_BILL_DOCUMENTS, useExisting: VendorBillDocumentsAdapter },
     { provide: PERSONNEL_DOCUMENTS, useExisting: PersonnelDocumentsAdapter },
     { provide: OperationalRequestDocuments, useClass: OperationalRequestDocumentsAdapter },
@@ -118,11 +123,17 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       inject: [EnvService],
     },
     {
+      provide: OBJECT_STORAGE_PORT,
+      useFactory: (env: EnvService, gcs: GcsObjectStorageAdapter) =>
+        documentObjectStorage(env, gcs),
+      inject: [EnvService, GcsObjectStorageAdapter],
+    },
+    {
       provide: CreateUploadIntentUseCase,
       useFactory: (
         documentRepo: PrismaDocumentRepoAdapter,
         fileRepo: PrismaFileRepoAdapter,
-        storage: GcsObjectStorageAdapter,
+        storage: ObjectStoragePort,
         idGen: IdGeneratorPort,
         clock: ClockPort,
         env: EnvService
@@ -141,7 +152,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       inject: [
         PrismaDocumentRepoAdapter,
         PrismaFileRepoAdapter,
-        GcsObjectStorageAdapter,
+        OBJECT_STORAGE_PORT,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
         EnvService,
@@ -152,7 +163,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       useFactory: (
         documentRepo: PrismaDocumentRepoAdapter,
         fileRepo: PrismaFileRepoAdapter,
-        storage: GcsObjectStorageAdapter,
+        storage: ObjectStoragePort,
         clock: ClockPort
       ) =>
         new CompleteUploadUseCase({
@@ -165,7 +176,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       inject: [
         PrismaDocumentRepoAdapter,
         PrismaFileRepoAdapter,
-        GcsObjectStorageAdapter,
+        OBJECT_STORAGE_PORT,
         CLOCK_PORT_TOKEN,
       ],
     },
@@ -199,18 +210,14 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     },
     {
       provide: GetPublicFileUrlUseCase,
-      useFactory: (
-        fileRepo: PrismaFileRepoAdapter,
-        storage: GcsObjectStorageAdapter,
-        env: EnvService
-      ) =>
+      useFactory: (fileRepo: PrismaFileRepoAdapter, storage: ObjectStoragePort, env: EnvService) =>
         new GetPublicFileUrlUseCase({
           logger: new NestLoggerAdapter(),
           fileRepo,
           objectStorage: storage,
           downloadTtlSeconds: env.SIGNED_URL_DOWNLOAD_TTL_SECONDS,
         }),
-      inject: [PrismaFileRepoAdapter, GcsObjectStorageAdapter, EnvService],
+      inject: [PrismaFileRepoAdapter, OBJECT_STORAGE_PORT, EnvService],
     },
     {
       provide: LinkDocumentUseCase,
@@ -319,7 +326,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       useFactory: (
         documentRepo: PrismaDocumentRepoAdapter,
         fileRepo: PrismaFileRepoAdapter,
-        storage: GcsObjectStorageAdapter,
+        storage: ObjectStoragePort,
         idGen: IdGeneratorPort,
         clock: ClockPort,
         env: EnvService
@@ -337,7 +344,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       inject: [
         PrismaDocumentRepoAdapter,
         PrismaFileRepoAdapter,
-        GcsObjectStorageAdapter,
+        OBJECT_STORAGE_PORT,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
         EnvService,
@@ -413,6 +420,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     TASK_ATTACHMENTS,
     EQUIPMENT_DOCUMENTS,
     EXPENSE_RECEIPT_DOCUMENTS,
+    FINANCE_EVIDENCE_DOCUMENTS,
     VENDOR_BILL_DOCUMENTS,
     PERSONNEL_DOCUMENTS,
     PROCEDURE_DOCUMENTS,

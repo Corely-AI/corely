@@ -1,0 +1,136 @@
+import { Injectable } from "@nestjs/common";
+import { EnvService } from "@corely/config";
+import { PrismaService } from "@corely/data";
+import type { FinanceDocumentFile } from "@corely/contracts";
+import { InvoicePdfStorage } from "../../../../shared/infrastructure/invoice-pdf-storage.module";
+
+import type {
+  FinanceDocumentFilesPort,
+  FinanceDocumentRead,
+  FinanceDocumentScope,
+} from "../../application/ports/finance-document-files.port";
+
+/** Internal Documents reads. The catalog authorizes the business record before using these. */
+@Injectable()
+export class FinanceDocumentFiles implements FinanceDocumentFilesPort {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly env: EnvService,
+    private readonly storage: InvoicePdfStorage
+  ) {}
+
+  async original(
+    scope: FinanceDocumentScope,
+    documentId: string
+  ): Promise<FinanceDocumentRead | null> {
+    const file = await this.prisma.file.findFirst({
+      where: {
+        tenantId: scope.tenantId,
+        documentId,
+        isPublic: false,
+        kind: "ORIGINAL",
+        objectKey: {
+          startsWith: this.key(`tenant/${scope.tenantId}/workspaces/${scope.workspaceId}/`),
+        },
+        document: { tenantId: scope.tenantId, status: "READY", archivedAt: null },
+      },
+      include: { document: { select: { title: true } } },
+      orderBy: { createdAt: "desc" },
+    });
+    return file
+      ? {
+          view: this.view({ ...file, title: file.document.title }, "original", 1, true),
+          download: () => this.download(file),
+        }
+      : null;
+  }
+
+  async invoice(scope: FinanceDocumentScope, invoiceId: string): Promise<FinanceDocumentRead[]> {
+    const workspaceId = scope.workspaceId;
+    const files = await this.prisma.file.findMany({
+      where: {
+        tenantId: workspaceId,
+        isPublic: false,
+        contentType: "application/pdf",
+        sizeBytes: { gt: 0 },
+        kind: { in: ["GENERATED", "DERIVED"] },
+        objectKey: { startsWith: this.key(`tenant/${workspaceId}/invoices/${invoiceId}/`) },
+        document: {
+          tenantId: workspaceId,
+          type: "INVOICE_PDF",
+          archivedAt: null,
+          links: { some: { tenantId: workspaceId, entityType: "INVOICE", entityId: invoiceId } },
+        },
+      },
+      include: { document: { select: { status: true, updatedAt: true } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const revisions = files.filter(({ kind }) => kind === "DERIVED");
+    const current = files
+      .filter((file) => file.kind === "GENERATED" && file.document.status === "READY")
+      .sort(
+        (left, right) => right.document.updatedAt.getTime() - left.document.updatedAt.getTime()
+      )[0];
+    return [
+      ...revisions.map((file, index) => ({
+        view: this.view({ ...file, title: "Invoice PDF" }, "generated", index + 1, false),
+        download: () => this.download(file),
+      })),
+      ...(current
+        ? [
+            {
+              download: () => this.download(current),
+              view: this.view(
+                { ...current, title: "Invoice PDF", createdAt: current.document.updatedAt },
+                "generated",
+                revisions.length + 1,
+                true
+              ),
+            },
+          ]
+        : []),
+    ].reverse();
+  }
+
+  private async download(file: {
+    tenantId: string;
+    objectKey: string;
+    storageProvider: string;
+    bucket: string;
+  }) {
+    const signed = await this.storage.forFile(file).createSignedDownloadUrl({
+      tenantId: file.tenantId,
+      objectKey: file.objectKey,
+      expiresInSeconds: 120,
+    });
+    return { url: signed.url };
+  }
+
+  private key(value: string) {
+    return this.env.STORAGE_KEY_PREFIX ? `${this.env.STORAGE_KEY_PREFIX}/${value}` : value;
+  }
+
+  private view(
+    file: {
+      id: string;
+      title: string | null;
+      contentType: string | null;
+      sizeBytes: number | null;
+      createdAt: Date;
+    },
+    kind: FinanceDocumentFile["kind"],
+    revision: number,
+    current: boolean
+  ): FinanceDocumentFile {
+    return {
+      id: file.id,
+      title: file.title ?? "Original document",
+      kind,
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      recordedAt: file.createdAt.toISOString(),
+      revision,
+      current,
+    };
+  }
+}

@@ -118,6 +118,15 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
         {selected && draft.isPending && <p role="status">{t("expenses.receiptEmail.loading")}</p>}
         {draft.isError && <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>}
         {draft.data && (
+          <Button asChild variant="outline" className="w-fit">
+            <Link
+              to={`/finance/documents?source=expense&recordId=${encodeURIComponent(draft.data.id)}`}
+            >
+              {t("financeDocuments.title")}
+            </Link>
+          </Button>
+        )}
+        {draft.data && (
           <ReceiptDraftForm
             key={draft.data.id}
             draft={draft.data}

@@ -223,6 +223,9 @@ export default function ExpensesPage({ afterHeading }: { afterHeading?: ReactNod
         primaryAction={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" asChild>
+              <Link to="/finance/documents?source=expense">{t("financeDocuments.title")}</Link>
+            </Button>
+            <Button variant="outline" asChild>
               <Link to="/expenses/receipt-inbox">{t("expenses.receiptEmail.inbox")}</Link>
             </Button>
             <Button
