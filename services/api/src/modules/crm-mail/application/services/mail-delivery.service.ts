@@ -5,6 +5,7 @@ import {
   CrmMailProviderKindSchema,
   SendCrmMailboxMessageInputSchema,
   type SendCrmMailboxMessageInput,
+  type SendCrmDraftMail,
   type CrmMailboxPolicy,
 } from "@corely/contracts";
 import {
@@ -47,7 +48,9 @@ import {
   CrmNoReplyReminderService,
 } from "../../../crm";
 const RETENTION_MS = 23 * 60 * 60 * 1000;
-type Input = SendCrmMailboxMessageInput;
+type Input = SendCrmMailboxMessageInput & {
+  savedDraft?: { id: string; fingerprint: string };
+};
 @Injectable()
 export class MailDeliveryService {
   constructor(
@@ -92,6 +95,7 @@ export class MailDeliveryService {
     }
     return {
       ...input,
+      ...(raw.savedDraft ? { savedDraft: raw.savedDraft } : {}),
       cc: input.cc ?? [],
       bcc: input.bcc ?? [],
       html: input.html || undefined,
@@ -126,6 +130,14 @@ export class MailDeliveryService {
       addresses,
       tx
     );
+    if (input.savedDraft) {
+      await this.audience.assertDraftEmailPermission(
+        ctx.tenantId,
+        addresses,
+        input.recipientPartyId,
+        tx
+      );
+    }
   }
   private view(receipt: StoredMailDeliveryReceipt, policyVersion: number) {
     const {
@@ -220,6 +232,13 @@ export class MailDeliveryService {
     return this.uow.withinTransaction(async (tx) => {
       await this.receipts.lock(owner, id, tx);
       const current = await this.receipts.get(owner, id, tx);
+      const now = this.clock.now();
+      const refreshDraftReview =
+        reviewing &&
+        input.savedDraft &&
+        current?.attempts === 0 &&
+        (current.policyVersion !== policy.version ||
+          Date.parse(current.expiresAt) <= now.getTime());
       if (current) {
         if (current.fingerprint !== this.fingerprint(input)) {
           throw new ConflictError("This review belongs to a different message");
@@ -227,7 +246,12 @@ export class MailDeliveryService {
         if (reviewing && input.noReplyReminderHours !== undefined && current.state === "PREPARED") {
           await this.assertReminderHistory(ctx, mailbox, this.clock.now(), tx);
         }
-        return current;
+        if (!refreshDraftReview) {
+          return current;
+        }
+      }
+      if (input.savedDraft && !reviewing) {
+        throw new ConflictError("Review the saved draft before approving the send");
       }
       await this.recipients(input, policy, ctx, tx);
       const fresh = await this.policies.assert(ctx, input.mailboxId, "send", tx);
@@ -238,7 +262,6 @@ export class MailDeliveryService {
       const outreach = input.target
         ? await this.outreach.resolve(ctx, input.target, input.to, input.recipientPartyId, tx)
         : undefined;
-      const now = this.clock.now();
       if (input.noReplyReminderHours !== undefined && outreach?.leadId) {
         await this.reminders.assertCanSchedule(ctx, outreach.leadId, tx);
         await this.assertReminderHistory(ctx, mailbox, now, tx);
@@ -247,7 +270,7 @@ export class MailDeliveryService {
         id,
         state: "PREPARED",
         outreach,
-        version: 1,
+        version: (current?.version ?? 0) + 1,
         providerKind: CrmMailProviderKindSchema.parse(mailbox.providerKind),
         createdAt: now.toISOString(),
         expiresAt: new Date(now.getTime() + RETENTION_MS).toISOString(),
@@ -272,6 +295,49 @@ export class MailDeliveryService {
     }
     return mailbox;
   }
+  private async draftInput(ctx: UseCaseContext, mailboxId: string, draftId: string) {
+    const { content: draft, receiptId } = await this.outreach.readEmailDraft(ctx, draftId);
+    const fingerprint = stableDigest(draft);
+    const idempotencyKey = `draft:${stableDigest({ mailboxId, draftId, fingerprint })}`;
+    if (receiptId && receiptId !== this.id(this.owner(ctx, mailboxId), idempotencyKey)) {
+      throw new ConflictError("This draft already has a send attempt. Check its delivery status.");
+    }
+    return {
+      ...draft,
+      mailboxId,
+      savedDraft: { id: draftId, fingerprint },
+      idempotencyKey,
+    };
+  }
+
+  async reviewDraft(ctx: UseCaseContext, mailboxId: string, draftId: string) {
+    const input = await this.draftInput(ctx, mailboxId, draftId);
+    const receipt = await this.prepare(input, ctx);
+    const mailbox = await this.mailbox(ctx, mailboxId);
+    return {
+      from: mailbox.address,
+      to: input.to,
+      cc: input.cc,
+      subject: input.subject,
+      text: input.text,
+      idempotencyKey: input.idempotencyKey,
+      receipt,
+    };
+  }
+
+  async sendDraft(
+    ctx: UseCaseContext,
+    mailboxId: string,
+    draftId: string,
+    approval: SendCrmDraftMail
+  ) {
+    const input = await this.draftInput(ctx, mailboxId, draftId);
+    if (approval.idempotencyKey !== input.idempotencyKey) {
+      throw new ConflictError("The email draft changed. Review it again before sending.");
+    }
+    return this.send({ ...input, ...approval }, ctx);
+  }
+
   async prepare(raw: Input, ctx: UseCaseContext) {
     const input = this.input(raw, false),
       policy = await this.policies.assert(ctx, input.mailboxId, "send");
@@ -364,6 +430,14 @@ export class MailDeliveryService {
           throw new ConflictError("CRM recipient or record changed; review the message again");
         }
       }
+      if (input.savedDraft) {
+        await this.outreach.claimEmailDraft(
+          ctx,
+          { ...input.savedDraft, receiptId: current.id, mailboxId: owner.mailboxId },
+          now,
+          tx
+        );
+      }
       const claimed: StoredMailDeliveryReceipt = {
         ...current,
         state: "SENDING",
@@ -406,9 +480,11 @@ export class MailDeliveryService {
     });
   }
   private async failed(
+    ctx: UseCaseContext,
     owner: MailDeliveryOwner,
     claimed: StoredMailDeliveryReceipt,
-    started: boolean
+    started: boolean,
+    savedDraft: Input["savedDraft"]
   ) {
     await this.uow.withinTransaction(async (tx) => {
       await this.receipts.lock(owner, claimed.id, tx);
@@ -417,6 +493,14 @@ export class MailDeliveryService {
         return;
       }
       const reset = !started && current.attempts === 1;
+      if (reset && savedDraft) {
+        await this.outreach.releaseEmailDraft(
+          ctx,
+          { id: savedDraft.id, receiptId: current.id },
+          this.clock.now(),
+          tx
+        );
+      }
       await this.write(
         owner,
         {
@@ -497,7 +581,8 @@ export class MailDeliveryService {
           deliveryStatus,
           input.noReplyReminderHours !== undefined
             ? { intervalHours: input.noReplyReminderHours, recipient: input.to[0] }
-            : undefined
+            : undefined,
+          input.savedDraft ? { id: input.savedDraft.id, receiptId: current.id } : undefined
         );
       }
       if (reconcile) {
@@ -561,6 +646,9 @@ export class MailDeliveryService {
         await this.leadReply.assertDelivery(ctx, input);
         const only = [...input.to, ...input.cc, ...input.bcc];
         const scope = { tenantId: owner.tenantId, workspaceId: owner.workspaceId };
+        if (input.savedDraft) {
+          await this.recipients(input, fresh, ctx);
+        }
         // `started` turns true only when the provider is about to receive the message. A failure
         // before that (such as a Gmail / Microsoft 365 token refresh) leaves the delivery
         // retryable under the same key instead of uncertain.
@@ -612,7 +700,7 @@ export class MailDeliveryService {
           result.providerThreadId ?? reply?.externalThreadId
         );
       } catch (error) {
-        await this.failed(owner, receipt, started);
+        await this.failed(ctx, owner, receipt, started, input.savedDraft);
         if (error instanceof ForbiddenError || error instanceof ValidationError) {
           throw error;
         }

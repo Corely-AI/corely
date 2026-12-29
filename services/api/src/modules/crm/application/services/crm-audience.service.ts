@@ -146,6 +146,35 @@ export class CrmAudienceService {
     return permissionView(partyId, await this.permissions.get(actor.tenantId, partyId));
   }
 
+  async assertDraftEmailPermission(
+    tenantId: string,
+    emails: string[],
+    linkedPartyId?: string,
+    tx?: TransactionContext
+  ) {
+    const linked = linkedPartyId
+      ? await this.parties.getSalesIdentity(tenantId, linkedPartyId, tx)
+      : null;
+    for (const email of new Set(emails.map((address) => address.toLowerCase()))) {
+      const useLinked = linked?.email?.toLowerCase() === email;
+      const ids = useLinked
+        ? [linked.id]
+        : await this.parties.findPeopleByEmail(tenantId, email, tx);
+      const contact = useLinked
+        ? linked
+        : ids.length === 1
+          ? await this.parties.getSalesIdentity(tenantId, ids[0], tx)
+          : null;
+      if (!contact || contact.kind !== "INDIVIDUAL" || contact.archivedAt) {
+        throw new ForbiddenError("Each draft recipient must match an active CRM contact");
+      }
+      const permission = await this.permissions.get(tenantId, contact.id, tx);
+      if (!permission || permission.basis === "NONE") {
+        throw new ForbiddenError("Email permission is off or missing for a draft recipient");
+      }
+    }
+  }
+
   async setPermission(ctx: UseCaseContext, partyId: string, raw: unknown) {
     const input = SetCrmEmailPermissionSchema.parse(raw);
     const actor = await this.access.assert(ctx, MANAGE_AUDIENCE);

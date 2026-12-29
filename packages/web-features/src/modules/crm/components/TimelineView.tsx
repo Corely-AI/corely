@@ -1,4 +1,5 @@
 import { CrmOutreachMessage } from "./crm-outreach-message";
+import { CrmSendDraft } from "./crm-send-draft";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import type { FC } from "react";
 import type { ActivityType, CrmMailRecordTarget, TimelineItem } from "@corely/contracts";
@@ -13,11 +14,12 @@ import { Markdown } from "@corely/web-shared/shared/components/Markdown";
 interface TimelineViewProps {
   items: TimelineItem[];
   target?: CrmMailRecordTarget;
+  onDraftSent?: () => void;
 }
 
 const looksLikeHtml = (value: string) => /<([a-z][a-z0-9]*)\b[^>]*>[\s\S]*<\/\1>/i.test(value);
 
-export const TimelineView: FC<TimelineViewProps> = ({ items, target }) => {
+export const TimelineView: FC<TimelineViewProps> = ({ items, target, onDraftSent }) => {
   const uiCopy = useUiCopy("ui.crm-timelineview");
   const { t, i18n } = useTranslation();
   if (items.length === 0) {
@@ -100,16 +102,18 @@ export const TimelineView: FC<TimelineViewProps> = ({ items, target }) => {
                         </h4>
                         {communicationStatus ? (
                           <span className="inline-flex mt-1 text-[11px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                            {item.metadata?.mailboxOutreach
-                              ? t(
-                                  "crm.outreach." +
-                                    (communicationStatus === "SENT"
-                                      ? "accepted"
-                                      : communicationStatus.toLowerCase())
-                                )
-                              : t(
-                                  `crm.activity.communication${communicationStatus.charAt(0).toUpperCase() + communicationStatus.slice(1).toLowerCase()}`
-                                )}
+                            {item.metadata?.sentFromDraft && communicationStatus === "SENT"
+                              ? t("crm.mail.draftSent")
+                              : item.metadata?.mailboxOutreach
+                                ? t(
+                                    "crm.outreach." +
+                                      (communicationStatus === "SENT"
+                                        ? "accepted"
+                                        : communicationStatus.toLowerCase())
+                                  )
+                                : t(
+                                    `crm.activity.communication${communicationStatus.charAt(0).toUpperCase() + communicationStatus.slice(1).toLowerCase()}`
+                                  )}
                           </span>
                         ) : null}
                         {typeof item.metadata?.mailboxOutreachSender === "string" && (
@@ -122,7 +126,15 @@ export const TimelineView: FC<TimelineViewProps> = ({ items, target }) => {
                         {item.metadata?.mailboxOutreach === true && (
                           <CrmOutreachMessage activityId={item.id} target={target} />
                         )}
+                        {onDraftSent &&
+                          isCommunication &&
+                          isOutbound &&
+                          item.channelKey === "email" &&
+                          communicationStatus === "DRAFT" && (
+                            <CrmSendDraft draftId={item.id} onSent={onDraftSent} />
+                          )}
                         {item.body &&
+                          !item.metadata?.mailboxOutreach &&
                           (isCommunication ? (
                             <div
                               className={`mt-2 flex ${isOutbound ? "justify-end" : "justify-start"}`}

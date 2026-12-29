@@ -141,6 +141,26 @@ export const SendCrmMailboxMessageInputSchema = z.object({
   idempotencyKey: z.string().min(1).max(200).optional(),
 });
 export type SendCrmMailboxMessageInput = z.infer<typeof SendCrmMailboxMessageInputSchema>;
+
+export const CrmDraftMailReviewSchema = z.object({
+  from: z.string().email(),
+  to: z.array(z.string().email()).min(1),
+  cc: z.array(z.string().email()),
+  subject: z.string(),
+  text: z.string(),
+  idempotencyKey: z.string(),
+  receipt: CrmMailDeliveryReceiptSchema,
+});
+
+export const SendCrmDraftMailSchema = z
+  .object({
+    approved: z.literal(true),
+    idempotencyKey: z.string().min(1).max(200),
+    expectedReceiptVersion: z.number().int().positive(),
+  })
+  .strict();
+export type SendCrmDraftMail = z.infer<typeof SendCrmDraftMailSchema>;
+
 export const LeadReplyDeliveryInputSchema = SendCrmMailboxMessageInputSchema.extend({
   leadReplyPreview: LeadReplyPreviewProofSchema,
 });

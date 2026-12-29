@@ -118,7 +118,7 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
     send: send(
       "POST",
       "communications/:id/send",
-      "Mark a drafted message as queued (delivers nothing; use crm mailboxes send)",
+      "Mark a drafted message as queued (delivers nothing; use crm mailboxes send-draft)",
       { body: "optional", confirm: true }
     ),
     log: send("POST", "communications/log", "Log a message sent elsewhere"),
@@ -151,6 +151,18 @@ export const crmRoutes: Record<string, Record<string, CrmRoute>> = {
       confirm: true,
       approval: "approved",
     }),
+    "review-draft": send(
+      "POST",
+      "mailboxes/:id/drafts/:draftId/review",
+      "Review an existing email draft with its sending mailbox",
+      { body: undefined }
+    ),
+    "send-draft": send(
+      "POST",
+      "mailboxes/:id/drafts/:draftId/send",
+      "Send an existing email draft using the key and version returned by review-draft",
+      { confirm: true, approval: "approved" }
+    ),
     "delivery-status": send(
       "POST",
       "mailboxes/:id/delivery-status",

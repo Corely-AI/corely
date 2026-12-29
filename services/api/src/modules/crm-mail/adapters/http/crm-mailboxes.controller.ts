@@ -18,6 +18,7 @@ import {
   SetCrmMailboxPolicySchema,
   GetCrmMailDeliverySchema,
   ShareCrmMailMessageSchema,
+  SendCrmDraftMailSchema,
   SendCrmMailboxMessageInputSchema,
   SyncCrmMailboxInputSchema,
 } from "@corely/contracts";
@@ -189,6 +190,33 @@ export class CrmMailboxesController {
     }
     return this.deliveries.prepare(input, buildUseCaseContext(req));
   }
+
+  @Post(":id/drafts/:draftId/review")
+  @RequirePermission("crm.mail.send", "crm.activities.manage")
+  reviewDraft(
+    @Param("id") mailboxId: string,
+    @Param("draftId") draftId: string,
+    @Req() req: Request
+  ) {
+    return this.deliveries.reviewDraft(buildUseCaseContext(req), mailboxId, draftId);
+  }
+
+  @Post(":id/drafts/:draftId/send")
+  @RequirePermission("crm.mail.send", "crm.activities.manage")
+  sendDraft(
+    @Param("id") mailboxId: string,
+    @Param("draftId") draftId: string,
+    @Body() body: unknown,
+    @Req() req: Request
+  ) {
+    return this.deliveries.sendDraft(
+      buildUseCaseContext(req),
+      mailboxId,
+      draftId,
+      SendCrmDraftMailSchema.parse(body)
+    );
+  }
+
   @Post(":id/delivery-status")
   @RequirePermission("crm.mail.send", "crm.activities.manage")
   deliveryStatus(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
