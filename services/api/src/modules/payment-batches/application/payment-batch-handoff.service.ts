@@ -22,6 +22,7 @@ import {
   type OutboxPort,
   type TransactionContext,
   type UnitOfWorkPort,
+  type UseCaseContext,
 } from "@corely/kernel";
 import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
@@ -136,6 +137,7 @@ export class PaymentBatchHandoffService {
       this.store.settings(actor),
       this.access.execute(actor),
     ]);
+    this.requireReadableHandoff(batch);
     const selected = version ?? batch.manifest.version;
     if (selected > batch.manifest.version)
       throw new NotFoundError("Payment batch version not found.");
@@ -188,6 +190,32 @@ export class PaymentBatchHandoffService {
     };
   }
 
+  async read(id: string, version: number, ctx: UseCaseContext) {
+    const { tenantId, workspaceId, userId } = ctx;
+    if (!tenantId || !workspaceId || !userId) {
+      throw new ForbiddenError("Workspace access denied");
+    }
+    try {
+      const { review, delivery } = await this.view(
+        { ...ctx, tenantId, workspaceId, userId },
+        id,
+        version
+      );
+      return {
+        review: { status: review?.status ?? ("NONE" as const) },
+        delivery: {
+          status: delivery?.status ?? ("NONE" as const),
+          deliveredAt: delivery?.deliveredAt ?? null,
+        },
+      };
+    } catch (error) {
+      if (error instanceof ForbiddenError || error instanceof ForbiddenException) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
   async decide(actor: PaymentBatchActor, id: string, input: PaymentBatchHandoffDecision) {
     await this.uow.withinTransaction(async (tx) => {
       await this.store.lock(actor, tx);
@@ -199,6 +227,7 @@ export class PaymentBatchHandoffService {
       let decision: PaymentBatchHandoffReview;
       if (input.action === "WITHDRAW") {
         const batch = await this.batches.get(id, actor, tx);
+        this.requireReadableHandoff(batch);
         if (batch.manifest.version !== input.version || !review || review.id !== input.reviewId) {
           throw new ConflictError("The review changed.");
         }
@@ -637,6 +666,12 @@ export class PaymentBatchHandoffService {
       batch.lines.length > 0 &&
       batch.lines.every(({ holdReason }) => holdReason !== "SOURCE_UNAVAILABLE")
     );
+  }
+
+  private requireReadableHandoff(batch: PaymentBatchDetail) {
+    if (!this.canReadSources(batch)) {
+      throw new ForbiddenError("Access to every payment request item is required.");
+    }
   }
 
   private async requireSettings(scope: HandoffScope, tx: TransactionContext) {

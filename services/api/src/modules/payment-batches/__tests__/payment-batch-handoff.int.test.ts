@@ -216,6 +216,12 @@ describe.skipIf(!database)("payment request approval and handoff on disposable P
       expect.objectContaining({ to: ["updated@example.invalid"], idempotencyKey: queued.id })
     );
     expect((await dispatcher.view(buyer, id)).delivery?.status).toBe("DELIVERED");
+    expect(await dispatcher.read(id, 1, buyer)).toEqual({
+      review: { status: "APPROVED" },
+      delivery: { status: "DELIVERED", deliveredAt: expect.any(String) },
+    });
+    expect(await dispatcher.read(id, 1, stranger)).toBeNull();
+    await expect(dispatcher.read(id, 1, {})).rejects.toThrow("Workspace access denied");
     expect(outbox.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: PAYMENT_BATCH_HANDOFF_DELIVERED,

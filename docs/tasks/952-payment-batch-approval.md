@@ -14,10 +14,12 @@
 
 The handoff keeps the Purchasing and Expenses approvals separate and uses their existing source access and revision checks. Departmental review uses the Approvals routing policy and versioned decision records, and the handoff stores delivery attempts under its workspace. Documents remain behind their existing authenticated owners. Email contains the selected plain-text summary and controlled links. Request delivery leaves batch and owner payment state unchanged.
 
+When CLI batch reads from [#962](https://github.com/Corely-AI/corely/pull/977) share the same base, the native handoff supplies review status, delivery status and the delivery timestamp through the existing batch access checks.
+
 This workflow uses Corely storage and requires no new migration. Deploy the decision API with the Web client so reviewer actions submit the current review identity. Existing `WEB_BASE_URL` and configured Resend delivery enable the optional send action. A manager can disable sending while preserving historical review and delivery. Keep approved requests and delivery history when rolling back the application.
 
 ## Verification
 
-- Three PostgreSQL service cases passed, including disabled email, recipient revision, required originals, exact replay, rejection and uncertain delivery. The test mail provider is synthetic.
-- The packaged API passed its real HTTP regression against isolated Docker PostgreSQL. It verifies a same-version stale decision conflict, no self-approval, alternate routing, rollback when no Finance member can access every source, notification replay, and the original approved version remaining read-only after the batch advances. Email is disabled in this scenario.
+- Three PostgreSQL service cases passed, including disabled email, recipient revision, required originals, exact replay, rejection, uncertain delivery and the restricted status projection. The test mail provider is synthetic.
+- The packaged API passed its real HTTP regression against isolated Docker PostgreSQL. It verifies a same-version stale decision conflict, no self-approval, alternate routing, rollback when no Finance member can access every source, rejection of handoff reads for a member who cannot see every source, notification replay, and the original approved version remaining read-only after the batch advances. Email is disabled in this scenario.
 - Docker Backoffice Playwright verified [returned](952-assets/returned-desktop.png), [stale review recovery](952-assets/stale-review-desktop.png) and [approval preview](952-assets/preview-desktop.png) on desktop. Phone verification covered [failed delivery](952-assets/failed-phone.png), [delivered](952-assets/delivered-phone.png) and the [pinned historical review](952-assets/historical-review-phone.png) with current actions hidden. The browser uses synthetic HTTP responses.

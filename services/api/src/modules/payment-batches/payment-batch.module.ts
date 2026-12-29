@@ -15,6 +15,7 @@ import { SpendSafetyModule } from "../spend-safety/public";
 import { WorkspacesModule } from "../workspaces";
 import { SpendOriginalsModule } from "../documents/spend-originals.public";
 import { PaymentBatchHandoffController } from "./adapters/http/payment-batch-handoff.controller";
+import { CLI_PAYMENT_HANDOFF_READER } from "./application/cli-payment-handoff-reader.token";
 import { PaymentBatchHandoffService } from "./application/payment-batch-handoff.service";
 import { PaymentBatchHandoffStore } from "./infrastructure/payment-batch-handoff.store";
 import { PaymentBatchController } from "./adapters/http/payment-batch.controller";
@@ -44,8 +45,9 @@ import { ExtPaymentBatchStore } from "./infrastructure/ext-payment-batch.store";
     },
     PaymentBatchService,
     PaymentBatchHandoffService,
+    { provide: CLI_PAYMENT_HANDOFF_READER, useExisting: PaymentBatchHandoffService },
     PaymentBatchHandoffStore,
   ],
-  exports: [PaymentBatchService, PaymentBatchHandoffService],
+  exports: [PaymentBatchService, PaymentBatchHandoffService, CLI_PAYMENT_HANDOFF_READER],
 })
 export class PaymentBatchModule {}

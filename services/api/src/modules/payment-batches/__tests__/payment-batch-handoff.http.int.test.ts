@@ -263,10 +263,7 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
       .query({ version: manifest.version })
       .expect(200);
     expect(deliveryPreview.body).toMatchObject({ recipients: [], canSend: false });
-    const deniedPreview = PaymentBatchHandoffViewSchema.parse(
-      (await http.get(handoff).set(claimant.headers).expect(200)).body
-    );
-    expect(deniedPreview.canPreview).toBe(false);
+    await http.get(handoff).set(claimant.headers).expect(403);
     await http
       .get(`${handoff}/preview`)
       .set(claimant.headers)
