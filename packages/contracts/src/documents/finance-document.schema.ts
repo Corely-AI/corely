@@ -33,7 +33,7 @@ export const FinanceDocumentItemSchema = z.object({
   title: z.string(),
   counterparty: z.string().nullable(),
   category: z.string(),
-  date: date,
+  date,
 });
 export const FinanceDocumentListSchema = z.object({
   items: z.array(FinanceDocumentItemSchema),
