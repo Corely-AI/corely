@@ -15,3 +15,9 @@
 The handoff keeps the Purchasing and Expenses approvals separate and uses their existing source access and revision checks. Departmental review uses the Approvals routing policy and versioned decision records, and the handoff stores delivery attempts under its workspace. Documents remain behind their existing authenticated owners. Email contains the selected plain-text summary and controlled links. Request delivery leaves batch and owner payment state unchanged.
 
 This workflow uses Corely storage and requires no new migration. Existing `WEB_BASE_URL` and configured Resend delivery enable the optional send action. A manager can disable sending while preserving historical review and delivery. Keep approved requests and delivery history when rolling back the application.
+
+## Verification
+
+- Three PostgreSQL service cases passed, including disabled email, recipient revision, required originals, exact replay, rejection and uncertain delivery. The test mail provider is synthetic.
+- The packaged API passed its real HTTP role, approval, native notification and disabled-mail regression against isolated Docker PostgreSQL.
+- Docker Backoffice Playwright verified [returned](952-assets/returned-desktop.png) and [approval preview](952-assets/preview-desktop.png) on desktop, and [failed](952-assets/failed-phone.png) and [delivered](952-assets/delivered-phone.png) on a phone viewport. The browser uses synthetic HTTP responses.
