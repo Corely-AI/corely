@@ -269,25 +269,34 @@ export class SupplierTopUps {
     const suggested = await this.deps.store.supplierDefault(scope, bill.supplierPartyId, tx);
     const record = await this.deps.store.getBill(scope, bill.id, tx);
     if (
-      (suggested?.purpose === "BALANCE_TOP_UP" || record?.purpose) &&
+      (suggested?.purpose || record?.purpose) &&
       (!record?.purpose || record.confirmedBasis !== billBasis(bill))
     ) {
       throw new ConflictError(
         "Confirm the purchase purpose against the current bill before approval"
       );
     }
-    if (tx && bill.billNumber) {
-      const owner = await this.deps.store.referenceOwner(
-        scope,
-        bill.supplierPartyId,
-        "bill",
-        normalizeReference(bill.billNumber),
-        tx
-      );
-      if (await this.referenceBlocksBill(scope, bill.id, owner, tx)) {
-        throw new ConflictError(
-          "This supplier top-up reference is already recorded in this workspace"
+    const references = new Set([
+      bill.billNumber,
+      record?.purpose === "BALANCE_TOP_UP" ? record.sourceReference : null,
+    ]);
+    if (tx) {
+      for (const reference of references) {
+        if (!reference) {
+          continue;
+        }
+        const owner = await this.deps.store.referenceOwner(
+          scope,
+          bill.supplierPartyId,
+          "bill",
+          normalizeReference(reference),
+          tx
         );
+        if (await this.referenceBlocksBill(scope, bill.id, owner, tx)) {
+          throw new ConflictError(
+            "This supplier top-up reference is already recorded in this workspace"
+          );
+        }
       }
     }
   }

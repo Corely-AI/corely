@@ -132,6 +132,8 @@ test("a paid top-up needs separate supplier credit and retains reversed evidence
   await mobile.getByRole("button", { name: "Reverse credit evidence" }).click();
   await mobile.getByLabel("Reason", { exact: true }).fill("Wrong statement");
   await mobile.getByRole("button", { name: "Confirm reversal" }).click();
+  await expect(mobile.getByText("Credit statement 4", { exact: false })).toBeVisible();
+  await expect(mobile.getByText("Wrong statement", { exact: false })).toBeVisible();
   await expect(
     mobile.getByText("Follow up with the supplier to confirm the remaining credit.")
   ).toBeVisible();

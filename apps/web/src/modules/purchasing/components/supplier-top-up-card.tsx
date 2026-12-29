@@ -59,7 +59,7 @@ export function SupplierTopUpCard(props: Props) {
   return (
     <TopUpDetails
       {...props}
-      key={`${props.workspaceId}:${props.bill.id}:${query.data.version}`}
+      key={`${props.workspaceId}:${props.bill.id}:${query.data.version}:${query.data.supplierDefaultVersion}`}
       record={query.data}
       onUpdated={(updated) => {
         client.setQueryData(key, updated);

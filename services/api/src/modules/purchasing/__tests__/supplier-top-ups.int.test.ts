@@ -61,7 +61,13 @@ describe.skipIf(!database)("supplier top-ups against disposable PostgreSQL", () 
   });
 
   afterAll(async () => {
-    await prisma?.onModuleDestroy();
+    if (prisma) {
+      await prisma.vendorBill.deleteMany({ where: { tenantId } });
+      await prisma.partyRole.deleteMany({ where: { tenantId } });
+      await prisma.party.deleteMany({ where: { tenantId } });
+      await prisma.extKv.deleteMany({ where: { tenantId } });
+      await prisma.onModuleDestroy();
+    }
   });
 
   async function draft(supplierId = topUpSupplier, workspaceId = actor.workspaceId) {
