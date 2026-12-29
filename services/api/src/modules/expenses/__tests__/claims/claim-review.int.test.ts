@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   ExpenseClaimExceptionsCode,
   ExpenseMealParticipantsRequiredCode,
+  ExpenseMealCustomerUnavailableCode,
   ExpenseClaimOverLimitCode,
   ExpenseClaimReviewerCode,
   ExpenseClaimRoutingMissingCode,
@@ -25,6 +26,43 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     f = await createClaimFixture();
   });
   afterEach(() => f.close());
+
+  it("rechecks customer access on draft creation, update, and submission", async () => {
+    const customerPartyId = randomUUID();
+    f.customerReferences.add(customerPartyId);
+    f.apps.add("parties");
+    const meals = {
+      category: "MEALS_CLIENT_ENTERTAINMENT" as const,
+      missingReceiptReason: "No paper copy",
+    };
+    const mealDetails = { participants: "Synthetic attendee", customerPartyId };
+    const forbidden = code(ExpenseMealCustomerUnavailableCode);
+    await expect(f.createDraft("anna", { ...meals, mealDetails })).rejects.toMatchObject(forbidden);
+
+    f.grants.set("anna", ["expenses.claims.submit", "party.customers.read"]);
+    const draft = await f.createDraft("anna", meals);
+    const update = (customer: string) =>
+      f.claims.update(
+        draft.id,
+        {
+          version: draft.version,
+          draft: { ...draft.draft, mealDetails: { ...mealDetails, customerPartyId: customer } },
+        },
+        randomUUID(),
+        f.ctx("anna")
+      );
+    await expect(update(randomUUID())).rejects.toMatchObject(forbidden);
+    const edited = await update(customerPartyId);
+    f.grants.set("anna", ["expenses.claims.submit"]);
+    await expect(
+      f.claims.submit(edited.id, { version: edited.version }, randomUUID(), f.ctx("anna"))
+    ).rejects.toMatchObject(forbidden);
+    expect(await f.claims.detail(edited.id, f.ctx("anna"))).toMatchObject({
+      status: "DRAFT",
+      version: edited.version,
+      submissions: [],
+    });
+  });
 
   const decide = (
     claim: { id: string; version: number },
@@ -126,6 +164,8 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     expect(await submit(edited.version, key)).toEqual(submitted);
     expect(submitted.reviewer?.name).toBe("max Example");
     await expect(decide(submitted, "APPROVE", "rita")).rejects.toMatchObject(status(404));
+    const owner = await f.claims.detail(draft.id, f.ctx("rita"));
+    expect(owner.submissions[0].facts.mealDetails?.participants).toBe("Synthetic attendee");
     const review = await f.claims.detail(draft.id, f.ctx("max"));
     expect(review.submissions[0].facts.mealDetails?.participants).toBe("Synthetic attendee");
     const approved = await decide(submitted, "APPROVE", "max", {

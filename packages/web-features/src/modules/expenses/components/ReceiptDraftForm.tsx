@@ -64,20 +64,30 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
     enabled: companyCapture && !draft.submittedExpenseId,
     retry: false,
   });
-  const currency = draft.currency ?? (companyCapture ? activeWorkspace?.currency : undefined) ?? "";
-  const [fields, setFields] = useState({
+  const [fields, setFields] = useState<{
+    merchant: string;
+    expenseDate: string;
+    amount?: string;
+    currency?: string;
+    category: string;
+  }>({
     merchant: draft.merchant ?? "",
     expenseDate: draft.expenseDate ?? "",
-    amount:
-      draft.amountCents == null
-        ? ""
-        : formatMinorUnitDecimal(
-            draft.amountCents,
-            currency ? currencyMinorUnitDigits(currency) : 2
-          ),
-    currency,
     category: draft.category ?? "",
   });
+  const currency =
+    fields.currency ??
+    draft.currency ??
+    (companyCapture ? activeWorkspace?.currency : undefined) ??
+    "";
+  const amount =
+    fields.amount ??
+    (draft.amountCents == null
+      ? ""
+      : formatMinorUnitDecimal(
+          draft.amountCents,
+          currency ? currencyMinorUnitDigits(currency) : 2
+        ));
   const [assignee, setAssignee] = useState("");
   const [amountError, setAmountError] = useState(false);
   const needsAssignment = !draft.claimantUserId;
@@ -108,8 +118,8 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
     });
   };
   const save = (submit: boolean) => {
-    const value = fields.amount.trim();
-    const currencyCode = CurrencyCodeSchema.safeParse(fields.currency.trim().toUpperCase());
+    const value = amount.trim();
+    const currencyCode = CurrencyCodeSchema.safeParse(currency.trim().toUpperCase());
     const amountCents =
       value && currencyCode.success
         ? parseMinorUnitDecimal(value, currencyMinorUnitDigits(currencyCode.data))
@@ -126,7 +136,7 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
         expenseDate: blank(fields.expenseDate),
         amountCents: amountCents ?? null,
         companyReceipt,
-        currency: blank(fields.currency.toUpperCase()),
+        currency: blank(currency.toUpperCase()),
         category: blank(fields.category),
       },
     });
@@ -252,7 +262,7 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
                 <Input
                   id="receipt-amount"
                   inputMode="decimal"
-                  value={fields.amount}
+                  value={amount}
                   onChange={(event) => edit("amount", event.target.value)}
                 />
               </div>
@@ -261,7 +271,7 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
                 <Input
                   id="receipt-currency"
                   maxLength={3}
-                  value={fields.currency}
+                  value={currency}
                   onChange={(event) => edit("currency", event.target.value)}
                 />
               </div>

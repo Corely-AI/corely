@@ -33,6 +33,7 @@ import { ClaimReviewSettingsUseCase } from "../../application/claims/claim-revie
 import { ClaimReviewUseCase } from "../../application/claims/claim-review.usecase";
 import { ClaimRoutingService } from "../../application/claims/claim-routing.service";
 import { ExpenseClaimsUseCase } from "../../application/claims/expense-claims.usecase";
+import { MealCustomerService } from "../../application/meal-customer.service";
 import type {
   ReceiptReaderPort,
   ReceiptReaderSource,
@@ -115,25 +116,31 @@ export async function createClaimFixture() {
   );
   const dimensionTypes: Array<DimensionTypeDto & { tenantId: string }> = [];
   const dimensionValues: Array<DimensionValueDto & { tenantId: string }> = [];
+  const customerReferences = new Set<string>();
   let now = NOW;
   let failEvent: string | null = null;
 
   const kv = new PrismaExtKvAdapter(prisma);
   const repo = new ExtExpenseClaimRepository(prisma, kv);
-  const access = new ClaimAccessService(
-    {
-      execute: async (context: UseCaseContext) => ({
-        permissions: {
-          allowAll: false,
-          allowed: grants.get(context.userId ?? "") ?? [],
-          denied: [],
-        },
-      }),
-    } as unknown as GetWorkspacePermissionsUseCase,
-    {
-      getTenantEntitlement: async () => ({ isAppEnabled: (appId: string) => apps.has(appId) }),
-    } as unknown as TenantEntitlementService
-  );
+  const permissions = {
+    execute: async (context: UseCaseContext) => ({
+      permissions: {
+        allowAll: false,
+        allowed: grants.get(context.userId ?? "") ?? [],
+        denied: [],
+      },
+    }),
+  } as unknown as GetWorkspacePermissionsUseCase;
+  const entitlements = {
+    getTenantEntitlement: async () => ({ isAppEnabled: (appId: string) => apps.has(appId) }),
+  } as unknown as TenantEntitlementService;
+  const access = new ClaimAccessService(permissions, entitlements);
+  const mealCustomers = new MealCustomerService(permissions, entitlements, {
+    getCustomerBillingSnapshot: async (scope, partyId) =>
+      scope === tenantId && customerReferences.has(partyId)
+        ? { partyId, displayName: "Synthetic customer" }
+        : null,
+  });
   const allocations = new ClaimAllocationService({
     listTypes: async (scope: string) => dimensionTypes.filter((type) => type.tenantId === scope),
     listValues: async (scope: string, typeId: string) =>
@@ -178,7 +185,7 @@ export async function createClaimFixture() {
     routing,
     reader,
     clock,
-    { assertReferenceAllowed: async () => {} }
+    mealCustomers
   );
   const readings = new ClaimReceiptReadingUseCase(repo, access, reader, documents, audit, clock);
   const duplicates = new ClaimDuplicatesUseCase(repo, access);
@@ -228,6 +235,7 @@ export async function createClaimFixture() {
     profiles,
     dimensionTypes,
     dimensionValues,
+    customerReferences,
     tenantId,
     workspaceId,
     ctx,

@@ -55,6 +55,7 @@ export class ClaimsApiState {
   reading: Omit<ExpenseClaimReading, "receiptId" | "readAt"> | null = null;
   duplicates = new Map<string, ExpenseClaimDuplicates["items"]>();
   failures = new Map<string, number>();
+  readonly failuresAfterCommit = new Set<string>();
   /** Pause list responses to review the first load. */
   hold: Promise<void> | null = null;
   commandKeys: string[] = [];
@@ -238,6 +239,14 @@ export class ClaimsApiState {
     const editable = isOwn && (claim.status === "DRAFT" || claim.status === "RETURNED");
     return structuredClone({
       ...stored,
+      submissions:
+        isOwn || role === "reviewer"
+          ? claim.submissions
+          : claim.submissions.map((submission) => {
+              const facts = { ...submission.facts };
+              delete facts.mealDetails;
+              return { ...submission, facts };
+            }),
       isOwn,
       draft: isOwn ? workingDraft : null,
       reviewer:
@@ -436,6 +445,9 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
     }
     return state.view(claim, role);
   });
+  if (state.failuresAfterCommit.delete(`${method} ${path}`)) {
+    return route.fulfill({ status: 503, json: { message: "Synthetic interrupted response" } });
+  }
   return route.fulfill({ status: claim ? 200 : 201, json: result });
 }
 

@@ -10,7 +10,8 @@ export class MealCustomerService {
   constructor(
     private readonly permissions: GetWorkspacePermissionsUseCase,
     private readonly entitlement: TenantEntitlementService,
-    @Inject(CUSTOMER_QUERY_PORT) private readonly customers: CustomerQueryPort
+    @Inject(CUSTOMER_QUERY_PORT)
+    private readonly customers: Pick<CustomerQueryPort, "getCustomerBillingSnapshot">
   ) {}
 
   async assertReferenceAllowed(

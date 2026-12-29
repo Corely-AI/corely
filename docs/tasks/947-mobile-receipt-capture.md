@@ -31,6 +31,12 @@ Run `pnpm --dir apps/e2e exec playwright test --config playwright.expense-claims
 with `EXPENSE_CLAIMS_WEB_URL` set to the local Docker Backoffice address after building the web app.
 The camera controls were exercised with a synthetic image.
 
+The review follow-up passed all 13 PostgreSQL claim-review cases and four Docker Backoffice
+browser scenarios. The new cases verify authorization again at submission, preserve the
+claim owner's view of private meal details, reconcile an accepted upload before changing files,
+reuse the exact retry key, and hide receipt capture for read-only access. The browser mock
+preserves the production distinction between the claim owner, reviewer and bookkeeper.
+
 - [Phone company receipt preview](./947-assets/company-receipt-mobile.png) at 390 × 844.
 - [Phone submitted company receipt](./947-assets/company-receipt-submitted-mobile.png) at 390 × 844.
 - [Desktop personal claim preview](./947-assets/personal-meal-desktop.png) at 1280 × 720.

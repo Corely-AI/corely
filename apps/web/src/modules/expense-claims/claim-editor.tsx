@@ -168,6 +168,12 @@ export function ClaimEditor({
     const file = selectedFile;
     withDraft(
       async (next) => {
+        const previous = uploading.current;
+        if (previous && previous.file !== file) {
+          // A lost upload response can leave the receipt committed at a newer claim version.
+          savedDuringUpload.current = await client.get(previous.base.id);
+          uploading.current = undefined;
+        }
         const attempt =
           uploading.current?.file === file
             ? uploading.current

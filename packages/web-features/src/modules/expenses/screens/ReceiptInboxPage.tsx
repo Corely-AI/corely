@@ -11,7 +11,8 @@ import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { formatDateTime } from "@corely/web-shared/shared/lib/formatters";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { ReceiptCapture } from "../components/receipt-capture";
-import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { receiptCapturePermissions } from "../components/receipt-capture-permissions";
 import { ReceiptDraftForm } from "../components/ReceiptDraftForm";
 
 function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
@@ -20,10 +21,7 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
   const selected = params.get("receipt");
   const { user } = useAuth();
   const permissions = useEffectivePermissions();
-  const canUpload =
-    hasPermission(permissions.data?.permissions, "expenses.write") &&
-    hasPermission(permissions.data?.permissions, "expenses.read");
-  const canClaim = hasPermission(permissions.data?.permissions, "expenses.claims.submit");
+  const { canUpload, canClaim } = receiptCapturePermissions(permissions.data?.permissions);
   const capturing = params.get("capture") === "1";
   const queryClient = useQueryClient();
   const [cursors, setCursors] = useState<string[]>([]);
