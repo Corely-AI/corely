@@ -39,6 +39,7 @@ import { SUPPLIER_QUERY_PORT } from "./application/ports/supplier-query.port";
 import {
   PURCHASING_FINANCE_INBOX_READER,
   VENDOR_BILL_DOCUMENT_ROUTING,
+  VENDOR_BILL_DOCUMENT_REVIEW,
   type PurchasingFinanceInboxReader,
 } from "./public/finance-inbox-reader";
 import { CreatePurchaseOrderUseCase } from "./application/use-cases/create-purchase-order.usecase";
@@ -83,6 +84,7 @@ import { VendorBillDocumentRouting } from "./application/vendor-bill-document-ro
   ],
   controllers: [PurchasingController, VendorBillReviewController],
   providers: [
+    { provide: VENDOR_BILL_DOCUMENT_REVIEW, useExisting: VendorBillReviewService },
     {
       provide: VENDOR_BILL_DOCUMENT_ROUTING,
       useFactory: (
@@ -576,6 +578,11 @@ import { VendorBillDocumentRouting } from "./application/vendor-bill-document-ro
     },
     ...purchasingBillProviders,
   ],
-  exports: [PurchasingApplication, PURCHASING_FINANCE_INBOX_READER, VENDOR_BILL_DOCUMENT_ROUTING],
+  exports: [
+    PurchasingApplication,
+    PURCHASING_FINANCE_INBOX_READER,
+    VENDOR_BILL_DOCUMENT_ROUTING,
+    VENDOR_BILL_DOCUMENT_REVIEW,
+  ],
 })
 export class PurchasingModule {}

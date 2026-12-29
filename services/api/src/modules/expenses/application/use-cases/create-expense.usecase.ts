@@ -233,6 +233,8 @@ export class CreateExpenseUseCase {
       amountCents: number;
       currency: string;
       category?: string;
+      financePurpose?: string;
+      meal?: Pick<ExpenseDeductibilityMeta, "participants" | "occasion">;
     },
     ctx: { tenantId: string; workspaceId: string; userId: string },
     tx: TransactionContext
@@ -248,6 +250,8 @@ export class CreateExpenseUseCase {
       amountCents: number;
       currency: string;
       category?: string;
+      financePurpose?: string;
+      meal?: Pick<ExpenseDeductibilityMeta, "participants" | "occasion">;
     },
     ctx: { tenantId: string; workspaceId: string; userId: string },
     tx: TransactionContext,
@@ -258,6 +262,12 @@ export class CreateExpenseUseCase {
       "expense"
     );
     const custom = validateAndNormalizeCustomValues(definitions, {});
+    if (input.financePurpose) {
+      custom.financeDocumentPurpose = input.financePurpose;
+    }
+    if (input.meal) {
+      custom.deductibilityMeta = input.meal;
+    }
     const expense = new Expense(
       input.id,
       ctx.workspaceId,
@@ -278,7 +288,7 @@ export class CreateExpenseUseCase {
       computeDeDeductibility({
         category: expense.category,
         totalAmountCents: expense.totalCents,
-        meta: null,
+        meta: input.meal ?? null,
       })
     );
     await this.persistCreated(expense, ctx.tenantId, tx, { workspaceId: ctx.workspaceId, source });

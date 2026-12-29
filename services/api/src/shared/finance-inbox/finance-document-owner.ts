@@ -9,6 +9,7 @@ import {
   FinanceDocumentTargetSchema,
   type FinanceDocumentFields,
   type FinanceDocumentSource,
+  type FinanceDocumentRoutingDetails,
   type FinanceDocumentTarget,
 } from "@corely/contracts";
 
@@ -24,8 +25,13 @@ export type FinanceRoutingActor = {
   canWriteExpenses: boolean;
 };
 
+export type FinanceRoutingFields = FinanceDocumentFields & {
+  details?: FinanceDocumentRoutingDetails;
+};
+
 export type FinanceRoutingRecord = {
   revision: string;
+  ownerRevision?: string;
   editable: boolean;
   fields: FinanceDocumentFields;
   canConfirm: boolean;
@@ -165,9 +171,13 @@ export interface FinanceRoutingTargetOwner {
   ): Promise<FinanceRoutingRecord | null>;
   create(
     actor: FinanceRoutingActor,
-    input: FinanceDocumentFields,
+    input: FinanceRoutingFields,
     evidence: FinanceRoutingEvidence,
     tx: TransactionContext
   ): Promise<FinanceDocumentTarget>;
   retire(actor: FinanceRoutingActor, id: string, tx: TransactionContext): Promise<void>;
+}
+
+export interface FinanceRoutingSubmitOwner {
+  submit(actor: FinanceRoutingActor, id: string, revision: string, key: string): Promise<void>;
 }

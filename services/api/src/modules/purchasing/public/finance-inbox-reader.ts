@@ -1,7 +1,8 @@
-import type { FinanceDocumentFields } from "@corely/contracts";
+import type { VendorBillReview, VendorBillReviewCommand } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import type {
   FinanceRoutingActor,
+  FinanceRoutingFields,
   FinanceRoutingSourceOwner,
   FinanceRoutingTargetOwner,
 } from "../../../shared/finance-inbox/finance-document-owner";
@@ -27,7 +28,17 @@ export interface VendorBillDocumentRoutingPort
   confirmExisting(
     actor: FinanceRoutingActor,
     id: string,
-    fields: FinanceDocumentFields,
+    fields: FinanceRoutingFields,
     tx: TransactionContext
   ): Promise<void>;
+}
+
+export const VENDOR_BILL_DOCUMENT_REVIEW = Symbol("purchasing.finance-document-review");
+export interface VendorBillDocumentReviewPort {
+  decide(
+    actor: FinanceRoutingActor,
+    id: string,
+    input: VendorBillReviewCommand,
+    key: string
+  ): Promise<VendorBillReview>;
 }

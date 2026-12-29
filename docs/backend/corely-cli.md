@@ -509,3 +509,69 @@ recorded. Submit a new request to record a replacement movement.
 For rollback, disable the agent grant flag to stop issuance, discovery, and
 execution. Managers can still inspect and revoke existing grants while CLI
 sign-in is available. Revoke outstanding grants before enabling the flag again.
+
+## Finance document routing
+
+Use an explicit `--workspace <id-or-slug>` and the current Corely sign-in.
+
+```bash
+corely purchasing bills upload ./synthetic-invoice.pdf --workspace demo-team
+corely purchasing bills recover <upload-key> --workspace demo-team
+corely finance documents preview VENDOR_BILL:<id> --workspace demo-team --json
+corely finance documents route VENDOR_BILL:<id> --workspace demo-team --revision <revision> --data @payer.json --yes
+corely finance documents submit VENDOR_BILL:<id> --workspace demo-team --revision <new-revision> --yes
+```
+
+Use `RECEIPT_DRAFT:<id>` for a source from `corely expenses receipts list`. Replace the
+placeholders with IDs and revisions returned by the CLI. The revision is checked
+again on the server when confirming a payer or submitting an active draft.
+Supply `--data @file` or `--data -` for JSON from stdin. An example decision on a personally paid meal is:
+
+```json
+{
+  "payer": "PERSONAL_PAID",
+  "fields": {
+    "merchant": "Synthetic canteen",
+    "expenseDate": "2026-03-20",
+    "amountCents": 6800,
+    "currency": "EUR",
+    "category": "MEALS_CLIENT_ENTERTAINMENT"
+  },
+  "details": {
+    "businessPurpose": "Synthetic client working lunch"
+  }
+}
+```
+
+Omitted facts keep the preview suggestions. Use `null` to clear a fact. Amounts
+are in the currency's minor units. Payer choices are
+`SUPPLIER_UNPAID`, `PERSONAL_PAID`, `COMPANY_PAID`, `UNKNOWN`, `DISPUTED`,
+and `MIXED`. The latter three place the original on hold. Supplier references
+use `fields.supplierPartyId` and are checked by Purchasing. An optional
+`details.claimantUserId` must identify the signed-in employee when routing a
+personal claim. Authorized reviewers can first assign a receipt in Backoffice.
+The `details.meal` object accepts `participants` and `occasion` for company-paid
+client meals. For personal meals the claim stores category and business purpose.
+
+Upload accepts supplier XML, PDF, PNG, and JPEG at the existing Purchasing
+10 MiB limit. Existing expense receipt upload and list use their current
+2 MiB limit and retry keys. A supplier upload key identifies the file contents
+within the selected workspace. The CLI writes generated keys to stderr and
+makes one attempt per write. Query `purchasing bills recover <upload-key>` after
+an uncertain response. If the upload is still pending, check again or repeat
+with that key and the same file. On uncertain routing or submission, inspect a
+fresh preview before retrying and keep the original idempotency key.
+
+Routing creates an owner draft and reuses the already-stored restricted original.
+Run a new preview before `finance documents submit`. The owner applies its
+normal review policy, required fields and permissions. In Purchasing, submit
+requires a configured review flow. The CLI does not offer approval, settlement,
+or fallback to a direct approval path. Company-paid records use the existing
+expense review and reconciliation path.
+
+With `--json`, stdout contains one result and stderr carries retry keys.
+Exit code 0 indicates success, 2 indicates invalid command usage, and 1 indicates
+a request, access, or state error. Enable the compatible API and CLI ingress before
+distributing the updated client. Older servers return an unsupported command or
+unavailable record error for new paths. Rollback can leave the original receipt
+commands and native owner forms available.

@@ -26,6 +26,13 @@ import {
   runExpenseReceiptCommand,
 } from "./expense-receipt-commands";
 
+import {
+  financeDocumentHelp,
+  isFinanceDocumentCommand,
+  parseFinanceDocumentCommand,
+  runFinanceDocumentCommand,
+} from "./finance-document-commands";
+
 const crmImportHelp = `CRM import (each command requires --workspace <id-or-slug> and supports --json)
   corely crm imports upload <csv> [--destination <type>] [--delimiter <value>] [--upload-key <key>]
   corely crm imports list
@@ -58,6 +65,8 @@ CRM records (each command requires --workspace <id-or-slug> and supports --json)
   CSV imports use the dedicated corely crm imports commands above.
 
 ${expenseReceiptHelp}
+
+${financeDocumentHelp}
 
 Agent access
   corely agent prepare --tenant <id> --workspace <id>
@@ -198,6 +207,7 @@ async function run() {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
       workspace: { type: "string" },
+      revision: { type: "string" },
       tenant: { type: "string" },
       agent: { type: "string" },
       name: { type: "string" },
@@ -277,6 +287,30 @@ async function run() {
     emit(result, JSON.stringify(result, null, 2));
     return;
   }
+  const finance = isFinanceDocumentCommand(positionals)
+    ? parseFinanceDocumentCommand(positionals, values)
+    : undefined;
+  if (finance) {
+    const allowed = new Set([
+      "workspace",
+      "json",
+      "yes",
+      "data",
+      "revision",
+      "upload-key",
+      "idempotency-key",
+    ]);
+    const unknownOption = Object.keys(values).find((key) => !allowed.has(key));
+    if (unknownOption) {
+      throw new CliError(
+        "USAGE",
+        "Unexpected option for a finance document command. Run corely --help."
+      );
+    }
+  }
+  if (!finance && values.revision !== undefined) {
+    throw new CliError("USAGE", "--revision is available for finance document commands.");
+  }
   const audience = isCrmAudienceCommand(positionals)
     ? parseCrmAudienceCommand(positionals, values)
     : undefined;
@@ -332,6 +366,7 @@ async function run() {
     !crmRecord &&
     !audience &&
     !receipts &&
+    !finance &&
     !["auth login", "auth logout", "whoami", "workspaces list"].includes(command)
   ) {
     throw new CliError("USAGE", "Unknown command. Run corely --help.");
@@ -341,6 +376,7 @@ async function run() {
     !crmRecord &&
     !audience &&
     !receipts &&
+    !finance &&
     values.workspace !== undefined &&
     command !== "whoami"
   ) {
@@ -426,6 +462,18 @@ async function run() {
     emit(scoped, JSON.stringify(scoped, null, 2));
     return;
   }
+  if (finance) {
+    const result = await runFinanceDocumentCommand(finance, values, (path, options) =>
+      api(origin, path, {
+        ...options,
+        accessToken: token,
+        tenantId: workspace.tenantId,
+        workspaceId: workspace.id,
+      })
+    );
+    emit(result, JSON.stringify(result, null, 2));
+    return;
+  }
   if (audience) {
     const result = await runCrmAudienceCommand(audience, values, (path, options) =>
       api(origin, path, {
@@ -494,6 +542,28 @@ try {
                   "REQUEST_FAILED",
                   "Corely could not complete this request. Check the sign-in origin and try again."
                 );
+    if (
+      (commandGroup === "finance" || commandGroup === "purchasing") &&
+      error.status !== 401 &&
+      error.status !== 403
+    ) {
+      if (error.status === 404) {
+        failure = new CliError(
+          "NOT_FOUND",
+          "This document or command is unavailable for the selected workspace. Verify the source and server support."
+        );
+      } else if (error.status === 409) {
+        failure = new CliError(
+          "CONFLICT",
+          "The document changed or the command conflicts with its state. Preview it again."
+        );
+      } else if ([400, 413, 415, 422].includes(error.status ?? 0)) {
+        failure = new CliError(
+          "INVALID_REQUEST",
+          "Corely rejected the document or command details. Check the original format, required fields and payer choice."
+        );
+      }
+    }
   } else if (
     error instanceof TypeError &&
     "code" in error &&

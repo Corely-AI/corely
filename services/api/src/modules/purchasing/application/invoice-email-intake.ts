@@ -33,6 +33,11 @@ export interface InvoiceEmailSettingsPort {
   setEnabled(scope: WorkspaceScope, enabled: boolean, tx: TransactionContext): Promise<void>;
 }
 
+const uploadedBillId = (scope: WorkspaceScope, checksum: string) =>
+  createHash("sha256")
+    .update(JSON.stringify([scope.tenantId, scope.workspaceId, "upload", checksum]))
+    .digest("hex");
+
 const addressId = /^[a-z0-9-]{1,56}$/;
 
 type Deps = {
@@ -99,9 +104,7 @@ export class InvoiceEmailIntake {
   ) {
     const file = await validateVendorBillOriginal(input);
     const checksum = createHash("sha256").update(input.bytes).digest("hex");
-    const billId = createHash("sha256")
-      .update(JSON.stringify([scope.tenantId, scope.workspaceId, "upload", checksum]))
-      .digest("hex");
+    const billId = uploadedBillId(scope, checksum);
     const existing = await this.deps.bills.findById(scope.tenantId, billId, scope.workspaceId);
     if (existing) {
       return { vendorBill: toVendorBillDto(existing) };
@@ -124,6 +127,15 @@ export class InvoiceEmailIntake {
       throw new NotFoundError("Vendor bill not found");
     }
     return { vendorBill: toVendorBillDto(bill) };
+  }
+
+  async recoverUpload(scope: WorkspaceScope, key: string) {
+    const billId = uploadedBillId(scope, key);
+    const bill = await this.deps.bills.findById(scope.tenantId, billId, scope.workspaceId);
+    if (!bill?.sourceFilename || bill.workspaceId !== scope.workspaceId) {
+      throw new NotFoundError("Supplier upload not found");
+    }
+    return { id: bill.id };
   }
 
   async receive(email: IncomingInvoiceEmail): Promise<boolean> {

@@ -363,3 +363,55 @@ describe("Corely production CLI sign-in ingress", () => {
     expect(fetchUpstream).not.toHaveBeenCalled();
   });
 });
+
+describe("finance document CLI ingress", () => {
+  it("forwards the exact methods for finance commands and strips browser cookies", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", "synthetic-finance-proxy-key-only-used-for-tests");
+    const upstream = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", upstream);
+    const origin = CORELY_APP_ORIGIN;
+    const upload = "/purchasing/vendor-bills/cli-upload";
+    const receipt = "/finance-inbox/documents/cli/RECEIPT_DRAFT/receipt-1";
+    const keyed = upload + "/" + "f".repeat(64);
+    const allowed = [
+      ["POST", upload],
+      ["GET", keyed],
+      ["GET", receipt + "/routing"],
+      ["POST", receipt + "/routing"],
+      ["POST", receipt + "/submit"],
+    ];
+    const headers = {
+      authorization: "Bearer " + "a".repeat(43),
+      "x-workspace-id": "workspace-1",
+      "x-tenant-id": "tenant-1",
+      "x-idempotency-key": "test-key",
+      cookie: "browser-private=value",
+    };
+    for (const [method, path] of allowed) {
+      expect(
+        (await middleware(new Request(origin + "/sso/cli" + path, { method, headers })))?.status
+      ).toBe(200);
+    }
+    const calls = upstream.mock.calls as unknown as Array<[URL, RequestInit]>;
+    expect(calls.map(([url, options]) => [options.method, url.pathname])).toEqual(allowed);
+    for (const [, options] of calls) {
+      const sent = new Headers(options.headers);
+      expect(sent.get("cookie")).toBeNull();
+      expect(sent.get("authorization")).toBe(headers.authorization);
+      expect(sent.get("x-workspace-id")).toBe("workspace-1");
+    }
+    const denied = [
+      ["GET", upload],
+      ["POST", keyed],
+      ["DELETE", receipt + "/routing"],
+      ["GET", receipt + "/submit"],
+      ["GET", receipt + "/original"],
+    ];
+    for (const [method, path] of denied) {
+      expect(
+        (await middleware(new Request(origin + "/sso/cli" + path, { method, headers })))?.status
+      ).toBe(404);
+    }
+    expect(upstream).toHaveBeenCalledTimes(allowed.length);
+  });
+});

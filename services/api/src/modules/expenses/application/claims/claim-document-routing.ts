@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import {
   ExpenseClaimDraftSchema,
   MAX_EXPENSE_CLAIM_RECEIPT_BYTES,
-  type FinanceDocumentFields,
   type FinanceDocumentTarget,
 } from "@corely/contracts";
 import {
@@ -18,6 +17,8 @@ import {
   emptyRoutingFields,
   type FinanceRoutingActor,
   type FinanceRoutingEvidence,
+  type FinanceRoutingFields,
+  type FinanceRoutingSubmitOwner,
   type FinanceRoutingTargetOwner,
 } from "../../../../shared/finance-inbox/finance-document-owner";
 import { addReceipt, withdrawClaim } from "../../domain/claims/expense-claim";
@@ -28,7 +29,7 @@ import type { ExpenseClaimRepository } from "./claim-repository.port";
 import { receiptOwner, type ExpenseClaimsUseCase } from "./expense-claims.usecase";
 import { isVisible } from "./claim-views";
 
-export class ClaimDocumentRouting implements FinanceRoutingTargetOwner {
+export class ClaimDocumentRouting implements FinanceRoutingTargetOwner, FinanceRoutingSubmitOwner {
   constructor(
     private readonly repo: ExpenseClaimRepository,
     private readonly access: ClaimAccessService,
@@ -84,7 +85,7 @@ export class ClaimDocumentRouting implements FinanceRoutingTargetOwner {
 
   async create(
     actor: FinanceRoutingActor,
-    fields: FinanceDocumentFields,
+    fields: FinanceRoutingFields,
     evidence: FinanceRoutingEvidence,
     tx: TransactionContext
   ): Promise<FinanceDocumentTarget> {
@@ -103,7 +104,7 @@ export class ClaimDocumentRouting implements FinanceRoutingTargetOwner {
       amountCents: fields.amountCents,
       currency: fields.currency,
       category: fields.category,
-      purpose: "",
+      purpose: fields.details?.businessPurpose ?? "",
       paidPersonally: true,
     });
     if (!draft.success) {
@@ -134,6 +135,10 @@ export class ClaimDocumentRouting implements FinanceRoutingTargetOwner {
     await this.repo.save(auth.scope, { ...claim, routedDocument: true }, tx);
     await this.commands.recordChange("created", claim, auth, actor, tx);
     return { kind: "CLAIM", id: claim.id };
+  }
+
+  async submit(actor: FinanceRoutingActor, id: string, revision: string, key: string) {
+    await this.claims.submit(id, { version: Number(revision) }, key, actor);
   }
 
   async retire(actor: FinanceRoutingActor, id: string, tx: TransactionContext) {

@@ -4,7 +4,7 @@ import { Module } from "@nestjs/common";
 import { WorkspacesModule } from "../workspaces";
 import { IdentityModule } from "../identity";
 import { PlatformModule } from "../platform";
-import { OUTBOX_PORT, AUDIT_PORT } from "@corely/kernel";
+import { OUTBOX_PORT, AUDIT_PORT, UNIT_OF_WORK, type UnitOfWorkPort } from "@corely/kernel";
 import type { OutboxPort } from "@corely/kernel";
 import {
   DataModule,
@@ -71,14 +71,19 @@ import { CompanyExpenseDocumentRouting } from "./application/company-expense-doc
         create: CreateExpenseUseCase,
         originals: FinanceOriginalsPort,
         audit: AuditPort,
-        clock: ClockPort
-      ) => new CompanyExpenseDocumentRouting(repo, create, originals, audit, clock),
+        clock: ClockPort,
+        transition: TransitionExpenseUseCase,
+        work: UnitOfWorkPort
+      ) =>
+        new CompanyExpenseDocumentRouting(repo, create, originals, audit, clock, transition, work),
       inject: [
         PrismaExpenseRepository,
         CreateExpenseUseCase,
         FINANCE_ORIGINALS,
         AUDIT_PORT,
         CLOCK_PORT_TOKEN,
+        TransitionExpenseUseCase,
+        UNIT_OF_WORK,
       ],
     },
     { provide: SourceTaxSnapshotWriter, useClass: PrismaSourceTaxSnapshotWriter },
