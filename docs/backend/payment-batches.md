@@ -12,4 +12,4 @@ The API uses `/finance/payment-batches` for history, draft creation, and reads. 
 
 A manifest stores references, source revisions, the operator, and cancellation metadata in workspace extension storage. The reservation index is updated with the manifest, audit entry, and transactional outbox event. The save operation and the downstream `PaymentBatchService.requireCurrent` hook recheck relevant owner details and reserved sources while holding the transaction locks.
 
-Payment approval, Finance handoff, initiation, and settlement are separate workflows. Bank instructions remain with their current owner. This feature uses the existing database schema and can run with optional AI, Sheets, Drive, and Accounting apps disabled.
+Payment approval, Finance handoff, initiation, and settlement are separate workflows. Bank instructions remain with their current owner. The batch and its financial records stay in Corely. AI and Accounting remain optional.
