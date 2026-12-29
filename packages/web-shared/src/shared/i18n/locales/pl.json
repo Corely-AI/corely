@@ -34,7 +34,7 @@
     "next": "Dalej",
     "source": {
       "VENDOR_BILL": "Faktura od dostawcy",
-      "RECEIPT_DRAFT": "Szkic potwierdzenia",
+      "RECEIPT_DRAFT": "Szkic paragonu",
       "EXPENSE": "Wydatek",
       "CLAIM": "Wniosek o zwrot kosztów"
     },
