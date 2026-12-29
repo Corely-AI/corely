@@ -25,6 +25,12 @@ import {
   parseExpenseReceiptCommand,
   runExpenseReceiptCommand,
 } from "./expense-receipt-commands";
+import {
+  financeApiProblem,
+  financeBatchHelp,
+  parseFinanceBatchCommand,
+  runFinanceBatchCommand,
+} from "./finance-batch-commands";
 
 const crmImportHelp = `CRM import (each command requires --workspace <id-or-slug> and supports --json)
   corely crm imports upload <csv> [--destination <type>] [--delimiter <value>] [--upload-key <key>]
@@ -58,6 +64,8 @@ CRM records (each command requires --workspace <id-or-slug> and supports --json)
   CSV imports use the dedicated corely crm imports commands above.
 
 ${expenseReceiptHelp}
+
+${financeBatchHelp}
 
 Agent access
   corely agent prepare --tenant <id> --workspace <id>
@@ -227,6 +235,8 @@ async function run() {
       "page-size": { type: "string" },
       basis: { type: "string" },
       source: { type: "string" },
+      sources: { type: "string" },
+      selection: { type: "string" },
       reason: { type: "string" },
       "granted-at": { type: "string" },
       description: { type: "string" },
@@ -255,9 +265,22 @@ async function run() {
     emit({ help: text }, text);
     return;
   }
+  if (positionals[0] === "finance" && (values.help || positionals.length === 1)) {
+    emit({ help: financeBatchHelp }, financeBatchHelp);
+    return;
+  }
   if (values.help || !command) {
     emit({ help }, help);
     return;
+  }
+  if (
+    positionals[0] !== "finance" &&
+    (values.sources !== undefined || values.selection !== undefined)
+  ) {
+    throw new CliError(
+      "USAGE",
+      "--sources and --selection are available for finance batches commands."
+    );
   }
   if (["agent", "grants", "capabilities", "operations"].includes(positionals[0])) {
     const origin = getOrigin();
@@ -282,9 +305,11 @@ async function run() {
     : undefined;
   const receipts =
     positionals[0] === "expenses" ? parseExpenseReceiptCommand(positionals, values) : undefined;
+  const finance =
+    positionals[0] === "finance" ? parseFinanceBatchCommand(positionals, values) : undefined;
   if (!audience) {
     for (const key of crmAudienceOnlyFlags) {
-      if (values[key] !== undefined && !(receipts && key === "cursor")) {
+      if (values[key] !== undefined && !((receipts || finance) && key === "cursor")) {
         throw new CliError(
           "USAGE",
           `--${key} is only for corely crm contacts, segments, suppressions and batches commands.`
@@ -332,6 +357,7 @@ async function run() {
     !crmRecord &&
     !audience &&
     !receipts &&
+    !finance &&
     !["auth login", "auth logout", "whoami", "workspaces list"].includes(command)
   ) {
     throw new CliError("USAGE", "Unknown command. Run corely --help.");
@@ -341,6 +367,7 @@ async function run() {
     !crmRecord &&
     !audience &&
     !receipts &&
+    !finance &&
     values.workspace !== undefined &&
     command !== "whoami"
   ) {
@@ -400,6 +427,27 @@ async function run() {
     return;
   }
   const workspace = selectWorkspace(account.workspaces, values.workspace);
+  if (finance) {
+    const result = await runFinanceBatchCommand(
+      finance,
+      (path, options) =>
+        api(origin, path, {
+          ...options,
+          accessToken: token,
+          tenantId: workspace.tenantId,
+          workspaceId: workspace.id,
+        }),
+      origin
+    );
+    emit({ workspace: { id: workspace.id }, ...result.data }, result.display);
+    if (result.exitCode) {
+      process.exitCode = result.exitCode;
+      if (json) {
+        process.stderr.write("Some payment items require review.\n");
+      }
+    }
+    return;
+  }
   if (crm) {
     const result = await runCrmImportCommand(crm, values, (path, options) =>
       api(origin, path, {
@@ -468,7 +516,9 @@ try {
   await run();
 } catch (error) {
   let failure = error;
-  if (error instanceof HttpError) {
+  if (error instanceof HttpError && commandGroup === "finance") {
+    failure = financeApiProblem(error);
+  } else if (error instanceof HttpError) {
     failure =
       error.status === 401
         ? commandGroup === "capabilities" || commandGroup === "operations"

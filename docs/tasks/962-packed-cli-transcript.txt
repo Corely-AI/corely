@@ -1,0 +1,55 @@
+$ corely expenses receipts list --workspace expenses-a871b57e --json
+{"ok":true,"data":{"workspace":{"id":"cmy928elv000d5staowrn2oj0","name":"Synthetic expenses"},"items":[{"id":"9a9479f0-38ef-409c-a48e-f75ddb1bdc82","filename":"synthetic-travel.pdf","receivedAt":"2026-12-29T18:49:15.313Z","status":"DRAFT","merchant":"Synthetic Rail","expenseDate":null,"amountCents":2590,"currency":"EUR","category":null}],"nextCursor":null}}
+Exit 0
+
+$ corely finance batches preview --sources CLAIM:9a9479f0-38ef-409c-a48e-f75ddb1bdc82 --workspace expenses-a871b57e --json
+{"ok":true,"data":{"workspace":{"id":"cmy928elv000d5staowrn2oj0"},"lines":[{"source":{"kind":"CLAIM","id":"9a9479f0-38ef-409c-a48e-f75ddb1bdc82"},"revision":null,"state":"INELIGIBLE","holdReason":"SOURCE_UNAVAILABLE","spendReasons":[],"amountMinor":null,"currency":null,"scale":null}],"subtotals":[]}}
+Exit 0
+
+$ corely finance batches list --workspace expenses-a871b57e --json
+{"ok":true,"data":{"workspace":{"id":"cmy928elv000d5staowrn2oj0"},"items":[],"nextCursor":null,"availableSources":["CLAIM"]}}
+Exit 0
+
+$ corely finance batches preview --sources BILL:cmy928ev4000q5stawvbc8gie,BILL:cmy928ex2000s5staeyddt8f8 --workspace purchasing-a871b57e --json
+{"ok":true,"data":{"workspace":{"id":"cmy928edp00035sta9ydyl0bb"},"lines":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"revision":"e92da8f80257914a01b05aad0e503a1782954db56ea027d906d45e0cfa5e57cb","state":"READY","holdReason":null,"spendReasons":[],"amountMinor":12500,"currency":"EUR","scale":2},{"source":{"kind":"BILL","id":"cmy928ex2000s5staeyddt8f8"},"revision":"400971d1ad660c8d0dac7587f5559470f096fadf4990e5e900bd9b4c3734b9cf","state":"READY","holdReason":null,"spendReasons":[],"amountMinor":9600,"currency":"USD","scale":2}],"subtotals":[{"currency":"EUR","amountMinor":12500,"scale":2},{"currency":"USD","amountMinor":9600,"scale":2}]}}
+Exit 0
+
+$ corely finance batches list --workspace purchasing-a871b57e --json
+{"ok":true,"data":{"workspace":{"id":"cmy928edp00035sta9ydyl0bb"},"items":[],"nextCursor":null,"availableSources":["BILL"]}}
+Exit 0
+
+$ corely finance batches create --selection BILL:cmy928ev4000q5stawvbc8gie@e92da8f80257914a01b05aad0e503a1782954db56ea027d906d45e0cfa5e57cb,BILL:cmy928ex2000s5staeyddt8f8@400971d1ad660c8d0dac7587f5559470f096fadf4990e5e900bd9b4c3734b9cf --idempotency-key draft-962 --yes --workspace purchasing-a871b57e --json
+{"ok":true,"data":{"workspace":{"id":"cmy928edp00035sta9ydyl0bb"},"lines":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"revision":"e92da8f80257914a01b05aad0e503a1782954db56ea027d906d45e0cfa5e57cb","state":"READY","holdReason":null,"spendReasons":[],"amountMinor":12500,"currency":"EUR","scale":2},{"source":{"kind":"BILL","id":"cmy928ex2000s5staeyddt8f8"},"revision":"400971d1ad660c8d0dac7587f5559470f096fadf4990e5e900bd9b4c3734b9cf","state":"READY","holdReason":null,"spendReasons":[],"amountMinor":9600,"currency":"USD","scale":2}],"subtotals":[{"currency":"EUR","amountMinor":12500,"scale":2},{"currency":"USD","amountMinor":9600,"scale":2}],"manifest":{"id":"e597884c-d14d-4d45-bcb2-e6b35245744c","version":1,"status":"DRAFT","createdAt":"2026-12-29T18:49:28.858Z","updatedAt":"2026-12-29T18:49:28.858Z","lines":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"revision":"e92da8f80257914a01b05aad0e503a1782954db56ea027d906d45e0cfa5e57cb"},{"source":{"kind":"BILL","id":"cmy928ex2000s5staeyddt8f8"},"revision":"400971d1ad660c8d0dac7587f5559470f096fadf4990e5e900bd9b4c3734b9cf"}]},"backofficePath":"/finance/payment-batches/e597884c-d14d-4d45-bcb2-e6b35245744c","backofficeUrl":"https://localhost:58577/finance/payment-batches/e597884c-d14d-4d45-bcb2-e6b35245744c"}}
+Exit 0
+
+$ corely finance batches get e597884c-d14d-4d45-bcb2-e6b35245744c --workspace purchasing-a871b57e --json
+{"ok":true,"data":{"workspace":{"id":"cmy928edp00035sta9ydyl0bb"},"lines":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"revision":"e92da8f80257914a01b05aad0e503a1782954db56ea027d906d45e0cfa5e57cb","state":"READY","holdReason":null,"spendReasons":[],"amountMinor":12500,"currency":"EUR","scale":2},{"source":{"kind":"BILL","id":"cmy928ex2000s5staeyddt8f8"},"revision":"400971d1ad660c8d0dac7587f5559470f096fadf4990e5e900bd9b4c3734b9cf","state":"READY","holdReason":null,"spendReasons":[],"amountMinor":9600,"currency":"USD","scale":2}],"subtotals":[{"currency":"EUR","amountMinor":12500,"scale":2},{"currency":"USD","amountMinor":9600,"scale":2}],"manifest":{"id":"e597884c-d14d-4d45-bcb2-e6b35245744c","version":1,"status":"DRAFT","createdAt":"2026-12-29T18:49:28.858Z","updatedAt":"2026-12-29T18:49:28.858Z","lines":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"revision":"e92da8f80257914a01b05aad0e503a1782954db56ea027d906d45e0cfa5e57cb"},{"source":{"kind":"BILL","id":"cmy928ex2000s5staeyddt8f8"},"revision":"400971d1ad660c8d0dac7587f5559470f096fadf4990e5e900bd9b4c3734b9cf"}]},"backofficePath":"/finance/payment-batches/e597884c-d14d-4d45-bcb2-e6b35245744c","review":{"status":"UNAVAILABLE","action":"BACKOFFICE","url":"https://localhost:58577/finance/payment-batches/e597884c-d14d-4d45-bcb2-e6b35245744c"},"delivery":{"status":"UNAVAILABLE","deliveredAt":null},"reconciliation":{"lines":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"revision":"72f79f013a4a7700e4313680e3151a43580f83a4347791dee13aa6af262a3b09","currency":"EUR","scale":2,"outstandingMinor":12500,"settledMinor":0,"state":"OPEN","canConfirm":true,"scheduledOn":null,"initiatedOn":null,"creditVerification":null,"hasReversal":false},{"source":{"kind":"BILL","id":"cmy928ex2000s5staeyddt8f8"},"revision":"24bf34d78024cbcf252b8bb4006570626ab6027ac3555445c2b6569e9514a70b","currency":"USD","scale":2,"outstandingMinor":9600,"settledMinor":0,"state":"OPEN","canConfirm":true,"scheduledOn":null,"initiatedOn":null,"creditVerification":null,"hasReversal":false}]},"backofficeUrl":"https://localhost:58577/finance/payment-batches/e597884c-d14d-4d45-bcb2-e6b35245744c"}}
+Exit 0
+
+$ corely finance batches get e597884c-d14d-4d45-bcb2-e6b35245744c --workspace expenses-a871b57e --json
+{"ok":false,"error":{"code":"FINANCE_UNAVAILABLE","message":"The batch is unavailable in this workspace."}}
+Exit 1
+
+$ corely finance batches settlement preview e597884c-d14d-4d45-bcb2-e6b35245744c --data <synthetic-input> --workspace purchasing-a871b57e --json
+{"ok":true,"data":{"workspace":{"id":"cmy928edp00035sta9ydyl0bb"},"id":"e597884c-d14d-4d45-bcb2-e6b35245744c","version":1,"entries":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"amountMinor":2500,"currency":"EUR","paidOn":"2026-12-10","scale":2,"status":"READY"},{"source":{"kind":"BILL","id":"cmy928ex2000s5staeyddt8f8"},"amountMinor":2500,"currency":"EUR","paidOn":"2026-12-10","scale":2,"status":"UNRESOLVED"}]}}
+Exit 3
+
+$ corely finance batches settlement record e597884c-d14d-4d45-bcb2-e6b35245744c --data <synthetic-input> --idempotency-key evidence-962 --yes --workspace purchasing-a871b57e --json
+{"ok":false,"error":{"code":"OUTCOME_UNKNOWN","message":"Corely could not confirm the response. Inspect the batch and use the same request key and original input to recover this outcome."}}
+Exit 1
+
+$ corely finance batches settlement record e597884c-d14d-4d45-bcb2-e6b35245744c --data <synthetic-input> --idempotency-key evidence-962 --yes --workspace purchasing-a871b57e --json
+{"ok":true,"data":{"workspace":{"id":"cmy928edp00035sta9ydyl0bb"},"id":"e597884c-d14d-4d45-bcb2-e6b35245744c","accepted":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"outcome":"REPLAYED","reason":null}],"unresolved":[{"source":{"kind":"BILL","id":"cmy928ex2000s5staeyddt8f8"},"outcome":"REJECTED","reason":"UNRESOLVED"}],"stale":[]}}
+Exit 3
+
+$ corely finance batches get e597884c-d14d-4d45-bcb2-e6b35245744c --workspace purchasing-a871b57e --json
+{"ok":true,"data":{"workspace":{"id":"cmy928edp00035sta9ydyl0bb"},"lines":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"revision":"7fcdd4683ccfbce0c9032e73c133aa53331b4e3c25f915180eb4115ae2231b8b","state":"STALE","holdReason":"STALE","spendReasons":[],"amountMinor":10000,"currency":"EUR","scale":2},{"source":{"kind":"BILL","id":"cmy928ex2000s5staeyddt8f8"},"revision":"400971d1ad660c8d0dac7587f5559470f096fadf4990e5e900bd9b4c3734b9cf","state":"READY","holdReason":null,"spendReasons":[],"amountMinor":9600,"currency":"USD","scale":2}],"subtotals":[{"currency":"USD","amountMinor":9600,"scale":2}],"manifest":{"id":"e597884c-d14d-4d45-bcb2-e6b35245744c","version":1,"status":"DRAFT","createdAt":"2026-12-29T18:49:28.858Z","updatedAt":"2026-12-29T18:49:28.858Z","lines":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"revision":"e92da8f80257914a01b05aad0e503a1782954db56ea027d906d45e0cfa5e57cb"},{"source":{"kind":"BILL","id":"cmy928ex2000s5staeyddt8f8"},"revision":"400971d1ad660c8d0dac7587f5559470f096fadf4990e5e900bd9b4c3734b9cf"}]},"backofficePath":"/finance/payment-batches/e597884c-d14d-4d45-bcb2-e6b35245744c","review":{"status":"UNAVAILABLE","action":"BACKOFFICE","url":"https://localhost:58577/finance/payment-batches/e597884c-d14d-4d45-bcb2-e6b35245744c"},"delivery":{"status":"UNAVAILABLE","deliveredAt":null},"reconciliation":{"lines":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"revision":"8fddb57b6b9cd7d6f897f41aa141d42e362b6bc8a0e40f401e5044f27345228f","currency":"EUR","scale":2,"outstandingMinor":10000,"settledMinor":2500,"state":"PARTIAL","canConfirm":true,"scheduledOn":null,"initiatedOn":null,"creditVerification":null,"hasReversal":false},{"source":{"kind":"BILL","id":"cmy928ex2000s5staeyddt8f8"},"revision":"24bf34d78024cbcf252b8bb4006570626ab6027ac3555445c2b6569e9514a70b","currency":"USD","scale":2,"outstandingMinor":9600,"settledMinor":0,"state":"OPEN","canConfirm":true,"scheduledOn":null,"initiatedOn":null,"creditVerification":null,"hasReversal":false}]},"backofficeUrl":"https://localhost:58577/finance/payment-batches/e597884c-d14d-4d45-bcb2-e6b35245744c"}}
+Exit 0
+
+$ corely finance batches settlement record e597884c-d14d-4d45-bcb2-e6b35245744c --data <synthetic-input> --idempotency-key fresh-stale-962 --yes --workspace purchasing-a871b57e --json
+{"ok":true,"data":{"workspace":{"id":"cmy928edp00035sta9ydyl0bb"},"id":"e597884c-d14d-4d45-bcb2-e6b35245744c","accepted":[],"unresolved":[],"stale":[{"source":{"kind":"BILL","id":"cmy928ev4000q5stawvbc8gie"},"outcome":"REJECTED","reason":"STALE"}]}}
+Exit 3
+
+$ corely finance batches get e597884c-d14d-4d45-bcb2-e6b35245744c --workspace purchasing-a871b57e --json
+{"ok":false,"error":{"code":"ACCESS_DENIED","message":"Corely denied access to this workspace or finance operation."}}
+Exit 1

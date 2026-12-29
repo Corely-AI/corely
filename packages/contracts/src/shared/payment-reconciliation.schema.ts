@@ -52,17 +52,18 @@ const sourceCommand = z.object({
 });
 const reference = z.string().trim().min(1).max(150);
 const reason = z.string().trim().min(1).max(500);
+export const ConfirmPaymentReconciliationSchema = sourceCommand.extend({
+  action: z.literal("CONFIRM"),
+  date: localDateSchema,
+  reference,
+  amountMinor: z.number().int().safe().positive(),
+  currency: z.string().regex(/^[A-Za-z]{3}$/),
+});
 export const PaymentReconciliationActionSchema = z.discriminatedUnion("action", [
   sourceCommand.extend({ action: z.literal("SCHEDULE"), date: localDateSchema, reference }),
   sourceCommand.extend({ action: z.literal("INITIATE"), date: localDateSchema, reference }),
   sourceCommand.extend({ action: z.literal("FAIL"), reason }),
-  sourceCommand.extend({
-    action: z.literal("CONFIRM"),
-    date: localDateSchema,
-    reference,
-    amountMinor: z.number().int().safe().positive(),
-    currency: z.string().regex(/^[A-Za-z]{3}$/),
-  }),
+  ConfirmPaymentReconciliationSchema,
   sourceCommand.extend({
     action: z.literal("REVERSE"),
     evidenceId: z.string().trim().min(1).max(150),
@@ -93,6 +94,7 @@ export const PaymentReconciliationResultSchema = z.object({
       source: PaymentBatchSourceSchema,
       outcome: z.enum(["RECORDED", "REPLAYED", "REJECTED"]),
       error: z.string().nullable(),
+      reason: z.enum(["STALE", "UNRESOLVED"]).nullable().optional(),
     })
   ),
 });

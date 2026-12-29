@@ -312,6 +312,58 @@ describe("Corely production CLI sign-in ingress", () => {
     expect(upload.headers.get("origin")).toBeNull();
   });
 
+  it("forwards only the exact Finance CLI batch operations and strips browser credentials", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const fetch = vi.fn(async (_url: URL, _options: RequestInit) => Response.json({}));
+    vi.stubGlobal("fetch", fetch);
+    const finance = "/finance/cli/payment-batches";
+    const batch = "2ebbd21d-6055-49c7-bebd-ecbd42d1cd7a";
+    const headers = {
+      authorization: "Bearer synthetic-handle",
+      "x-workspace-id": "synthetic-workspace",
+      "x-tenant-id": "synthetic-tenant",
+      "x-idempotency-key": "fixture-key",
+      cookie: "test-cookie=browser-session",
+    };
+    const allowed = [
+      ["GET", finance],
+      ["POST", finance],
+      ["GET", `${finance}/${batch}`],
+      ["POST", `${finance}/preview`],
+      ["POST", `${finance}/${batch}/reconciliation/confirm`],
+    ];
+    for (const [method, path] of allowed) {
+      expect(
+        (await middleware(new Request(`${origin}/sso/cli${path}`, { method, headers })))?.status
+      ).toBe(200);
+    }
+    for (const [method, path] of [
+      ["GET", `${finance}/preview`],
+      ["POST", `${finance}/${batch}`],
+      ["PATCH", `${finance}/${batch}`],
+      ["POST", `${finance}/${batch}/cancel`],
+      ["POST", `${finance}/${batch}/reconciliation`],
+      ["GET", `${finance}/${batch}/reconciliation/confirm`],
+      ["POST", `${finance}/${batch}/reconciliation/reverse`],
+      ["POST", `/finance/payment-batches/${batch}/reconciliation`],
+      ["POST", `/finance/payment-batch-handoff/${batch}/send`],
+      ["GET", `${finance}/not-an-id`],
+      ["GET", `${finance}/${batch}%2freconciliation`],
+    ]) {
+      expect(
+        (await middleware(new Request(`${origin}/sso/cli${path}`, { method, headers })))?.status
+      ).toBe(404);
+    }
+    expect(fetch.mock.calls.map(([url, options]) => [options.method, url.pathname])).toEqual(
+      allowed
+    );
+    const [, options] = fetch.mock.calls.at(-1) ?? [];
+    const forwarded = new Headers(options?.headers);
+    expect(forwarded.get("x-idempotency-key")).toBe("fixture-key");
+    expect(forwarded.get("x-workspace-id")).toBe("synthetic-workspace");
+    expect(forwarded.get("cookie")).toBeNull();
+  });
+
   it("never rewrites CLI paths that could leave the CRM routes", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
     const targets: string[] = [];

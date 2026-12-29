@@ -43,7 +43,7 @@ import {
 } from "../../purchasing/payment-reconciliation.public";
 import { SpendSafetyService } from "../../spend-safety/public";
 import { PaymentBatchService } from "../application/payment-batch.service";
-import { paymentSourceKey } from "../domain/payment-batch";
+import { PaymentBatchChangedError, paymentSourceKey } from "../domain/payment-batch";
 import { PaymentReconciliationStore } from "../infrastructure/payment-reconciliation.store";
 import {
   PAYMENT_RECONCILIATION_CREDIT_READER,
@@ -112,12 +112,13 @@ export class PaymentReconciliationService {
     for (const command of input.actions) {
       try {
         const outcome = await this.apply(actor, id, input.version, command, requestKey);
-        results.push({ source: command.source, outcome, error: null });
+        results.push({ source: command.source, outcome, error: null, reason: null });
       } catch (error) {
         results.push({
           source: command.source,
           outcome: "REJECTED",
           error: this.publicError(error),
+          reason: error instanceof PaymentBatchChangedError ? "STALE" : "UNRESOLVED",
         });
       }
     }
@@ -208,7 +209,9 @@ export class PaymentReconciliationService {
       }
       const { line, owner, bill, progress } = item;
       if (line.revision !== command.revision) {
-        throw new ConflictError("The payment item changed. Refresh before recording the outcome.");
+        throw new PaymentBatchChangedError(
+          "The payment item changed. Refresh before recording the outcome."
+        );
       }
       const ctx = { ...actor, transaction: tx };
       const ownerKey = paymentSourceRevision([actionKey, key]);
