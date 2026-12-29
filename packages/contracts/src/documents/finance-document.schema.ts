@@ -1,14 +1,16 @@
 import { z } from "zod";
+import { localDateSchema as date } from "../shared/local-date.schema";
 import { FinanceDocumentFileSchema } from "./finance-document-file.schema";
 export {
   FinanceDocumentFileSchema,
   type FinanceDocumentFile,
 } from "./finance-document-file.schema";
 
+export const FINANCE_MANUAL_EXPENSE_PREFIX = "manual:";
+
 export const FinanceDocumentSourceSchema = z.enum(["supplier", "expense", "claim", "invoice"]);
 export type FinanceDocumentSource = z.infer<typeof FinanceDocumentSourceSchema>;
 
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const token = z.string().trim().min(1).max(200);
 export const FinanceDocumentListQuerySchema = z
   .object({

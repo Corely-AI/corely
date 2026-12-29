@@ -1,5 +1,8 @@
 import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
+  currencyMinorUnitDigits,
+  EMAILED_EXPENSE_PREFIX,
+  FINANCE_MANUAL_EXPENSE_PREFIX,
   type ExpenseClaim,
   type ExpenseReceiptDraft,
   type FinanceDocumentDetail,
@@ -15,7 +18,12 @@ import { EXPENSE_RECEIPT_DOCUMENT_PREFIX, VENDOR_BILL_DOCUMENT_PREFIX } from "@c
 import { unwrap, type UseCaseContext } from "@corely/kernel";
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { InvoicesApplication } from "../../invoices/public";
-import { ExpenseClaimsUseCase, ExpenseReceiptEmail } from "../../expenses/public";
+import {
+  ExpenseClaimsUseCase,
+  ExpenseReceiptEmail,
+  GetExpenseUseCase,
+  ListExpensesUseCase,
+} from "../../expenses/public";
 import { PurchasingApplication, VendorBillLinkAccess } from "../../purchasing/public";
 import { TenantEntitlementService } from "../../platform/public";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
@@ -69,6 +77,21 @@ const itemForReceipt = (receipt: ExpenseReceiptDraft): FinanceDocumentItem => ({
   date: receipt.expenseDate ?? receipt.receivedAt.slice(0, 10),
 });
 
+function itemForManualExpense(
+  expense: Awaited<ReturnType<GetExpenseUseCase["execute"]>>,
+  files: OpenFile[]
+): FinanceDocumentItem {
+  return {
+    id: FINANCE_MANUAL_EXPENSE_PREFIX + expense.id,
+    recordId: expense.id,
+    reference: expense.id,
+    title: files[0]?.view.title ?? "Expense receipt",
+    counterparty: expense.merchant,
+    category: expense.category ?? "Expense receipt",
+    date: expense.issuedAt.toISOString().slice(0, 10),
+  };
+}
+
 const itemForInvoice = (invoice: InvoiceDto): FinanceDocumentItem => ({
   id: invoice.id,
   recordId: invoice.id,
@@ -116,6 +139,8 @@ export class FinanceDocumentsCatalog {
     private readonly purchasing: PurchasingApplication,
     private readonly billAccess: VendorBillLinkAccess,
     private readonly receipts: ExpenseReceiptEmail,
+    private readonly getExpense: GetExpenseUseCase,
+    private readonly listExpenses: ListExpensesUseCase,
     private readonly claims: ExpenseClaimsUseCase,
     private readonly invoices: InvoicesApplication,
     @Inject(FINANCE_DOCUMENT_FILES) private readonly storage: FinanceDocumentFilesPort,
@@ -177,26 +202,25 @@ export class FinanceDocumentsCatalog {
           nextCursor: nextCursor ?? null,
         };
       }
-      case "expense": {
-        const receiptActor = await this.receiptActor(actor);
-        const result = await this.receipts.list(receiptActor, query.cursor);
-        return {
-          items: result.items.map(itemForReceipt).filter((item) => matches(item, query)),
-          nextCursor: result.nextCursor,
-        };
-      }
+      case "expense":
+        return this.expensePage(actor, query);
       case "claim": {
         const page = this.page(query.cursor);
         const result = await this.claims.list(
-          { view: query.audience === "mine" ? "own" : query.audience, page },
+          {
+            view: query.audience === "mine" ? "own" : query.audience,
+            page,
+            pageSize: query.pageSize,
+          },
           actor
         );
+        const canBookkeep = result.access.canBookkeep;
         const rows = await Promise.all(
           result.items.map(async ({ id }) => {
             const value = await this.claims.detail(id, actor);
             return value.receipts.length ||
               value.submissions.some(({ receipts }) => receipts.length) ||
-              value.bookkeeping?.reimbursements.length
+              (canBookkeep && value.bookkeeping?.reimbursements.length)
               ? itemForClaim(value)
               : null;
           })
@@ -300,7 +324,7 @@ export class FinanceDocumentsCatalog {
             sourceReference: id,
             amountMinor: payment.amountCents,
             currency: payment.currency,
-            scale: 2,
+            scale: currencyMinorUnitDigits(payment.currency),
             paidOn: payment.paidOn,
             reference: payment.reference,
             reversed: Boolean(payment.voided),
@@ -351,6 +375,9 @@ export class FinanceDocumentsCatalog {
         };
       }
       case "expense": {
+        if (id.startsWith(FINANCE_MANUAL_EXPENSE_PREFIX)) {
+          return this.manualExpenseDetail(actor, id.slice(FINANCE_MANUAL_EXPENSE_PREFIX.length));
+        }
         const receiptActor = await this.receiptActor(actor);
         const receipt = await this.receipts.get(receiptActor, id);
         const original = await this.storage.original(
@@ -404,6 +431,67 @@ export class FinanceDocumentsCatalog {
         };
       }
     }
+  }
+
+  private async expensePage(actor: FinanceDocumentActor, query: FinanceDocumentListQuery) {
+    const canReadDocuments = await this.canReadDocuments(actor);
+    if (!query.cursor?.startsWith(FINANCE_MANUAL_EXPENSE_PREFIX)) {
+      const receiptActor = await this.receiptActor(actor);
+      const result = await this.receipts.list(receiptActor, query.cursor, query.pageSize);
+      return {
+        items: result.items.map(itemForReceipt).filter((item) => matches(item, query)),
+        nextCursor:
+          result.nextCursor ?? (canReadDocuments ? FINANCE_MANUAL_EXPENSE_PREFIX + "1" : null),
+      };
+    }
+    if (!canReadDocuments) {
+      throw new ForbiddenException("Expense document access denied");
+    }
+    const page = this.page(query.cursor.slice(FINANCE_MANUAL_EXPENSE_PREFIX.length));
+    const result = await this.listExpenses.execute(
+      { page, pageSize: query.pageSize, includeEmailedReceipts: false },
+      actor
+    );
+    const rows = await Promise.all(
+      result.items.map(async (expense) => {
+        const files = await this.storage.expenseAttachments(actor, expense.id);
+        if (!files.length) {
+          return null;
+        }
+        const item = itemForManualExpense(expense, files);
+        const matchesAttachment = files.some(({ view }) =>
+          matches({ ...item, title: view.title }, query)
+        );
+        return matchesAttachment ? item : null;
+      })
+    );
+    return {
+      items: rows.filter((item): item is FinanceDocumentItem => item !== null),
+      nextCursor: result.pageInfo.hasNextPage
+        ? FINANCE_MANUAL_EXPENSE_PREFIX + String(page + 1)
+        : null,
+    };
+  }
+
+  private async manualExpenseDetail(actor: FinanceDocumentActor, id: string): Promise<Detail> {
+    if (!id || id.startsWith(EMAILED_EXPENSE_PREFIX)) {
+      throw new NotFoundException("Expense not found");
+    }
+    if (!(await this.canReadDocuments(actor))) {
+      throw new ForbiddenException("Expense document access denied");
+    }
+    const expense = await this.getExpense.execute({ expenseId: id }, actor);
+    const files = await this.storage.expenseAttachments(actor, expense.id);
+    return { item: itemForManualExpense(expense, files), files };
+  }
+
+  private async canReadDocuments(actor: FinanceDocumentActor) {
+    const { permissions } = await this.authorization.execute(actor);
+    const permission = "documents.read";
+    return (
+      !permissions.denied.includes(permission) &&
+      (permissions.allowAll || permissions.allowed.includes(permission))
+    );
   }
 
   private async canBookkeep(actor: FinanceDocumentActor) {

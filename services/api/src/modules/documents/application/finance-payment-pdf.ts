@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   AUDIT_PORT,
   UNIT_OF_WORK,
@@ -26,6 +26,8 @@ export type RecordedPaymentFacts = {
 
 @Injectable()
 export class FinancePaymentPdf {
+  private readonly logger = new Logger(FinancePaymentPdf.name);
+
   constructor(
     @Inject(UNIT_OF_WORK) private readonly unitOfWork: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
@@ -40,24 +42,33 @@ export class FinancePaymentPdf {
       contentType: "application/pdf",
       bytes: await this.pdf(owner, facts),
     });
-    const documentId = await this.unitOfWork.withinTransaction(async (tx) => {
-      const id = await this.documents.register(owner, uploadId, staged, tx, { generated: true });
-      if (!(await this.documents.attachExisting(owner, id, tx))) {
-        throw new ValidationError("The payment PDF could not be linked in this workspace");
+    let documentId: string;
+    try {
+      documentId = await this.unitOfWork.withinTransaction(async (tx) => {
+        const id = await this.documents.register(owner, uploadId, staged, tx, { generated: true });
+        if (!(await this.documents.attachExisting(owner, id, tx))) {
+          throw new ValidationError("The payment PDF could not be linked in this workspace");
+        }
+        await this.audit.log(
+          {
+            tenantId: owner.tenantId,
+            userId,
+            action: "finance.document.payment-pdf-requested",
+            entityType: owner.kind,
+            entityId: owner.id,
+            metadata: { workspaceId: owner.workspaceId, documentId: id },
+          },
+          tx
+        );
+        return id;
+      });
+    } finally {
+      try {
+        await this.documents.discardStaged?.(owner, uploadId, staged);
+      } catch {
+        this.logger.warn("Could not clean up the staged payment PDF");
       }
-      await this.audit.log(
-        {
-          tenantId: owner.tenantId,
-          userId,
-          action: "finance.document.payment-pdf-requested",
-          entityType: owner.kind,
-          entityId: owner.id,
-          metadata: { workspaceId: owner.workspaceId, documentId: id },
-        },
-        tx
-      );
-      return id;
-    });
+    }
     const file = (await this.documents.list(owner)).find(
       ({ id }) => id === `${documentId}-original`
     );

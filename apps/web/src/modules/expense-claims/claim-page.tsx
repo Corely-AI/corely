@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { ExpenseClaim } from "@corely/contracts";
 import { Button, Card, CardContent, CardHeader, CardTitle, LoadingSkeleton } from "@corely/ui";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { ClaimEditor } from "./claim-editor";
 import { ClaimReimbursement } from "./claim-reimbursement";
@@ -36,6 +37,8 @@ export function ClaimPage() {
   const { t } = useTranslation();
   const { client, loading, queryKey } = useClaimsScope();
   const { activeWorkspace } = useWorkspace();
+  const effective = useEffectivePermissions();
+  const canBookkeep = hasPermission(effective.data?.permissions, "expenses.claims.bookkeeping");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -115,7 +118,7 @@ export function ClaimPage() {
               />
               {(claim.receipts.length > 0 ||
                 claim.submissions.some(({ receipts }) => receipts.length > 0) ||
-                Boolean(claim.bookkeeping?.reimbursements.length)) && (
+                (canBookkeep && Boolean(claim.bookkeeping?.reimbursements.length))) && (
                 <Button asChild variant="outline">
                   <Link
                     to={`/finance/documents?source=claim&recordId=${encodeURIComponent(claim.id)}`}

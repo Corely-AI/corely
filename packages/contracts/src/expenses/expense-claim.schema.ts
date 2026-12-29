@@ -251,6 +251,7 @@ export const ExpenseClaimListQuerySchema = z.object({
   open: z.enum(["reimbursement", "export"]).optional(),
   status: ExpenseClaimStatusSchema.optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(25).optional(),
 });
 
 export const CreateExpenseClaimSchema = z.object({ draft: ExpenseClaimDraftSchema }).strict();

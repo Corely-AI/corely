@@ -12,5 +12,9 @@ export type FinanceDocumentRead = {
 /** Resolve and sign private files after the caller authorizes their owning record. */
 export interface FinanceDocumentFilesPort {
   original(scope: FinanceDocumentScope, documentId: string): Promise<FinanceDocumentRead | null>;
+  expenseAttachments(
+    scope: FinanceDocumentScope,
+    expenseId: string
+  ): Promise<FinanceDocumentRead[]>;
   invoice(scope: FinanceDocumentScope, invoiceId: string): Promise<FinanceDocumentRead[]>;
 }

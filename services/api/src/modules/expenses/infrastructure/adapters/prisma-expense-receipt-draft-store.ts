@@ -82,7 +82,7 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
     await this.kv.set({ ...draftKey(scope, draft.id), value: draft }, tx);
   }
 
-  async list(actor: ReceiptActor, after?: string) {
+  async list(actor: ReceiptActor, after?: string, pageSize = 30) {
     const { tenantId, scope } = draftKey(actor, "");
     const assigned: Prisma.ExtKvWhereInput = {
       value: { path: ["claimantUserId"], equals: actor.userId },
@@ -99,10 +99,10 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
         ...(after ? { key: { gt: after } } : {}),
       },
       orderBy: { key: "asc" },
-      take: 31,
+      take: pageSize + 1,
       select: { key: true, value: true },
     });
-    const page = rows.slice(0, 30);
+    const page = rows.slice(0, pageSize);
     return {
       items: page.map(({ value }) => ExpenseReceiptDraftSchema.parse(value)),
       nextCursor: rows.length > page.length ? (page.at(-1)?.key ?? null) : null,

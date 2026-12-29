@@ -45,6 +45,37 @@ export class FinanceDocumentFiles implements FinanceDocumentFilesPort {
       : null;
   }
 
+  async expenseAttachments(
+    scope: FinanceDocumentScope,
+    expenseId: string
+  ): Promise<FinanceDocumentRead[]> {
+    // The expense owner has already resolved this record in the selected workspace.
+    // Generic manual uploads and their EXPENSE links belong to the authenticated tenant.
+    const files = await this.prisma.file.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        kind: "ORIGINAL",
+        isPublic: false,
+        sizeBytes: { gt: 0 },
+        objectKey: { startsWith: this.key(`tenant/${scope.tenantId}/documents/`) },
+        document: {
+          tenantId: scope.tenantId,
+          type: "UPLOAD",
+          // Base64 uploads persist their verified byte size without marking the document ready.
+          status: { in: ["READY", "PENDING"] },
+          archivedAt: null,
+          links: { some: { tenantId: scope.tenantId, entityType: "EXPENSE", entityId: expenseId } },
+        },
+      },
+      include: { document: { select: { title: true } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    return files.map((file) => ({
+      view: this.view({ ...file, title: file.document.title }, "original", 1, true),
+      download: () => this.download(file),
+    }));
+  }
+
   async invoice(scope: FinanceDocumentScope, invoiceId: string): Promise<FinanceDocumentRead[]> {
     const workspaceId = scope.workspaceId;
     const key = this.key(`tenant/${workspaceId}/invoices/${invoiceId}`);

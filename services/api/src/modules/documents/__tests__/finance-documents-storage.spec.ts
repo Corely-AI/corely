@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createS3DocumentStorage } from "@corely/storage";
+import { mock } from "vitest-mock-extended";
+import type { EnvService } from "@corely/config";
+import { documentObjectStorage } from "../../../shared/infrastructure/document-object-storage";
+import { InvoicePdfStorage } from "../../../shared/infrastructure/invoice-pdf-storage.module";
+import { FakeObjectStoragePort } from "../testkit/fakes/fake-object-storage";
 
 describe("Native finance document S3 signing", () => {
   const storage = createS3DocumentStorage(
@@ -24,9 +29,10 @@ describe("Native finance document S3 signing", () => {
     expect(url.origin).toBe("http://127.0.0.1:19000");
     expect(url.pathname).toBe(`/synthetic-finance/${key}`);
     expect(url.searchParams.get("X-Amz-Expires")).toBe("120");
+    expect(url.searchParams.get("X-Amz-Signature")).toMatch(/^[a-f0-9]{64}$/);
   });
 
-  it("refuses a different tenant or a traversing path before requesting storage", async () => {
+  it("rejects cross-tenant and traversing keys during URL signing", async () => {
     await expect(
       storage.createSignedDownloadUrl({
         tenantId: "tenant-b",
@@ -41,5 +47,22 @@ describe("Native finance document S3 signing", () => {
         expiresInSeconds: 120,
       })
     ).rejects.toThrow("Document object key");
+  });
+  it("rejects a malformed S3 namespace at startup", () => {
+    const env = mock<EnvService>({ STORAGE_PROVIDER: "s3", STORAGE_KEY_PREFIX: "stage/finance/" });
+    env.getValue.mockReturnValue("synthetic-value");
+    expect(() => documentObjectStorage(env, new FakeObjectStoragePort())).toThrow(
+      "STORAGE_KEY_PREFIX"
+    );
+  });
+
+  it("rejects an S3 bucket shared by the independent storage adapters", () => {
+    const gcs = new FakeObjectStoragePort();
+    const supabase = new FakeObjectStoragePort("s3");
+    expect(() => new InvoicePdfStorage(gcs, supabase, true, storage)).not.toThrow();
+    supabase.bucketName = storage.bucket();
+    expect(() => new InvoicePdfStorage(gcs, supabase, true, storage)).toThrow(
+      "distinct bucket names"
+    );
   });
 });

@@ -390,7 +390,7 @@ export default function InvoiceDetailPage() {
           onAction={handleAction}
         />
 
-        {!runtime && invoice.pdfStorageKey && (
+        {!runtime && invoice.issuedAt && (
           <Button
             variant="outline"
             onClick={() =>

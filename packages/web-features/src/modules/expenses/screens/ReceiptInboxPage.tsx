@@ -62,6 +62,9 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
           </Link>
         </Button>
         <h1 className="text-h1">{t("expenses.receiptEmail.inbox")}</h1>
+        <Button asChild variant="outline" className="ml-auto">
+          <Link to="/finance/documents?source=expense">{t("financeDocuments.title")}</Link>
+        </Button>
       </header>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(220px,1fr)_2fr]">
         <Card>
@@ -115,25 +118,29 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
             )}
           </CardContent>
         </Card>
-        {selected && draft.isPending && <p role="status">{t("expenses.receiptEmail.loading")}</p>}
-        {draft.isError && <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>}
-        {draft.data && (
-          <Button asChild variant="outline" className="w-fit">
-            <Link
-              to={`/finance/documents?source=expense&recordId=${encodeURIComponent(draft.data.id)}`}
-            >
-              {t("financeDocuments.title")}
-            </Link>
-          </Button>
-        )}
-        {draft.data && (
-          <ReceiptDraftForm
-            key={draft.data.id}
-            draft={draft.data}
-            workspaceId={workspaceId}
-            canReview={Boolean(list.data?.canReview)}
-            onChange={changed}
-          />
+        {selected && (
+          <section aria-label={t("expenses.receipt")} className="min-w-0 space-y-3">
+            {draft.isPending && <p role="status">{t("expenses.receiptEmail.loading")}</p>}
+            {draft.isError && <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>}
+            {draft.data && (
+              <>
+                <Button asChild variant="outline" className="w-fit">
+                  <Link
+                    to={`/finance/documents?source=expense&recordId=${encodeURIComponent(draft.data.id)}`}
+                  >
+                    {t("financeDocuments.view")}
+                  </Link>
+                </Button>
+                <ReceiptDraftForm
+                  key={draft.data.id}
+                  draft={draft.data}
+                  workspaceId={workspaceId}
+                  canReview={Boolean(list.data?.canReview)}
+                  onChange={changed}
+                />
+              </>
+            )}
+          </section>
         )}
       </div>
     </main>

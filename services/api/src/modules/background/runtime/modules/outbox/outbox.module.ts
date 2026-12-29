@@ -54,6 +54,10 @@ import {
   PrismaInvoiceEmailDeliveryAdapter,
 } from "@corely/data";
 import { EnvService } from "@corely/config";
+import {
+  InvoicePdfStorage,
+  InvoicePdfStorageModule,
+} from "@/shared/infrastructure/invoice-pdf-storage.module";
 import { KernelModule } from "../../../../../shared/kernel/kernel.module";
 import { InvoiceEmailRequestedHandler } from "../invoices/invoice-email-requested.handler";
 import { InvoicePdfRenderRequestedHandler } from "../invoices/handlers/invoice-pdf-render-requested.handler";
@@ -61,10 +65,8 @@ import { PrismaInvoiceEmailRepository } from "../invoices/infrastructure/prisma-
 import {
   EMAIL_SENDER_PORT,
   ID_GENERATOR_TOKEN,
-  OBJECT_STORAGE_PORT,
   type EmailSenderPort,
   type IdGeneratorPort,
-  type ObjectStoragePort,
 } from "@corely/kernel";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { NotificationsModule as NotificationApplicationModule } from "../../../../notifications/public/appointment-delivery";
@@ -142,6 +144,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     IssuesWorkerModule,
     IssuesModule,
     InvoicesWorkerModule,
+    InvoicePdfStorageModule,
     TaxWorkerModule,
     FormsWorkerModule,
     ClassesWorkerModule,
@@ -212,7 +215,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         deliveryRepo: PrismaInvoiceEmailDeliveryAdapter,
         documentRepo: PrismaDocumentRepoAdapter,
         fileRepo: PrismaFileRepoAdapter,
-        objectStorage: ObjectStoragePort,
+        pdfStorage: InvoicePdfStorage,
         checkouts: CoachingBookingCheckoutStore,
         env: EnvService
       ) =>
@@ -222,7 +225,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           deliveryRepo,
           documentRepo,
           fileRepo,
-          objectStorage,
+          pdfStorage,
           checkouts,
           env
         ),
@@ -232,7 +235,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         PrismaInvoiceEmailDeliveryAdapter,
         PrismaDocumentRepoAdapter,
         PrismaFileRepoAdapter,
-        OBJECT_STORAGE_PORT,
+        InvoicePdfStorage,
         CoachingBookingCheckoutStore,
         EnvService,
       ],

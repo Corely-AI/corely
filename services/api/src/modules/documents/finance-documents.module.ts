@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { InvoicePdfStorageModule } from "../../shared/infrastructure/invoice-pdf-storage.module";
+import { ExpensesModule } from "../expenses/expenses.module";
 import { ExpenseClaimsModule } from "../expenses/expense-claims.module";
 import { ExpenseReceiptEmailModule } from "../expenses/expense-receipt-email.module";
 import { IdentityModule } from "../identity";
@@ -22,6 +23,7 @@ import { FinanceDocumentFiles } from "./infrastructure/prisma/finance-document-f
     DocumentsModule,
     InvoicePdfStorageModule,
     ExpenseClaimsModule,
+    ExpensesModule,
     ExpenseReceiptEmailModule,
     IdentityModule,
     InvoicesModule,

@@ -11,7 +11,7 @@ See [Finance documents](../backend/finance-documents.md) for user workflows, rol
 
 ## Verification
 
-The verification environment uses synthetic Finance records, local database data and a fake object-storage adapter for HTTP integration. Browser tests use fixture responses and preserve the Backoffice’s existing navigation.
+The verification environment uses synthetic Finance records in disposable Docker PostgreSQL and a fake object-storage adapter for HTTP integration. It exercises ordinary expense uploads, workspace ownership, pagination, currency precision, and independent staging attempts. Browser tests use fixture responses against the production Backoffice build.
 
 ## UI/UX evidence
 
@@ -19,7 +19,9 @@ English Backoffice on Microsoft Edge, served from the production build in Docker
 
 - [Desktop at 1440 × 900](953-docs-assets/desktop-original-payment.png) shows supplier/reference search, the original supplier invoice, and the separately generated payment PDF.
 - [Phone at 390 × 844](953-docs-assets/phone-receipt-revision.png) shows an owner-record deep link, the current claim receipt, and preview of the earlier image.
-- The browser suite verifies signed-file opening, payment PDF generation and refresh, owner-record links, and historical receipt retrieval.
+- [Ordinary expense at 1440 × 900](953-docs-assets/desktop-manual-expense.png) shows the receipt link on its owning expense.
+- [Receipt inbox at 1440 × 900](953-docs-assets/desktop-receipt-editor.png) shows the editor and document link in the same column. The browser test also checks the stacked phone layout.
+- The browser suite verifies signed-file opening with and without a popup, supplier search, payment PDF generation, owner-record links, and historical receipt retrieval.
 
 ## Impacts
 

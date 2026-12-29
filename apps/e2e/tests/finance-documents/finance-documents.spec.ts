@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { invoiceFixture } from "../focused-invoice/invoice-fixture";
 import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
 
 const prefix = "/api/finance/documents";
@@ -53,7 +54,12 @@ test("filters supplier invoices and opens the original and a recorded payment PD
     (url) => url.pathname === "/api/purchasing/suppliers",
     (route) =>
       route.fulfill({
-        json: { suppliers: [{ id: "supplier-953", displayName: "Example Supplies" }] },
+        json: {
+          suppliers:
+            new URL(route.request().url()).searchParams.get("search") === "Example"
+              ? [{ id: "supplier-953", displayName: "Example Supplies" }]
+              : [],
+        },
       })
   );
   let filtered = false;
@@ -104,6 +110,7 @@ test("filters supplier invoices and opens the original and a recorded payment PD
   );
   await page.goto("/finance/documents?source=supplier");
   await page.getByLabel("Search references and names").fill("INV-2026");
+  await page.getByLabel("Search suppliers").fill("Example");
   await page.getByLabel("Supplier", { exact: true }).selectOption({ label: "Example Supplies" });
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByText("INV-2026-42 · Example Supplies")).toBeVisible();
@@ -127,6 +134,22 @@ test("filters supplier invoices and opens the original and a recorded payment PD
   await pdfWindow.close();
   await expect(dialog.getByText("payment-2026-11-20.pdf")).toBeVisible();
   await page.screenshot({ path: info.outputPath("desktop-original-payment.png") });
+
+  await page.evaluate(() => {
+    window.open = () => null;
+  });
+  await dialog
+    .getByRole("listitem")
+    .filter({ hasText: original.title })
+    .getByRole("button", { name: "Download" })
+    .click();
+  await expect(page).toHaveURL(/original.pdf/);
+  await page.goto(`/finance/documents?source=supplier&recordId=${vendor.id}`);
+  await page.evaluate(() => {
+    window.open = () => null;
+  });
+  await page.getByRole("button", { name: "Generate payment PDF" }).click();
+  await expect(page).toHaveURL(/payment.pdf/);
 });
 
 test("previews an earlier private claim receipt on a phone", async ({
@@ -190,4 +213,116 @@ test("previews an earlier private claim receipt on a phone", async ({
     "/expenses/claims/claim-953"
   );
   await page.screenshot({ path: info.outputPath("phone-receipt-revision.png") });
+});
+
+test("links to documents from an issued invoice without exposing its storage key", async ({
+  context,
+  page,
+}) => {
+  const invoice = { ...invoiceFixture(), status: "ISSUED", issuedAt: stamp };
+  await context.route(
+    (url) => url.pathname === `/api/invoices/${invoice.id}`,
+    (route) => route.fulfill({ json: { invoice } })
+  );
+  await page.goto(`/invoices/${invoice.id}`);
+  const documents = page.getByRole("button", { name: "Finance documents" });
+  await expect(documents).toBeVisible();
+  await documents.click();
+  await expect(page).toHaveURL(`/finance/documents?source=invoice&recordId=${invoice.id}`);
+});
+
+test("keeps the original and the editor in the same receipt-inbox column", async ({
+  context,
+  page,
+}, info) => {
+  const receipt = {
+    id: "receipt-953",
+    filename: "example-receipt.pdf",
+    receivedAt: stamp,
+    claimantUserId: "user-a",
+    submittedExpenseId: null,
+    merchant: "Example supplier",
+    expenseDate: "2026-11-19",
+    amountCents: 500,
+    currency: "EUR",
+    category: "Supplies",
+  };
+  await context.route(
+    (url) => url.pathname.endsWith("/expense-receipts"),
+    (route) => route.fulfill({ json: { items: [receipt], nextCursor: null, canReview: true } })
+  );
+  await context.route(
+    (url) => url.pathname.endsWith(`/expense-receipts/${receipt.id}`),
+    (route) => route.fulfill({ json: receipt })
+  );
+  await page.goto(`/expenses/receipt-inbox?receipt=${receipt.id}`);
+  const inbox = page.getByRole("button", { name: /example-receipt.pdf/ });
+  const editor = page.getByRole("region", { name: "Receipt", exact: true });
+  const docs = editor.getByRole("link", { name: "View documents" });
+  await expect(docs).toHaveAttribute(
+    "href",
+    `/finance/documents?source=expense&recordId=${receipt.id}`
+  );
+  await expect(editor.getByLabel("Merchant")).toHaveValue("Example supplier");
+  const desktopInbox = await inbox.boundingBox();
+  const desktopEditor = await editor.boundingBox();
+  expect(desktopEditor?.x).toBeGreaterThan((desktopInbox?.x ?? 0) + (desktopInbox?.width ?? 0));
+
+  await page.screenshot({ path: info.outputPath("desktop-receipt-editor.png") });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(docs).toBeVisible();
+  await expect(editor.getByLabel("Merchant")).toHaveValue("Example supplier");
+  expect((await editor.boundingBox())?.y).toBeGreaterThan((await inbox.boundingBox())?.y ?? 0);
+});
+
+test("opens privately attached receipts from an ordinary expense", async ({
+  context,
+  page,
+}, info) => {
+  const expense = {
+    id: "ordinary-expense-953",
+    tenantId: "workspace-a",
+    merchantName: "Example printer",
+    status: "DRAFT",
+    currency: "EUR",
+    expenseDate: "2026-11-19",
+    totalAmountCents: 500,
+    createdAt: stamp,
+    updatedAt: stamp,
+    lines: [],
+  };
+  const id = `manual:${expense.id}`;
+  await context.route(
+    (url) =>
+      ["/api/platform/dimensions/types", "/api/customization/custom-fields"].includes(url.pathname),
+    (route) => route.fulfill({ json: [] })
+  );
+  await context.route(
+    (url) => url.pathname === `/api/expenses/${expense.id}`,
+    (route) => route.fulfill({ json: { expense } })
+  );
+  await context.route(
+    (url) => url.pathname.startsWith(prefix),
+    (route) => {
+      const path = decodeURIComponent(new URL(route.request().url()).pathname);
+      return route.fulfill({
+        json:
+          path === prefix
+            ? { items: [], nextCursor: null }
+            : { item: { ...claim, id, recordId: expense.id }, files: [original], paymentPdfs: [] },
+      });
+    }
+  );
+  await page.goto(`/expenses/${expense.id}`);
+  const link = page.getByRole("link", { name: "View documents" });
+  await expect(link).toBeVisible();
+  await page.screenshot({ path: info.outputPath("desktop-manual-expense.png") });
+  await link.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Original · Revision 1")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Open business record" })).toHaveAttribute(
+    "href",
+    `/expenses/${expense.id}`
+  );
 });

@@ -57,6 +57,15 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     const queue = async (userId: string) =>
       (await f.claims.list({ view: "review" }, f.ctx(userId))).items.map(({ id }) => id).sort();
     expect(await queue("rita")).toEqual([below.id, otherCurrency.id].sort());
+    const first = await f.claims.list({ view: "review", pageSize: 1 }, f.ctx("rita"));
+    const second = await f.claims.list({ view: "review", page: 2, pageSize: 1 }, f.ctx("rita"));
+    expect(first).toMatchObject({ pageSize: 1, total: 2 });
+    expect(second).toMatchObject({ pageSize: 1, total: 2 });
+    expect(first.items).toHaveLength(1);
+    expect(second.items).toHaveLength(1);
+    expect([first.items[0]?.id, second.items[0]?.id].sort()).toEqual(
+      [below.id, otherCurrency.id].sort()
+    );
     expect(await queue("max")).toEqual([exact.id]);
     expect(await queue("vera")).toEqual([high.id]);
     expect(exact.reviewer).toEqual({ name: "max Example", available: true });

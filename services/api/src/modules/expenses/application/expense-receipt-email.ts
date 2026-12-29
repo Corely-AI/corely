@@ -115,8 +115,8 @@ export class ExpenseReceiptEmail {
     return this.settings(actor, slug);
   }
 
-  async list(actor: ReceiptActor, after?: string) {
-    return { ...(await this.deps.store.list(actor, after)), canReview: actor.canReview };
+  async list(actor: ReceiptActor, after?: string, pageSize?: number) {
+    return { ...(await this.deps.store.list(actor, after, pageSize)), canReview: actor.canReview };
   }
 
   async get(actor: ReceiptActor, id: string) {

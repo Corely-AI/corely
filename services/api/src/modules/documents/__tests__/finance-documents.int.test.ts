@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
+import { FINANCE_MANUAL_EXPENSE_PREFIX } from "@corely/contracts";
+import { mock } from "vitest-mock-extended";
 import { PrismaService } from "@corely/data";
 import { EXPENSE_RECEIPT_DOCUMENT_PREFIX, VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
 import { OBJECT_STORAGE_PORT, UNIT_OF_WORK, ok, type UnitOfWorkPort } from "@corely/kernel";
@@ -18,6 +20,7 @@ import {
 } from "../../identity/application/ports/token-service.port";
 import { SignUpUseCase } from "../../identity/application/use-cases/sign-up.usecase";
 import { buildSignUpInput } from "../../identity/testkit/builders/build-signup-input";
+import { ExpenseClaimsUseCase } from "../../expenses/public";
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { InvoicesApplication } from "../../invoices/public";
 import { TenantEntitlementService } from "../../platform/public";
@@ -39,6 +42,7 @@ import {
   VENDOR_BILL_DOCUMENTS,
   type VendorBillDocumentsPort,
 } from "../application/ports/vendor-bill-documents.port";
+import { FinancePaymentPdf } from "../application/finance-payment-pdf";
 import { FinanceDocumentsModule } from "../finance-documents.module";
 import { FakeObjectStoragePort } from "../testkit/fakes/fake-object-storage";
 
@@ -205,6 +209,7 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
     const owner = headers(ownerId, primary);
     const outside = headers(ownerId, secondary);
     await api().get(base).expect(401);
+    await api().get(base).set(owner).query({ source: "supplier", from: "2026-02-30" }).expect(400);
     const list = await api()
       .get(base)
       .set(owner)
@@ -227,6 +232,111 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
     expect(url.headers["cache-control"]).toBe("no-store");
     expect(url.body.url).toContain("bill-originals");
     await api().get(`${base}/supplier/${bill.id}/files/${file}`).set(outside).expect(404);
+  });
+
+  it("discovers and signs an ordinary expense upload using separate expense-workspace and document-tenant scopes", async () => {
+    const owner = headers(ownerId, primary);
+    const outside = headers(ownerId, secondary);
+    const expense = await api()
+      .post("/expenses")
+      .set(owner)
+      .send({
+        merchant: "Synthetic manual receipt",
+        totalAmountCents: 500,
+        currency: "EUR",
+        expenseDate: "2026-12-19",
+        idempotencyKey: "manual-expense-" + runId,
+      })
+      .expect(201);
+    expect(expense.body.expense.tenantId).toBe(primary);
+    const expenseId: string = expense.body.expense.id;
+    const upload = await api()
+      .post("/documents/upload-base64")
+      .set(owner)
+      .send({
+        filename: "ordinary-receipt.pdf",
+        contentType: "application/pdf",
+        base64: bytes.toString("base64"),
+        purpose: "expense-receipt",
+      })
+      .expect(201);
+    const uploadId: string = upload.body.document.id;
+    const fileId: string = upload.body.file.id;
+    expect(upload.body.document.tenantId).toBe(tenantId);
+    await api()
+      .post(`/documents/${uploadId}/link`)
+      .set(owner)
+      .send({
+        entityType: "EXPENSE",
+        entityId: expenseId,
+      })
+      .expect(201);
+    const sourceId = FINANCE_MANUAL_EXPENSE_PREFIX + expenseId;
+    const list = await api()
+      .get(base)
+      .set(owner)
+      .query({ source: "expense", search: "ordinary-receipt.pdf", pageSize: 1 })
+      .expect(200);
+    expect(list.body.items).toMatchObject([
+      { id: sourceId, recordId: expenseId, title: "ordinary-receipt.pdf" },
+    ]);
+    const endpoint = `${base}/expense/${sourceId}`;
+    const detail = await api().get(endpoint).set(owner).expect(200);
+    expect(detail.body.files).toMatchObject([{ id: fileId, kind: "original" }]);
+    const signed = await api().get(`${endpoint}/files/${fileId}`).set(owner).expect(200);
+    expect(signed.body.url).toContain(`tenant/${tenantId}/documents/${uploadId}/files/${fileId}`);
+    await api().get(`${endpoint}/files/${fileId}`).set(outside).expect(404);
+    const foreign = await api().get(base).set(outside).query({ source: "expense" }).expect(200);
+    expect(foreign.body.items).toEqual([]);
+
+    const permissions = vi.spyOn(module.get(GetWorkspacePermissionsUseCase), "execute");
+    permissions.mockResolvedValue({
+      permissions: { allowAll: false, allowed: ["expenses.read"], denied: ["documents.read"] },
+    });
+    try {
+      await api().get(endpoint).set(owner).expect(403);
+      await api().get(`${endpoint}/files/${fileId}`).set(owner).expect(403);
+    } finally {
+      permissions.mockRestore();
+    }
+  });
+
+  it("uses the reimbursement currency scale for the recorded payment PDF", async () => {
+    const claimId = "synthetic-vnd-claim";
+    const paymentId = "synthetic-vnd-payment";
+    const claims = vi.spyOn(module.get(ExpenseClaimsUseCase), "detail");
+    claims.mockResolvedValue(
+      mock({
+        id: claimId,
+        bookkeeping: mock({
+          reimbursements: [
+            mock({
+              id: paymentId,
+              currency: "VND",
+              amountCents: 125000,
+              paidOn: "2026-12-19",
+              reference: "synthetic-reference",
+              voided: null,
+            }),
+          ],
+        }),
+      })
+    );
+    const generate = vi.spyOn(module.get(FinancePaymentPdf), "generate");
+    try {
+      await api()
+        .post(`${base}/claim/${claimId}/payments/${paymentId}/pdf`)
+        .set(headers(ownerId, primary))
+        .expect(201);
+      expect(generate).toHaveBeenCalledWith(
+        expect.objectContaining({ id: paymentId }),
+        expect.objectContaining({ amountMinor: 125000, currency: "VND", scale: 0 }),
+        ownerId
+      );
+    } finally {
+      generate.mockRestore();
+      claims.mockRestore();
+    }
   });
 
   it("reads legacy GCS originals from their saved bucket while writing new originals to S3", async () => {
@@ -340,6 +450,38 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       revision: 1,
     });
     expect(await evidence.list(scope)).toEqual([]);
+  });
+
+  it("cleans a losing or rolled-back staging attempt without deleting an already saved copy", async () => {
+    const evidence = module.get<FinanceEvidenceDocumentsPort>(FINANCE_EVIDENCE_DOCUMENTS);
+    const uow = module.get<UnitOfWorkPort>(UNIT_OF_WORK);
+    const scope = { tenantId, workspaceId: primary };
+    const uploadId = "one-logical-evidence-upload";
+    const file = { filename: "evidence.pdf", contentType: "application/pdf", bytes };
+    const first = await evidence.stage(scope, uploadId, file);
+    const replay = await evidence.stage(scope, uploadId, file);
+    expect(first.objectKey).not.toBe(replay.objectKey);
+    const register = (staged: typeof first) =>
+      uow.withinTransaction((tx) => evidence.register(scope, uploadId, staged, tx));
+    const [documentId, replayId] = await Promise.all([register(first), register(replay)]);
+    expect(replayId).toBe(documentId);
+    const saved = await prisma.file.findFirstOrThrow({
+      where: { tenantId, documentId },
+      select: { objectKey: true },
+    });
+    const conflict = await evidence.stage(scope, uploadId, {
+      ...file,
+      bytes: Buffer.from("%PDF-1.7\nDifferent invoice bytes\n%%EOF"),
+    });
+    await expect(register(conflict)).rejects.toThrow("different file");
+    for (const staged of [first, replay, conflict]) {
+      await evidence.discardStaged?.(scope, uploadId, staged);
+    }
+    const survivingAttempts = [first, replay]
+      .map(({ objectKey }) => objectKey)
+      .filter((key) => activeStorage.objects.has(key));
+    expect(survivingAttempts).toEqual([saved.objectKey]);
+    expect(activeStorage.objects.has(conflict.objectKey)).toBe(false);
   });
 
   it("keeps earlier invoice PDF objects linked to their authorized invoice", async () => {

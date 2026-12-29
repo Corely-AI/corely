@@ -2080,7 +2080,7 @@
     "category": "Kategorie",
     "supplier": "Lieferant",
     "allSuppliers": "Alle Lieferanten",
-    "audience": "Ansicht für Reisekosten",
+    "audience": "Ansicht für Auslagen",
     "from": "Von",
     "to": "Bis",
     "apply": "Filter anwenden",
@@ -2109,7 +2109,7 @@
       "invoice": "Erstellte Rechnungen"
     },
     "audiences": {
-      "mine": "Meine Ansprüche",
+      "mine": "Meine Auslagen",
       "review": "Zugewiesene Prüfungen",
       "bookkeeping": "Buchhaltung"
     },

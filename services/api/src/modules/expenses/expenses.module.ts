@@ -199,6 +199,12 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
       ],
     },
   ],
-  exports: [CreateExpenseUseCase, ExpenseMcpUseCase, TransitionExpenseUseCase],
+  exports: [
+    CreateExpenseUseCase,
+    ExpenseMcpUseCase,
+    GetExpenseUseCase,
+    ListExpensesUseCase,
+    TransitionExpenseUseCase,
+  ],
 })
 export class ExpensesModule {}

@@ -15,7 +15,13 @@ export class InvoicePdfStorage {
     private readonly writeToSupabase: boolean,
     private readonly primary: ObjectStoragePort = gcs,
     private readonly gcsForBucket?: (bucket: string) => ObjectStoragePort
-  ) {}
+  ) {
+    if (primary.provider() === "s3" && primary.bucket() === supabase?.bucket()) {
+      throw new Error(
+        "General S3 documents and Supabase invoice storage must use distinct bucket names"
+      );
+    }
+  }
 
   get writer() {
     return this.writeToSupabase && this.supabase ? this.supabase : this.primary;

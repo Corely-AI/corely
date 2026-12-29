@@ -112,6 +112,7 @@ function WorkspaceDocuments({ workspaceId }: { workspaceId: string }) {
   );
   const [pickedAudience, setPickedAudience] = useState<keyof typeof audiences>();
   const [filters, setFilters] = useState(blank);
+  const [supplierSearch, setSupplierSearch] = useState("");
   const [applied, setApplied] = useState(blank);
   const [pages, setPages] = useState<string[]>([]);
   const [picked, setPicked] = useState<string>();
@@ -135,8 +136,9 @@ function WorkspaceDocuments({ workspaceId }: { workspaceId: string }) {
     pickedAudience && claimAudiences.includes(pickedAudience) ? pickedAudience : claimAudiences[0];
   const client = useMemo(() => api(workspaceId), [workspaceId]);
   const supplierQuery = useQuery({
-    queryKey: ["finance-document-suppliers", workspaceId],
-    queryFn: () => purchasingApi.listSuppliers({ pageSize: 100 }),
+    queryKey: ["finance-document-suppliers", workspaceId, supplierSearch.trim()],
+    queryFn: () =>
+      purchasingApi.listSuppliers({ pageSize: 100, search: supplierSearch.trim() || undefined }),
     enabled: source === "supplier",
     retry: false,
   });
@@ -162,6 +164,7 @@ function WorkspaceDocuments({ workspaceId }: { workspaceId: string }) {
   };
   const reset = () => {
     setFilters(blank);
+    setSupplierSearch("");
     setApplied(blank);
     setPages([]);
     closeDetail();
@@ -211,8 +214,20 @@ function WorkspaceDocuments({ workspaceId }: { workspaceId: string }) {
                 onChange={(event) => setFilters({ ...filters, category: event.target.value })}
               />
             </div>
-            {source === "supplier" && supplierQuery.data?.suppliers && (
+            {source === "supplier" && (
               <div className="space-y-1">
+                <Label htmlFor="finance-document-supplier-search">
+                  {t("purchasing.invoiceEmail.searchSuppliers")}
+                </Label>
+                <Input
+                  id="finance-document-supplier-search"
+                  maxLength={120}
+                  value={supplierSearch}
+                  onChange={(event) => {
+                    setSupplierSearch(event.target.value);
+                    setFilters({ ...filters, supplierId: "" });
+                  }}
+                />
                 <Label htmlFor="finance-document-supplier">{t("financeDocuments.supplier")}</Label>
                 <select
                   id="finance-document-supplier"
@@ -221,7 +236,7 @@ function WorkspaceDocuments({ workspaceId }: { workspaceId: string }) {
                   onChange={(event) => setFilters({ ...filters, supplierId: event.target.value })}
                 >
                   <option value="">{t("financeDocuments.allSuppliers")}</option>
-                  {supplierQuery.data.suppliers.map((supplier) => (
+                  {supplierQuery.data?.suppliers?.map((supplier) => (
                     <option key={supplier.id} value={supplier.id}>
                       {supplier.displayName}
                     </option>
@@ -389,11 +404,15 @@ function DocumentDetail({
   const item = detail.data?.item;
   const [preview, setPreview] = useState<{ file: FinanceDocumentFile; url: string }>();
   const open = useMutation({
-    mutationFn: async ({ file }: { file: FinanceDocumentFile; tab?: Window }) =>
+    mutationFn: async ({ file }: { file: FinanceDocumentFile; tab?: Window | null }) =>
       client.download(source, recordId, file.id),
     onSuccess: ({ url }, { file, tab }) => {
       if (tab) {
         tab.location.replace(url);
+        return;
+      }
+      if (tab === null) {
+        window.location.assign(url);
         return;
       }
       setPreview({ file, url });
@@ -404,10 +423,12 @@ function DocumentDetail({
     mutationFn: async ({ id }: { id: string; tab: Window | null }) =>
       client.payment(source, recordId, id),
     onSuccess: ({ url }, { tab }) => {
+      void cache.invalidateQueries({ queryKey: key });
       if (tab) {
         tab.location.replace(url);
+      } else {
+        window.location.assign(url);
       }
-      void cache.invalidateQueries({ queryKey: key });
     },
     onError: (_error, { tab }) => tab?.close(),
   });
@@ -466,10 +487,7 @@ function DocumentDetail({
                     disabled={open.isPending}
                     onClick={() => {
                       if (file.contentType === "application/pdf") {
-                        const tab = newTab();
-                        if (tab) {
-                          open.mutate({ file, tab });
-                        }
+                        open.mutate({ file, tab: newTab() });
                       } else {
                         open.mutate({ file });
                       }
@@ -483,10 +501,7 @@ function DocumentDetail({
                   variant="outline"
                   disabled={open.isPending}
                   onClick={() => {
-                    const tab = newTab();
-                    if (tab) {
-                      open.mutate({ file, tab });
-                    }
+                    open.mutate({ file, tab: newTab() });
                   }}
                 >
                   {t("financeDocuments.download")}

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { OBJECT_STORAGE_PORT } from "@corely/kernel";
 import { Inject, Injectable } from "@nestjs/common";
 import { ExpenseClaimReceiptMediaTypeSchema, type FinanceDocumentFile } from "@corely/contracts";
@@ -25,6 +26,7 @@ import type { StagedVendorBillDocument } from "../../application/ports/vendor-bi
 import { PrivateEmailOriginalsAdapter } from "./private-email-originals.adapter";
 
 const folder = "finance-evidence";
+const evidenceKey = /^(?:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/)?([0-9a-f]{64})$/;
 const MIME = new Set(["application/pdf", "image/jpeg", "image/png"]);
 
 @Injectable()
@@ -55,7 +57,12 @@ export class FinanceEvidenceDocumentsAdapter implements FinanceEvidenceDocuments
     ) {
       throw new ValidationError("Choose a supported PDF, PNG or JPEG as payment evidence");
     }
-    return this.originals.stage(this.uploadOwner(scope, uploadId), { ...input, filename }, folder);
+    return this.originals.stage(
+      this.uploadOwner(scope, uploadId),
+      { ...input, filename },
+      folder,
+      randomUUID()
+    );
   }
 
   async register(
@@ -66,11 +73,13 @@ export class FinanceEvidenceDocumentsAdapter implements FinanceEvidenceDocuments
     options?: { generated?: boolean }
   ) {
     const owner = this.uploadOwner(scope, uploadId);
-    if (!staged.objectKey.startsWith(this.originals.directory(owner, folder))) {
+    const key = this.attemptFor(owner, staged);
+    if (!key) {
       throw new ValidationError("The staged evidence belongs to a different workspace");
     }
     const id = FINANCE_EVIDENCE_DOCUMENT_PREFIX + owner.id;
     const client = getPrismaClient(this.prisma, tx);
+    await client.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${id}, 0))`;
     await client.document.upsert({
       where: { id },
       update: {},
@@ -91,20 +100,44 @@ export class FinanceEvidenceDocumentsAdapter implements FinanceEvidenceDocuments
             objectKey: staged.objectKey,
             contentType: staged.contentType,
             sizeBytes: staged.sizeBytes,
-            sha256: staged.objectKey.split("/").at(-1),
+            sha256: key.digest,
             isPublic: false,
           },
         },
       },
     });
     const registered = await client.file.findFirst({
-      where: { documentId: id, tenantId: scope.tenantId, objectKey: staged.objectKey },
+      where: { documentId: id, tenantId: scope.tenantId, sha256: key.digest },
       select: { id: true },
     });
     if (!registered) {
       throw new ConflictError("This evidence upload already contains a different file");
     }
     return id;
+  }
+
+  async discardStaged(
+    scope: FinanceEvidenceScope,
+    uploadId: string,
+    staged: StagedVendorBillDocument
+  ) {
+    const owner = this.uploadOwner(scope, uploadId);
+    const attemptId = this.attemptFor(owner, staged)?.id;
+    if (attemptId) {
+      await this.originals.discardUnregisteredAttempt(owner, folder, attemptId);
+    }
+  }
+
+  private attemptFor(
+    owner: ReturnType<FinanceEvidenceDocumentsAdapter["uploadOwner"]>,
+    staged: StagedVendorBillDocument
+  ) {
+    const directory = this.originals.directory(owner, folder);
+    if (!staged.objectKey.startsWith(directory)) {
+      return null;
+    }
+    const candidate = evidenceKey.exec(staged.objectKey.slice(directory.length));
+    return candidate ? { id: candidate[1], digest: candidate[2] } : null;
   }
 
   async attachExisting(owner: FinanceEvidenceOwner, documentId: string, tx: TransactionContext) {

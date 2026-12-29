@@ -25,8 +25,19 @@ export function documentObjectStorage(
   if (!endpoint || !region || !accessKeyId || !secretAccessKey) {
     throw new Error("S3 document storage requires an endpoint, region and credentials");
   }
+  const keyPrefix = env.STORAGE_KEY_PREFIX;
+  if (
+    keyPrefix &&
+    keyPrefix
+      .split("/")
+      .some((part) => !part || part === "." || part === ".." || part.includes("\\"))
+  ) {
+    throw new Error(
+      "S3 document STORAGE_KEY_PREFIX must contain nonempty segments without leading or trailing slashes"
+    );
+  }
   return createS3DocumentStorage(
     { endpoint, region, accessKeyId, secretAccessKey, bucket: env.STORAGE_BUCKET },
-    env.STORAGE_KEY_PREFIX
+    keyPrefix
   );
 }
