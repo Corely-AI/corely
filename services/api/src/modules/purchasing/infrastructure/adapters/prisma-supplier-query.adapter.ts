@@ -57,6 +57,17 @@ export class PrismaSupplierQueryAdapter implements SupplierQueryPort {
     return data ? toPartyDto(data) : null;
   }
 
+  async getSupplierNames(tenantId: string, ids: string[]) {
+    if (!ids.length) {
+      return new Map<string, string>();
+    }
+    const suppliers = await this.prisma.party.findMany({
+      where: { tenantId, id: { in: ids }, roles: { some: { role: "SUPPLIER" } } },
+      select: { id: true, displayName: true },
+    });
+    return new Map(suppliers.map(({ id, displayName }) => [id, displayName]));
+  }
+
   async listSuppliers(
     tenantId: string,
     params: { search?: string; cursor?: string; pageSize?: number }

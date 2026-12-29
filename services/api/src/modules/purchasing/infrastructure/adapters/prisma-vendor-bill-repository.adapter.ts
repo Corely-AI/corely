@@ -1,3 +1,5 @@
+import { ExpiredFinanceInboxCursor } from "../../../../shared/finance-inbox/finance-inbox-source";
+import { readFinanceInboxStoragePage } from "../../../../shared/infrastructure/read-finance-inbox-storage-page";
 import {
   moneyAmountFromStorage,
   SubmittedSupplierInvoiceSchema,
@@ -391,52 +393,52 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       FinanceInboxCandidate & { supplierPartyId: string | null; exportableRevision: string | null }
     >
   > {
-    const anchor = after
-      ? await this.prisma.vendorBill.findFirst({
-          where: { id: after.id, tenantId, workspaceId },
-          select: { id: true },
-        })
-      : null;
-    const bills = await this.prisma.vendorBill.findMany({
-      where: {
-        tenantId,
-        workspaceId,
-        createdAt: {
-          lte: snapshotAt,
-          lt: after && !anchor ? new Date(after.createdAt) : undefined,
+    const bills = await readFinanceInboxStoragePage(this.prisma, after, async (client) => {
+      const anchor = after
+        ? await client.vendorBill.findFirst({
+            where: { id: after.id, tenantId, workspaceId },
+            select: { id: true },
+          })
+        : null;
+      if (after && !anchor) {
+        throw new ExpiredFinanceInboxCursor();
+      }
+      return client.vendorBill.findMany({
+        where: {
+          tenantId,
+          workspaceId,
+          createdAt: { lte: snapshotAt },
+          id: recordId ?? (anchor ? { not: anchor.id } : undefined),
+          OR: [
+            { status: "DRAFT" },
+            {
+              status: { in: ["APPROVED", "POSTED", "PARTIALLY_PAID"] },
+              OR: [{ dueMinor: { gt: 0 } }, { dueMinor: null, dueCents: { gt: 0 } }],
+            },
+          ],
         },
-        id: recordId ?? (anchor ? { not: anchor.id } : undefined),
-        OR: [
-          { status: "DRAFT" },
-          {
-            status: { in: ["APPROVED", "POSTED", "PARTIALLY_PAID"] },
-            OR: [{ dueMinor: { gt: 0 } }, { dueMinor: null, dueCents: { gt: 0 } }],
-          },
-        ],
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      ...(anchor ? { cursor: anchor } : {}),
-      take,
-      select: {
-        id: true,
-        createdAt: true,
-        updatedAt: true,
-        sourceFilename: true,
-        billNumber: true,
-        internalBillRef: true,
-        supplierPartyId: true,
-        billDate: true,
-        dueDate: true,
-        status: true,
-        currency: true,
-        amountScale: true,
-        totalMinor: true,
-        totalCents: true,
-        paidMinor: true,
-        paidCents: true,
-        dueCents: true,
-        dueMinor: true,
-      },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        ...(anchor ? { cursor: anchor } : {}),
+        take,
+        select: {
+          id: true,
+          createdAt: true,
+          updatedAt: true,
+          sourceFilename: true,
+          billNumber: true,
+          internalBillRef: true,
+          supplierPartyId: true,
+          billDate: true,
+          dueDate: true,
+          status: true,
+          currency: true,
+          amountScale: true,
+          totalMinor: true,
+          totalCents: true,
+          paidMinor: true,
+          paidCents: true,
+        },
+      });
     });
     return bills.map((bill) => {
       const draft = bill.status === "DRAFT";
@@ -453,7 +455,8 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
           source: "VENDOR_BILL",
           id: bill.id,
           revision: bill.updatedAt.toISOString(),
-          outstandingMinor: draft || !bill.currency ? null : moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents),
+          outstandingMinor:
+            draft || !bill.currency ? null : moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents),
           label: bill.billNumber ?? bill.internalBillRef ?? bill.sourceFilename,
           counterparty: null,
           date: fromPrismaDate(bill.billDate) ?? bill.createdAt.toISOString().slice(0, 10),

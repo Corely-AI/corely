@@ -161,3 +161,44 @@ test("shows expense-only work on a phone without sideways scrolling", async ({
     fullPage: true,
   });
 });
+test("renders localized payment actions and partial results in Spanish", async ({
+  browser,
+}, testInfo) => {
+  const page = await open(browser, new ClaimsApiState(), "employee", { language: "es" });
+  await page.route(
+    (url) => url.pathname === "/api/finance-inbox",
+    (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              ...baseRow,
+              source: "EXPENSE",
+              id: "approved-localized",
+              counterparty: "Estudio Juniper",
+              nextAction: "RECORD_PAYMENT",
+              responsibleRole: "FINANCE",
+              paymentStatus: "OUTSTANDING",
+              reviewStatus: "APPROVED",
+            },
+          ],
+          nextCursor: null,
+          sources: {
+            VENDOR_BILL: "FAILED",
+            EXPENSE: "AVAILABLE",
+            CLAIM: "UNAVAILABLE",
+            RECEIPT_DRAFT: "UNAVAILABLE",
+          },
+        },
+      })
+  );
+  await page.goto("/expenses/finance-inbox");
+  await expect(page.getByRole("heading", { name: "Bandeja de finanzas" })).toBeVisible();
+  await expect(page.getByRole("table").getByText("Registrar pago")).toBeVisible();
+  await expect(page.getByRole("table").getByText("Por pagar")).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Factura de proveedor");
+  await page.screenshot({
+    path: testInfo.outputPath("finance-inbox-spanish.png"),
+    animations: "disabled",
+  });
+});

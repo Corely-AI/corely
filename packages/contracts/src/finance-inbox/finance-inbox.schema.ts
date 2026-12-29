@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CurrencyCodeSchema } from "../money/currency.schema";
 import { localDateSchema } from "../shared/local-date.schema";
 
 export const FinanceInboxSourceSchema = z.enum([
@@ -48,7 +49,7 @@ export const FinanceInboxItemSchema = z.object({
   date: localDateSchema,
   amountMinor: z.number().int().safe().nullable(),
   outstandingMinor: z.number().int().safe().nonnegative().nullable().optional(),
-  currency: z.string().nullable(),
+  currency: CurrencyCodeSchema.nullable(),
   amountScale: z.number().int().min(0).max(4),
   nextAction: FinanceInboxActionSchema,
   responsibleRole: z.enum(["OPERATOR", "REVIEWER", "SUBMITTER", "FINANCE"]),

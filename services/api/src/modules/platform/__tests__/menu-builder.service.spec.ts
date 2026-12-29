@@ -1,3 +1,4 @@
+import { expensesAppManifest } from "../../expenses/expenses.manifest";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { AppManifest, MenuContribution } from "@corely/contracts";
 import { MenuBuilderService } from "../application/services/menu-builder.service";
@@ -59,6 +60,32 @@ describe("MenuBuilderService", () => {
 
     service = new MenuBuilderService(appRegistry, entitlementService, menuOverrideRepo);
   });
+
+  it.each([
+    { people: false, permissions: ["expenses.read"], expected: true },
+    { people: true, permissions: ["expenses.claims.submit"], expected: true },
+    { people: true, permissions: ["expenses.claims.review"], expected: true },
+    { people: true, permissions: ["expenses.claims.bookkeeping"], expected: true },
+    { people: false, permissions: ["expenses.claims.review"], expected: false },
+    { people: true, permissions: [], expected: false },
+  ])(
+    "exposes the finance inbox for eligible Expenses and claims roles ($permissions, People: $people)",
+    async ({ people, permissions, expected }) => {
+      manifests.expenses = expensesAppManifest;
+      const apps = new Set(people ? ["expenses", "people"] : ["expenses"]);
+      const menu = await service.build({
+        tenantId: "tenant-1",
+        userId: "user-1",
+        permissions: new Set(permissions),
+        scope: "web",
+        surfaceId: "platform",
+        entitlement: new TenantEntitlement("tenant-1", apps, new Set()),
+      });
+      expect(menu.items.filter(({ route }) => route === "/expenses/finance-inbox")).toHaveLength(
+        expected ? 1 : 0
+      );
+    }
+  );
 
   it("hides group when app is not enabled for tenant", async () => {
     manifests["invoices"] = createManifest("invoices", [createMenuItem({ id: "invoices" })]);

@@ -15,3 +15,4 @@ export type FinanceInboxCandidate = {
 export function inboxPosition(id: string, createdAt: Date): FinanceInboxPosition {
   return { id, createdAt: createdAt.toISOString() };
 }
+export class ExpiredFinanceInboxCursor extends Error {}
