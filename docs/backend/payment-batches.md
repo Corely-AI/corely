@@ -13,3 +13,9 @@ The API uses `/finance/payment-batches` for history, draft creation, and reads. 
 A manifest stores references, source revisions, the operator, and cancellation metadata in workspace extension storage. The reservation index is updated with the manifest, audit entry, and transactional outbox event. The save operation and the downstream `PaymentBatchService.requireCurrent` hook recheck relevant owner details and reserved sources while holding the transaction locks.
 
 Payment approval, Finance handoff, initiation, and settlement are separate workflows. Bank instructions remain with their current owner. The batch and its financial records stay in Corely. AI and Accounting remain optional.
+
+## Finance approval and handoff
+
+Open a saved batch and select **Payment approval and handoff**. A workspace manager configures the primary reviewer, alternate and Finance members. The reviewer can approve, return or reject the submitted version. Approval makes the payment request available in Corely and creates an in-app notification for configured Finance members who can access the underlying records.
+
+Email is optional. When a workspace enables it, an authorized sender previews the recipients and protected Corely links before confirming delivery. A sender can download the request with email disabled. A timeout is reported as uncertain and requires review. Delivery and settlement remain separate.
