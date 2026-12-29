@@ -73,6 +73,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
   let service: PaymentReconciliationService;
   let nativeOnly: PaymentReconciliationService;
   let rejectAttachment: boolean;
+  let evidenceSteps: string[];
   let batchService: PaymentBatchService;
   let delivery: PaymentBatchHandoffDeliveredHandler;
   let record: RecordBillPaymentUseCase;
@@ -177,6 +178,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
     );
     const progress = new PaymentReconciliationStore(f.kv, f.prisma);
     rejectAttachment = false;
+    evidenceSteps = [];
     const fileKey = (owner: FinanceEvidenceOwner) => ({
       tenantId: owner.tenantId,
       moduleId: "test.payment-evidence",
@@ -185,6 +187,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
     });
     const documents: FinanceEvidenceDocumentsPort = {
       async stage(scope, id, { filename, contentType, bytes }) {
+        evidenceSteps.push("stage");
         return {
           filename,
           contentType,
@@ -192,7 +195,22 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
           objectKey: `${scope.workspaceId}/${id}`,
         };
       },
+      async discardStaged(scope, id, staged) {
+        const registered = await f.kv.get({
+          tenantId: scope.tenantId,
+          moduleId: "test.payment-evidence",
+          scope: scope.workspaceId,
+          key: id,
+        });
+        evidenceSteps.push(
+          staged.objectKey === `${scope.workspaceId}/${id}`
+            ? `discard:${registered ? "committed" : "rolled back"}`
+            : "discard:wrong attempt"
+        );
+        throw new Error("Synthetic cleanup failure");
+      },
       async register(scope, id, { filename }, tx) {
+        evidenceSteps.push("register");
         await f.kv.set(
           {
             tenantId: scope.tenantId,
@@ -206,6 +224,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
         return id;
       },
       async attachExisting(owner, id, tx) {
+        evidenceSteps.push("attach");
         if (rejectAttachment) {
           return false;
         }
@@ -415,8 +434,12 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
           "proof",
           actor
         )
-      ).results[0].outcome
-    ).toBe("REJECTED");
+      ).results[0]
+    ).toMatchObject({
+      outcome: "REJECTED",
+      error: "Could not link the supporting document to the payment.",
+    });
+    expect(evidenceSteps).toEqual(["stage", "register", "attach", "discard:rolled back"]);
     expect((await service.get(draft.id, actor)).lines[0]).toMatchObject({
       outstandingMinor: 5000,
       evidence: [],
@@ -447,6 +470,16 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
         )
       ).results[0].outcome
     ).toBe("REPLAYED");
+    expect(evidenceSteps).toEqual([
+      "stage",
+      "register",
+      "attach",
+      "discard:rolled back",
+      "stage",
+      "register",
+      "attach",
+      "discard:committed",
+    ]);
     const [reimbursement] = (await service.get(draft.id, actor)).lines[0].evidence;
     expect(reimbursement).toMatchObject({
       method: "BANK_TRANSFER",

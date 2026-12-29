@@ -274,7 +274,8 @@ export class PaymentReconciliationService {
       sourceKey,
     ]);
     const fingerprint = paymentSourceRevision([version, command]);
-    return this.unitOfWork.withinTransaction(async (tx) => {
+    let discardStaged: (() => Promise<void>) | undefined;
+    const outcome = this.unitOfWork.withinTransaction(async (tx) => {
       // The receipt lock is private to this operation and acquired before the shared owner/batch locks.
       await this.idempotency.lock?.(actionKey, actor.tenantId, key, tx);
       await this.batches.reconciliationManifest(id, actor, tx);
@@ -414,12 +415,14 @@ export class PaymentReconciliationService {
           if (!evidenceId) {
             throw new ConflictError("The owner payment evidence could not be linked.");
           }
-          if (supportingFile && this.documents) {
+          const documents = this.documents;
+          if (supportingFile && documents) {
             const scope = { tenantId: actor.tenantId, workspaceId: actor.workspaceId };
-            const staged = await this.documents.stage(scope, ownerKey, supportingFile);
-            documentId = await this.documents.register(scope, ownerKey, staged, tx);
+            const staged = await documents.stage(scope, ownerKey, supportingFile);
+            discardStaged = async () => documents.discardStaged?.(scope, ownerKey, staged);
+            documentId = await documents.register(scope, ownerKey, staged, tx);
             if (
-              !(await this.documents.attachExisting(
+              !(await documents.attachExisting(
                 documentOwner(actor, source.kind, evidenceId),
                 documentId,
                 tx
@@ -500,6 +503,13 @@ export class PaymentReconciliationService {
       );
       await this.idempotency.store(actionKey, actor.tenantId, key, { body: { fingerprint } }, tx);
       return "RECORDED" as const;
+    });
+    return outcome.finally(async () => {
+      try {
+        await discardStaged?.();
+      } catch {
+        this.logger.warn("Could not discard staged payment evidence.");
+      }
     });
   }
 

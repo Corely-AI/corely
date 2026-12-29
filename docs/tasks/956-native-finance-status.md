@@ -10,8 +10,12 @@ Finance records an external payment in the existing reconciliation form with its
 
 The [operator and API guide](../backend/payment-reconciliation.md) describes the supported transitions, authorization, retries and rollback behavior. This work reuses the owner histories, ext storage, transactional audit and outbox. It requires no database migration or provider configuration for payment recording.
 
+The shared Documents port optionally cleans up each staged upload attempt after the reconciliation transaction settles. The Documents adapter determines whether the attempt has a persisted file before deleting it. A cleanup failure leaves the recorded or rejected payment result intact.
+
 ## Verification
 
+- The staged-file follow-up passed all seven reconciliation tests on disposable PostgreSQL. The scoped Documents fake observed registration and attachment before cleanup, rollback and commit from outside the transaction, and no new upload on replay. A synthetic cleanup failure preserved both the original owner rejection and the successful payment. The suite also exercised manual confirmation with no Documents adapter.
+- The follow-up passed API typecheck and build, the architecture check, Prettier, and ESLint on the changed production files. The packaged Docker API without the Documents adapter returned 200 from `/health` and 401 to anonymous reconciliation and evidence requests.
 - 24 tests passed against disposable PostgreSQL across payment reconciliation, batch reservations and Expense Claim bookkeeping. A 30-second per-test allowance accommodated shared host load. The new cases cover the missing Documents adapter, owner method and note persistence, an atomic proof association using a scoped fake Documents port, replay, guarded downloads, and voided versus cancelled status.
 - The targeted signed download HTTP test passed with `Cache-Control: no-store`. The API and Backoffice typechecks and contracts and API builds passed. The Docker API booted without the Documents evidence adapter, returned 200 from `/health`, and returned 401 to anonymous requests for reconciliation and payment evidence.
 - Two browser scenarios passed on Chromium at 1440 × 900 desktop and 390 × 844 phone. The synthetic reconciliation fixture covers method, notes, proof controls, payment history, mixed outcomes, partial and full payment, reversal and cancellation. The browser fixture returns simulated file metadata. The actual #953 storage adapter requires both branches on a common base.

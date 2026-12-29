@@ -23,6 +23,12 @@ export interface FinanceEvidenceDocumentsPort {
     tx: TransactionContext,
     options?: { generated?: boolean }
   ): Promise<string>;
+  /** Call after the caller’s registration transaction settles. Each stage has its own attempt. */
+  discardStaged?(
+    scope: FinanceEvidenceScope,
+    uploadId: string,
+    staged: StagedVendorBillDocument
+  ): Promise<void>;
   /** Authorize the source document and the owner record before calling. */
   attachExisting(
     owner: FinanceEvidenceOwner,
