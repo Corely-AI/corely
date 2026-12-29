@@ -47,6 +47,7 @@ export class FinanceDocumentFiles implements FinanceDocumentFilesPort {
 
   async invoice(scope: FinanceDocumentScope, invoiceId: string): Promise<FinanceDocumentRead[]> {
     const workspaceId = scope.workspaceId;
+    const key = this.key(`tenant/${workspaceId}/invoices/${invoiceId}`);
     const files = await this.prisma.file.findMany({
       where: {
         tenantId: workspaceId,
@@ -54,7 +55,10 @@ export class FinanceDocumentFiles implements FinanceDocumentFilesPort {
         contentType: "application/pdf",
         sizeBytes: { gt: 0 },
         kind: { in: ["GENERATED", "DERIVED"] },
-        objectKey: { startsWith: this.key(`tenant/${workspaceId}/invoices/${invoiceId}/`) },
+        OR: [
+          { objectKey: `${key}/invoice.pdf` },
+          { objectKey: { startsWith: `${key}~pdf-v1~`, endsWith: "/invoice.pdf" } },
+        ],
         document: {
           tenantId: workspaceId,
           type: "INVOICE_PDF",

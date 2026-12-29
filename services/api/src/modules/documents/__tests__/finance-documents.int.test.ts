@@ -8,6 +8,7 @@ import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
+import { invoicePdfObjectKey } from "../../../shared/infrastructure/invoice-pdf-object-key";
 import { InvoicePdfStorage } from "../../../shared/infrastructure/invoice-pdf-storage.module";
 import { HEADER_WORKSPACE_ID } from "../../../shared/request-context";
 import {
@@ -263,7 +264,12 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
 
   it("keeps earlier invoice PDF objects linked to their authorized invoice", async () => {
     const issued = new Date(stamp);
-    const baseKey = `tenant/${primary}/invoices/${invoice.id}`;
+    const baseKey = `tenant/${primary}/invoices/${invoice.id}/invoice.pdf`;
+    const issuance = { number: invoice.number, issuedAt: issued };
+    const getKey = (sha256: string) =>
+      invoicePdfObjectKey({ objectKey: baseKey, invoiceId: invoice.id, issuance, sha256 });
+    const earlierKey = getKey("1".repeat(64));
+    const laterKey = getKey("2".repeat(64));
     const documentId = `synthetic-invoice-pdf-${runId}`;
     const fileId = `synthetic-invoice-pdf-current-${runId}`;
     await prisma.document.create({
@@ -280,7 +286,7 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
             kind: "GENERATED",
             storageProvider: "gcs",
             bucket: storage.bucket(),
-            objectKey: `${baseKey}/prior/invoice.pdf`,
+            objectKey: earlierKey,
             sizeBytes: bytes.length,
             contentType: "application/pdf",
             sha256: "1".repeat(64),
@@ -295,7 +301,7 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       await publication.publish(
         { tenantId: primary, documentId, invoiceId: invoice.id, fileId, documentUpdatedAt: issued },
         {
-          objectKey: `${baseKey}/current/invoice.pdf`,
+          objectKey: laterKey,
           sizeBytes: bytes.length,
           sha256: "2".repeat(64),
         }
@@ -312,7 +318,7 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       .get(`${endpoint}/files/${result.body.files[1].id}`)
       .set(actor)
       .expect(200);
-    expect(older.body.url).toContain("prior/invoice.pdf");
+    expect(older.body.url).toContain(earlierKey);
     const outside = headers(ownerId, secondary);
     const foreign = await api().get(endpoint).set(outside).expect(200);
     expect(foreign.body.files).toEqual([]);
