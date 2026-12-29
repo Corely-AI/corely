@@ -10,16 +10,25 @@ import {
 } from "../ports/mail-batch-repository.port";
 import { ResendOutreachRepliesService } from "./resend-outreach-replies.service";
 import { OutreachDeliveryEventsService } from "./outreach-delivery-events.service";
+import { OutreachEngagementService } from "./outreach-engagement.service";
 import { UnsubscribeLinkService } from "./unsubscribe-link.service";
 
 const tagValue = z.string().regex(/^[A-Za-z0-9_-]{1,256}$/);
 const ResendEventSchema = z.object({
   type: z.string(),
+  created_at: z.string().datetime({ offset: true }).optional().catch(undefined),
   data: z.object({
     email_id: z.string().min(1).max(255),
     message_id: z.string().min(1).max(1000).optional(),
     to: z.array(z.string()).max(100).catch([]),
     bounce: z.object({ type: z.string().optional() }).passthrough().optional().catch(undefined),
+    click: z
+      .object({
+        link: z.string().max(4096).optional(),
+        timestamp: z.string().datetime({ offset: true }).optional(),
+      })
+      .optional()
+      .catch(undefined),
     tags: z
       .object({
         crm_tenant: tagValue.optional(),
@@ -46,6 +55,13 @@ const transitions: Record<
 const isHardBounce = (bounceType: string | undefined) =>
   !bounceType || !/transient|temporary|soft|undetermined/i.test(bounceType);
 
+const clickDomain = (link: string | undefined) => {
+  const parsed = link ? URL.parse(link) : null;
+  return parsed && (parsed.protocol === "https:" || parsed.protocol === "http:")
+    ? parsed.hostname
+    : null;
+};
+
 /**
  * Opt-outs and provider delivery events for CRM mail. Hard bounces, complaints and
  * unsubscribes go on the workspace suppression list, so every later CRM send refuses them.
@@ -56,6 +72,7 @@ export class MailAudienceEventsService {
     private readonly audience: CrmAudienceService,
     private readonly links: UnsubscribeLinkService,
     private readonly delivery: OutreachDeliveryEventsService,
+    private readonly engagement: OutreachEngagementService,
     private readonly replies: ResendOutreachRepliesService,
     @Inject(MAIL_BATCH_REPOSITORY) private readonly batches: MailBatchRepositoryPort,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
@@ -95,7 +112,7 @@ export class MailAudienceEventsService {
   }
 
   /** Handles a signature-verified Resend event. Events for other mail are ignored. */
-  async recordResendEvent(verified: unknown): Promise<"recorded" | "ignored"> {
+  async recordResendEvent(verified: unknown, eventId?: string): Promise<"recorded" | "ignored"> {
     const parsed = ResendEventSchema.safeParse(verified);
     if (!parsed.success) {
       return "ignored";
@@ -104,17 +121,45 @@ export class MailAudienceEventsService {
     if (type === "email.received") {
       return this.replies.record(data.email_id, data.to);
     }
+    if (type === "email.opened" || type === "email.clicked") {
+      const {
+        crm_tenant: tenantId,
+        crm_workspace: workspaceId,
+        crm_outreach: outreach,
+      } = data.tags ?? {};
+      const timestamp =
+        (type === "email.clicked" ? data.click?.timestamp : undefined) ?? parsed.data.created_at;
+      if (
+        !eventId ||
+        eventId.length > 255 ||
+        !outreach ||
+        !tenantId ||
+        !workspaceId ||
+        !timestamp
+      ) {
+        return "ignored";
+      }
+      const event = { id: eventId, at: new Date(timestamp).toISOString() };
+      await this.engagement.record(
+        { tenantId, workspaceId, providerMessageId: data.email_id },
+        type === "email.opened"
+          ? { ...event, kind: "open" }
+          : { ...event, kind: "click", domain: clickDomain(data.click?.link) }
+      );
+      return "recorded";
+    }
     const result = await this.recordDelivery(type, data);
+    const messageId = data.message_id;
     if (
       data.tags?.crm_outreach &&
       data.tags.crm_tenant &&
       data.tags.crm_workspace &&
-      data.message_id &&
+      messageId &&
       (type === "email.sent" || type === "email.delivered" || type === "email.bounced")
     ) {
       const scope = { tenantId: data.tags.crm_tenant, workspaceId: data.tags.crm_workspace };
       const pending = await this.uow.withinTransaction((tx) =>
-        this.delivery.bindReply(scope, data.message_id!, data.email_id, tx)
+        this.delivery.bindReply(scope, messageId, data.email_id, tx)
       );
       await this.replies.replay(scope, pending);
     }

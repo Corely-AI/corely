@@ -3,9 +3,9 @@ import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/
 import { PrismaService } from "@corely/data";
 import { GcsObjectStorageAdapter } from "@corely/storage";
 import { Test, type TestingModule, type TestingModuleBuilder } from "@nestjs/testing";
-import type { INestApplication, Type } from "@nestjs/common";
+import type { INestApplication, RawBodyRequest, Type } from "@nestjs/common";
 import request from "supertest";
-import { json } from "express";
+import { json, type Request } from "express";
 import {
   CrmImportBatchSchema,
   CrmImportJobSchema,
@@ -56,7 +56,16 @@ export async function createImportTestContext(
       .useValue(storage)
   ).compile();
   const app: INestApplication = module.createNestApplication({ bodyParser: false });
-  app.use(json({ limit: "10mb" }));
+  app.use(
+    json({
+      limit: "10mb",
+      verify: (req, _res, body) => {
+        if (req.url === "/crm-mail/webhooks/resend") {
+          (req as RawBodyRequest<Request>).rawBody = body;
+        }
+      },
+    })
+  );
   app.useGlobalFilters(new ProblemDetailsExceptionFilter());
   await app.init();
   const api = request(app.getHttpServer()),

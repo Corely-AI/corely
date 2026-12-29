@@ -25,6 +25,7 @@ import {
 } from "@corely/kernel";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
 import { stableDigest } from "../../../../shared/utils/stable-digest";
+import { renderResendTextHtml } from "../../domain/resend-text-html";
 import {
   CRM_MAILBOX_REPOSITORY_PORT,
   type CrmMailboxRepositoryPort,
@@ -140,16 +141,6 @@ export class MailDeliveryService {
     }
   }
   private view(receipt: StoredMailDeliveryReceipt, policyVersion: number) {
-    const {
-      outreach: _outreach,
-      fingerprint: _fingerprint,
-      policyVersion: _policyVersion,
-      leaseId: _leaseId,
-      leaseUntil: _leaseUntil,
-      providerMessageId: _providerMessageId,
-      providerThreadId: _providerThreadId,
-      ...result
-    } = receipt;
     const available =
       Date.parse(receipt.expiresAt) > this.clock.now().getTime() &&
       receipt.attempts < 3 &&
@@ -163,8 +154,8 @@ export class MailDeliveryService {
       Date.parse(receipt.expiresAt) <= this.clock.now().getTime()
         ? "EXPIRED"
         : state;
-    return CrmMailDeliveryReceiptSchema.parse({
-      ...result,
+    return CrmMailDeliveryReceiptSchema.strip().parse({
+      ...receipt,
       state: visibleState,
       canRetry:
         receipt.state === "ACCEPTED" ||
@@ -270,6 +261,10 @@ export class MailDeliveryService {
         id,
         state: "PREPARED",
         outreach,
+        // Keep the provider payload stable for retries of reviews created before HTML rendering.
+        ...(mailbox.providerKind === "resend" && outreach && !input.html && input.text
+          ? { renderedTextVersion: "v1" }
+          : {}),
         version: (current?.version ?? 0) + 1,
         providerKind: CrmMailProviderKindSchema.parse(mailbox.providerKind),
         createdAt: now.toISOString(),
@@ -671,7 +666,10 @@ export class MailDeliveryService {
             cc: input.cc,
             bcc: input.bcc,
             subject: input.subject,
-            html: input.html,
+            html:
+              receipt.renderedTextVersion && input.text
+                ? renderResendTextHtml(input.text)
+                : input.html,
             text: input.text,
             idempotencyKey: "crm-mail/" + receipt.id,
             expectedConnectionFingerprint: fresh.connectionFingerprint,

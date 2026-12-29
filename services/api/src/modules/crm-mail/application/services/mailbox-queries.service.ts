@@ -8,6 +8,7 @@ import {
 } from "../ports/crm-mailbox-repository.port";
 import { CrmMailboxReplyService } from "./crm-mailbox-reply.service";
 import { MailboxPolicyService } from "./mailbox-policy.service";
+import { OutreachEngagementService } from "./outreach-engagement.service";
 @Injectable()
 export class MailboxQueriesService {
   constructor(
@@ -15,6 +16,7 @@ export class MailboxQueriesService {
     private readonly outreach: CrmMailboxOutreachService,
     private readonly replies: CrmMailboxReplyService,
     private readonly policies: MailboxPolicyService,
+    private readonly engagement: OutreachEngagementService,
     @Inject(CRM_MAILBOX_REPOSITORY_PORT) private readonly mailboxes: CrmMailboxRepositoryPort
   ) {}
   async list(ctx: UseCaseContext, manage = false) {
@@ -59,7 +61,7 @@ export class MailboxQueriesService {
     return ListCrmMailboxesSchema.parse({ items: visible, hasMore: manage && rows.length > 100 });
   }
   async outreachMessage(ctx: UseCaseContext, activityId: string) {
-    const { mailboxId, messageId } = await this.outreach.messageReference(ctx, activityId);
+    const { mailboxId, messageId, resend } = await this.outreach.messageReference(ctx, activityId);
     const policy = await this.policies.assert(ctx, mailboxId, "read");
     const message = await this.mailboxes.findMessageById(
       ctx.tenantId,
@@ -71,11 +73,19 @@ export class MailboxQueriesService {
       throw new NotFoundError("Outreach email not found");
     }
     const replySubject = await this.replies.subject(ctx, message);
+    const engagement =
+      resend && message.direction === "OUTBOUND"
+        ? await this.engagement.read({
+            tenantId: ctx.tenantId,
+            workspaceId: ctx.workspaceId,
+            providerMessageId: message.externalMessageId,
+          })
+        : undefined;
     const fresh = await this.policies.assert(ctx, mailboxId, "read");
     if (fresh.version !== policy.version) {
       throw new ForbiddenError("Mailbox access changed");
     }
-    return { ...message, bcc: [], replySubject };
+    return { ...message, bcc: [], replySubject, engagement };
   }
 
   async messages(ctx: UseCaseContext, mailboxId: string) {

@@ -192,6 +192,23 @@ in progress. The notification waits for the full check to finish.
   See [Graph message headers](https://learn.microsoft.com/en-us/graph/api/resources/message?view=graph-rest-1.0)
   and [Graph MIME retrieval](https://learn.microsoft.com/en-us/graph/api/message-get).
 
+## Resend outreach engagement
+
+For new CRM outreach reviews that use a Resend mailbox, Corely creates an HTML alternative for
+plain-text messages and preserves their text version. Explicit HTTP and HTTPS links in the text
+become links to the same destinations. Existing delivery receipts keep the provider payload format
+chosen when they were prepared so retries can reuse their original idempotency key.
+
+To receive engagement events, enable **Open Tracking** and **Click Tracking** for the sending
+domain in Resend and subscribe the existing signed CRM mail webhook to `email.opened` and
+`email.clicked`. Changes apply to future tracked sends. The contact timeline shows the first
+tracked open, total open and click events, and up to ten recent clicks with their time and
+destination hostname. The sent message's mailbox read policy also governs these details.
+
+Corely counts each signed webhook event once. Delivery status continues to come from delivery
+events. Engagement storage keeps event IDs, counts, timestamps and click hostnames. Email apps
+and security scanners can affect these counts. [Resend open and click tracking](https://resend.com/blog/open-and-click-tracking)
+
 Gmail and Microsoft 365 mark the original outreach activity Failed when the report identifies
 the same outbound message and a failed recipient. Delay notices, ambiguous reports and reports
 without a usable message or recipient identifier leave the current state intact. The raw report

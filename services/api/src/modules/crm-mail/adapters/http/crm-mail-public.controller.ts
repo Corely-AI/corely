@@ -109,7 +109,7 @@ export class CrmMailPublicController {
       return;
     }
     try {
-      const result = await this.events.recordResendEvent(event);
+      const result = await this.events.recordResendEvent(event, id);
       res.status(HttpStatus.OK).json({ received: true, result });
     } catch (error) {
       this.logger.error("Could not record a CRM mail delivery event", error);

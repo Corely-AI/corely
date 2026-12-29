@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createHmac } from "node:crypto";
 import { ExternalServiceError } from "@corely/kernel";
 import { EnvService } from "@corely/config";
 import { AI_TEXT_PORT, type AiTextPort } from "../../../shared/ai/ai-text.port";
@@ -7,6 +8,7 @@ import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/c
 import {
   CrmMailDeliveryReceiptSchema,
   CrmDraftMailReviewSchema,
+  CrmOutreachMailMessageSchema,
   CrmMailboxPolicyViewSchema,
   LeadReplyPreviewSchema,
 } from "@corely/contracts";
@@ -165,7 +167,7 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       await t.api
         .patch(`/crm/activities/${draft.id}`)
         .set(owner.auth)
-        .send({ body: "Edited draft message" })
+        .send({ body: "Edited draft message\nVisit https://example.test/booking?ref=crm&step=2." })
         .expect(200);
       await post(owner, `${route}/send`, approve(firstReview)).expect(409);
       const winnerReview = await review(owner);
@@ -205,7 +207,11 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
 
       expect(send).toHaveBeenCalledTimes(1);
       expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({ text: "Edited draft message", to: [email] }),
+        expect.objectContaining({
+          text: "Edited draft message\nVisit https://example.test/booking?ref=crm&step=2.",
+          html: expect.stringContaining('href="https://example.test/booking?ref=crm&amp;step=2"'),
+          to: [email],
+        }),
         expect.anything()
       );
       const timeline = await t.api
@@ -233,6 +239,121 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       ]);
     } finally {
       spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  it("shows deduplicated Resend opens and link clicks to authorized mailbox readers", async () => {
+    const org = await t.org("resend-engagement");
+    const owner = await addMailboxFixture(t, org, "resend", "engagement-sender@example.test");
+    const email = "engagement-recipient@example.test";
+    const person = await t.db.client.party.create({
+      data: {
+        tenantId: owner.tenantId,
+        displayName: "Synthetic Recipient",
+        kind: "INDIVIDUAL",
+        roles: { create: { tenantId: owner.tenantId, role: "CONTACT" } },
+        contactPoints: {
+          create: { tenantId: owner.tenantId, type: "EMAIL", value: email, isPrimary: true },
+        },
+      },
+    });
+    const providerId = "synthetic-engagement-message";
+    const signingKey = Buffer.from("synthetic-engagement-webhook-signing-key");
+    const secret = vi
+      .spyOn(t.module.get(EnvService), "RESEND_WEBHOOK_SECRET", "get")
+      .mockReturnValue(`whsec_${signingKey.toString("base64")}`);
+    const outbound = sender(async () => ({ providerMessageId: providerId }));
+    const scope = {
+      crm_tenant: owner.tenantId,
+      crm_workspace: owner.workspaceId,
+      crm_outreach: "true",
+    };
+    function webhook(id: string, type: string, at: string, tags = scope, validSignature = true) {
+      const timestamp = Math.floor(Date.now() / 1000).toString();
+      const body = JSON.stringify({
+        type,
+        created_at: at,
+        data: {
+          email_id: providerId,
+          to: [email],
+          tags,
+          ...(type === "email.clicked"
+            ? {
+                click: {
+                  timestamp: at,
+                  link: "https://booking.example.test/path?private=synthetic-secret#fragment",
+                  ipAddress: "192.0.2.1",
+                  userAgent: "Synthetic Agent",
+                },
+              }
+            : {}),
+        },
+      });
+      const signature = createHmac("sha256", signingKey)
+        .update(`${id}.${timestamp}.${body}`)
+        .digest("base64");
+      return t.api
+        .post("/crm-mail/webhooks/resend")
+        .set("svix-id", id)
+        .set("svix-timestamp", timestamp)
+        .set("svix-signature", `v1,${validSignature ? signature : "invalid"}`)
+        .set("Content-Type", "application/json")
+        .send(body);
+    }
+
+    try {
+      const openAt = "2026-03-02T10:01:00.000Z";
+      const earlierOpenAt = "2026-03-02T10:00:00.000Z";
+      const clickAt = "2026-03-02T10:02:00.000Z";
+      await webhook("early-delivery", "email.delivered", openAt).expect(200);
+      await webhook("open-one", "email.opened", openAt).expect(200);
+      await post(owner, "send", {
+        ...payload("engagement"),
+        to: [email],
+        target: { type: "party", id: person.id },
+      }).expect(201);
+      await Promise.all([
+        webhook("open-two", "email.opened", earlierOpenAt).expect(200),
+        webhook("open-two", "email.opened", earlierOpenAt).expect(200),
+        webhook("click-one", "email.clicked", clickAt).expect(200),
+        webhook("click-one", "email.clicked", clickAt).expect(200),
+      ]);
+      await webhook("click-two", "email.clicked", clickAt).expect(200);
+      await webhook("unsigned", "email.opened", openAt, scope, false).expect(401);
+      await webhook("unrelated", "email.opened", openAt, {
+        ...scope,
+        crm_outreach: "false",
+      }).expect(200);
+
+      const timeline = (
+        await t.api.get(`/crm/timeline/party/${person.id}`).set(owner.auth).expect(200)
+      ).body;
+      expect(timeline.items).toHaveLength(1);
+      expect(timeline.items[0].status).toBe("DELIVERED");
+      expect(timeline.items[0].metadata.engagement).toBeUndefined();
+      const messagePath = `/crm/mailboxes/outreach/${timeline.items[0].id}`;
+      const response = await t.api.get(messagePath).set(owner.auth).expect(200);
+      expect(CrmOutreachMailMessageSchema.parse(response.body).engagement).toEqual({
+        firstOpenedAt: earlierOpenAt,
+        openCount: 2,
+        clickCount: 2,
+        recentClicks: [
+          { domain: "booking.example.test", clickedAt: clickAt },
+          { domain: "booking.example.test", clickedAt: clickAt },
+        ],
+      });
+      expect(JSON.stringify(response.body)).not.toMatch(
+        /synthetic-secret|192\.0\.2\.1|Synthetic Agent/
+      );
+      const stored = await t.db.client.extKv.findMany({
+        where: { tenantId: org.tenantId, moduleId: "crm-mail" },
+      });
+      expect(JSON.stringify(stored)).not.toMatch(/synthetic-secret|192\.0\.2\.1|Synthetic Agent/);
+      await setReadPolicy(owner, "engagement-send-only", []);
+      await t.api.get(messagePath).set(owner.auth).expect(403);
+    } finally {
+      secret.mockRestore();
+      outbound.forEach((spy) => spy.mockRestore());
     }
   });
 

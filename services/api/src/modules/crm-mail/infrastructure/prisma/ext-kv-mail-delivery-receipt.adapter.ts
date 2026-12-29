@@ -19,6 +19,7 @@ const schema = CrmMailDeliveryReceiptSchema.omit({ canRetry: true })
       })
       .strict()
       .optional(),
+    renderedTextVersion: z.literal("v1").optional(),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     policyVersion: z.number().int().positive(),
     leaseId: z.string().uuid().nullable(),
@@ -74,6 +75,7 @@ export class ExtKvMailDeliveryReceiptAdapter implements MailDeliveryReceiptPort 
       providerThreadId: value.providerThreadId,
       providerMessageId: value.providerMessageId,
       outreach: value.outreach,
+      renderedTextVersion: value.renderedTextVersion,
     };
   }
   async save(owner: MailDeliveryOwner, receipt: StoredMailDeliveryReceipt, tx: TransactionContext) {
