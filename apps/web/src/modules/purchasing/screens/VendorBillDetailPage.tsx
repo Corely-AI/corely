@@ -211,6 +211,7 @@ export default function VendorBillDetailPage() {
 
   const approve = useMutation({
     mutationFn: () => purchasingApi.approveVendorBill(id || ""),
+    onSettled: () => void spendSafety.query.refetch(),
     onSuccess: () =>
       void queryClient.invalidateQueries({ queryKey: ["vendorBills", activeWorkspaceId] }),
   });

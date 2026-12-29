@@ -90,12 +90,19 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
     const unassigned: Prisma.ExtKvWhereInput = {
       value: { path: ["claimantUserId"], equals: Prisma.JsonNull },
     };
+    const requested: Prisma.ExtKvWhereInput = {
+      value: { path: ["spendReviewRequested"], equals: true },
+    };
+    const visible = actor.canReview ? [assigned, unassigned] : [assigned];
+    if (actor.canReview && actor.canWrite) {
+      visible.push(requested);
+    }
     const rows = await this.prisma.extKv.findMany({
       where: {
         tenantId,
         moduleId,
         scope,
-        OR: actor.canReview ? [assigned, unassigned] : [assigned],
+        OR: visible,
         ...(after ? { key: { gt: after } } : {}),
       },
       orderBy: { key: "asc" },
@@ -104,7 +111,25 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
     });
     const page = rows.slice(0, 30);
     return {
-      items: page.map(({ value }) => ExpenseReceiptDraftSchema.parse(value)),
+      items: page.map(({ value }) => {
+        const draft = ExpenseReceiptDraftSchema.parse(value);
+        if (!draft.spendReviewRequested || draft.claimantUserId === actor.userId) {
+          return draft;
+        }
+        return {
+          id: draft.id,
+          receivedAt: draft.receivedAt,
+          claimantUserId: draft.claimantUserId,
+          submittedExpenseId: null,
+          spendReviewRequested: true,
+          filename: "",
+          merchant: null,
+          expenseDate: null,
+          amountCents: null,
+          currency: null,
+          category: null,
+        };
+      }),
       nextCursor: rows.length > page.length ? (page.at(-1)?.key ?? null) : null,
     };
   }

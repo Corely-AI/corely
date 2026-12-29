@@ -171,6 +171,9 @@ export class VendorBillReviewService {
       return true;
     }
     const latest = record.history.at(-1);
+    if (!latest && bill.status !== "DRAFT") {
+      return (await this.reviewer(scope, policy, tx)) === scope.userId;
+    }
     return (
       (latest?.action === "SUBMIT" || latest?.action === "APPROVE") &&
       latest.reviewerUserId === scope.userId &&

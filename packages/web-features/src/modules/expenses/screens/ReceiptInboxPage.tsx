@@ -9,6 +9,10 @@ import { expenseReceiptEmailApi } from "@corely/web-shared/lib/expense-receipt-e
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { formatDateTime } from "@corely/web-shared/shared/lib/formatters";
+import {
+  SpendSafetyPanel,
+  useSpendSafety,
+} from "@corely/web-shared/shared/components/spend-safety-panel";
 import { ReceiptDraftForm } from "../components/ReceiptDraftForm";
 
 function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
@@ -25,11 +29,20 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
     queryFn: () => expenseReceiptEmailApi.list(after),
     retry: false,
   });
+  const review = list.data?.items.find(
+    (item) =>
+      item.id === selected && item.spendReviewRequested && item.claimantUserId !== user?.userId
+  );
+  const safety = useSpendSafety(
+    review ? `/expense-receipts/${encodeURIComponent(review.id)}` : null,
+    workspaceId,
+    undefined
+  );
   const draftKey = ["expense-receipt", workspaceId, selected];
   const draft = useQuery({
     queryKey: draftKey,
     queryFn: () => expenseReceiptEmailApi.get(selected ?? ""),
-    enabled: Boolean(selected),
+    enabled: Boolean(selected && !review && list.isSuccess),
     retry: false,
   });
 
@@ -78,7 +91,7 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
                     className="h-auto w-full flex-col items-start gap-1 whitespace-normal p-3 text-left"
                     onClick={() => choose(item.id)}
                   >
-                    <span className="break-all">{item.filename}</span>
+                    <span className="break-all">{item.filename || t("spendSafety.held")}</span>
                     <span className="text-xs text-muted-foreground">
                       {formatDateTime(item.receivedAt, i18n.t("common.locale"))}
                     </span>
@@ -115,9 +128,12 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
             )}
           </CardContent>
         </Card>
-        {selected && draft.isPending && <p role="status">{t("expenses.receiptEmail.loading")}</p>}
-        {draft.isError && <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>}
-        {draft.data && (
+        {review && <SpendSafetyPanel {...safety} />}
+        {selected && !review && draft.isFetching && (
+          <p role="status">{t("expenses.receiptEmail.loading")}</p>
+        )}
+        {!review && draft.isError && <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>}
+        {!review && draft.data && (
           <ReceiptDraftForm
             key={draft.data.id}
             draft={draft.data}

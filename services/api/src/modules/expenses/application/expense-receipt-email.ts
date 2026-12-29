@@ -6,6 +6,7 @@ import {
   type ExpenseReceiptDraftFields,
 } from "@corely/contracts";
 import {
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -130,7 +131,7 @@ export class ExpenseReceiptEmail {
   }
 
   async safety(actor: ReceiptActor, id: string) {
-    await this.get(actor, id);
+    this.requireSafetyVisible(actor, await this.deps.store.find(actor, id));
     if (!this.deps.safety) {
       throw new NotFoundError("Receipt not found");
     }
@@ -149,7 +150,7 @@ export class ExpenseReceiptEmail {
       throw new ForbiddenError("Only an authorized receipt reviewer can clear a hold.");
     }
     return this.deps.unitOfWork.withinTransaction(async (tx) => {
-      this.requireVisible(actor, await this.deps.store.lock(actor, id, tx));
+      this.requireSafetyVisible(actor, await this.deps.store.lock(actor, id, tx));
       return safety.clear({ kind: "RECEIPT", id }, actor, input, tx);
     });
   }
@@ -188,7 +189,7 @@ export class ExpenseReceiptEmail {
     if (!actor.canWrite) {
       throw new ForbiddenError("Expense write permission required");
     }
-    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+    const result = await this.deps.unitOfWork.withinTransaction(async (tx) => {
       const draft = this.requireVisible(actor, await this.deps.store.lock(actor, id, tx));
       if (draft.claimantUserId !== actor.userId) {
         throw new ForbiddenError("Only the claimant can edit and submit this receipt");
@@ -199,7 +200,7 @@ export class ExpenseReceiptEmail {
         }
         throw new ValidationError("This expense has already been submitted");
       }
-      const next = { ...draft, ...fields };
+      const next = { ...draft, ...fields, spendReviewRequested: false };
       if (submit) {
         const { merchant, expenseDate, amountCents, currency, category } = next;
         if (!merchant || !expenseDate || !amountCents || !currency || !category) {
@@ -209,7 +210,18 @@ export class ExpenseReceiptEmail {
         }
         if (this.deps.safety && this.deps.spendReceipts) {
           const facts = await this.deps.spendReceipts.forSubmission(actor, next, tx);
-          await this.deps.safety.assertClear({ kind: "RECEIPT", id }, actor, tx, facts);
+          const source = { kind: "RECEIPT" as const, id };
+          try {
+            await this.deps.safety.assertClear(source, actor, tx, facts);
+          } catch (error) {
+            if (!(error instanceof ConflictError)) {
+              throw error;
+            }
+            const review = await this.deps.safety.inspect(source, actor, tx, facts);
+            next.spendReviewRequested = review.canClear;
+            await this.deps.store.save(actor, next, tx);
+            return error;
+          }
         }
         const issuedAt = new Date(`${parseLocalDate(expenseDate)}T00:00:00.000Z`);
         await this.deps.submit(
@@ -222,6 +234,10 @@ export class ExpenseReceiptEmail {
       await this.deps.store.save(actor, next, tx);
       return next;
     });
+    if (result instanceof ConflictError) {
+      throw result;
+    }
+    return result;
   }
 
   /** Adds a receipt the signed-in member supplies directly. It becomes their own draft. */
@@ -439,6 +455,13 @@ export class ExpenseReceiptEmail {
       .digest("hex")
       .slice(0, 24);
     return { token, address: `${scope.workspaceId}+${token}@${domain}` };
+  }
+
+  private requireSafetyVisible(actor: ReceiptActor, draft: ExpenseReceiptDraft | null) {
+    if (draft?.spendReviewRequested && actor.canReview && actor.canWrite) {
+      return draft;
+    }
+    return this.requireVisible(actor, draft);
   }
 
   private requireVisible(actor: ReceiptActor, draft: ExpenseReceiptDraft | null) {

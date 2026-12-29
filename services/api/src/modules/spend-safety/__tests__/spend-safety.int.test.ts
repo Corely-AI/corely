@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getPrismaClient, PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import { ConflictError, NotFoundError } from "@corely/kernel";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Prisma } from "@prisma/client";
 import { SpendOriginalFingerprints } from "../../documents/spend-originals.public";
 import {
@@ -9,6 +9,7 @@ import {
   ExpenseClaimSubmissionSchema,
   ExpenseReceiptDraftSchema,
 } from "@corely/contracts";
+import { ExpenseReceiptEmail } from "../../expenses/application/expense-receipt-email";
 import { ReceiptSpendSafetyReader } from "../../expenses/infrastructure/adapters/receipt-spend-safety.reader";
 import { PrismaExpenseReceiptDraftStore } from "../../expenses/infrastructure/adapters/prisma-expense-receipt-draft-store";
 import type { ExpenseClaimRecord } from "../../expenses/domain/claims/expense-claim";
@@ -35,6 +36,8 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
   let claims: ExtExpenseClaimRepository;
   let safety: SpendSafetyService;
   const audit = { log: vi.fn(async () => {}) };
+
+  beforeEach(() => audit.log.mockClear());
 
   beforeAll(async () => {
     const target = new URL(database!);
@@ -185,6 +188,76 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
     await expect(safety.inspect({ kind: "BILL", id: record.id }, outside)).rejects.toBeInstanceOf(
       NotFoundError
     );
+  });
+
+  it("lets a reviewer clear a submitted-for-review draft without exposing private drafts", async () => {
+    const user = { ...actor, userId: "claimant", canReview: false, canWrite: true };
+    const reviewer = { ...actor, canReview: true, canWrite: true };
+    const fields = {
+      merchant: "Synthetic Rail",
+      expenseDate: "2026-12-29",
+      amountCents: 1666,
+      currency: "EUR",
+      category: "TRAVEL",
+    };
+    const create = async (label: string, hash: string, submittedExpenseId: string | null) => {
+      const draft = ExpenseReceiptDraftSchema.parse({
+        ...fields,
+        id: randomUUID(),
+        filename: label,
+        claimantUserId: user.userId,
+        receivedAt: day.toISOString(),
+        submittedExpenseId,
+      });
+      await unitOfWork.withinTransaction((tx) => receipts.create(actor, draft, tx));
+      await original(actor, "RECEIPT", draft.id, hash.repeat(64));
+      return draft.id;
+    };
+    await create("previous.pdf", "b", randomUUID());
+    const id = await create("private-receipt.pdf", "c", null);
+    const otherId = await create("unshared.pdf", "d", null);
+    const submit = vi.fn(async () => {});
+    const service = new ExpenseReceiptEmail({
+      safety,
+      spendReceipts: receiptReader,
+      store: receipts,
+      unitOfWork,
+      audit,
+      log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      documents: {
+        stage: vi.fn(),
+        register: vi.fn(),
+        read: vi.fn(),
+        discardUnregistered: vi.fn(),
+        discardUnregisteredAttempt: vi.fn(),
+        downloadUrl: vi.fn(),
+      },
+      tenantForWorkspace: async () => tenantId,
+      workspaceForSlug: async () => null,
+      canClaim: async () => true,
+      download: async () => null,
+      submit,
+    });
+    await expect(service.safety(reviewer, id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(service.update(user, id, fields, true)).rejects.toBeInstanceOf(ConflictError);
+    expect(submit).not.toHaveBeenCalled();
+    const { items } = await service.list(reviewer);
+    expect(items).toContainEqual(expect.objectContaining({ id, filename: "", merchant: null }));
+    expect(items.some((item) => item.id === otherId)).toBe(false);
+    await expect(service.get(reviewer, id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(service.safety({ ...reviewer, ...outside }, id)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
+    const review = await service.safety(reviewer, id);
+    expect(review).toMatchObject({ status: "HELD", canClear: true });
+    await service.clearSafety(reviewer, id, {
+      revision: review.revision,
+      reason: "Separate journeys",
+    });
+    const submitted = await service.update(user, id, fields, true);
+    expect(submitted.submittedExpenseId).toBe(id);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect((await service.list(reviewer)).items.some((item) => item.id === id)).toBe(false);
   });
 
   it("keeps a reimbursed claim in the comparison while it is reopened for correction", async () => {

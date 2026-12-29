@@ -29,6 +29,7 @@ export const ExpenseReceiptDraftSchema = ExpenseReceiptDraftFieldsSchema.extend(
   receivedAt: z.string().datetime(),
   claimantUserId: z.string().nullable(),
   submittedExpenseId: z.string().nullable(),
+  spendReviewRequested: z.boolean().optional(),
 });
 
 export const ListExpenseReceiptDraftsSchema = z.object({

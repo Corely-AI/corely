@@ -9,10 +9,11 @@ import type { TransactionContext } from "@corely/kernel";
 import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { SpendOriginalFingerprints } from "../../../documents/spend-originals.public";
-import type {
-  SpendFacts,
-  SpendScope,
-  SpendSourceReader,
+import {
+  normalizeSpendInvoiceNumber,
+  type SpendFacts,
+  type SpendScope,
+  type SpendSourceReader,
 } from "../../../../shared/spend-safety/facts";
 import { nearbyDates } from "../../../../shared/spend-safety/merchant-match";
 import { PrismaSupplierQueryAdapter } from "./prisma-supplier-query.adapter";
@@ -130,8 +131,24 @@ export class VendorBillSpendSafetyReader implements SpendSourceReader {
     if (matching.size) {
       predicates.push({ id: { in: [...matching.keys()] } });
     }
-    if (subject.partyId && subject.invoiceNumber) {
-      predicates.push({ supplierPartyId: subject.partyId, billNumber: { not: null } });
+    const client = getPrismaClient(this.prisma, tx);
+    const invoice = subject.invoiceNumber && normalizeSpendInvoiceNumber(subject.invoiceNumber);
+    if (invoice && (subject.partyId || subject.partyName)) {
+      const references = await client.vendorBill.findMany({
+        where: {
+          ...scope,
+          status: approved,
+          billNumber: { not: null },
+          ...(!subject.partyName && subject.partyId ? { supplierPartyId: subject.partyId } : {}),
+        },
+        select: { id: true, billNumber: true },
+      });
+      const ids = references.flatMap(({ id, billNumber }) =>
+        billNumber && normalizeSpendInvoiceNumber(billNumber) === invoice ? [id] : []
+      );
+      if (ids.length) {
+        predicates.push({ id: { in: ids } });
+      }
     }
     if (subject.date && subject.currency) {
       predicates.push({
@@ -142,7 +159,7 @@ export class VendorBillSpendSafetyReader implements SpendSourceReader {
     if (!predicates.length) {
       return [];
     }
-    const rows = await getPrismaClient(this.prisma, tx).vendorBill.findMany({
+    const rows = await client.vendorBill.findMany({
       where: {
         ...scope,
         status: approved,

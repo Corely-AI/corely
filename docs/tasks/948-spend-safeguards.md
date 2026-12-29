@@ -32,3 +32,7 @@ The vendor bill detail review was exercised in English at 1440 × 900 and Vietna
 ## Rollback
 
 Removing the deployment restores the previous approval and scheduling behavior. Existing bill, claim, receipt, and settlement data stay in their owner. Keep clearance and audit history for review; there is no reverse migration.
+
+The review follow-up was verified through four Docker Backoffice browser cases and four disposable PostgreSQL cases. The new reviewer flow protects private draft details while allowing resolution of a submitted plausible duplicate.
+
+- [Desktop receipt clearance](948-assets/receipt-clearance-desktop.png) and [phone receipt clearance](948-assets/receipt-clearance-phone.png).

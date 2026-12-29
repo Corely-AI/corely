@@ -28,7 +28,7 @@ export interface SpendSourceReader {
   ): Promise<SpendFacts[]>;
 }
 
-const normalizeInvoice = (value: string) =>
+export const normalizeSpendInvoiceNumber = (value: string) =>
   value
     .normalize("NFKC")
     .toLowerCase()
@@ -68,8 +68,12 @@ export function duplicateSpendReason(subject: SpendFacts, candidate: SpendFacts)
     return null;
   }
 
-  const invoice = subject.invoiceNumber && normalizeInvoice(subject.invoiceNumber);
-  if (invoice && candidate.invoiceNumber && invoice === normalizeInvoice(candidate.invoiceNumber)) {
+  const invoice = subject.invoiceNumber && normalizeSpendInvoiceNumber(subject.invoiceNumber);
+  if (
+    invoice &&
+    candidate.invoiceNumber &&
+    invoice === normalizeSpendInvoiceNumber(candidate.invoiceNumber)
+  ) {
     return "POSSIBLE_DUPLICATE";
   }
 
