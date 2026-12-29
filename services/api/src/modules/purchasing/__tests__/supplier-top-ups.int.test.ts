@@ -1,12 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
-import { parseLocalDate } from "@corely/kernel";
+import { parseLocalDate, type LoggerPort } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { mock } from "vitest-mock-extended";
 import { SupplierTopUps } from "../application/supplier-top-ups";
+import { ApproveVendorBillUseCase } from "../application/use-cases/approve-vendor-bill.usecase";
+import type { VendorBillDeps } from "../application/use-cases/purchasing-bill.deps";
+import { VendorBillReviewService } from "../application/vendor-bill-review";
 import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import { PrismaVendorBillRepository } from "../infrastructure/adapters/prisma-vendor-bill-repository.adapter";
 import { PrismaSupplierQueryAdapter } from "../infrastructure/adapters/prisma-supplier-query.adapter";
 import { SupplierTopUpStoreAdapter } from "../infrastructure/adapters/supplier-top-up-store.adapter";
+import { VendorBillReviewStoreAdapter } from "../infrastructure/adapters/vendor-bill-review-store.adapter";
 
 const database = process.env.SUPPLIER_TOP_UP_TEST_DATABASE_URL;
 const tenantId = randomUUID();
@@ -162,13 +167,24 @@ describe.skipIf(!database)("supplier top-ups against disposable PostgreSQL", () 
     const printedNumber = "SUPPLIER TOP UP 42";
     const id = await draft(topUpSupplier, actor.workspaceId, printedNumber);
     await service.confirmPurpose(actor, id, purpose("Source PREPAY42"));
-    await unitOfWork.withinTransaction(async (tx) => {
-      const bill = (await bills.findByIdForUpdate(tenantId, id, actor.workspaceId, tx))!;
-      await service.assertForApproval(bill, tx);
-      bill.approve(now, now);
-      await service.reserveApprovedBillNumber(bill, tx);
-      await bills.save(tenantId, bill, tx);
-    });
+    const review = new VendorBillReviewService(
+      Object.assign(mock<ConstructorParameters<typeof VendorBillReviewService>[0]>(), {
+        topUps: service,
+        store: new VendorBillReviewStoreAdapter(new PrismaExtKvAdapter(prisma)),
+      })
+    );
+    const approve = new ApproveVendorBillUseCase(
+      Object.assign(mock<VendorBillDeps>(), {
+        repo: bills,
+        review,
+        unitOfWork,
+        supplierQuery: new PrismaSupplierQueryAdapter(prisma),
+        clock: { now: () => now },
+        logger: mock<LoggerPort>(),
+        audit,
+      })
+    );
+    expect(await approve.execute({ vendorBillId: id }, actor)).toMatchObject({ ok: true });
 
     await expect(
       service.confirmPurpose(actor, await draft(), purpose("supplier  top up 42"))
