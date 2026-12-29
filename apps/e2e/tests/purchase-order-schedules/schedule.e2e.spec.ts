@@ -38,7 +38,6 @@ test("create a variable-price schedule, preview delivery and pause from the list
   await context.route("**/api/purchasing/purchase-order-schedules", async (route) => {
     if (route.request().method() === "GET") {
       if (failList) {
-        failList = false;
         return route.fulfill({ status: 503, json: { message: "Synthetic failure" } });
       }
       return route.fulfill({ json: { schedules: saved ? [saved] : [] } });
@@ -70,6 +69,8 @@ test("create a variable-price schedule, preview delivery and pause from the list
 
   const desktop = await context.newPage();
   await desktop.goto(path);
+  await expect(desktop.getByRole("button", { name: "Retry" })).toBeVisible({ timeout: 20_000 });
+  failList = false;
   await desktop.getByRole("button", { name: "Retry" }).click();
   await expect(desktop.getByText("No purchase order schedules yet")).toBeVisible();
   await desktop.getByRole("link", { name: "New schedule" }).click();
