@@ -8,6 +8,7 @@ import {
   PaymentBatchSourceSchema,
 } from "./payment-batch.schema";
 import {
+  ConfirmPaymentReconciliationSchema,
   PaymentReconciliationLineSchema,
   ReconcilePaymentBatchSchema,
 } from "./payment-reconciliation.schema";
@@ -83,10 +84,13 @@ export const CliPaymentBatchDetailSchema = CliPaymentBatchDraftSchema.extend({
   }),
   reconciliation: z.object({ lines: z.array(CliPaymentReconciliationLineSchema) }),
 });
-export const CliConfirmPaymentBatchSchema = ReconcilePaymentBatchSchema.refine(
-  ({ actions }) => actions.every(({ action }) => action === "CONFIRM"),
-  { message: "Only already-completed external payment confirmations are accepted." }
-);
+export const CliConfirmPaymentBatchSchema = z
+  .object({
+    version: z.number(),
+    actions: z.array(ConfirmPaymentReconciliationSchema.strict()).min(1).max(50),
+  })
+  .strict()
+  .pipe(ReconcilePaymentBatchSchema);
 export const CliPaymentEvidenceResultSchema = z.object({
   results: z.array(
     z.discriminatedUnion("outcome", [

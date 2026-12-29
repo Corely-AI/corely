@@ -260,6 +260,13 @@ test("rejects initiated or reversed evidence before sending anything and never r
     }),
     { code: "USAGE" }
   );
+  const browserConfirmation = { ...confirmed, note: "Browser-only note" };
+  await assert.rejects(
+    run(data([browserConfirmation]), async () => {
+      assert.fail("A browser-only field must not reach the finance CLI API");
+    }),
+    { code: "USAGE" }
+  );
   let requests = 0;
   await assert.rejects(
     run(data(), async () => {
