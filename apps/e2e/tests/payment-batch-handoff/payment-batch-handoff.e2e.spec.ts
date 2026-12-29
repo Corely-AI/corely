@@ -267,7 +267,7 @@ test("returns a request and previews a corrected approval before confirming deli
   );
   await page.getByRole("button", { name: "Configure handoff" }).click();
   await expect(page.getByRole("heading", { name: "Workspace handoff settings" })).toBeVisible();
-  await page.getByLabel("Review version").fill("1");
+  await page.getByRole("spinbutton", { name: "Review version" }).press("ArrowDown");
   await expect(page.getByRole("heading", { name: "Approved", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Workspace handoff settings" })).toHaveCount(0);
 });
