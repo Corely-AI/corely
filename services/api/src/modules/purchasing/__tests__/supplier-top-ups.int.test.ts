@@ -70,7 +70,11 @@ describe.skipIf(!database)("supplier top-ups against disposable PostgreSQL", () 
     }
   });
 
-  async function draft(supplierId = topUpSupplier, workspaceId = actor.workspaceId) {
+  async function draft(
+    supplierId = topUpSupplier,
+    workspaceId = actor.workspaceId,
+    billNumber?: string
+  ) {
     const id = randomUUID();
     const bill = VendorBillAggregate.createDraft({
       id,
@@ -79,7 +83,7 @@ describe.skipIf(!database)("supplier top-ups against disposable PostgreSQL", () 
       supplierPartyId: supplierId,
       billDate: day,
       dueDate: day,
-      billNumber: id,
+      billNumber: billNumber ?? id,
       currency: "CAD",
       sourceFilename: "supplier-original.pdf",
       lineItems: [
@@ -152,6 +156,33 @@ describe.skipIf(!database)("supplier top-ups against disposable PostgreSQL", () 
       purpose: "BALANCE_TOP_UP",
       confirmationCurrent: true,
     });
+  });
+
+  it("reserves the printed number of an approved top-up as well as its source reference", async () => {
+    const printedNumber = "SUPPLIER TOP UP 42";
+    const id = await draft(topUpSupplier, actor.workspaceId, printedNumber);
+    await service.confirmPurpose(actor, id, purpose("Source PREPAY42"));
+    await unitOfWork.withinTransaction(async (tx) => {
+      const bill = (await bills.findByIdForUpdate(tenantId, id, actor.workspaceId, tx))!;
+      await service.assertForApproval(bill, tx);
+      bill.approve(now, now);
+      await service.reserveApprovedBillNumber(bill, tx);
+      await bills.save(tenantId, bill, tx);
+    });
+
+    await expect(
+      service.confirmPurpose(actor, await draft(), purpose("supplier  top up 42"))
+    ).rejects.toThrow("already recorded");
+    await expect(
+      service.confirmPurpose(actor, await draft(normalSupplier), purpose(printedNumber))
+    ).resolves.toMatchObject({ purpose: "BALANCE_TOP_UP" });
+    await expect(
+      service.confirmPurpose(
+        otherWorkspace,
+        await draft(topUpSupplier, otherWorkspace.workspaceId),
+        purpose(printedNumber)
+      )
+    ).resolves.toMatchObject({ purpose: "BALANCE_TOP_UP" });
   });
 
   it("keeps payment independent while recording, matching and reversing supplier credit evidence", async () => {

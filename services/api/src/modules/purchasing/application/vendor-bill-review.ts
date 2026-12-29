@@ -59,7 +59,7 @@ export class VendorBillReviewService {
       audit: AuditPort;
       outbox: OutboxPort;
       clock: ClockPort;
-      topUps: Pick<SupplierTopUps, "assertForApproval">;
+      topUps: Pick<SupplierTopUps, "assertForApproval" | "reserveApprovedBillNumber">;
     }
   ) {}
 
@@ -106,6 +106,10 @@ export class VendorBillReviewService {
     if (policyId || record.history.at(-1)?.action === "SUBMIT") {
       throw new ConflictError("This bill must be approved through the workspace review flow");
     }
+  }
+
+  async reserveApprovedBillNumber(bill: VendorBillAggregate, tx?: TransactionContext) {
+    await this.deps.topUps.reserveApprovedBillNumber(bill, tx);
   }
 
   async view(scope: Actor, id: string) {
@@ -200,6 +204,7 @@ export class VendorBillReviewService {
             await this.validateApproval(bill, tx);
             const now = this.deps.clock.now();
             bill.approve(now, now);
+            await this.reserveApprovedBillNumber(bill, tx);
             await this.deps.bills.save(scope.tenantId, bill, tx);
           }
         }

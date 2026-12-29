@@ -301,6 +301,28 @@ export class SupplierTopUps {
     }
   }
 
+  async reserveApprovedBillNumber(bill: VendorBillAggregate, tx?: TransactionContext) {
+    if (!tx || bill.status !== "APPROVED" || !bill.workspaceId || !bill.supplierPartyId) {
+      return;
+    }
+    const reference = bill.billNumber && normalizeReference(bill.billNumber);
+    if (!reference) {
+      return;
+    }
+    const scope = { tenantId: bill.tenantId, workspaceId: bill.workspaceId };
+    const record = await this.deps.store.getBill(scope, bill.id, tx);
+    if (record?.purpose === "BALANCE_TOP_UP") {
+      await this.deps.store.saveReferenceOwner(
+        scope,
+        bill.supplierPartyId,
+        "bill",
+        reference,
+        bill.id,
+        tx
+      );
+    }
+  }
+
   private async referenceBlocksBill(
     scope: SupplierTopUpScope,
     billId: string,
