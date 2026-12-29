@@ -10,9 +10,33 @@
 - The Docker API and PostgreSQL test exercises an Expenses-only workspace and a workspace with Expenses, Purchasing and People. It uses synthetic request identity with real workspace membership, permissions and app entitlements. It checks cross-workspace access, disabled Purchasing, receipt confirmation, held records, protected claimant selection, the company meal fields, replay, stale submission, and the owner transition to review. The browser route still rejects CLI-only request details. Routing and replay create one company expense and leave the two seed originals intact.
 - The native invoice intake integration uses the disposable Docker database and a fake object store. It checks valid synthetic XML and PDF, repeat intake, a single original per bill, and recovery scoped to the uploading workspace.
 - The Web ingress suite covers the allowed method and path pairs, browser header stripping and denial of unlisted paths. The change only affects CLI ingress and terminal commands, so visual evidence is the transcript below.
-- The tarball smoke used Node 22, a temporary local HTTPS endpoint and a test-only OS credential store substitute. The HTTPS fixture checked authorization and workspace selectors, JSON, multipart content, retry headers and an intentionally lost response. Live browser sign-in, cloud file storage, email and AI extraction were outside local verification. Package publication and deployment are separate.
+- The packed CLI also used its normal OS credential store, the Backoffice SSO middleware, the real Docker API and PostgreSQL on ports 3961 and 6961. The local HTTPS harness mapped the middleware's registered origins to loopback. A seeded synthetic SSO session was authenticated by the real account endpoint and routing guard. The smoke checked workspace selection, cross-workspace denial, payer confirmation, stale revision, session revocation, and one draft and one original after replay. The temporary OS credential was removed.
+- A separate local HTTPS fixture covered supplier multipart transport, retry headers and an intentionally lost upload response. Browser consent, live cloud object storage, email and AI extraction were outside local verification. Package publication and deployment are separate.
 
 ## Packed CLI transcript
+
+Against the real Docker API and database, with a synthetic receipt and a temporary CLI session. IDs and revisions are abbreviated.
+
+```text
+$ corely finance documents preview RECEIPT_DRAFT:<receipt-id> --workspace <owning-workspace> --json
+exit 0 · UNCLASSIFIED · COMPANY_PAID, UNKNOWN, DISPUTED, MIXED · application/pdf
+
+$ corely finance documents preview RECEIPT_DRAFT:<receipt-id> --workspace <other-workspace> --json
+exit 1 · NOT_FOUND
+
+$ corely finance documents route RECEIPT_DRAFT:<receipt-id> --workspace <owning-workspace> --revision <preview-revision> --data - --yes --json
+exit 0 · ROUTED · COMPANY_PAID · EXPENSE:<expense-id>
+
+$ corely finance documents route RECEIPT_DRAFT:<receipt-id> --workspace <owning-workspace> --revision <stale-revision> --data - --yes --json
+exit 1 · CONFLICT
+
+$ corely finance documents preview RECEIPT_DRAFT:<receipt-id> --workspace <owning-workspace> --json
+exit 1 · AUTH_REQUIRED after session revocation
+```
+
+The ingress observed one successful routing POST. PostgreSQL contained one draft company expense and one original for the synthetic tenant.
+
+## Separate HTTPS transport fixture
 
 Synthetic inputs and identifiers. The upload key is abbreviated. JSON was emitted as one stdout result per command. The first upload also emitted its recovery key on stderr.
 
