@@ -212,7 +212,7 @@ describe("Google Sheets register HTTP boundary (PostgreSQL and fake Google)", ()
       .compile();
     app = module.createNestApplication();
     app.useGlobalFilters(new ProblemDetailsExceptionFilter());
-    await app.init();
+    await app.listen(0, "127.0.0.1");
 
     const owner = await module
       .get(SignUpUseCase)
