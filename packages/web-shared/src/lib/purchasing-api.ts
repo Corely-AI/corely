@@ -111,12 +111,10 @@ export class PurchasingApi {
     scheduleId: string,
     input: ChangePurchaseOrderScheduleInput
   ): Promise<PurchaseOrderSchedule> {
-    return apiClient.post(
+    return apiClient.request(
       `/purchasing/purchase-order-schedules/${encodeURIComponent(scheduleId)}/actions`,
-      input,
-      {
-        workspaceId,
-      }
+      { method: "POST", body: JSON.stringify(input) },
+      { workspaceId }
     );
   }
 
