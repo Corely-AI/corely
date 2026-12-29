@@ -1,6 +1,7 @@
 import React from "react";
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { useWorkspace } from "@/shared/workspaces/workspace-provider";
+import { useWorkspaceConfig } from "@/shared/workspaces/workspace-config-provider";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, MoreHorizontal, Check, Send, PackageCheck, XCircle, Archive } from "lucide-react";
@@ -25,8 +26,10 @@ export default function PurchaseOrdersPage() {
   const { t, i18n } = useTranslation();
   const { activeWorkspaceId } = useWorkspace();
   const navigate = useNavigate();
+  const { hasCapability } = useWorkspaceConfig();
   const permissions = useEffectivePermissions().data?.permissions;
-  const canWrite = hasPermission(permissions, "purchasing.write");
+  const canWrite =
+    !hasCapability("workspace.rbac") || hasPermission(permissions, "purchasing.write");
   const queryClient = useQueryClient();
 
   const { data, isLoading, isError } = useQuery({

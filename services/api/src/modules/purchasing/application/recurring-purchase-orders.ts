@@ -20,7 +20,11 @@ import {
 } from "@corely/kernel";
 import { z } from "zod";
 import { PurchaseOrderAggregate } from "../domain/purchase-order.aggregate";
-import { nextOrderPeriod, orderScheduleRunAt } from "../domain/purchase-order-recurrence";
+import {
+  nextOrderPeriod,
+  orderPeriodDueDate,
+  orderScheduleRunAt,
+} from "../domain/purchase-order-recurrence";
 import type { PurchaseOrderRepositoryPort } from "./ports/purchase-order-repository.port";
 import type { SupplierQueryPort } from "./ports/supplier-query.port";
 import {
@@ -164,6 +168,10 @@ export class RecurringPurchaseOrders {
           break;
         case "RESUME":
           await this.validateSettings(actor, record.settings, tx);
+          if (record.nextDate && !orderPeriodDueDate(record.nextDate, record.settings.dueDays)) {
+            record.nextDate = null;
+            record.generationExhausted = true;
+          }
           record.status = record.nextDate ? "ACTIVE" : "ENDED";
           record.issue = null;
           break;
@@ -204,6 +212,17 @@ export class RecurringPurchaseOrders {
         );
         return;
       }
+      const dueDate = orderPeriodDueDate(event.date, record.settings.dueDays);
+      if (!dueDate) {
+        // A job enqueued before due-date bounds were enforced may still reach the worker.
+        await this.commit(
+          actor,
+          { ...record, status: "ENDED", nextDate: null, generationExhausted: true },
+          "exhausted",
+          tx
+        );
+        return;
+      }
       const supplier = await this.deps.suppliers.getSupplierById(
         tenantId,
         record.settings.supplierPartyId,
@@ -220,7 +239,6 @@ export class RecurringPurchaseOrders {
       }
       const period = await this.deps.store.getPeriod(scope, record.id, event.date, tx);
       const orderId = period?.orderId ?? randomUUID();
-      const dueDate = addCivilDays(event.date, record.settings.dueDays);
       if (!period) {
         const order = PurchaseOrderAggregate.createDraft({
           id: orderId,
@@ -230,7 +248,7 @@ export class RecurringPurchaseOrders {
           supplierPartyId: supplier.id,
           supplierContactPartyId: null,
           orderDate: parseLocalDate(event.date),
-          expectedDeliveryDate: parseLocalDate(dueDate),
+          expectedDeliveryDate: dueDate,
           currency: record.settings.currency,
           lineItems: buildLineItems({
             idGenerator: { newId: randomUUID },

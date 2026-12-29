@@ -1,5 +1,5 @@
 import type { PurchaseOrderScheduleSettings } from "@corely/contracts";
-import { addCivilDays, resolveCivilMinute } from "@corely/kernel";
+import { addCivilDays, isLocalDate, resolveCivilMinute } from "@corely/kernel";
 
 function occurrence(settings: PurchaseOrderScheduleSettings, index: number): string {
   if (settings.frequency === "WEEKLY") {
@@ -35,7 +35,14 @@ export function nextOrderPeriod(
   while (date[0] !== "+" && date < fromDate) {
     date = occurrence(settings, ++index);
   }
-  return date[0] !== "+" && date <= endDate ? date : null;
+  return date[0] !== "+" && date <= endDate && orderPeriodDueDate(date, settings.dueDays)
+    ? date
+    : null;
+}
+
+export function orderPeriodDueDate(date: string, dueDays: number) {
+  const dueDate = addCivilDays(date, dueDays);
+  return isLocalDate(dueDate) ? dueDate : null;
 }
 
 export function orderScheduleRunAt(date: string, timeZone: string): Date {

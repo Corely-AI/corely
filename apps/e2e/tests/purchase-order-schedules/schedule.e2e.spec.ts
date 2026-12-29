@@ -4,6 +4,27 @@ import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture"
 import { shellConfig } from "../../../../packages/web-shared/testkit/workspace-config-fixture";
 
 const path = "/purchasing/purchase-order-schedules";
+const ordersPath = "/purchasing/purchase-orders";
+const supplierId = "synthetic-supplier";
+const purchaseOrder = {
+  id: "generated-purchase-order",
+  status: "DRAFT",
+  supplierPartyId: supplierId,
+  currency: "CAD",
+  notes: "",
+  totalCents: 0,
+  totals: { subtotalCents: 0, taxCents: 0, totalCents: 0 },
+  lineItems: [
+    {
+      id: "service-line",
+      description: "Service hours",
+      quantity: 1,
+      unitCostCents: 0,
+      unitPriceUnset: true,
+    },
+  ],
+};
+
 test("keep variable prices and control a recurring schedule and its reminders", async ({
   browser,
 }, testInfo) => {
@@ -22,7 +43,6 @@ test("keep variable prices and control a recurring schedule and its reminders", 
       });
     }
   );
-  const supplierId = "synthetic-supplier";
   await context.route("**/api/purchasing/suppliers?**", (route) =>
     route.fulfill({
       json: { suppliers: [{ id: supplierId, displayName: "Northwind Services" }] },
@@ -122,23 +142,6 @@ test("keep variable prices and control a recurring schedule and its reminders", 
   await mobile.getByRole("button", { name: "Confirm end" }).click();
   await expect(mobile.getByRole("button", { name: "End schedule" })).toHaveCount(0);
 
-  const purchaseOrder = {
-    id: "generated-purchase-order",
-    status: "DRAFT",
-    supplierPartyId: supplierId,
-    currency: "CAD",
-    notes: "",
-    totals: { subtotalCents: 0, taxCents: 0, totalCents: 0 },
-    lineItems: [
-      {
-        id: "service-line",
-        description: "Service hours",
-        quantity: 1,
-        unitCostCents: 0,
-        unitPriceUnset: true,
-      },
-    ],
-  };
   await context.route(`**/api/purchasing/purchase-orders/${purchaseOrder.id}`, (route) =>
     route.fulfill({ json: { purchaseOrder } })
   );
@@ -155,3 +158,56 @@ test("keep variable prices and control a recurring schedule and its reminders", 
   });
   await context.close();
 });
+
+for (const rbacEnabled of [false, true]) {
+  const title = rbacEnabled
+    ? "hides purchase order write actions from an RBAC reader"
+    : "preserves purchase order actions when workspace RBAC is disabled";
+  test(title, async ({ context, page }, testInfo) => {
+    await legacyInvoiceTransport(context);
+    await context.route(
+      (url) => url.pathname.startsWith("/api/") && url.pathname.endsWith("/config"),
+      (route) => {
+        const config = shellConfig("invoice");
+        return route.fulfill({
+          json: {
+            ...config,
+            workspaceId: "workspace-a",
+            capabilities: { ...config.capabilities, "workspace.rbac": rbacEnabled },
+          },
+        });
+      }
+    );
+    await context.route("**/api/identity/permissions/effective", (route) =>
+      route.fulfill({
+        json: { permissions: { allowAll: false, allowed: ["purchasing.read"], denied: [] } },
+      })
+    );
+    await context.route(
+      (url) => url.pathname === `/api${ordersPath}`,
+      (route) => route.fulfill({ json: { items: [purchaseOrder] } })
+    );
+    await context.route(`**/api${ordersPath}/${purchaseOrder.id}`, (route) =>
+      route.fulfill({ json: { purchaseOrder } })
+    );
+
+    await page.goto(ordersPath);
+    await expect(page.getByText(supplierId)).toBeVisible();
+    await expect(page.getByRole("button", { name: "New purchase order" })).toHaveCount(
+      rbacEnabled ? 0 : 1
+    );
+    if (!rbacEnabled) {
+      await page.screenshot({ path: testInfo.outputPath("order-list-legacy-access.png") });
+    }
+
+    await page.goto(`${ordersPath}/${purchaseOrder.id}`);
+    await expect(page.getByRole("heading", { name: "Purchase order", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save draft" })).toHaveCount(rbacEnabled ? 0 : 1);
+    await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(
+      rbacEnabled ? 0 : 1
+    );
+    if (!rbacEnabled) {
+      await page.screenshot({ path: testInfo.outputPath("order-detail-legacy-access.png") });
+    }
+  });
+}

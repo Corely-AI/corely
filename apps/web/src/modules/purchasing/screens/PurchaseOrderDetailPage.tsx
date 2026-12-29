@@ -12,6 +12,7 @@ import { Input } from "@corely/ui";
 import { Textarea } from "@corely/ui";
 import { Label } from "@corely/ui";
 import { useWorkspace } from "@/shared/workspaces/workspace-provider";
+import { useWorkspaceConfig } from "@/shared/workspaces/workspace-config-provider";
 import { purchasingApi } from "@/lib/purchasing-api";
 import { SupplierInvoiceRequestCard } from "../components/supplier-invoice-request-card";
 import { formatMoney } from "@/shared/lib/formatters";
@@ -22,7 +23,10 @@ export default function PurchaseOrderDetailPage() {
   const { activeWorkspaceId } = useWorkspace();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const canWrite = hasPermission(useEffectivePermissions().data?.permissions, "purchasing.write");
+  const { hasCapability } = useWorkspaceConfig();
+  const permissions = useEffectivePermissions().data?.permissions;
+  const canWrite =
+    !hasCapability("workspace.rbac") || hasPermission(permissions, "purchasing.write");
 
   const { data, isLoading } = useQuery({
     queryKey: ["purchaseOrders", activeWorkspaceId, id],

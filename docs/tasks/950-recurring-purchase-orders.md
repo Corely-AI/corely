@@ -11,7 +11,8 @@ The maintained workflow is in [Supplier invoice requests](../backend/supplier-in
 ## Validation
 
 - Local Docker PostgreSQL applied all 39 migrations, including the additive Purchase Order scope migration.
-- Focused Vitest suite passed 17 tests, including concurrent generation, two workspace configurations, cadence edits, civil date bounds, stale recipients, expired invitation events, reminder replay and the final-period stop control. Email was simulated.
-- `pnpm arch:check`, the API typecheck and the Backoffice production build passed. Playwright passed against the Docker-hosted production bundle with synthetic API responses. The journey covered error and retry, empty schedules, recipient confirmation, saving a schedule, preserving a blank unit price on a notes-only edit, and pausing and stopping reminders at 390 px.
+- Nineteen focused tests passed. Recurrence unit tests covered the last representable due date, already queued and paused legacy periods at the boundary, and suppression of a queued reminder after the schedule ended. PostgreSQL tests covered concurrent generation and supplier invitation and reminder restrictions for workspace, recipient and order state. Email was simulated.
+- `pnpm arch:check`, the API typecheck and the Backoffice production build passed. Three Edge Playwright scenarios passed against the Docker-hosted production bundle with synthetic API responses. The schedule journey covered error and retry, empty schedules, recipient confirmation, saving a schedule, preserving a blank unit price on a notes-only edit, and using the pause and end schedule controls at 390 px. The purchase-order checks covered write controls with workspace RBAC disabled and read-only access with RBAC enabled.
 
 - [Desktop schedule editor](950-assets/schedule-editor-desktop.png), [phone paused schedule](950-assets/schedule-paused-phone.png) and [phone confirmation to stop remaining reminders](950-assets/schedule-ended-reminders-phone.png).
+- [Purchase order list with workspace RBAC disabled](950-assets/order-list-legacy-access.png) and [editable purchase order detail](950-assets/order-detail-legacy-access.png).

@@ -126,6 +126,9 @@ function harness() {
     canRun,
     deliverScheduledReminder,
     queued,
+    seedRecord: (scope: PurchaseScheduleScope, record: RecurringOrderRecord) => {
+      records.set(key(scope, record.id), record);
+    },
     setTime: (value: string) => {
       currentTime = new Date(value);
     },
@@ -160,7 +163,7 @@ describe("recurring purchase orders", () => {
   });
 
   it("ends generation after the final period", async () => {
-    const { useCase, create, queued } = harness();
+    const { useCase, create, queued, deliverScheduledReminder, setTime } = harness();
     await useCase.save(firstActor, null, {
       settings: { ...scheduleSettings, endDate: scheduleSettings.startDate },
       commandId,
@@ -170,12 +173,23 @@ describe("recurring purchase orders", () => {
       RecurringOrderEventSchema.parse(queued(GENERATE_RECURRING_PURCHASE_ORDER)[0].payload)
     );
     expect(create).toHaveBeenCalledTimes(1);
-    expect((await useCase.list(firstActor))[0]).toMatchObject({
+    const record = (await useCase.list(firstActor))[0];
+    expect(record).toMatchObject({
       status: "ENDED",
       nextDate: null,
       canStopReminders: true,
     });
     expect(queued(GENERATE_RECURRING_PURCHASE_ORDER)).toHaveLength(1);
+    setTime("2026-02-05T19:00:00Z");
+    await useCase.armReminders(firstActor.tenantId, {
+      workspaceId: firstActor.workspaceId,
+      orderId: record.lastOrderId!,
+      deliveryId: "10000000-0000-4000-8000-000000000033",
+      expiresAt: "2026-02-18T19:00:00Z",
+    });
+    const reminder = RecurringOrderReminderEventSchema.parse(
+      queued(REMIND_RECURRING_PURCHASE_ORDER)[0].payload
+    );
     expect(
       await useCase.change(firstActor, commandId, {
         action: "END",
@@ -183,6 +197,9 @@ describe("recurring purchase orders", () => {
         commandId: controlId,
       })
     ).toMatchObject({ status: "ENDED", canStopReminders: false });
+    await useCase.remind(firstActor.tenantId, reminder, { sendEmail: vi.fn() });
+    expect(deliverScheduledReminder).not.toHaveBeenCalled();
+    expect(queued(REMIND_RECURRING_PURCHASE_ORDER)).toHaveLength(1);
   });
 
   it("recalculates the pending date after a cadence change and stops at the last supported year", async () => {
@@ -203,6 +220,63 @@ describe("recurring purchase orders", () => {
     const lastYear = { ...scheduleSettings, frequency: "YEARLY" as const, startDate: "9999-01-31" };
     expect(nextOrderPeriod({ ...lastYear, endDate: lastYear.startDate }, "9999-02-01")).toBeNull();
     expect(nextOrderPeriod(lastYear, "9999-02-01")).toBeNull();
+  });
+
+  it("keeps the last period whose due date fits and leaves later periods unqueued", async () => {
+    const { useCase, create, queued } = harness();
+    const settings = { ...scheduleSettings, frequency: "WEEKLY" as const, startDate: "9999-12-22" };
+    await useCase.save(firstActor, null, { settings, commandId });
+    for (let period = 0; period < 2; period++) {
+      await useCase.generate(
+        firstActor.tenantId,
+        RecurringOrderEventSchema.parse(queued(GENERATE_RECURRING_PURCHASE_ORDER)[period].payload)
+      );
+    }
+    expect(create.mock.calls[1][1].expectedDeliveryDate).toBe("9999-12-31");
+    expect(queued(GENERATE_RECURRING_PURCHASE_ORDER)).toHaveLength(2);
+    expect(nextOrderPeriod({ ...settings, dueDays: 3 }, "9999-12-23")).toBeNull();
+    expect(
+      nextOrderPeriod({ ...settings, startDate: "9999-12-31", dueDays: 0 }, "9999-12-31")
+    ).toBe("9999-12-31");
+  });
+
+  it("exhausts an already queued or paused legacy period when its due date would overflow", async () => {
+    const { useCase, create, queued, seedRecord } = harness();
+    const settings = { ...scheduleSettings, startDate: "9999-12-31" };
+    const record = {
+      id: commandId,
+      version: 1,
+      reminderRevision: 1,
+      authorizedBy: firstActor.userId,
+      commandId,
+      settings,
+      status: "ACTIVE" as const,
+      nextDate: settings.startDate,
+      lastOrderId: "previous-order",
+      issue: null,
+    };
+    seedRecord(firstActor, record);
+    await useCase.generate(firstActor.tenantId, {
+      workspaceId: firstActor.workspaceId,
+      scheduleId: record.id,
+      version: record.version,
+      date: record.nextDate,
+    });
+    expect((await useCase.list(firstActor))[0]).toMatchObject({
+      status: "ENDED",
+      nextDate: null,
+      canStopReminders: true,
+    });
+    seedRecord(firstActor, { ...record, status: "PAUSED" });
+    await expect(
+      useCase.change(firstActor, record.id, {
+        action: "RESUME",
+        expectedVersion: record.version,
+        commandId: controlId,
+      })
+    ).resolves.toMatchObject({ status: "ENDED", nextDate: null, canStopReminders: true });
+    expect(create).not.toHaveBeenCalled();
+    expect(queued(GENERATE_RECURRING_PURCHASE_ORDER)).toHaveLength(0);
   });
 
   it("keeps valid reminders after a final skip and ignores delayed expired invitations", async () => {
