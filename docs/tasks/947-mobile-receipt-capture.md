@@ -22,11 +22,15 @@ and private object-storage fakes. It does not open a physical camera or send any
   all 21 cases, including upload and submit replay, workspace isolation, meal evidence privacy,
   alternate review, and company-paid exclusion from claims.
 
-The rendered previews use the production Backoffice bundle served by local Docker Nginx
-with synthetic API responses. The initial browser run passed eight existing claim scenarios.
-The personal capture scenario passed on the Docker app. The company scenario exposed the
-shared client's automatic retry behavior, so the final test keeps the simulated outage
-active through the automatic attempts before exercising the visible retry action.
+The production Backoffice bundle ran in local Docker Nginx with synthetic API responses. The
+initial browser run passed eight existing claim capture and review scenarios. Both new scenarios
+passed in the final Docker browser run, including camera and file selection, image preview and
+replacement, an interrupted upload and retry, company-paid submission, and personal claim submission.
+
+Run `pnpm --dir apps/e2e exec playwright test --config playwright.expense-claims.config.ts mobile-receipt-capture.e2e.spec.ts`
+with `EXPENSE_CLAIMS_WEB_URL` set to the local Docker Backoffice address after building the web app.
+The camera controls were exercised with a synthetic image.
 
 - [Phone company receipt preview](./947-assets/company-receipt-mobile.png) at 390 × 844.
+- [Phone submitted company receipt](./947-assets/company-receipt-submitted-mobile.png) at 390 × 844.
 - [Desktop personal claim preview](./947-assets/personal-meal-desktop.png) at 1280 × 720.
