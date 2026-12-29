@@ -183,6 +183,10 @@ test("maps the selected workbook tab, columns and approvals on a phone", async (
   for (const [index, label] of fieldLabels.entries()) {
     await card.getByLabel(label, { exact: true }).selectOption(String(index));
   }
+  await card.getByLabel("Reference", { exact: true }).evaluate((field) => {
+    field.scrollIntoView({ block: "center" });
+  });
+  await page.screenshot({ path: info.outputPath("phone-columns.png") });
   await card.getByLabel("Label for approved").fill("Reviewed");
   await card.getByRole("button", { name: "Save mapping" }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("phone-mapping.png") });
