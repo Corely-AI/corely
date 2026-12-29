@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { HttpError, normalizeError } from "@corely/api-client";
 import {
   Button,
   Card,
@@ -18,6 +19,7 @@ import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud/page-layo
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { workspacesApi } from "@corely/web-shared/shared/workspaces/workspaces-api";
 import {
+  isProblemDetails,
   PaymentBatchHandoffDeliverySchema,
   PaymentBatchHandoffPreviewSchema,
   PaymentBatchHandoffSettingsSchema,
@@ -30,6 +32,21 @@ import { paymentBatchesClient } from "./payment-batches-api";
 const path = "/finance/payment-batch-handoff";
 const privateQuery = { persist: false };
 const title = "Payment approval and handoff";
+
+function failureMessage(error: unknown) {
+  if (error instanceof HttpError && typeof error.body === "string") {
+    try {
+      const problem: unknown = JSON.parse(error.body);
+      if (isProblemDetails(problem)) {
+        return problem.detail;
+      }
+    } catch {
+      return normalizeError(error).detail;
+    }
+  }
+  return normalizeError(error).detail;
+}
+
 const statusLabel = {
   PENDING: "Pending approval",
   APPROVED: "Approved",
@@ -364,7 +381,7 @@ function Handoff({ workspaceId, id }: { workspaceId: string; id: string }) {
       />
       {failure && (
         <p role="alert" className="text-sm text-destructive">
-          {failure.message}
+          {failureMessage(failure)}
         </p>
       )}
       {(batch.isPending || view.isPending) && (
@@ -506,7 +523,7 @@ function Handoff({ workspaceId, id }: { workspaceId: string; id: string }) {
               </div>
             </CardContent>
           </Card>
-          {configuring && state.canConfigure && (
+          {configuring && state.canConfigure && version === batch.data.manifest.version && (
             <Card>
               <CardHeader>
                 <CardTitle>Workspace handoff settings</CardTitle>
