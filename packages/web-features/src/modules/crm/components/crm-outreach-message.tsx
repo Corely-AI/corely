@@ -16,6 +16,7 @@ import {
 import { normalizeError } from "@corely/api-client";
 import { crmMailApi } from "@corely/web-shared/lib/crm-mail-api";
 import { hasPermission } from "@corely/web-shared/shared/lib/permissions";
+import { formatDateTime } from "@corely/web-shared/shared/lib/formatters";
 import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 
 export function CrmOutreachMessage({
@@ -25,7 +26,7 @@ export function CrmOutreachMessage({
   activityId: string;
   target?: CrmMailRecordTarget;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { key, permissions } = useCrmSearchScope();
   const [open, setOpen] = useState(false);
   const permitted = hasPermission(permissions.data?.permissions, "crm.mail.read");
@@ -53,6 +54,7 @@ export function CrmOutreachMessage({
     );
   }
   const email = message.data;
+  const engagement = email.engagement;
   return (
     <div className="space-y-2 break-words text-sm">
       <p className="font-medium">{email.subject}</p>
@@ -66,6 +68,48 @@ export function CrmOutreachMessage({
           <dd className="inline">{email.to.map(({ email }) => email).join(", ")}</dd>
         </div>
       </dl>
+      {engagement && (
+        <div className="space-y-2">
+          <dl className="grid gap-1">
+            <div>
+              <dt className="inline text-muted-foreground">{t("crm.outreach.trackedOpens")} </dt>
+              <dd className="inline">{engagement.openCount.toLocaleString(i18n.language)}</dd>
+            </div>
+            {engagement.firstOpenedAt && (
+              <div>
+                <dt className="inline text-muted-foreground">
+                  {t("crm.outreach.firstTrackedOpen")}{" "}
+                </dt>
+                <dd className="inline">
+                  <time dateTime={engagement.firstOpenedAt}>
+                    {formatDateTime(engagement.firstOpenedAt, i18n.language)}
+                  </time>
+                </dd>
+              </div>
+            )}
+            <div>
+              <dt className="inline text-muted-foreground">{t("crm.outreach.trackedClicks")} </dt>
+              <dd className="inline">{engagement.clickCount.toLocaleString(i18n.language)}</dd>
+            </div>
+          </dl>
+          {engagement.recentClicks.length > 0 && (
+            <details>
+              <summary className="cursor-pointer font-medium">
+                {t("crm.outreach.recentClicks")}
+              </summary>
+              <ul className="ms-4 mt-2 list-disc space-y-1">
+                {engagement.recentClicks.map(({ clickedAt, domain }, index) => (
+                  <li key={`${clickedAt}-${index}`}>
+                    {domain && <span className="me-2">{domain}</span>}
+                    <time dateTime={clickedAt}>{formatDateTime(clickedAt, i18n.language)}</time>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <p className="text-muted-foreground">{t("crm.outreach.trackingHelp")}</p>
+        </div>
+      )}
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
         {t("crm.outreach.view")}
       </Button>

@@ -25,6 +25,7 @@ import {
 } from "@corely/kernel";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
 import { stableDigest } from "../../../../shared/utils/stable-digest";
+import { renderResendTextHtml } from "../../domain/resend-text-html";
 import {
   CRM_MAILBOX_REPOSITORY_PORT,
   type CrmMailboxRepositoryPort,
@@ -114,6 +115,21 @@ export class MailDeliveryService {
     } = input;
     return stableDigest(payload);
   }
+  private renderResendOutreach(input: Input, providerKind: string, hasOutreach: boolean): Input {
+    return providerKind === "resend" && hasOutreach && !input.html && input.text
+      ? { ...input, html: renderResendTextHtml(input.text) }
+      : input;
+  }
+  private reviewedInput(input: Input, receipt: StoredMailDeliveryReceipt): Input | null {
+    if (this.fingerprint(input) === receipt.fingerprint) {
+      return input;
+    }
+    const rendered = this.renderResendOutreach(input, receipt.providerKind, !!receipt.outreach);
+    return rendered !== input && this.fingerprint(rendered) === receipt.fingerprint
+      ? rendered
+      : null;
+  }
+
   private async recipients(
     input: Input,
     policy: CrmMailboxPolicy,
@@ -140,16 +156,6 @@ export class MailDeliveryService {
     }
   }
   private view(receipt: StoredMailDeliveryReceipt, policyVersion: number) {
-    const {
-      outreach: _outreach,
-      fingerprint: _fingerprint,
-      policyVersion: _policyVersion,
-      leaseId: _leaseId,
-      leaseUntil: _leaseUntil,
-      providerMessageId: _providerMessageId,
-      providerThreadId: _providerThreadId,
-      ...result
-    } = receipt;
     const available =
       Date.parse(receipt.expiresAt) > this.clock.now().getTime() &&
       receipt.attempts < 3 &&
@@ -163,8 +169,8 @@ export class MailDeliveryService {
       Date.parse(receipt.expiresAt) <= this.clock.now().getTime()
         ? "EXPIRED"
         : state;
-    return CrmMailDeliveryReceiptSchema.parse({
-      ...result,
+    return CrmMailDeliveryReceiptSchema.strip().parse({
+      ...receipt,
       state: visibleState,
       canRetry:
         receipt.state === "ACCEPTED" ||
@@ -240,7 +246,7 @@ export class MailDeliveryService {
         (current.policyVersion !== policy.version ||
           Date.parse(current.expiresAt) <= now.getTime());
       if (current) {
-        if (current.fingerprint !== this.fingerprint(input)) {
+        if (!this.reviewedInput(input, current)) {
           throw new ConflictError("This review belongs to a different message");
         }
         if (reviewing && input.noReplyReminderHours !== undefined && current.state === "PREPARED") {
@@ -266,19 +272,21 @@ export class MailDeliveryService {
         await this.reminders.assertCanSchedule(ctx, outreach.leadId, tx);
         await this.assertReminderHistory(ctx, mailbox, now, tx);
       }
+      const providerKind = CrmMailProviderKindSchema.parse(mailbox.providerKind);
+      const reviewed = this.renderResendOutreach(input, providerKind, !!outreach);
       const receipt: StoredMailDeliveryReceipt = {
         id,
         state: "PREPARED",
         outreach,
         version: (current?.version ?? 0) + 1,
-        providerKind: CrmMailProviderKindSchema.parse(mailbox.providerKind),
+        providerKind,
         createdAt: now.toISOString(),
         expiresAt: new Date(now.getTime() + RETENTION_MS).toISOString(),
         firstAttemptAt: null,
         acceptedAt: null,
         attempts: 0,
         messageId: null,
-        fingerprint: this.fingerprint(input),
+        fingerprint: this.fingerprint(reviewed),
         policyVersion: policy.version,
         leaseId: null,
         leaseUntil: null,
@@ -453,13 +461,42 @@ export class MailDeliveryService {
         leaseId: randomUUID(),
         leaseUntil: new Date(now.getTime() + 60_000).toISOString(),
       };
+      const resendUnsubscribeHeaders =
+        current.providerKind === "resend"
+          ? await this.resendUnsubscribeHeaders(owner, current.id, input, tx)
+          : undefined;
       await this.write(owner, claimed, tx);
-      return { receipt: claimed, claimed: true };
+      return { receipt: claimed, claimed: true, resendUnsubscribeHeaders };
     });
+  }
+  private async resendUnsubscribeHeaders(
+    owner: MailDeliveryOwner,
+    id: string,
+    input: Input,
+    tx: TransactionContext
+  ) {
+    const recipients = [...input.to, ...(input.cc ?? []), ...(input.bcc ?? [])];
+    if (recipients.length !== 1) {
+      return undefined;
+    }
+    const stored = await this.receipts.getResendUnsubscribeHeaders(owner, id, tx);
+    if (stored) {
+      return stored;
+    }
+    const headers =
+      this.links.headers({
+        tenantId: owner.tenantId,
+        workspaceId: owner.workspaceId,
+        email: recipients[0],
+      }) ?? {};
+    // Resend retries must reuse the opaque link generated for the first provider attempt.
+    await this.receipts.saveResendUnsubscribeHeaders(owner, id, headers, tx);
+    return headers;
   }
   private async accepted(
     owner: MailDeliveryOwner,
     claimed: StoredMailDeliveryReceipt,
+    inputFingerprint: string,
     providerMessageId?: string,
     providerThreadId?: string
   ) {
@@ -475,6 +512,8 @@ export class MailDeliveryService {
       const receipt: StoredMailDeliveryReceipt = {
         ...current,
         state: "ACCEPTED",
+        // Recording uses the original input, including when a previous API revision recovers it.
+        fingerprint: inputFingerprint,
         version: current.version + 1,
         acceptedAt: this.clock.now().toISOString(),
         providerMessageId: providerMessageId || "accepted:" + current.id,
@@ -622,7 +661,7 @@ export class MailDeliveryService {
     const receipt = await this.receipts.get(owner, this.id(owner, input.idempotencyKey));
     if (
       !receipt ||
-      receipt.fingerprint !== this.fingerprint(input) ||
+      !this.reviewedInput(input, receipt) ||
       (receipt.state !== "ACCEPTED" && receipt.state !== "RECORDED")
     ) {
       throw new ConflictError("An accepted delivery is required to finish recording");
@@ -648,10 +687,20 @@ export class MailDeliveryService {
         if (fresh.version !== receipt.policyVersion || !fresh.connectionFingerprint) {
           throw new ConflictError("Mailbox access changed; review the message again");
         }
+        const reviewed = this.reviewedInput(input, receipt);
+        if (!reviewed) {
+          throw new ConflictError("This review belongs to a different message");
+        }
         const reply = await this.replies.resolve(ctx, input, mailbox.providerKind);
         await this.leadReply.assertDelivery(ctx, input);
         const only = [...input.to, ...input.cc, ...input.bcc];
         const scope = { tenantId: owner.tenantId, workspaceId: owner.workspaceId };
+        const unsubscribeHeaders =
+          mailbox.providerKind === "resend"
+            ? claim.resendUnsubscribeHeaders
+            : only.length === 1
+              ? this.links.headers({ ...scope, email: only[0] })
+              : undefined;
         if (input.savedDraft) {
           await this.recipients(input, fresh, ctx);
         }
@@ -671,7 +720,7 @@ export class MailDeliveryService {
             cc: input.cc,
             bcc: input.bcc,
             subject: input.subject,
-            html: input.html,
+            html: reviewed.html,
             text: input.text,
             idempotencyKey: "crm-mail/" + receipt.id,
             expectedConnectionFingerprint: fresh.connectionFingerprint,
@@ -680,7 +729,7 @@ export class MailDeliveryService {
               ...(reply?.internetMessageId
                 ? { "In-Reply-To": reply.internetMessageId, References: reply.internetMessageId }
                 : {}),
-              ...(only.length === 1 ? this.links.headers({ ...scope, email: only[0] }) : {}),
+              ...unsubscribeHeaders,
               ...(mailbox.providerKind === "microsoft_graph_mail" && receipt.outreach
                 ? { "x-corely-outreach": receipt.id }
                 : {}),
@@ -702,6 +751,7 @@ export class MailDeliveryService {
         receipt = await this.accepted(
           owner,
           receipt,
+          this.fingerprint(input),
           result.providerMessageId,
           result.providerThreadId ?? reply?.externalThreadId
         );

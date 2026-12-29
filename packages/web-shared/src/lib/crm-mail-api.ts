@@ -2,7 +2,7 @@ import {
   ShareCrmMailMessageResultSchema,
   LeadReplyPreviewSchema,
   type LeadReplyPreviewProof,
-  CrmMailMessageDtoSchema,
+  CrmOutreachMailMessageSchema,
   type ShareCrmMailMessage,
   CrmMailboxPolicyViewSchema,
   CrmMailDeliveryReceiptSchema,
@@ -36,7 +36,7 @@ export const crmMailApi = {
     return true;
   },
   async outreach(activityId: string, signal?: AbortSignal) {
-    return CrmMailMessageDtoSchema.parse(
+    return CrmOutreachMailMessageSchema.parse(
       await request("/outreach" + path(activityId), "GET", undefined, signal)
     );
   },

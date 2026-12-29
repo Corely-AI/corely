@@ -549,6 +549,6 @@ export class CrmMailboxOutreachService {
       leadId: activity.leadId ?? undefined,
     });
     await this.records.assertValid(ctx.tenantId, { partyId: activity.partyId ?? undefined });
-    return { mailboxId, messageId };
+    return { mailboxId, messageId, resend: activity.providerKey === RESEND_OUTREACH };
   }
 }

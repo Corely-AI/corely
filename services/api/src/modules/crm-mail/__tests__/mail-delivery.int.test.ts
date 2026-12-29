@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createHmac } from "node:crypto";
 import { ExternalServiceError } from "@corely/kernel";
 import { EnvService } from "@corely/config";
 import { AI_TEXT_PORT, type AiTextPort } from "../../../shared/ai/ai-text.port";
@@ -7,6 +8,7 @@ import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/c
 import {
   CrmMailDeliveryReceiptSchema,
   CrmDraftMailReviewSchema,
+  CrmOutreachMailMessageSchema,
   CrmMailboxPolicyViewSchema,
   LeadReplyPreviewSchema,
 } from "@corely/contracts";
@@ -29,6 +31,7 @@ import {
 } from "../application/ports/mail-delivery-receipt.port";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../shared/ports/clock.port";
 import { addMailboxFixture, createMailboxFixture } from "./mail-test-helpers";
+import { stableDigest } from "../../../shared/utils/stable-digest";
 vi.setConfig({ hookTimeout: 120_000, testTimeout: 120_000 });
 describe("CRM durable approved mail delivery (PostgreSQL)", () => {
   let t: ImportTestContext;
@@ -165,7 +168,7 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       await t.api
         .patch(`/crm/activities/${draft.id}`)
         .set(owner.auth)
-        .send({ body: "Edited draft message" })
+        .send({ body: "Edited draft message\nVisit https://example.test/booking?ref=crm&step=2." })
         .expect(200);
       await post(owner, `${route}/send`, approve(firstReview)).expect(409);
       const winnerReview = await review(owner);
@@ -205,7 +208,11 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
 
       expect(send).toHaveBeenCalledTimes(1);
       expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({ text: "Edited draft message", to: [email] }),
+        expect.objectContaining({
+          text: "Edited draft message\nVisit https://example.test/booking?ref=crm&step=2.",
+          html: expect.stringContaining('href="https://example.test/booking?ref=crm&amp;step=2"'),
+          to: [email],
+        }),
         expect.anything()
       );
       const timeline = await t.api
@@ -233,6 +240,121 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       ]);
     } finally {
       spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  it("shows deduplicated Resend opens and link clicks to authorized mailbox readers", async () => {
+    const org = await t.org("resend-engagement");
+    const owner = await addMailboxFixture(t, org, "resend", "engagement-sender@example.test");
+    const email = "engagement-recipient@example.test";
+    const person = await t.db.client.party.create({
+      data: {
+        tenantId: owner.tenantId,
+        displayName: "Synthetic Recipient",
+        kind: "INDIVIDUAL",
+        roles: { create: { tenantId: owner.tenantId, role: "CONTACT" } },
+        contactPoints: {
+          create: { tenantId: owner.tenantId, type: "EMAIL", value: email, isPrimary: true },
+        },
+      },
+    });
+    const providerId = "synthetic-engagement-message";
+    const signingKey = Buffer.from("synthetic-engagement-webhook-signing-key");
+    const secret = vi
+      .spyOn(t.module.get(EnvService), "RESEND_WEBHOOK_SECRET", "get")
+      .mockReturnValue(`whsec_${signingKey.toString("base64")}`);
+    const outbound = sender(async () => ({ providerMessageId: providerId }));
+    const scope = {
+      crm_tenant: owner.tenantId,
+      crm_workspace: owner.workspaceId,
+      crm_outreach: "true",
+    };
+    function webhook(id: string, type: string, at: string, tags = scope, validSignature = true) {
+      const timestamp = Math.floor(Date.now() / 1000).toString();
+      const body = JSON.stringify({
+        type,
+        created_at: at,
+        data: {
+          email_id: providerId,
+          to: [email],
+          tags,
+          ...(type === "email.clicked"
+            ? {
+                click: {
+                  timestamp: at,
+                  link: "https://booking.example.test/path?private=synthetic-secret#fragment",
+                  ipAddress: "192.0.2.1",
+                  userAgent: "Synthetic Agent",
+                },
+              }
+            : {}),
+        },
+      });
+      const signature = createHmac("sha256", signingKey)
+        .update(`${id}.${timestamp}.${body}`)
+        .digest("base64");
+      return t.api
+        .post("/crm-mail/webhooks/resend")
+        .set("svix-id", id)
+        .set("svix-timestamp", timestamp)
+        .set("svix-signature", `v1,${validSignature ? signature : "invalid"}`)
+        .set("Content-Type", "application/json")
+        .send(body);
+    }
+
+    try {
+      const openAt = "2026-03-02T10:01:00.000Z";
+      const earlierOpenAt = "2026-03-02T10:00:00.000Z";
+      const clickAt = "2026-03-02T10:02:00.000Z";
+      await webhook("early-delivery", "email.delivered", openAt).expect(200);
+      await webhook("open-one", "email.opened", openAt).expect(200);
+      await post(owner, "send", {
+        ...payload("engagement"),
+        to: [email],
+        target: { type: "party", id: person.id },
+      }).expect(201);
+      await Promise.all([
+        webhook("open-two", "email.opened", earlierOpenAt).expect(200),
+        webhook("open-two", "email.opened", earlierOpenAt).expect(200),
+        webhook("click-one", "email.clicked", clickAt).expect(200),
+        webhook("click-one", "email.clicked", clickAt).expect(200),
+      ]);
+      await webhook("click-two", "email.clicked", clickAt).expect(200);
+      await webhook("unsigned", "email.opened", openAt, scope, false).expect(401);
+      await webhook("unrelated", "email.opened", openAt, {
+        ...scope,
+        crm_outreach: "false",
+      }).expect(200);
+
+      const timeline = (
+        await t.api.get(`/crm/timeline/party/${person.id}`).set(owner.auth).expect(200)
+      ).body;
+      expect(timeline.items).toHaveLength(1);
+      expect(timeline.items[0].status).toBe("DELIVERED");
+      expect(timeline.items[0].metadata.engagement).toBeUndefined();
+      const messagePath = `/crm/mailboxes/outreach/${timeline.items[0].id}`;
+      const response = await t.api.get(messagePath).set(owner.auth).expect(200);
+      expect(CrmOutreachMailMessageSchema.parse(response.body).engagement).toEqual({
+        firstOpenedAt: earlierOpenAt,
+        openCount: 2,
+        clickCount: 2,
+        recentClicks: [
+          { domain: "booking.example.test", clickedAt: clickAt },
+          { domain: "booking.example.test", clickedAt: clickAt },
+        ],
+      });
+      expect(JSON.stringify(response.body)).not.toMatch(
+        /synthetic-secret|192\.0\.2\.1|Synthetic Agent/
+      );
+      const stored = await t.db.client.extKv.findMany({
+        where: { tenantId: org.tenantId, moduleId: "crm-mail" },
+      });
+      expect(JSON.stringify(stored)).not.toMatch(/synthetic-secret|192\.0\.2\.1|Synthetic Agent/);
+      await setReadPolicy(owner, "engagement-send-only", []);
+      await t.api.get(messagePath).set(owner.auth).expect(403);
+    } finally {
+      secret.mockRestore();
+      outbound.forEach((spy) => spy.mockRestore());
     }
   });
 
@@ -1071,34 +1193,114 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       spies.forEach((spy) => spy.mockRestore());
     }
   });
-  it("retries an uncertain Resend attempt with the same provider key and one provider effect", async () => {
-    const owner = await createMailboxFixture(t, "mail-resend");
-    const effects = new Set<string>();
-    const send = vi.fn(async (...[input, options]: Parameters<EmailSendPort["send"]>) => {
+  it.each(["generic", "legacy", "tracked"] as const)(
+    "retries an uncertain %s Resend send with an identical provider request",
+    async (format) => {
+      const owner = await createMailboxFixture(t, `mail-resend-${format}`);
+      const { to, subject, text, idempotencyKey } = payload("resend");
+      const person =
+        format === "generic"
+          ? null
+          : await t.db.client.party.create({
+              data: {
+                tenantId: owner.tenantId,
+                displayName: "Synthetic retry contact",
+                kind: "INDIVIDUAL",
+                roles: { create: { tenantId: owner.tenantId, role: "CONTACT" } },
+                contactPoints: {
+                  create: {
+                    tenantId: owner.tenantId,
+                    type: "EMAIL",
+                    value: to[0],
+                    isPrimary: true,
+                  },
+                },
+              },
+            });
+      const content = {
+        to,
+        subject,
+        text,
+        ...(person && { target: { type: "party", id: person.id } }),
+      };
+      const request = { ...content, idempotencyKey, approved: true };
+      const legacyFingerprint = stableDigest({
+        ...content,
+        mailboxId: owner.mailboxId,
+        cc: [],
+        bcc: [],
+      });
+      const receiptRow = (id: string) =>
+        t.db.client.extKv.findFirstOrThrow({
+          where: { tenantId: owner.tenantId, moduleId: "crm-mail", key: id },
+        });
+      const send = vi.fn(async (...[, options]: Parameters<EmailSendPort["send"]>) => {
         options?.onSubmit?.();
-        effects.add(input.idempotencyKey ?? "");
-        if (effects.size === 1 && send.mock.calls.length === 1)
+        if (send.mock.calls.length === 1) {
           throw new Error("synthetic response lost");
+        }
         return { providerMessageId: "provider-deduplicated" };
-      }),
-      spies = sender(send);
-    try {
-      await post(owner, "send", payload("resend")).expect(409);
-      const status = (
-        await post(owner, "delivery-status", { idempotencyKey: "resend" }).expect(201)
-      ).body;
-      expect(status).toMatchObject({ state: "UNCERTAIN", canRetry: true });
-      const replay = await post(owner, "send", {
-        ...payload("resend"),
-        expectedReceiptVersion: status.version,
-      }).expect(201);
-      expect(replay.body.receipt).toMatchObject({ state: "RECORDED", attempts: 2 });
-      expect(send).toHaveBeenCalledTimes(2);
-      expect(effects.size).toBe(1);
-    } finally {
-      spies.forEach((spy) => spy.mockRestore());
+      });
+      const spies = sender(send);
+      const env = t.module.get(EnvService);
+      const unsubscribeSecret = vi
+        .spyOn(env, "CRM_MAIL_UNSUBSCRIBE_SECRET", "get")
+        .mockReturnValue("synthetic-unsubscribe-secret");
+      const unsubscribeBase = vi
+        .spyOn(env, "API_BASE_URL", "get")
+        .mockReturnValue("https://api.example.test");
+      try {
+        const review = (await post(owner, "review", request).expect(201)).body;
+        const stored = await receiptRow(review.id);
+        expect(stored.value).not.toHaveProperty("renderedTextVersion");
+        if (format === "legacy") {
+          // Recreate a receipt prepared by the release before HTML tracking.
+          const value = stored.value;
+          if (!value || typeof value !== "object" || Array.isArray(value)) {
+            throw new Error("Expected a stored delivery receipt object");
+          }
+          await t.db.client.extKv.update({
+            where: { id: stored.id },
+            data: { value: { ...value, fingerprint: legacyFingerprint } },
+          });
+        }
+        await post(owner, "send", request).expect(409);
+        const status = (await post(owner, "delivery-status", { idempotencyKey }).expect(201)).body;
+        expect(status).toMatchObject({ state: "UNCERTAIN", canRetry: true });
+        const replay = await post(owner, "send", {
+          ...request,
+          expectedReceiptVersion: status.version,
+        }).expect(201);
+        expect(replay.body.receipt).toMatchObject({ state: "RECORDED", attempts: 2 });
+        expect(send).toHaveBeenCalledTimes(2);
+        const [[first], [second]] = send.mock.calls;
+        expect(first.headers?.["List-Unsubscribe"]).toMatch(
+          /^<https:\/\/api\.example\.test\/crm-mail\/unsubscribe\?token=/
+        );
+        expect(second).toEqual(first);
+        expect(first.html).toBe(
+          format === "tracked" ? `<div style="white-space:pre-wrap">${text}</div>` : undefined
+        );
+        expect((await receiptRow(review.id)).value).toHaveProperty(
+          "fingerprint",
+          legacyFingerprint
+        );
+        expect(
+          await t.db.client.extKv.count({
+            where: {
+              tenantId: owner.tenantId,
+              moduleId: "crm-mail",
+              key: `${review.id}:unsubscribe`,
+            },
+          })
+        ).toBe(0);
+      } finally {
+        unsubscribeSecret.mockRestore();
+        unsubscribeBase.mockRestore();
+        spies.forEach((spy) => spy.mockRestore());
+      }
     }
-  });
+  );
   it("rejects concurrent delivery while the first provider call owns the lease", async () => {
     const owner = await createMailboxFixture(t, "mail-concurrent");
     let release!: () => void, entered!: () => void;

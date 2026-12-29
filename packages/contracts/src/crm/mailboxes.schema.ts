@@ -56,6 +56,20 @@ export const CrmMailMessageDtoSchema = z.object({
 });
 export type CrmMailMessageDto = z.infer<typeof CrmMailMessageDtoSchema>;
 
+export const CrmMailEngagementSchema = z.object({
+  firstOpenedAt: z.string().datetime().nullable(),
+  openCount: z.number().int().nonnegative(),
+  clickCount: z.number().int().nonnegative(),
+  recentClicks: z.array(
+    z.object({ clickedAt: z.string().datetime(), domain: z.string().nullable() })
+  ),
+});
+export type CrmMailEngagement = z.infer<typeof CrmMailEngagementSchema>;
+
+export const CrmOutreachMailMessageSchema = CrmMailMessageDtoSchema.extend({
+  engagement: CrmMailEngagementSchema.optional(),
+});
+
 export const ListCrmMailboxesSchema = z.object({
   items: z
     .array(

@@ -1,6 +1,7 @@
 import { CrmMailboxReplyService } from "./application/services/crm-mailbox-reply.service";
 import { ResendOutreachRepliesService } from "./application/services/resend-outreach-replies.service";
 import { OutreachDeliveryEventsService } from "./application/services/outreach-delivery-events.service";
+import { OutreachEngagementService } from "./application/services/outreach-engagement.service";
 import { MailboxSharingService } from "./application/services/mailbox-sharing.service";
 import { MailboxQueriesService } from "./application/services/mailbox-queries.service";
 import { LeadReplyPreviewService } from "./application/services/lead-reply-preview.service";
@@ -52,6 +53,7 @@ import { IntegrationsEmailAdapter } from "./infrastructure/adapters/integrations
     LeadBoardSignalsService,
     LeadReplyPreviewService,
     OutreachDeliveryEventsService,
+    OutreachEngagementService,
     ResendOutreachRepliesService,
     CrmMailboxReplyService,
     MailboxPolicyService,
