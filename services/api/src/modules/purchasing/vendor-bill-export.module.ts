@@ -21,6 +21,7 @@ import { IdentityModule } from "../identity";
 import { PlatformModule } from "../platform";
 import { WorkspacesModule } from "../workspaces";
 import { VendorBillExportController } from "./adapters/http/vendor-bill-export.controller";
+import { VendorBillDriveSource } from "./application/vendor-bill-drive-source";
 import { VendorBillExportService } from "./application/vendor-bill-export";
 import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-vendor-bill-repository.adapter";
 import { VendorBillExportStoreAdapter } from "./infrastructure/adapters/vendor-bill-export-store.adapter";
@@ -35,7 +36,9 @@ import { VendorBillExportStoreAdapter } from "./infrastructure/adapters/vendor-b
     WorkspacesModule,
   ],
   controllers: [VendorBillExportController],
+  exports: [VendorBillDriveSource],
   providers: [
+    VendorBillDriveSource,
     PrismaVendorBillRepository,
     VendorBillExportStoreAdapter,
     {

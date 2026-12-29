@@ -11,6 +11,7 @@ import { GetWorkspacePermissionsUseCase } from "../identity/public";
 import { WorkspacesModule } from "../workspaces";
 import { WORKSPACE_REPOSITORY_PORT, type WorkspaceRepositoryPort } from "../workspaces/public";
 import { ExpensesModule } from "./expenses.module";
+import { ExpenseDriveSource } from "./application/expense-drive-source";
 import { ExpenseReceiptEmail } from "./application/expense-receipt-email";
 import { expensePermissions } from "./application/expense-receipt-permissions";
 import { CreateExpenseUseCase } from "./application/use-cases/create-expense.usecase";
@@ -28,7 +29,9 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
     ExpenseReceiptEmailController,
     ExpenseReceiptWebhookController,
   ],
+  exports: [ExpenseDriveSource],
   providers: [
+    ExpenseDriveSource,
     ExpenseReceiptAccess,
     PrismaExpenseReceiptDraftStore,
     ResendAttachmentAdapter,

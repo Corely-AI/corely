@@ -115,6 +115,7 @@ Backend specific documentation.
 - [Working-time period review and export verification](./tasks/341-time-period-export.md)
 - [Appointment invoice drafts](./backend/appointment-invoice-drafts.md) — reviewed billing from OpenBuk appointments
 - [Expense claims](./backend/expense-claims.md) — employee claims, original receipts, immutable submissions, access and storage
+- [Google Drive filing](./backend/google-drive-filing.md) — optional approved-document filing and installation settings
 - [Employee claim capture verification](./tasks/342-employee-claim-capture.md)
 - [Claim review routing verification](./tasks/343-claim-review-routing.md)
 - [Claim reimbursement and export verification](./tasks/344-claim-reimbursement-export.md)

@@ -5,6 +5,7 @@ enum IntegrationKind {
   GOOGLE_GMAIL
   RESEND
   CLOCKIFY
+  GOOGLE_DRIVE
 
   @@schema("platform")
 }

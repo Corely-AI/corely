@@ -1,3 +1,6 @@
+import { GoogleDriveFilingModule } from "../../../../integrations/google-drive-filing.module";
+import { GoogleDriveFilingService } from "../../../../integrations/application/google-drive-filing.service";
+import { driveFilingHandlers } from "./drive-filing.handlers";
 import { CrmFollowUpTriggerService } from "../../../../crm";
 import { createCrmOperationalHandlers } from "../crm/crm-operational.handlers";
 import { CrmMeetingChangedHandler } from "../crm/crm-meeting.handlers";
@@ -134,6 +137,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
 
 @Module({
   imports: [
+    GoogleDriveFilingModule,
     CrmModule,
     CrmMailModule,
     IdentityModule,
@@ -292,7 +296,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         publishNotification: PublishNotificationUseCase,
         crmMailboxSync: SyncCrmMailboxUseCase,
         bookingMeetings: BookingMeetings,
-        coachingMeetingReady: CoachingMeetingReadyHandler
+        coachingMeetingReady: CoachingMeetingReadyHandler,
+        driveFiling: GoogleDriveFilingService
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -306,6 +311,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           ...createSsoRecordedEventHandlers(),
           ...createEmployeeTaskEventHandlers(),
           ...createExpenseClaimEventHandlers(),
+          ...driveFilingHandlers(driveFiling),
           ...createIdentityMergeHandlers(),
           ...createCrmImportRecordedHandlers(),
           crmImportBatch,
@@ -418,6 +424,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         SyncCrmMailboxUseCase,
         BookingMeetings,
         CoachingMeetingReadyHandler,
+        GoogleDriveFilingService,
       ],
     },
   ],

@@ -11,6 +11,7 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes";
 import { ClaimAccessService } from "./application/claims/claim-access.service";
 import { ClaimAllocationService } from "./application/claims/claim-allocation.service";
 import { ClaimCommandsService } from "./application/claims/claim-commands.service";
+import { ClaimDriveSource } from "./application/claims/claim-drive-source";
 import { ClaimDuplicatesUseCase } from "./application/claims/claim-duplicates.usecase";
 import { ClaimExportsUseCase } from "./application/claims/claim-exports.usecase";
 import { ClaimReceiptReadingUseCase } from "./application/claims/claim-receipt-reading.usecase";
@@ -45,7 +46,9 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     ExpenseClaimSuggestionsController,
     ExpenseClaimsController,
   ],
+  exports: [ClaimDriveSource],
   providers: [
+    ClaimDriveSource,
     ClaimAccessService,
     ClaimAllocationService,
     ClaimCommandsService,

@@ -20,6 +20,7 @@ import {
   VietnameseEInvoiceXmlPort,
 } from "./public";
 import { ProcedureDocumentsAdapter } from "./infrastructure/prisma/procedure-documents.adapter";
+import { ExpenseLinkedOriginals } from "./infrastructure/prisma/expense-linked-originals.adapter";
 import { ExpenseReceiptDocumentsAdapter } from "./infrastructure/prisma/expense-receipt-documents.adapter";
 import { PrivateEmailOriginalsAdapter } from "./infrastructure/prisma/private-email-originals.adapter";
 import { VietnameseEInvoiceXmlAdapter } from "./infrastructure/prisma/vietnamese-einvoice-xml.adapter";
@@ -89,6 +90,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     PersonnelDocumentsAdapter,
     VendorBillDocumentsAdapter,
     PrivateEmailOriginalsAdapter,
+    ExpenseLinkedOriginals,
     { provide: VietnameseEInvoiceXmlPort, useClass: VietnameseEInvoiceXmlAdapter },
     TaskAttachmentsAdapter,
     { provide: CRM_NOTE_DOCUMENTS, useClass: CrmNoteDocumentsAdapter },
@@ -405,6 +407,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     },
   ],
   exports: [
+    ExpenseLinkedOriginals,
     VietnameseEInvoiceXmlPort,
     CRM_TABULAR_DOCUMENTS,
     CRM_NOTE_DOCUMENTS,

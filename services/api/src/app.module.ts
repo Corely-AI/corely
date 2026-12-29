@@ -62,6 +62,7 @@ import { BillingModule } from "./modules/billing/billing.module";
 import { CustomizationModule } from "./modules/customization/customization.module";
 import { DirectoryModule } from "./modules/directory";
 import { PosModule } from "./modules/pos";
+import { GoogleDriveFilingModule } from "./modules/integrations/google-drive-filing.module";
 import { IntegrationsModule } from "./modules/integrations";
 import { CrmMailModule } from "./modules/crm-mail";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
@@ -131,6 +132,7 @@ import { SignModule } from "./modules/sign/sign.module";
     BillingModule,
     PosModule,
     IntegrationsModule,
+    GoogleDriveFilingModule,
     CrmMailModule,
     ClassesModule,
     BookingModule,

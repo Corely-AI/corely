@@ -4,7 +4,7 @@ import { Module } from "@nestjs/common";
 import { WorkspacesModule } from "../workspaces";
 import { IdentityModule } from "../identity";
 import { PlatformModule } from "../platform";
-import { OUTBOX_PORT, AUDIT_PORT } from "@corely/kernel";
+import { OUTBOX_PORT, AUDIT_PORT, UNIT_OF_WORK, type UnitOfWorkPort } from "@corely/kernel";
 import type { OutboxPort } from "@corely/kernel";
 import {
   DataModule,
@@ -140,9 +140,13 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
     },
     {
       provide: TransitionExpenseUseCase,
-      useFactory: (repo: PrismaExpenseRepository, audit: AuditPort, outbox: OutboxPort) =>
-        new TransitionExpenseUseCase(repo, audit, outbox, expenseSubmissionPolicies),
-      inject: [EXPENSE_REPOSITORY, AUDIT_PORT, OUTBOX_PORT],
+      useFactory: (
+        repo: PrismaExpenseRepository,
+        audit: AuditPort,
+        outbox: OutboxPort,
+        unitOfWork: UnitOfWorkPort
+      ) => new TransitionExpenseUseCase(repo, audit, outbox, expenseSubmissionPolicies, unitOfWork),
+      inject: [EXPENSE_REPOSITORY, AUDIT_PORT, OUTBOX_PORT, UNIT_OF_WORK],
     },
     {
       provide: ListExpensesUseCase,
@@ -199,6 +203,6 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
       ],
     },
   ],
-  exports: [CreateExpenseUseCase, ExpenseMcpUseCase, TransitionExpenseUseCase],
+  exports: [GetExpenseUseCase, CreateExpenseUseCase, ExpenseMcpUseCase, TransitionExpenseUseCase],
 })
 export class ExpensesModule {}

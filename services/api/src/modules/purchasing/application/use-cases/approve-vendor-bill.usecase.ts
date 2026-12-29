@@ -85,6 +85,18 @@ export class ApproveVendorBillUseCase extends BaseUseCase<
       tx
     );
 
+    if (tx && vendorBill.workspaceId) {
+      await this.services.outbox?.enqueue(
+        {
+          tenantId,
+          eventType: "purchasing.bill.approved",
+          payload: { vendorBillId: vendorBill.id, workspaceId: vendorBill.workspaceId },
+          dispatch: "outbox-only",
+        },
+        tx
+      );
+    }
+
     return ok({ vendorBill: toVendorBillDto(vendorBill) });
   }
 }

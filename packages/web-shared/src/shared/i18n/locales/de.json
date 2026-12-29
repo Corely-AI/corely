@@ -2073,6 +2073,53 @@
     "noStructuredOutput": "Keine strukturierten Daten verfügbar",
     "allowTool": "Der Assistent möchte '{{toolName}}' verwenden. Möchten Sie dies zulassen?"
   },
+  "driveFiling": {
+    "title": "Ablage in Google Drive",
+    "unavailable": "Die Ablage in Google Drive ist nicht verfügbar.",
+    "account": "Verbunden als {{account}}",
+    "connected": "Google Drive wurde verbunden.",
+    "disconnected": "Google Drive wurde getrennt. Der Ablageverlauf ist weiter verfügbar.",
+    "consentIncomplete": "Die Google-Freigabe wurde nicht abgeschlossen. Starten Sie erneut in diesem Arbeitsbereich.",
+    "settingsError": "Google Drive konnte nicht aktualisiert werden. Prüfen Sie Verbindung, Ordner und Namensvorlage.",
+    "connect": "Google Drive verbinden",
+    "reconnect": "Google Drive erneut verbinden",
+    "disconnect": "Trennen",
+    "folder": "Drive-Ordner-ID",
+    "chooseFolder": "In Google Drive auswählen",
+    "naming": "Dateinamensvorlage",
+    "tokens": "Platzhalter: {year}, {month}, {type}, {reference}, {kind}, {index}. Die Dateiendung wird automatisch ergänzt.",
+    "automatic": "Originale nach Freigabe automatisch ablegen",
+    "confirmAutomatic": "Ich erlaube die automatische Ablage freigegebener Originale in diesem Ordner. Dateien erben dessen Zugriff.",
+    "validatedFolder": "Geprüfter Ordner",
+    "sharedDrive": "Geteilte Ablage",
+    "filenamePreview": "Beispiel für den Dateinamen",
+    "validate": "Ordner und Namen prüfen",
+    "saved": "Drive-Ziel gespeichert.",
+    "destination": "Ziel: {{folder}}",
+    "openSettings": "Google Drive in den Arbeitsbereichseinstellungen verwalten",
+    "historyError": "Der Ablageverlauf konnte nicht geladen werden.",
+    "empty": "Für diesen Datensatz wurden noch keine Dateien abgelegt.",
+    "openFile": "In Drive öffnen",
+    "retry": "Erneut versuchen",
+    "verify": "Speicherort prüfen",
+    "filingError": "Der Datensatz konnte nicht abgelegt werden. Prüfen Sie Ziel und Freigabe und versuchen Sie es erneut.",
+    "preview": "Drive-Ablage prüfen",
+    "fileSelected": "Ausgewählte Dokumente ablegen",
+    "status": {
+      "pending": "Ausstehend",
+      "filed": "Abgelegt",
+      "failed": "Fehlgeschlagen",
+      "superseded": "Ersetzt"
+    },
+    "errors": {
+      "reconnect": "Verbinden Sie Google Drive erneut.",
+      "folder-unavailable": "Wählen Sie einen beschreibbaren Ordner.",
+      "file-moved": "Die Datei wurde aus dem ausgewählten Ordner verschoben.",
+      "file-unavailable": "Die Datei fehlt oder der Zugriff wurde entzogen.",
+      "source-unavailable": "Das freigegebene Original ist nicht mehr verfügbar.",
+      "provider-unavailable": "Drive konnte die Anfrage nicht abschließen. Versuchen Sie es erneut."
+    }
+  },
   "expenses": {
     "receiptEmail": {
       "title": "Ausgabenbelege per E-Mail",

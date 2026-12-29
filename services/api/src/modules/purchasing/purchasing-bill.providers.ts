@@ -1,6 +1,13 @@
 import { PurchasingApplication } from "./application/purchasing.application";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
-import { AUDIT_PORT, UNIT_OF_WORK, type AuditPort, type UnitOfWorkPort } from "@corely/kernel";
+import {
+  AUDIT_PORT,
+  OUTBOX_PORT,
+  UNIT_OF_WORK,
+  type AuditPort,
+  type OutboxPort,
+  type UnitOfWorkPort,
+} from "@corely/kernel";
 import {
   type IdempotencyStoragePort,
   IDEMPOTENCY_STORAGE_PORT_TOKEN,
@@ -73,11 +80,13 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       vietnamesePosting: VietnameseVendorBillPosting,
       workspaces: WorkspaceRepositoryPort,
       unitOfWork: UnitOfWorkPort,
+      outbox: OutboxPort,
       review: VendorBillReviewService
     ) =>
       new UseCase({
         workspaces,
         unitOfWork,
+        outbox,
         logger: new NestLoggerAdapter(),
         repo,
         settingsRepo,
@@ -106,6 +115,7 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       VietnameseVendorBillPosting,
       WORKSPACE_REPOSITORY_PORT,
       UNIT_OF_WORK,
+      OUTBOX_PORT,
       VendorBillReviewService,
     ],
   };

@@ -6,3 +6,5 @@ export {
   SupplierInvoiceRequests,
 } from "../application/supplier-invoice-requests";
 export { VendorBillLinkAccess } from "../application/vendor-bill-link-access";
+
+export { VendorBillDriveSource } from "../application/vendor-bill-drive-source";

@@ -1,3 +1,4 @@
+import { DriveFilingSettings } from "@corely/web-features/modules/drive-filing";
 import { ExpenseReceiptEmailSettingsCard } from "./ExpenseReceiptEmailSettingsCard";
 import { InvoiceEmailSettingsCard } from "./InvoiceEmailSettingsCard";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
@@ -184,6 +185,8 @@ const WorkspaceSettingsForm = ({ workspaceId }: { workspaceId: string }) => {
           />
         </div>
       </section>
+
+      <DriveFilingSettings key={workspaceId} workspaceId={workspaceId} />
 
       <Card>
         <CardHeader>

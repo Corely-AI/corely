@@ -55,3 +55,5 @@ export {
   type EquipmentDocumentsPort,
   type EquipmentDocumentScope,
 } from "../application/ports/equipment-documents.port";
+
+export { ExpenseLinkedOriginals } from "../infrastructure/prisma/expense-linked-originals.adapter";

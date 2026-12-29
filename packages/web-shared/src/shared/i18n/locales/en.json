@@ -2092,6 +2092,53 @@
     "noStructuredOutput": "No structured data available",
     "allowTool": "The assistant wants to use '{{toolName}}'. Do you want to allow this?"
   },
+  "driveFiling": {
+    "title": "Google Drive filing",
+    "unavailable": "Google Drive filing is unavailable.",
+    "account": "Connected as {{account}}",
+    "connected": "Google Drive connected.",
+    "disconnected": "Google Drive disconnected. Filing history is still available.",
+    "consentIncomplete": "Google consent was not completed. Start again from this workspace.",
+    "settingsError": "Could not update Google Drive. Check the connection, folder, and name template.",
+    "connect": "Connect Google Drive",
+    "reconnect": "Reconnect Google Drive",
+    "disconnect": "Disconnect",
+    "folder": "Drive folder ID",
+    "chooseFolder": "Choose in Google Drive",
+    "naming": "File name template",
+    "tokens": "Tokens: {year}, {month}, {type}, {reference}, {kind}, {index}. The extension is added automatically.",
+    "automatic": "File originals automatically on approval",
+    "confirmAutomatic": "I authorize automatic filing of approved originals into this folder. Files inherit the folder’s access.",
+    "validatedFolder": "Validated folder",
+    "sharedDrive": "Shared drive",
+    "filenamePreview": "Example file name",
+    "validate": "Validate folder and name",
+    "saved": "Drive destination saved.",
+    "destination": "Destination: {{folder}}",
+    "openSettings": "Manage Google Drive in workspace settings",
+    "historyError": "Could not load filing history.",
+    "empty": "No files have been filed for this record.",
+    "openFile": "Open in Drive",
+    "retry": "Retry",
+    "verify": "Check location",
+    "filingError": "Could not file this record. Check the destination and current approval, then try again.",
+    "preview": "Preview Drive filing",
+    "fileSelected": "File selected documents",
+    "status": {
+      "pending": "Pending",
+      "filed": "Filed",
+      "failed": "Failed",
+      "superseded": "Superseded"
+    },
+    "errors": {
+      "reconnect": "Reconnect Google Drive.",
+      "folder-unavailable": "Choose a writable folder.",
+      "file-moved": "The file moved out of the selected folder.",
+      "file-unavailable": "The file is missing or access was removed.",
+      "source-unavailable": "The approved original is no longer available.",
+      "provider-unavailable": "Drive could not finish this request. Try again."
+    }
+  },
   "expenses": {
     "receiptEmail": {
       "title": "Emailed expense receipts",

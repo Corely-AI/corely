@@ -2074,6 +2074,53 @@
     "noStructuredOutput": "Không có dữ liệu cấu trúc",
     "allowTool": "Trợ lý muốn sử dụng '{{toolName}}'. Bạn có muốn cho phép không?"
   },
+  "driveFiling": {
+    "title": "Lưu tệp vào Google Drive",
+    "unavailable": "Không thể lưu tệp vào Google Drive.",
+    "account": "Đã kết nối với {{account}}",
+    "connected": "Đã kết nối Google Drive.",
+    "disconnected": "Đã ngắt kết nối Google Drive. Vẫn có thể xem lịch sử lưu tệp.",
+    "consentIncomplete": "Chưa hoàn tất cấp quyền Google. Hãy bắt đầu lại từ không gian làm việc này.",
+    "settingsError": "Không thể cập nhật Google Drive. Hãy kiểm tra kết nối, thư mục và mẫu tên tệp.",
+    "connect": "Kết nối Google Drive",
+    "reconnect": "Kết nối lại Google Drive",
+    "disconnect": "Ngắt kết nối",
+    "folder": "ID thư mục Drive",
+    "chooseFolder": "Chọn trong Google Drive",
+    "naming": "Mẫu tên tệp",
+    "tokens": "Biến: {year}, {month}, {type}, {reference}, {kind}, {index}. Phần mở rộng được thêm tự động.",
+    "automatic": "Tự động lưu bản gốc sau khi được duyệt",
+    "confirmAutomatic": "Tôi cho phép tự động lưu các bản gốc đã duyệt vào thư mục này. Tệp kế thừa quyền truy cập của thư mục.",
+    "validatedFolder": "Thư mục đã xác thực",
+    "sharedDrive": "Bộ nhớ dùng chung",
+    "filenamePreview": "Ví dụ tên tệp",
+    "validate": "Kiểm tra thư mục và tên tệp",
+    "saved": "Đã lưu đích đến trên Drive.",
+    "destination": "Đích đến: {{folder}}",
+    "openSettings": "Quản lý Google Drive trong cài đặt không gian làm việc",
+    "historyError": "Không thể tải lịch sử lưu tệp.",
+    "empty": "Chưa lưu tệp nào cho hồ sơ này.",
+    "openFile": "Mở trong Drive",
+    "retry": "Thử lại",
+    "verify": "Kiểm tra vị trí",
+    "filingError": "Không thể lưu hồ sơ này. Hãy kiểm tra đích đến và trạng thái duyệt rồi thử lại.",
+    "preview": "Xem trước tệp sẽ lưu vào Drive",
+    "fileSelected": "Lưu tài liệu đã chọn",
+    "status": {
+      "pending": "Đang chờ",
+      "filed": "Đã lưu",
+      "failed": "Thất bại",
+      "superseded": "Đã thay thế"
+    },
+    "errors": {
+      "reconnect": "Hãy kết nối lại Google Drive.",
+      "folder-unavailable": "Hãy chọn thư mục có quyền ghi.",
+      "file-moved": "Tệp đã được chuyển ra khỏi thư mục đã chọn.",
+      "file-unavailable": "Không tìm thấy tệp hoặc quyền truy cập đã bị thu hồi.",
+      "source-unavailable": "Bản gốc đã duyệt không còn khả dụng.",
+      "provider-unavailable": "Drive không thể hoàn tất yêu cầu. Hãy thử lại."
+    }
+  },
   "expenses": {
     "receiptEmail": {
       "title": "Chứng từ chi phí qua email",

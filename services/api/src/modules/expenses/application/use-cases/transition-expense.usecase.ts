@@ -6,7 +6,12 @@ import {
 } from "@corely/expenses/extensions";
 import { ValidationError } from "@corely/kernel";
 import { ConflictError, ForbiddenError, NotFoundError } from "@corely/domain";
-import type { OutboxPort, UseCaseContext, TransactionContext } from "@corely/kernel";
+import type {
+  OutboxPort,
+  UseCaseContext,
+  TransactionContext,
+  UnitOfWorkPort,
+} from "@corely/kernel";
 import type { ExpenseRepositoryPort } from "../ports/expense-repository.port";
 import type { AuditPort } from "../../../../shared/ports/audit.port";
 import { assertCan } from "../../../../shared/policies/assert-can";
@@ -25,7 +30,8 @@ export class TransitionExpenseUseCase {
     private readonly repo: Pick<ExpenseRepositoryPort, "findById" | "update">,
     private readonly audit: AuditPort,
     private readonly outbox: OutboxPort,
-    private readonly policies: readonly ExpenseSubmissionRegistration[] = []
+    private readonly policies: readonly ExpenseSubmissionRegistration[] = [],
+    private readonly unitOfWork?: UnitOfWorkPort
   ) {}
 
   async execute(input: TransitionExpenseInput, ctx: UseCaseContext): Promise<void> {
@@ -37,16 +43,24 @@ export class TransitionExpenseUseCase {
     }
 
     const { workspaceId } = ctx;
-    const expense =
-      (await this.repo.findById(workspaceId ?? tenantId, input.expenseId)) ??
-      (workspaceId && workspaceId !== tenantId
-        ? await this.repo.findById(tenantId, input.expenseId)
-        : null);
-    if (!expense) {
-      throw new NotFoundError("Expense not found");
+    const execute = async (tx?: TransactionContext) => {
+      const expense =
+        (await this.repo.findById(workspaceId ?? tenantId, input.expenseId, {}, tx)) ??
+        (workspaceId && workspaceId !== tenantId
+          ? await this.repo.findById(tenantId, input.expenseId, {}, tx)
+          : null);
+      if (!expense) {
+        throw new NotFoundError("Expense not found");
+      }
+      await this.transition(expense, input, { ...ctx, tenantId }, tx);
+    };
+    if (ctx.transaction) {
+      await execute(ctx.transaction);
+    } else if (this.unitOfWork) {
+      await this.unitOfWork.withinTransaction(execute);
+    } else {
+      await execute();
     }
-
-    await this.transition(expense, input, { ...ctx, tenantId });
   }
 
   async submitFromReceipt(
@@ -139,7 +153,7 @@ export class TransitionExpenseUseCase {
           entityId: expense.id,
           newStatus: input.to,
           oldStatus,
-          ...(tx && workspaceId ? { workspaceId } : {}),
+          ...(tx && workspaceId && expense.tenantId === workspaceId ? { workspaceId } : {}),
         },
       },
       ...txArgs

@@ -233,7 +233,14 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
 
   private toPrismaKind(
     kind: IntegrationKind
-  ): "SUMUP" | "ADYEN" | "MICROSOFT_GRAPH_MAIL" | "GOOGLE_GMAIL" | "RESEND" | "CLOCKIFY" {
+  ):
+    | "SUMUP"
+    | "ADYEN"
+    | "MICROSOFT_GRAPH_MAIL"
+    | "GOOGLE_GMAIL"
+    | "RESEND"
+    | "CLOCKIFY"
+    | "GOOGLE_DRIVE" {
     switch (kind) {
       case "sumup":
         return "SUMUP";
@@ -247,6 +254,8 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
         return "RESEND";
       case "clockify":
         return "CLOCKIFY";
+      case "google_drive":
+        return "GOOGLE_DRIVE";
     }
   }
 
@@ -262,6 +271,8 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
         return "resend";
       case "CLOCKIFY":
         return "clockify";
+      case "GOOGLE_DRIVE":
+        return "google_drive";
       default:
         return "google_gmail";
     }

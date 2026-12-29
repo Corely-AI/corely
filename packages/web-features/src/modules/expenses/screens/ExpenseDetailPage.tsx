@@ -1,3 +1,4 @@
+import { DriveFilingPanel } from "../../drive-filing";
 import React from "react";
 import { ApiError } from "@corely/api-client";
 import { ExpenseSubmissionGuidanceSlot, type ExpenseSubmissionGuidance } from "@corely/expenses-ui";
@@ -293,6 +294,10 @@ export const ExpenseDetailPage = ({
             </CardContent>
           </Card>
 
+          <DriveFilingPanel
+            source={{ kind: "expense", id: expense.id }}
+            approved={["APPROVED", "PAID"].includes(expense.status)}
+          />
           <CustomAttributesSection entityType="expense" entityId={expense.id} mode="read" />
           <Card>
             <CardHeader>
