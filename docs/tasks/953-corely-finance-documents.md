@@ -15,8 +15,12 @@ The verification environment uses synthetic Finance records, local database data
 
 ## UI/UX evidence
 
-Record list, filters and original preview on desktop, plus a historical claim receipt view on a phone.
+English Backoffice on Microsoft Edge, served from the production build in Docker.
+
+- [Desktop at 1440 × 900](953-docs-assets/desktop-original-payment.png) shows supplier/reference search, the original supplier invoice, and the separately generated payment PDF.
+- [Phone at 390 × 844](953-docs-assets/phone-receipt-revision.png) shows an owner-record deep link, the current claim receipt, and preview of the earlier image.
+- The browser suite verifies signed-file opening, payment PDF generation and refresh, owner-record links, and historical receipt retrieval.
 
 ## Impacts
 
-No new storage schema or payment ledger. Historical versions already overwritten by legacy PDF regeneration cannot be recovered. The change retains prior verified files from new regeneration events. The outbox and existing source approval/payment paths remain authoritative.
+The feature uses the existing Documents schema and payment records. New regeneration events retain the previously verified file. Previously overwritten versions are unavailable. Existing owners continue to record approvals and payments.
