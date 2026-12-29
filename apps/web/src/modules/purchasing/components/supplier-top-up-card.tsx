@@ -111,6 +111,7 @@ function TopUpDetails({
   const lastCommand = useRef<{ payload: string; commandId: string } | undefined>(undefined);
   const isDraft = bill.status === "DRAFT";
   const canEditPurpose = canWrite && !dirty && isDraft;
+  const supplierId = bill.supplierPartyId;
   const canSetDefault = Boolean(
     canWrite && config?.currentUser.isWorkspaceAdmin && bill.supplierPartyId
   );
@@ -138,9 +139,9 @@ function TopUpDetails({
     onSuccess: onUpdated,
   });
   const supplier = useMutation({
-    mutationFn: () => {
+    mutationFn: (supplierId: string) => {
       const fields = { purpose: supplierDefault, expectedVersion: record.supplierDefaultVersion };
-      return purchasingApi.setSupplierBillPurposeDefault(workspaceId, bill.supplierPartyId!, {
+      return purchasingApi.setSupplierBillPurposeDefault(workspaceId, supplierId, {
         ...fields,
         commandId: commandId(fields),
       });
@@ -450,12 +451,12 @@ function TopUpDetails({
               ))}
           </>
         )}
-        {canSetDefault && (
+        {canSetDefault && supplierId && (
           <form
             className="space-y-2 border-t pt-4"
             onSubmit={(event) => {
               event.preventDefault();
-              supplier.mutate();
+              supplier.mutate(supplierId);
             }}
           >
             <Field id="supplier-purpose" label={label("supplierDefault")}>
