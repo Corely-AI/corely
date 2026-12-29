@@ -1,3 +1,4 @@
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -21,6 +22,7 @@ export default function PurchaseOrderDetailPage() {
   const { activeWorkspaceId } = useWorkspace();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const canWrite = hasPermission(useEffectivePermissions().data?.permissions, "purchasing.write");
 
   const { data, isLoading } = useQuery({
     queryKey: ["purchaseOrders", activeWorkspaceId, id],
@@ -98,7 +100,7 @@ export default function PurchaseOrderDetailPage() {
     return null;
   }
 
-  const editable = data.status === "DRAFT";
+  const editable = canWrite && data.status === "DRAFT";
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
@@ -128,31 +130,34 @@ export default function PurchaseOrderDetailPage() {
               {t("purchasing.actions.saveDraft")}
             </Button>
           )}
-          {data.status === "DRAFT" && (
+          {canWrite && data.status === "DRAFT" && (
             <Button variant="outline" onClick={() => approve.mutate()}>
               <Check className="h-4 w-4" />
               {t("purchasing.actions.approve")}
             </Button>
           )}
-          {data.status === "APPROVED" && (
+          {canWrite && data.status === "APPROVED" && (
             <Button variant="outline" onClick={() => markSent.mutate()}>
               <Send className="h-4 w-4" />
               {t("purchasing.actions.markSent")}
             </Button>
           )}
-          {(data.status === "SENT" || data.status === "APPROVED") && (
+          {canWrite && (data.status === "SENT" || data.status === "APPROVED") && (
             <Button variant="outline" onClick={() => markReceived.mutate()}>
               <PackageCheck className="h-4 w-4" />
               {t("purchasing.actions.receive")}
             </Button>
           )}
-          {(data.status === "SENT" || data.status === "RECEIVED" || data.status === "APPROVED") && (
-            <Button variant="outline" onClick={() => close.mutate()}>
-              <Archive className="h-4 w-4" />
-              {t("common.close")}
-            </Button>
-          )}
-          {data.status !== "CLOSED" && data.status !== "CANCELED" && (
+          {canWrite &&
+            (data.status === "SENT" ||
+              data.status === "RECEIVED" ||
+              data.status === "APPROVED") && (
+              <Button variant="outline" onClick={() => close.mutate()}>
+                <Archive className="h-4 w-4" />
+                {t("common.close")}
+              </Button>
+            )}
+          {canWrite && data.status !== "CLOSED" && data.status !== "CANCELED" && (
             <Button variant="ghost" onClick={() => cancel.mutate()}>
               <XCircle className="h-4 w-4" />
               {t("common.cancel")}

@@ -7,10 +7,11 @@ function occurrence(settings: PurchaseOrderScheduleSettings, index: number): str
   }
   const [year, month, day] = settings.startDate.split("-").map(Number);
   const months = { MONTHLY: 1, QUARTERLY: 3, YEARLY: 12 }[settings.frequency];
-  const target = new Date(Date.UTC(year, month - 1 + months * index, 1));
-  const lastDay = new Date(
-    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
-  ).getUTCDate();
+  const target = new Date(0);
+  target.setUTCFullYear(year, month - 1 + months * index, 1);
+  const last = new Date(target);
+  last.setUTCMonth(target.getUTCMonth() + 1, 0);
+  const lastDay = last.getUTCDate();
   target.setUTCDate(Math.min(lastDay, day));
   return target.toISOString().slice(0, 10);
 }

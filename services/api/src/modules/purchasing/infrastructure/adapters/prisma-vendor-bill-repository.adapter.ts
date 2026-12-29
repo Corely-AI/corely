@@ -1,6 +1,8 @@
 import {
   moneyAmountFromStorage,
   SubmittedSupplierInvoiceSchema,
+  SupplierInvoiceScheduleExceptionsSchema,
+  type SupplierInvoiceScheduleExceptions,
   type SubmittedSupplierInvoice,
 } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
@@ -9,6 +11,7 @@ import {
   getPrismaClient,
   moneyStorageColumns,
   PrismaService,
+  PrismaExtKvAdapter,
 } from "@corely/data";
 import type { Prisma, VendorBill } from "@prisma/client";
 import type {
@@ -76,7 +79,20 @@ function storedUnitCost(amount: number, storedExpanded?: Prisma.Decimal | null) 
 
 @Injectable()
 export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly extensions: PrismaExtKvAdapter;
+
+  constructor(private readonly prisma: PrismaService) {
+    this.extensions = new PrismaExtKvAdapter(prisma);
+  }
+
+  private scheduleKey(tenantId: string, workspaceId: string, billId: string) {
+    return {
+      tenantId,
+      moduleId: "purchasing",
+      scope: `workspace:${workspaceId}:supplier-invoice-deviations`,
+      key: billId,
+    };
+  }
 
   async create(tenantId: string, vendorBill: VendorBillAggregate): Promise<void> {
     await this.prisma.$transaction((client) => this.persist(tenantId, vendorBill, client, true));
@@ -227,7 +243,8 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
   async createSupplierInvoiceDraft(
     bill: VendorBillAggregate,
     tx: TransactionContext,
-    details?: SubmittedSupplierInvoice
+    details?: SubmittedSupplierInvoice,
+    scheduleExceptions?: SupplierInvoiceScheduleExceptions
   ): Promise<boolean> {
     const client = getPrismaClient(this.prisma, tx);
     const { count } = await client.vendorBill.createMany({
@@ -265,7 +282,26 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         sortOrder: line.sortOrder,
       })),
     });
+    if (bill.workspaceId && scheduleExceptions?.length && !details) {
+      await this.extensions.set(
+        {
+          ...this.scheduleKey(bill.tenantId, bill.workspaceId, bill.id),
+          value: scheduleExceptions,
+        },
+        tx
+      );
+    }
     return true;
+  }
+
+  async findSupplierInvoiceScheduleExceptions(
+    tenantId: string,
+    workspaceId: string,
+    billId: string,
+    tx?: TransactionContext
+  ) {
+    const entry = await this.extensions.get(this.scheduleKey(tenantId, workspaceId, billId), tx);
+    return entry ? SupplierInvoiceScheduleExceptionsSchema.parse(entry.value) : undefined;
   }
 
   async findSupplierInvoiceDetails(

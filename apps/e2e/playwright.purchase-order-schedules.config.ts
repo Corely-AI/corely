@@ -1,6 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = "http://127.0.0.1:5950";
+const baseURL =
+  process.env.CORELY_SCHEDULES_DOCKER_WEB === "1"
+    ? (process.env.CORELY_SCHEDULES_WEB_URL ?? "http://127.0.0.1:8080")
+    : "http://127.0.0.1:5950";
 export default defineConfig({
   testDir: "./tests/purchase-order-schedules",
   outputDir: "test-results/purchase-order-schedules",

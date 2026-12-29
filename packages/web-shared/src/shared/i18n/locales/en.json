@@ -5140,6 +5140,7 @@
       }
     },
     "orderSchedules": {
+      "invoiceExceptions": "Invoice exceptions",
       "title": "Recurring purchase orders",
       "subtitle": "Generate draft orders and follow up on outstanding supplier invoices.",
       "new": "New schedule",

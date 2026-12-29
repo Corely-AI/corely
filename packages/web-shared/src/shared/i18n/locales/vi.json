@@ -5098,6 +5098,7 @@
       }
     },
     "orderSchedules": {
+      "invoiceExceptions": "Sai lệch hóa đơn",
       "title": "Đơn mua hàng định kỳ",
       "subtitle": "Tạo đơn nháp và theo dõi hóa đơn nhà cung cấp chưa nhận được.",
       "new": "Lịch mới",
@@ -5136,7 +5137,7 @@
       "tolerance": "Mức chênh lệch giá mỗi đơn vị (đơn vị nhỏ)",
       "removeLine": "Xóa dòng",
       "addLine": "Thêm dòng",
-      "delivery": "Gửi yêu cầu hóa đơn",
+      "delivery": "Gửi và nhắc hóa đơn",
       "approvalHelp": "Phê duyệt đơn nháp và xác nhận lời mời đầu tiên trên đơn trước khi gửi nhắc nhở.",
       "noEmail": "Nhà cung cấp chưa có email",
       "enableReminders": "Gửi nhắc nhở sau ngày đến hạn",

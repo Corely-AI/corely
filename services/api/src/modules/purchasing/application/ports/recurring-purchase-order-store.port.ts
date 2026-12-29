@@ -8,6 +8,7 @@ export type PurchaseScheduleActor = PurchaseScheduleScope & { userId: string };
 export const recurringOrderRecordSchema = PurchaseOrderScheduleSchema.extend({
   authorizedBy: z.string().min(1),
   reminderRevision: z.number().int().positive(),
+  finalPeriodGenerated: z.boolean().optional(),
   commandId: z.string().uuid(),
 });
 export type RecurringOrderRecord = z.infer<typeof recurringOrderRecordSchema>;

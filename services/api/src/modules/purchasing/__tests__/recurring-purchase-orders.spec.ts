@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PurchaseOrderScheduleSettings } from "@corely/contracts";
+import {
+  PurchaseOrderScheduleSettingsSchema,
+  type PurchaseOrderScheduleSettings,
+} from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import {
   GENERATE_RECURRING_PURCHASE_ORDER,
@@ -144,6 +147,33 @@ describe("recurring purchase orders", () => {
     );
   });
 
+  it("validates integer quantities and keeps the original early civil year", () => {
+    expect(
+      PurchaseOrderScheduleSettingsSchema.safeParse({
+        ...scheduleSettings,
+        lines: [{ ...scheduleSettings.lines[0], quantity: 1.5 }],
+      }).success
+    ).toBe(false);
+    expect(nextOrderPeriod({ ...scheduleSettings, startDate: "0096-01-31" }, "0096-02-01")).toBe(
+      "0096-02-29"
+    );
+  });
+
+  it("ends generation after the final period", async () => {
+    const { useCase, create, queued } = harness();
+    await useCase.save(firstActor, null, {
+      settings: { ...scheduleSettings, endDate: scheduleSettings.startDate },
+      commandId,
+    });
+    await useCase.generate(
+      "tenant",
+      RecurringOrderEventSchema.parse(queued(GENERATE_RECURRING_PURCHASE_ORDER)[0].payload)
+    );
+    expect(create).toHaveBeenCalledTimes(1);
+    expect((await useCase.list(firstActor))[0]).toMatchObject({ status: "ENDED", nextDate: null });
+    expect(queued(GENERATE_RECURRING_PURCHASE_ORDER)).toHaveLength(1);
+  });
+
   it("replays create and generation without duplicating orders and isolates configurations by workspace", async () => {
     const { useCase, create, queued } = harness();
     const input = { settings: scheduleSettings, commandId };
@@ -269,6 +299,6 @@ describe("recurring purchase orders", () => {
         ],
         5
       )
-    ).toEqual(["PRICE_CHANGED", "EXTRA_LINE"]);
+    ).toEqual(["EXTRA_LINE", "PRICE_CHANGED"]);
   });
 });

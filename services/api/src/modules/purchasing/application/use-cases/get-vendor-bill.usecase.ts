@@ -44,6 +44,13 @@ export class GetVendorBillUseCase extends BaseUseCase<GetVendorBillInput, GetVen
       );
       if (submitted && submitted.supplierPartyId === vendorBill.supplierPartyId) {
         dto.supplierInvoiceDetails = submitted;
+      } else {
+        dto.scheduleExceptions = await this.services.repo.findSupplierInvoiceScheduleExceptions?.(
+          tenantId,
+          ctx.workspaceId,
+          vendorBill.id,
+          ctx.transaction
+        );
       }
     }
     if (vendorBill.supplierPartyId) {

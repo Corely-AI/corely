@@ -49,8 +49,8 @@ function ScheduleList({ workspaceId }: { workspaceId: string }) {
       }),
     onSuccess: () => {
       setConfirmation(undefined);
-      void client.invalidateQueries({ queryKey: orderSchedulesKey(workspaceId) });
     },
+    onSettled: () => void client.invalidateQueries({ queryKey: orderSchedulesKey(workspaceId) }),
   });
   const change = (
     schedule: PurchaseOrderSchedule,

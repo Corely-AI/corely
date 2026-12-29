@@ -13,11 +13,16 @@ export function compareRecurringInvoiceLines(
   submitted: InvoiceLine[],
   toleranceMinor: number
 ) {
-  const available = [...expected];
+  const compareLines = (left: InvoiceLine, right: InvoiceLine) =>
+    normalizeDescription(left.description).localeCompare(normalizeDescription(right.description)) ||
+    Number(Boolean(left.unitPriceUnset)) - Number(Boolean(right.unitPriceUnset)) ||
+    left.quantity - right.quantity ||
+    left.unitCostCents - right.unitCostCents;
+  const available = [...expected].sort(compareLines);
   const differences = new Set<
     "EXTRA_LINE" | "MISSING_LINE" | "QUANTITY_CHANGED" | "PRICE_CHANGED"
   >();
-  for (const line of submitted) {
+  for (const line of [...submitted].sort(compareLines)) {
     const matchesDescription = (candidate: InvoiceLine) =>
       normalizeDescription(candidate.description) === normalizeDescription(line.description);
     const matchesPrice = (candidate: InvoiceLine) =>

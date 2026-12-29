@@ -25,7 +25,7 @@ export const PurchaseOrderScheduleSettingsSchema = z
       .array(
         z.object({
           description: z.string().trim().min(1).max(500),
-          quantity: z.number().positive().max(1_000_000),
+          quantity: z.number().int().positive().max(1_000_000),
           expectedUnitPriceMinor: z.number().int().min(0).max(2_000_000_000).nullable(),
         })
       )

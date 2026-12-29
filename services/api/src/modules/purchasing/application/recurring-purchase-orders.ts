@@ -236,7 +236,18 @@ export class RecurringPurchaseOrders {
         );
       }
       const nextDate = nextOrderPeriod(record.settings, addCivilDays(event.date, 1));
-      await this.commit(actor, { ...record, nextDate, lastOrderId: orderId }, "generated", tx);
+      await this.commit(
+        actor,
+        {
+          ...record,
+          status: nextDate ? "ACTIVE" : "ENDED",
+          nextDate,
+          lastOrderId: orderId,
+          finalPeriodGenerated: !nextDate,
+        },
+        "generated",
+        tx
+      );
     });
   }
 
@@ -253,7 +264,7 @@ export class RecurringPurchaseOrders {
       if (
         !record ||
         !policy ||
-        record.status !== "ACTIVE" ||
+        (record.status !== "ACTIVE" && !record.finalPeriodGenerated) ||
         record.reminderRevision !== origin.version
       ) {
         return;
@@ -353,7 +364,7 @@ export class RecurringPurchaseOrders {
         scope,
         period.orderId,
         policy.confirmedRecipient,
-        `purchase-order-reminder/${record.id}/${event.date}/${event.sequence}`,
+        `purchase-order-reminder/${record.id}/${event.date}/${event.deliveryId}/${event.sequence}`,
         sender,
         tx,
         event.deliveryId
@@ -415,7 +426,7 @@ export class RecurringPurchaseOrders {
     if (
       !record ||
       !policy ||
-      record.status !== "ACTIVE" ||
+      (record.status !== "ACTIVE" && !record.finalPeriodGenerated) ||
       record.reminderRevision !== event.version ||
       event.sequence > policy.limit ||
       this.deps.clock.now() >= new Date(event.expiresAt) ||
@@ -435,9 +446,12 @@ export class RecurringPurchaseOrders {
     settings: PurchaseOrderScheduleSettings,
     tx: TransactionContext
   ) {
-    if (
-      !(await this.deps.suppliers.getSupplierById(actor.tenantId, settings.supplierPartyId, tx))
-    ) {
+    const supplier = await this.deps.suppliers.getSupplierById(
+      actor.tenantId,
+      settings.supplierPartyId,
+      tx
+    );
+    if (!supplier || supplier.archivedAt) {
       throw new BadRequestException("Choose an available supplier.");
     }
     if (

@@ -53,8 +53,19 @@ export class ApprovePurchaseOrderUseCase extends BaseUseCase<
       tenantId,
       idempotencyKey: input.idempotencyKey,
     });
-    if (cached) {
+    if (cached?.purchaseOrder.id === purchaseOrder.id) {
       return ok(cached);
+    }
+    if (purchaseOrder.workspaceId) {
+      const legacy = await getIdempotentResult<ApprovePurchaseOrderOutput>({
+        idempotency: this.services.idempotency,
+        actionKey: "purchasing.approve-po",
+        tenantId,
+        idempotencyKey: input.idempotencyKey,
+      });
+      if (legacy?.purchaseOrder.id === purchaseOrder.id) {
+        return ok(legacy);
+      }
     }
 
     let settings = await this.services.settingsRepo.findByTenant(tenantId);

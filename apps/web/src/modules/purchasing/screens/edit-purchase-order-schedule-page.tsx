@@ -86,6 +86,7 @@ function ScheduleForm({
   const label = (key: string) => t(`purchasing.orderSchedules.${key}`);
   const client = useQueryClient();
   const navigate = useNavigate();
+  const [version] = useState(schedule?.version);
   const [settings, setSettings] = useState(schedule?.settings ?? emptySettings);
   const [supplierSearch, setSupplierSearch] = useState("");
   const [reminderEnabled, setReminderEnabled] = useState(Boolean(settings.reminder));
@@ -122,7 +123,7 @@ function ScheduleForm({
       }
       return purchasingApi.saveOrderSchedule(workspaceId, schedule?.id, {
         settings: updated,
-        expectedVersion: schedule?.version,
+        expectedVersion: version,
         commandId: command.current.key,
       });
     },
@@ -284,7 +285,7 @@ function ScheduleForm({
                   id={`line-quantity-${index}`}
                   type="number"
                   min={0.01}
-                  step="any"
+                  step={1}
                   required
                   value={line.quantity}
                   onChange={(event) => setLine(index, { quantity: Number(event.target.value) })}

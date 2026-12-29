@@ -5087,6 +5087,7 @@
       }
     },
     "orderSchedules": {
+      "invoiceExceptions": "Rechnungsabweichungen",
       "title": "Wiederkehrende Bestellungen",
       "subtitle": "Bestellentwürfe erstellen und offene Lieferantenrechnungen nachverfolgen.",
       "new": "Neuer Zeitplan",
@@ -5105,7 +5106,7 @@
       "name": "Name des Zeitplans",
       "supplierSearch": "Lieferanten suchen",
       "supplier": "Lieferant",
-      "selectSupplier": "Lieferanten auswählen",
+      "selectSupplier": "Lieferant auswählen",
       "currentSupplier": "Aktueller Lieferant",
       "start": "Startdatum",
       "endDate": "Letzter aktiver Tag",

@@ -61,15 +61,20 @@ export const SendSupplierInvoiceRequestSchema = z
   })
   .strict();
 
+export const SupplierInvoiceScheduleExceptionsSchema = z.array(
+  z.enum(["EXTRA_LINE", "MISSING_LINE", "QUANTITY_CHANGED", "PRICE_CHANGED"])
+);
+export type SupplierInvoiceScheduleExceptions = z.infer<
+  typeof SupplierInvoiceScheduleExceptionsSchema
+>;
+
 export const SubmittedSupplierInvoiceSchema = z.object({
   details: SupplierInvoiceDetailsSchema,
   bankName: SupplierInvoiceBankNameSchema.optional(),
   supplierPartyId: z.string().min(1),
   currency: z.string().length(3),
   netCents: z.number().int().min(0).max(2_000_000_000),
-  scheduleExceptions: z
-    .array(z.enum(["EXTRA_LINE", "MISSING_LINE", "QUANTITY_CHANGED", "PRICE_CHANGED"]))
-    .optional(),
+  scheduleExceptions: SupplierInvoiceScheduleExceptionsSchema.optional(),
 });
 
 export type SupplierInvoiceDetails = z.infer<typeof SupplierInvoiceDetailsSchema>;

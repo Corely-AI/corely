@@ -12,6 +12,7 @@ import type {
   PurchaseOrderStatus,
   SendSupplierInvoiceRequestInput,
   SubmittedSupplierInvoice,
+  SupplierInvoiceScheduleExceptions,
   SubmitSupplierInvoiceInput,
   SupplierInvoiceRequestStatus,
   SupplierInvoiceReview,
@@ -54,7 +55,8 @@ type Dependencies = {
   createBill: (
     bill: VendorBillAggregate,
     tx: TransactionContext,
-    details?: SubmittedSupplierInvoice
+    details?: SubmittedSupplierInvoice,
+    scheduleExceptions?: SupplierInvoiceScheduleExceptions
   ) => Promise<boolean>;
   documents: Pick<VendorBillDocumentsPort, "stage" | "register" | "discardUnregisteredAttempt">;
   wholeDongForVnd: (scope: WorkspaceScope, tx: TransactionContext) => Promise<boolean>;
@@ -301,26 +303,26 @@ export class SupplierInvoiceRequests {
           }),
           now: this.deps.clock.now(),
         });
+        const scheduleExceptions =
+          order.schedulePriceToleranceMinor == null
+            ? undefined
+            : compareRecurringInvoiceLines(
+                order.lineItems,
+                bill.lineItems.map((line) => ({
+                  ...line,
+                  unitCostCents: wholeDong ? line.unitCostCents * 100 : line.unitCostCents,
+                })),
+                order.schedulePriceToleranceMinor
+              );
         const submittedDetails = input.details && {
           details: input.details,
           ...(input.bankName ? { bankName: input.bankName } : {}),
           supplierPartyId: request.supplierPartyId,
           currency: order.currency,
           netCents: bill.totals.subtotalCents * (wholeDong ? 100 : 1),
-          ...(order.schedulePriceToleranceMinor != null
-            ? {
-                scheduleExceptions: compareRecurringInvoiceLines(
-                  order.lineItems,
-                  bill.lineItems.map((line) => ({
-                    ...line,
-                    unitCostCents: wholeDong ? line.unitCostCents * 100 : line.unitCostCents,
-                  })),
-                  order.schedulePriceToleranceMinor
-                ),
-              }
-            : {}),
+          scheduleExceptions,
         };
-        if (!(await this.deps.createBill(bill, tx, submittedDetails))) {
+        if (!(await this.deps.createBill(bill, tx, submittedDetails, scheduleExceptions))) {
           throw new ConflictException(
             "An invoice with this number already exists. Contact the buyer."
           );
