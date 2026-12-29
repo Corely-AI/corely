@@ -69,6 +69,7 @@ export const PurchaseOrderScheduleSchema = z.object({
   version: z.number().int().positive(),
   settings: PurchaseOrderScheduleSettingsSchema,
   status: z.enum(["ACTIVE", "PAUSED", "ENDED", "NEEDS_ATTENTION"]),
+  canStopReminders: z.boolean().optional(),
   nextDate: localDateSchema.nullable(),
   lastOrderId: z.string().nullable(),
   issue: z.enum(["SUPPLIER_UNAVAILABLE", "ACCESS_REVOKED"]).nullable(),

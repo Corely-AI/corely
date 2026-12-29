@@ -128,23 +128,29 @@ function ScheduleList({ workspaceId }: { workspaceId: string }) {
                   </Link>
                 )}
               </div>
-              {canWrite && schedule.status !== "ENDED" && (
+              {canWrite && (schedule.status !== "ENDED" || schedule.canStopReminders) && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button asChild variant="outline" size="sm">
-                    <Link to={`${orderSchedulesPath}/${schedule.id}/edit`}>{t("common.edit")}</Link>
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={action.isPending}
-                    onClick={() =>
-                      change(schedule, schedule.status === "ACTIVE" ? "PAUSE" : "RESUME")
-                    }
-                  >
-                    {t(
-                      `purchasing.orderSchedules.${schedule.status === "ACTIVE" ? "pause" : "resume"}`
-                    )}
-                  </Button>
+                  {schedule.status !== "ENDED" && (
+                    <>
+                      <Button asChild variant="outline" size="sm">
+                        <Link to={`${orderSchedulesPath}/${schedule.id}/edit`}>
+                          {t("common.edit")}
+                        </Link>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={action.isPending}
+                        onClick={() =>
+                          change(schedule, schedule.status === "ACTIVE" ? "PAUSE" : "RESUME")
+                        }
+                      >
+                        {t(
+                          `purchasing.orderSchedules.${schedule.status === "ACTIVE" ? "pause" : "resume"}`
+                        )}
+                      </Button>
+                    </>
+                  )}
                   {schedule.nextDate && (
                     <Button
                       variant="outline"

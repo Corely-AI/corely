@@ -48,6 +48,17 @@ export const RecurringOrderReminderEventSchema = RecurringOrderEventSchema.exten
 });
 const PROVIDER_RETRY_WINDOW_MS = 23 * 60 * 60 * 1_000;
 
+const generationExhausted = (record: RecurringOrderRecord) =>
+  record.generationExhausted ?? record.finalPeriodGenerated ?? false;
+
+const canStopReminders = (record: RecurringOrderRecord) =>
+  record.status === "ENDED" &&
+  generationExhausted(record) &&
+  Boolean(record.settings.reminder && record.lastOrderId);
+
+const publicSchedule = (record: RecurringOrderRecord) =>
+  PurchaseOrderScheduleSchema.parse({ ...record, canStopReminders: canStopReminders(record) });
+
 type Dependencies = {
   store: RecurringPurchaseOrderStore;
   orders: Pick<PurchaseOrderRepositoryPort, "create">;
@@ -64,7 +75,7 @@ export class RecurringPurchaseOrders {
   constructor(private readonly deps: Dependencies) {}
 
   async list(scope: PurchaseScheduleScope) {
-    return (await this.deps.store.list(scope)).map((row) => PurchaseOrderScheduleSchema.parse(row));
+    return (await this.deps.store.list(scope)).map(publicSchedule);
   }
 
   async preview(scope: PurchaseScheduleScope, supplierId: string) {
@@ -77,7 +88,7 @@ export class RecurringPurchaseOrders {
       await this.deps.store.lock(actor, scheduleId, tx);
       const old = await this.deps.store.get(actor, scheduleId, tx);
       if (old?.commandId === input.commandId) {
-        return PurchaseOrderScheduleSchema.parse(old);
+        return publicSchedule(old);
       }
       if (id && !old) {
         throw new NotFoundException("Purchase order schedule not found.");
@@ -87,7 +98,20 @@ export class RecurringPurchaseOrders {
       }
       await this.validateSettings(actor, input.settings, tx);
       const today = civilDateAt(this.deps.clock.now(), input.settings.timeZone);
-      const earliest = old?.nextDate && old.nextDate > today ? old.nextDate : today;
+      const timingChanged =
+        old &&
+        (old.settings.frequency !== input.settings.frequency ||
+          old.settings.startDate !== input.settings.startDate ||
+          old.settings.endDate !== input.settings.endDate ||
+          old.settings.timeZone !== input.settings.timeZone);
+      const latestOrder =
+        timingChanged && old.lastOrderId
+          ? await this.deps.store.getOrigin(actor, old.lastOrderId, tx)
+          : null;
+      const pendingFrom = timingChanged
+        ? latestOrder && addCivilDays(latestOrder.date, 1)
+        : old?.nextDate;
+      const earliest = pendingFrom && pendingFrom > today ? pendingFrom : today;
       const nextDate = nextOrderPeriod(input.settings, earliest);
       const record: RecurringOrderRecord = {
         id: scheduleId,
@@ -113,9 +137,13 @@ export class RecurringPurchaseOrders {
         throw new NotFoundException("Purchase order schedule not found.");
       }
       if (current.commandId === input.commandId) {
-        return PurchaseOrderScheduleSchema.parse(current);
+        return publicSchedule(current);
       }
-      if (current.status === "ENDED" || current.version !== input.expectedVersion) {
+      const stoppingRemainingReminders = input.action === "END" && canStopReminders(current);
+      if (
+        current.version !== input.expectedVersion ||
+        (current.status === "ENDED" && !stoppingRemainingReminders)
+      ) {
         throw new ConflictException("The schedule changed. Reload it before taking action.");
       }
       const record = {
@@ -132,6 +160,7 @@ export class RecurringPurchaseOrders {
         case "END":
           record.status = "ENDED";
           record.nextDate = null;
+          record.generationExhausted = false;
           break;
         case "RESUME":
           await this.validateSettings(actor, record.settings, tx);
@@ -144,6 +173,7 @@ export class RecurringPurchaseOrders {
             : null;
           if (!record.nextDate) {
             record.status = "ENDED";
+            record.generationExhausted = true;
           }
           break;
       }
@@ -243,7 +273,7 @@ export class RecurringPurchaseOrders {
           status: nextDate ? "ACTIVE" : "ENDED",
           nextDate,
           lastOrderId: orderId,
-          finalPeriodGenerated: !nextDate,
+          generationExhausted: !nextDate,
         },
         "generated",
         tx
@@ -264,7 +294,7 @@ export class RecurringPurchaseOrders {
       if (
         !record ||
         !policy ||
-        (record.status !== "ACTIVE" && !record.finalPeriodGenerated) ||
+        (record.status !== "ACTIVE" && !canStopReminders(record)) ||
         record.reminderRevision !== origin.version
       ) {
         return;
@@ -277,9 +307,14 @@ export class RecurringPurchaseOrders {
       ) {
         return;
       }
-      const today = civilDateAt(this.deps.clock.now(), record.settings.timeZone);
+      const now = this.deps.clock.now();
+      const expiresAt = new Date(event.expiresAt);
+      const today = civilDateAt(now, record.settings.timeZone);
       const attemptDate = origin.dueDate > today ? origin.dueDate : today;
-      if (orderScheduleRunAt(attemptDate, record.settings.timeZone) >= new Date(event.expiresAt)) {
+      if (
+        now >= expiresAt ||
+        orderScheduleRunAt(attemptDate, record.settings.timeZone) >= expiresAt
+      ) {
         return;
       }
       await this.deps.store.savePeriod(
@@ -426,7 +461,7 @@ export class RecurringPurchaseOrders {
     if (
       !record ||
       !policy ||
-      (record.status !== "ACTIVE" && !record.finalPeriodGenerated) ||
+      (record.status !== "ACTIVE" && !canStopReminders(record)) ||
       record.reminderRevision !== event.version ||
       event.sequence > policy.limit ||
       this.deps.clock.now() >= new Date(event.expiresAt) ||
@@ -502,7 +537,7 @@ export class RecurringPurchaseOrders {
       },
       tx
     );
-    return PurchaseOrderScheduleSchema.parse(record);
+    return publicSchedule(record);
   }
 
   private enqueueReminder(

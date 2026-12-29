@@ -72,7 +72,7 @@ export function SubmittedSupplierInvoice({
   const listClass = print ? "vendor-bill-print__details" : "grid gap-3 sm:grid-cols-2";
   const PaymentHeading = print ? "h2" : "h3";
 
-  if (print && !amountsDiffer && !showPayment) {
+  if (print && !amountsDiffer && !showPayment && !invoice.scheduleExceptions?.length) {
     return null;
   }
 

@@ -170,8 +170,78 @@ describe("recurring purchase orders", () => {
       RecurringOrderEventSchema.parse(queued(GENERATE_RECURRING_PURCHASE_ORDER)[0].payload)
     );
     expect(create).toHaveBeenCalledTimes(1);
-    expect((await useCase.list(firstActor))[0]).toMatchObject({ status: "ENDED", nextDate: null });
+    expect((await useCase.list(firstActor))[0]).toMatchObject({
+      status: "ENDED",
+      nextDate: null,
+      canStopReminders: true,
+    });
     expect(queued(GENERATE_RECURRING_PURCHASE_ORDER)).toHaveLength(1);
+    expect(
+      await useCase.change(firstActor, commandId, {
+        action: "END",
+        expectedVersion: 1,
+        commandId: controlId,
+      })
+    ).toMatchObject({ status: "ENDED", canStopReminders: false });
+  });
+
+  it("recalculates the pending date after a cadence change and stops at the last supported year", async () => {
+    const { useCase, setTime } = harness();
+    setTime("2026-01-01T10:00:00Z");
+    const record = await useCase.save(firstActor, null, { settings: scheduleSettings, commandId });
+    const edited = await useCase.save(firstActor, record.id, {
+      settings: {
+        ...scheduleSettings,
+        frequency: "WEEKLY",
+        startDate: "2026-01-02",
+        endDate: "2026-01-20",
+      },
+      expectedVersion: record.version,
+      commandId: controlId,
+    });
+    expect(edited).toMatchObject({ status: "ACTIVE", nextDate: "2026-01-02" });
+    const lastYear = { ...scheduleSettings, frequency: "YEARLY" as const, startDate: "9999-01-31" };
+    expect(nextOrderPeriod({ ...lastYear, endDate: lastYear.startDate }, "9999-02-01")).toBeNull();
+    expect(nextOrderPeriod(lastYear, "9999-02-01")).toBeNull();
+  });
+
+  it("keeps valid reminders after a final skip and ignores delayed expired invitations", async () => {
+    const { useCase, deliverScheduledReminder, queued, setTime } = harness();
+    await useCase.save(firstActor, null, {
+      settings: { ...scheduleSettings, frequency: "WEEKLY", endDate: "2026-02-07" },
+      commandId,
+    });
+    await useCase.generate(
+      "tenant",
+      RecurringOrderEventSchema.parse(queued(GENERATE_RECURRING_PURCHASE_ORDER)[0].payload)
+    );
+    const record = (await useCase.list(firstActor))[0];
+    const invitation = {
+      workspaceId: firstActor.workspaceId,
+      orderId: record.lastOrderId!,
+      deliveryId: "10000000-0000-4000-8000-000000000033",
+      expiresAt: "2026-02-18T19:00:00.000Z",
+    };
+    setTime("2026-02-05T19:00:00Z");
+    await useCase.armReminders("tenant", invitation);
+    await useCase.armReminders("tenant", {
+      ...invitation,
+      deliveryId: "10000000-0000-4000-8000-000000000034",
+      expiresAt: "2026-02-05T18:00:00.000Z",
+    });
+    expect(queued(REMIND_RECURRING_PURCHASE_ORDER)).toHaveLength(1);
+    const stoppedGeneration = await useCase.change(firstActor, record.id, {
+      action: "SKIP",
+      expectedVersion: record.version,
+      commandId: controlId,
+    });
+    expect(stoppedGeneration).toMatchObject({ status: "ENDED", canStopReminders: true });
+    await useCase.remind(
+      "tenant",
+      RecurringOrderReminderEventSchema.parse(queued(REMIND_RECURRING_PURCHASE_ORDER)[0].payload),
+      { sendEmail: vi.fn() }
+    );
+    expect(deliverScheduledReminder).toHaveBeenCalledTimes(1);
   });
 
   it("replays create and generation without duplicating orders and isolates configurations by workspace", async () => {

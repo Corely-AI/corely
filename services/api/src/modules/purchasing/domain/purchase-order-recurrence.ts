@@ -20,6 +20,10 @@ export function nextOrderPeriod(
   settings: PurchaseOrderScheduleSettings,
   fromDate: string
 ): string | null {
+  const endDate = settings.endDate ?? "9999-12-31";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || fromDate > endDate) {
+    return null;
+  }
   const relativeDays = Math.floor(
     (Date.parse(fromDate) - Date.parse(settings.startDate)) / 86_400_000
   );
@@ -28,10 +32,10 @@ export function nextOrderPeriod(
   ];
   let index = Math.max(0, Math.floor(relativeDays / approximateLength));
   let date = occurrence(settings, index);
-  while (date < fromDate) {
+  while (date[0] !== "+" && date < fromDate) {
     date = occurrence(settings, ++index);
   }
-  return !settings.endDate || date <= settings.endDate ? date : null;
+  return date[0] !== "+" && date <= endDate ? date : null;
 }
 
 export function orderScheduleRunAt(date: string, timeZone: string): Date {

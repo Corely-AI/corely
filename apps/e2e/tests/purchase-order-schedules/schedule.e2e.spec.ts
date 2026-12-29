@@ -4,7 +4,7 @@ import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture"
 import { shellConfig } from "../../../../packages/web-shared/testkit/workspace-config-fixture";
 
 const path = "/purchasing/purchase-order-schedules";
-test("create a variable-price schedule, preview delivery and pause from the list", async ({
+test("keep variable prices and control a recurring schedule and its reminders", async ({
   browser,
 }, testInfo) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -62,8 +62,13 @@ test("create a variable-price schedule, preview delivery and pause from the list
     return route.fulfill({ json: saved });
   });
   await context.route("**/api/purchasing/purchase-order-schedules/*/actions", async (route) => {
-    expect(route.request().postDataJSON()).toMatchObject({ action: "PAUSE", expectedVersion: 1 });
-    saved = { ...saved!, version: 2, status: "PAUSED" };
+    if (saved?.status === "ENDED") {
+      expect(route.request().postDataJSON()).toMatchObject({ action: "END", expectedVersion: 3 });
+      saved = { ...saved, version: 4, canStopReminders: false };
+    } else {
+      expect(route.request().postDataJSON()).toMatchObject({ action: "PAUSE", expectedVersion: 1 });
+      saved = { ...saved!, version: 2, status: "PAUSED" };
+    }
     return route.fulfill({ json: saved });
   });
 
@@ -104,6 +109,49 @@ test("create a variable-price schedule, preview delivery and pause from the list
   await mobile.screenshot({
     path: testInfo.outputPath("schedule-paused-phone.png"),
     fullPage: true,
+  });
+  saved = { ...saved!, status: "ENDED", version: 3, nextDate: null, canStopReminders: true };
+  await mobile.reload();
+  await expect(mobile.getByText("Ended", { exact: true })).toBeVisible();
+  await expect(mobile.getByRole("button", { name: "Resume" })).toHaveCount(0);
+  await mobile.getByRole("button", { name: "End schedule" }).click();
+  await mobile.screenshot({
+    path: testInfo.outputPath("schedule-ended-reminders-phone.png"),
+    fullPage: true,
+  });
+  await mobile.getByRole("button", { name: "Confirm end" }).click();
+  await expect(mobile.getByRole("button", { name: "End schedule" })).toHaveCount(0);
+
+  const purchaseOrder = {
+    id: "generated-purchase-order",
+    status: "DRAFT",
+    supplierPartyId: supplierId,
+    currency: "CAD",
+    notes: "",
+    totals: { subtotalCents: 0, taxCents: 0, totalCents: 0 },
+    lineItems: [
+      {
+        id: "service-line",
+        description: "Service hours",
+        quantity: 1,
+        unitCostCents: 0,
+        unitPriceUnset: true,
+      },
+    ],
+  };
+  await context.route(`**/api/purchasing/purchase-orders/${purchaseOrder.id}`, (route) =>
+    route.fulfill({ json: { purchaseOrder } })
+  );
+  await desktop.goto(`/purchasing/purchase-orders/${purchaseOrder.id}`);
+  await desktop.locator("textarea").fill("Notes only");
+  const draftRequest = desktop.waitForRequest(
+    (request) =>
+      request.method() === "PATCH" && new URL(request.url()).pathname.endsWith(purchaseOrder.id)
+  );
+  await desktop.getByRole("button", { name: "Save draft" }).click();
+  expect((await draftRequest).postDataJSON()).toMatchObject({
+    headerPatch: { notes: "Notes only" },
+    lineItems: [{ unitCostCents: 0, unitPriceUnset: true }],
   });
   await context.close();
 });

@@ -11,7 +11,7 @@ The maintained workflow is in [Supplier invoice requests](../backend/supplier-in
 ## Validation
 
 - Local Docker PostgreSQL applied all 39 migrations, including the additive Purchase Order scope migration.
-- Focused Vitest suite passed 15 tests, including concurrent generation, two workspace configurations, month-end and DST, stale recipients, replay, and existing supplier invoice request behavior. Email was simulated.
-- `pnpm arch:check` passed. The Backoffice production build passed. Playwright passed against the Docker-hosted production bundle with synthetic API responses. The journey covered an error and retry, empty queue, private recipient preview, saving a schedule, and pause at 390 px.
+- Focused Vitest suite passed 17 tests, including concurrent generation, two workspace configurations, cadence edits, civil date bounds, stale recipients, expired invitation events, reminder replay and the final-period stop control. Email was simulated.
+- `pnpm arch:check`, the API typecheck and the Backoffice production build passed. Playwright passed against the Docker-hosted production bundle with synthetic API responses. The journey covered error and retry, empty schedules, recipient confirmation, saving a schedule, preserving a blank unit price on a notes-only edit, and pausing and stopping reminders at 390 px.
 
-- [Desktop schedule editor](950-assets/schedule-editor-desktop.png) and [phone paused schedule](950-assets/schedule-paused-phone.png).
+- [Desktop schedule editor](950-assets/schedule-editor-desktop.png), [phone paused schedule](950-assets/schedule-paused-phone.png) and [phone confirmation to stop remaining reminders](950-assets/schedule-ended-reminders-phone.png).

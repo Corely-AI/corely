@@ -90,7 +90,7 @@ function ScheduleForm({
   const [settings, setSettings] = useState(schedule?.settings ?? emptySettings);
   const [supplierSearch, setSupplierSearch] = useState("");
   const [reminderEnabled, setReminderEnabled] = useState(Boolean(settings.reminder));
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmedAddress, setConfirmedAddress] = useState<string>();
   const [reminderLimit, setReminderLimit] = useState(settings.reminder?.limit ?? 1);
   const [reminderInterval, setReminderInterval] = useState(settings.reminder?.intervalDays ?? 3);
   const [validation, setValidation] = useState<string>();
@@ -135,15 +135,18 @@ function ScheduleForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const email = recipient.data?.recipient;
-    if (reminderEnabled && (!confirmed || !email)) {
+    if (reminderEnabled && (!confirmedAddress || confirmedAddress !== recipient.data?.recipient)) {
       setValidation(label("confirmRecipient"));
       return;
     }
     const result = PurchaseOrderScheduleSettingsSchema.safeParse({
       ...settings,
       reminder: reminderEnabled
-        ? { limit: reminderLimit, intervalDays: reminderInterval, confirmedRecipient: email }
+        ? {
+            limit: reminderLimit,
+            intervalDays: reminderInterval,
+            confirmedRecipient: confirmedAddress,
+          }
         : null,
     });
     if (!result.success) {
@@ -182,7 +185,7 @@ function ScheduleForm({
               value={settings.supplierPartyId}
               onChange={(event) => {
                 update("supplierPartyId", event.target.value);
-                setConfirmed(false);
+                setConfirmedAddress(undefined);
               }}
             >
               <option value="">{label("selectSupplier")}</option>
@@ -284,7 +287,7 @@ function ScheduleForm({
                 <Input
                   id={`line-quantity-${index}`}
                   type="number"
-                  min={0.01}
+                  min={1}
                   step={1}
                   required
                   value={line.quantity}
@@ -369,7 +372,7 @@ function ScheduleForm({
               checked={reminderEnabled}
               onChange={(event) => {
                 setReminderEnabled(event.target.checked);
-                setConfirmed(false);
+                setConfirmedAddress(undefined);
               }}
             />
             {label("enableReminders")}
@@ -402,9 +405,15 @@ function ScheduleForm({
                 <input
                   type="checkbox"
                   className="mt-1"
-                  checked={confirmed}
+                  checked={Boolean(
+                    confirmedAddress && confirmedAddress === recipient.data?.recipient
+                  )}
                   disabled={!recipient.data?.recipient}
-                  onChange={(event) => setConfirmed(event.target.checked)}
+                  onChange={(event) =>
+                    setConfirmedAddress(
+                      event.target.checked ? (recipient.data?.recipient ?? undefined) : undefined
+                    )
+                  }
                 />
                 {label("confirmRecipient")}
               </label>

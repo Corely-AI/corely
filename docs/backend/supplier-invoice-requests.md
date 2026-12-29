@@ -30,7 +30,9 @@ Open **Purchasing → Purchase Orders → Recurring purchase orders** to set a w
 
 A schedule produces one draft purchase order per period. An authorized buyer approves it and uses the existing invoice request form to confirm and send the first invitation. The recurring schedule never approves an order automatically. If reminders are authorized for the previewed supplier email, they begin after the invitation was delivered and the invoice is due. They stop when the request is submitted or canceled, the link expires, the recipient changes, or the schedule or its author's access no longer permits sending. The configured count is a maximum within the current link's validity period.
 
-Use **Pause** to stop future generation and reminders. **Resume** authorizes future execution again. When you pause or change reminder settings, previous reminder jobs are retired. **Skip next period** skips one scheduled draft while preserving reminders on already-invited orders. **End schedule** stops it permanently. These controls preserve historical orders and submissions.
+Use **Pause** to stop future generation and reminders. **Resume** authorizes future execution again. When you pause or change reminder settings, previous reminder jobs are retired. **Skip next period** skips one scheduled draft while preserving reminders on already-invited orders. **End schedule** permanently stops generation and reminders. It remains available when the last period is generated or skipped and existing orders could still send reminders. These controls preserve historical orders and submissions.
+
+When you change the recurrence dates, frequency, or time zone, Corely recalculates the next period using the new settings and keeps previously generated periods intact.
 
 Scheduled orders appear only in their owning workspace. On supplier submission the vendor bill details flag unexpected lines, missing lines, quantity changes, and prices beyond the configured tolerance. Variable-price lines still flag missing or changed quantities. A buyer continues reviewing the bill through Purchasing.
 

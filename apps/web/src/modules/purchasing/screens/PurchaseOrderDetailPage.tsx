@@ -32,7 +32,13 @@ export default function PurchaseOrderDetailPage() {
 
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState<
-    { id: string; description: string; quantity: number; unitCostCents: number }[]
+    {
+      id: string;
+      description: string;
+      quantity: number;
+      unitCostCents: number;
+      unitPriceUnset?: boolean;
+    }[]
   >([]);
 
   useEffect(() => {
@@ -44,6 +50,7 @@ export default function PurchaseOrderDetailPage() {
           description: item.description,
           quantity: item.quantity,
           unitCostCents: item.unitCostCents,
+          unitPriceUnset: item.unitPriceUnset,
         }))
       );
     }
@@ -58,6 +65,7 @@ export default function PurchaseOrderDetailPage() {
           description: item.description,
           quantity: Number(item.quantity),
           unitCostCents: Number(item.unitCostCents),
+          unitPriceUnset: item.unitPriceUnset,
         })),
       }),
     onSuccess: () => {
@@ -216,11 +224,15 @@ export default function PurchaseOrderDetailPage() {
                   <Input
                     className="col-span-4"
                     type="number"
-                    value={item.unitCostCents}
+                    value={item.unitPriceUnset ? "" : item.unitCostCents}
                     disabled={!editable}
                     onChange={(event) => {
                       const next = [...lineItems];
-                      next[idx] = { ...next[idx], unitCostCents: Number(event.target.value) };
+                      next[idx] = {
+                        ...next[idx],
+                        unitCostCents: Number(event.target.value),
+                        unitPriceUnset: event.target.value === "",
+                      };
                       setLineItems(next);
                     }}
                   />
