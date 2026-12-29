@@ -122,7 +122,12 @@ test("desktop uses the owner export, scopes results and paginates history", asyn
   await expect(page.getByRole("heading", { name: "Finance register" })).toBeVisible();
   const table = page.getByRole("table");
   await expect(table.getByText("INV-1932-A")).toBeVisible();
-  await table.getByText("Details", { exact: true }).first().click();
+  const totals = page.getByRole("region", { name: "Page totals by currency" });
+  await expect(totals.getByRole("listitem")).toHaveText([
+    "VND 620000 · Outstanding 180000",
+    "EUR 19.25 · Outstanding 0.00",
+  ]);
+  await table.locator("summary").first().click();
   await expect(table.getByRole("link", { name: "View payment history" })).toHaveAttribute(
     "href",
     "/purchasing/vendor-bills/vendor-partial#payment-history"
@@ -142,13 +147,15 @@ test("desktop uses the owner export, scopes results and paginates history", asyn
     fullPage: true,
   });
   await page.keyboard.press("Escape");
-  await page.getByLabel("Payment status", { exact: true }).selectOption("OPEN");
+  await page.getByRole("combobox", { name: "Payment status", exact: true }).selectOption("OPEN");
   await page.getByRole("button", { name: "Apply filters" }).click();
-  await expect(table.getByText("Synthetic Rail")).toHaveCount(0);
+  await expect(table.getByRole("link", { name: "Synthetic Rail", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(table.getByText("Synthetic Rail")).toBeVisible();
+  await expect(table.getByRole("link", { name: "Synthetic Rail", exact: true })).toBeVisible();
+  await expect(totals.getByRole("listitem")).toHaveText(["EUR 19.25 · Outstanding 0.00"]);
   await page.getByRole("button", { name: "Previous", exact: true }).click();
   await expect(table.getByText("INV-1932-A")).toBeVisible();
+  await page.context().close();
 });
 
 test("phone uses owner-visible cards in an Expenses-only workspace", async ({
@@ -184,4 +191,5 @@ test("phone uses owner-visible cards in an Expenses-only workspace", async ({
     path: testInfo.outputPath("finance-register-phone.png"),
     fullPage: true,
   });
+  await page.context().close();
 });

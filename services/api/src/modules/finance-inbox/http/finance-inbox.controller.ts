@@ -33,8 +33,9 @@ export class FinanceInboxController {
   @Header("Cache-Control", "private, no-store")
   register(@Query() query: unknown, @Req() req: ContextAwareRequest) {
     const parsed = ListFinanceRegisterInputSchema.safeParse(query);
-    if (!parsed.success)
+    if (!parsed.success) {
       throw new BadRequestException(parsed.error.issues.map(({ message }) => message));
+    }
     return this.inbox.register(parsed.data, toAuthenticatedWorkspaceContext(req));
   }
 }

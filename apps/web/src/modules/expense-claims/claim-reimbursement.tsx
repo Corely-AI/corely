@@ -50,7 +50,9 @@ export function ClaimReimbursement({ locale, ...section }: SectionProps & { loca
   const { hash } = useLocation();
   const history = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (hash === "#payment-history" && reimbursements.length) history.current?.scrollIntoView();
+    if (hash === "#payment-history" && reimbursements.length) {
+      history.current?.scrollIntoView();
+    }
   }, [hash, reimbursements.length]);
   const { canReimburse, canVoidReimbursement, canReopen } = claim.actions;
   const money = (cents: number) => formatMinorUnitMoney(cents, locale, currency);

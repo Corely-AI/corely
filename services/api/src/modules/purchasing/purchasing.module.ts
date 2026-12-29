@@ -169,8 +169,9 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
                   canReadFiling && exportableRevision && id
                     ? await exports.filingState(scope, id, exportableRevision)
                     : null;
-                if (!record)
+                if (!record) {
                   return { position, item: item && { ...item, counterparty, filingStatus } };
+                }
                 const history = histories.get(record.id) ?? [];
                 const latest = history.at(-1);
                 const lastSubmission = history.filter(({ action }) => action === "SUBMIT").at(-1);

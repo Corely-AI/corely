@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import type { FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -56,7 +56,9 @@ const recordLabel = (record: FinanceRegisterRecord) =>
 function decimalDigits(value: string, scale: number) {
   const negative = value.startsWith("-");
   const digits = (negative ? value.slice(1) : value).padStart(scale + 1, "0");
-  if (!scale) return value;
+  if (!scale) {
+    return value;
+  }
   return (negative ? "-" : "") + digits.slice(0, -scale) + "." + digits.slice(-scale);
 }
 
@@ -109,7 +111,9 @@ function FinanceRegister({
     enabled: Boolean(userId && workspaceId && input.success),
     queryFn: async ({ signal }) => {
       const search = new URLSearchParams(filters);
-      if (cursor) search.set("cursor", cursor);
+      if (cursor) {
+        search.set("cursor", cursor);
+      }
       return ListFinanceRegisterOutputSchema.parse(
         await apiClient.request(
           "/finance-inbox/register?" + search,
@@ -137,8 +141,9 @@ function FinanceRegister({
       !row.filingStatus ||
       !status.success ||
       (status.data === "VOID" && row.filingStatus === "NOT_EXPORTED")
-    )
+    ) {
       return [];
+    }
     return [
       {
         id: row.id,
@@ -152,8 +157,9 @@ function FinanceRegister({
     result.data?.sources.CLAIM === "AVAILABLE" &&
     hasPermission(permissions, "expenses.claims.bookkeeping");
   const changePage = (next: string[]) => {
-    if (userId)
+    if (userId) {
       setParams(params, { state: { pagination: { workspaceId, userId, cursors: next } } });
+    }
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -161,7 +167,9 @@ function FinanceRegister({
     const search = new URLSearchParams({ view: "register" });
     for (const key of filterKeys) {
       const value = values.get(key)?.toString().trim();
-      if (value) search.set(key, value);
+      if (value) {
+        search.set(key, value);
+      }
     }
     setParams(search);
   };
@@ -421,7 +429,9 @@ function FinanceRegister({
             disabled={!result.data?.nextCursor}
             onClick={() => {
               const next = result.data?.nextCursor;
-              if (next) changePage([...cursors, next]);
+              if (next) {
+                changePage([...cursors, next]);
+              }
             }}
           >
             {t("financeInbox.next")}

@@ -3,6 +3,7 @@ import { readFinanceInboxStoragePage } from "../../../../shared/infrastructure/r
 import {
   moneyAmountFromStorage,
   SubmittedSupplierInvoiceSchema,
+  type FinanceInboxItem,
   type SubmittedSupplierInvoice,
 } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
@@ -470,7 +471,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       const draft = bill.status === "DRAFT";
       const incomplete = !bill.supplierPartyId || !bill.billDate || !bill.dueDate || !bill.currency;
       const needsPosting = bill.status === "APPROVED" && bill.amountScale === 0;
-      const item: import("@corely/contracts").FinanceInboxItem = {
+      const item: FinanceInboxItem = {
         source: "VENDOR_BILL",
         id: bill.id,
         label: bill.billNumber ?? bill.internalBillRef ?? bill.sourceFilename,
@@ -498,7 +499,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
             : "OUTSTANDING",
         filingStatus: null,
       };
-      if (!register)
+      if (!register) {
         return {
           position: inboxPosition(bill.id, bill.createdAt),
           supplierPartyId: bill.supplierPartyId,
@@ -508,6 +509,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
               : null,
           item,
         };
+      }
       const due = moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents);
       const paid = bill.status === "PAID";
       const voided = bill.status === "VOID";

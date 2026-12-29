@@ -4,6 +4,7 @@ import type { UseCaseContext } from "@corely/kernel";
 import {
   inboxPosition,
   registerDetails,
+  type FinanceInboxCandidate,
   type FinanceInboxSourcePage,
 } from "../../../../shared/finance-inbox/finance-inbox-source";
 import { reimbursementBalance, wasApproved } from "../../domain/claims/claim-bookkeeping";
@@ -54,7 +55,7 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
     }
     return async (page: FinanceInboxSourcePage) => {
       const rows = await this.claims.listFinanceInboxClaims(auth.scope, audiences, page);
-      return rows.map(({ key, createdAt, claim }) => {
+      return rows.map<FinanceInboxCandidate>(({ key, createdAt, claim }) => {
         const position = inboxPosition(key, createdAt);
         if (!isVisible(claim, auth)) {
           return { position, item: null };
@@ -98,7 +99,9 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
           paymentStatus,
           filingStatus: summary.exportState,
         };
-        if (!page.register) return { position, item };
+        if (!page.register) {
+          return { position, item };
+        }
         const submission = lastSubmission(claim);
         const working = own && (isEditable(claim.status) || claim.status === "WITHDRAWN");
         const facts = working ? claim.draft : submission?.facts;

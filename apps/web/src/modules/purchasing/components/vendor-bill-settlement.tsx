@@ -32,7 +32,9 @@ export function VendorBillSettlement({
   const { hash } = useLocation();
   const history = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (hash === "#payment-history" && payments.length) history.current?.scrollIntoView();
+    if (hash === "#payment-history" && payments.length) {
+      history.current?.scrollIntoView();
+    }
   }, [hash, payments.length]);
   const locale = t("common.locale");
   const dateFormatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });

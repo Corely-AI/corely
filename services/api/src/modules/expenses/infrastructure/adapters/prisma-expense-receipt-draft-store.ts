@@ -2,7 +2,11 @@ import { ExpiredFinanceInboxCursor } from "../../../../shared/finance-inbox/fina
 import { readFinanceInboxStoragePage } from "../../../../shared/infrastructure/read-finance-inbox-storage-page";
 import { Injectable } from "@nestjs/common";
 import { getPrismaClient, PrismaExtKvAdapter, PrismaService } from "@corely/data";
-import { ExpenseReceiptDraftSchema, type ExpenseReceiptDraft } from "@corely/contracts";
+import {
+  ExpenseReceiptDraftSchema,
+  type ExpenseReceiptDraft,
+  type FinanceInboxItem,
+} from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import { Prisma } from "@prisma/client";
 import type {
@@ -132,7 +136,7 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
     return rows.map(({ key, value, createdAt }) => {
       const draft = ExpenseReceiptDraftSchema.parse(value);
       const position = inboxPosition(key, createdAt);
-      const item: import("@corely/contracts").FinanceInboxItem = {
+      const item: FinanceInboxItem = {
         source: "RECEIPT_DRAFT",
         id: draft.id,
         label: draft.filename,
@@ -148,7 +152,9 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
         paymentStatus: "NOT_DUE",
         filingStatus: null,
       };
-      if (!register) return { position, item };
+      if (!register) {
+        return { position, item };
+      }
       return {
         position,
         item: null,

@@ -7,6 +7,7 @@ import {
   type FinanceInboxSourcePage,
 } from "../../../../shared/finance-inbox/finance-inbox-source";
 import { Injectable } from "@nestjs/common";
+import type { FinanceInboxItem } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { Prisma } from "@prisma/client";
@@ -153,7 +154,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
       }
       const paid = expense.status === "PAID";
       const [nextAction, responsibleRole, reviewStatus] = steps[paid ? "APPROVED" : expense.status];
-      const item: import("@corely/contracts").FinanceInboxItem = {
+      const item: FinanceInboxItem = {
         source: "EXPENSE",
         id: expense.id,
         label: null,
@@ -169,7 +170,9 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
         paymentStatus: expense.status === "APPROVED" ? "OUTSTANDING" : null,
         filingStatus: null,
       };
-      if (!register) return { position, item };
+      if (!register) {
+        return { position, item };
+      }
       const custom = expense.custom;
       const purpose =
         custom && typeof custom === "object" && !Array.isArray(custom)

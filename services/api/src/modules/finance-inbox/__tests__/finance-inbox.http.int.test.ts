@@ -266,6 +266,10 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
     expect(bills.items).toMatchObject([
       { id: mainBill.id, amountScale: 0, amountMinor: 1800, filingStatus: null },
     ]);
+    const mixedScale = await http.get("/finance-inbox/register").set(buyer).expect(200);
+    expect(ListFinanceRegisterOutputSchema.parse(mixedScale.body).pageTotals).toEqual([
+      { currency: "VND", scale: 2, amountMinor: "180350", outstandingMinor: "180350" },
+    ]);
     expect((await list(filer, { q: "SYN-809" })).items).toMatchObject([
       { filingStatus: "NOT_EXPORTED" },
     ]);

@@ -4,7 +4,7 @@ Open **Finance register** from the shared Finance Inbox in Purchasing or Expense
 
 Search by merchant, supplier, document reference, invoice number, category or a description visible to your role. Choose a payment or approval status, then filter by received, document or due date. Received dates reflect when the record entered its Corely owner. Oldest and newest sorting use this date. Records without a date for the selected field are excluded when a date range is set.
 
-The register shows totals per currency for the current page. Amounts use the source amount scale and keep currencies separate. Receipt drafts are evidence and add no value to the totals. A blank outstanding amount indicates a status or role for which the owner does not provide a balance. The record details link to the owner view for original documents and available payment or reimbursement history.
+The register shows totals per currency for the current page. The owner read interfaces supply bounded pages, and several search fields are evaluated only after role-specific owner projection. A total across every page of filtered history is unavailable through these interfaces. Amounts use the source amount scale and keep currencies separate. Receipt drafts add no value to the totals. A blank outstanding amount indicates a status or role for which the owner does not provide a balance. The record details link to the owner view for original documents and available payment or reimbursement history.
 
 ## Accounting exports
 

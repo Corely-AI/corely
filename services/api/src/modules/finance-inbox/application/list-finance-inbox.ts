@@ -156,8 +156,9 @@ export class ListFinanceInbox {
         record.amountMinor === null ||
         record.source === "RECEIPT_DRAFT" ||
         ["VOID", "REJECTED", "WITHDRAWN"].includes(record.register.ownerStatus)
-      )
+      ) {
         continue;
+      }
       const previous = totals.get(record.currency);
       const scale = Math.max(record.amountScale, previous?.scale ?? 0);
       const currentFactor = 10n ** BigInt(scale - record.amountScale);
@@ -312,7 +313,9 @@ export class ListFinanceInbox {
         if (!row) {
           return latest;
         }
-        if (!latest) return entry;
+        if (!latest) {
+          return entry;
+        }
         const compared = row.position.createdAt.localeCompare(latest.queue[0].position.createdAt);
         return (direction === "asc" ? compared < 0 : compared > 0) ? entry : latest;
       }, undefined);
@@ -365,15 +368,21 @@ export class ListFinanceInbox {
   }
 
   private registerMatches(row: FinanceRegisterRecord, query: ListFinanceRegisterInput) {
-    if (query.recordId && query.recordId !== row.id) return false;
-    if (query.reviewStatus && query.reviewStatus !== row.reviewStatus) return false;
+    if (query.recordId && query.recordId !== row.id) {
+      return false;
+    }
+    if (query.reviewStatus && query.reviewStatus !== row.reviewStatus) {
+      return false;
+    }
     const date =
       query.dateField === "DUE"
         ? row.register.dueDate
         : query.dateField === "DOCUMENT"
           ? row.register.invoiceDate
           : row.register.receivedAt.slice(0, 10);
-    if (!matches(row, query, date)) return false;
+    if (!matches(row, query, date)) {
+      return false;
+    }
     switch (query.status) {
       case "OPEN":
         return row.paymentStatus === "OUTSTANDING" || row.paymentStatus === "PARTIAL";
