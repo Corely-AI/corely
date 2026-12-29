@@ -107,7 +107,7 @@ export abstract class ExpenseClaimRepository {
     scope: ClaimScope,
     exceptId: string,
     match: SimilarClaims,
-    options?: { approvedOnly?: boolean; tx?: TransactionContext }
+    options?: { includeApprovedHistory?: boolean; tx?: TransactionContext }
   ): Promise<ExpenseClaimRecord[]>;
   abstract reading(scope: ClaimScope, receiptId: string): Promise<StoredReading | null>;
   abstract saveReading(scope: ClaimScope, receiptId: string, reading: StoredReading): Promise<void>;

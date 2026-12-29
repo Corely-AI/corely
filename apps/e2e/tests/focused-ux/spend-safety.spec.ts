@@ -81,8 +81,7 @@ test("an authorized bill reviewer clears a hold before approving", async ({
   await context.route(
     (url) => url.pathname === `${api}/spend-safety`,
     (route) => {
-      if (!loadFailed) {
-        loadFailed = true;
+      if (!available) {
         return route.fulfill({ status: 403 });
       }
       return route.fulfill({ json: safety });

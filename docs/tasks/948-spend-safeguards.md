@@ -3,6 +3,7 @@
 ## Tracking and outcome
 
 - [Issue #948](https://github.com/Corely-AI/corely/issues/948), part of [Finance Inbox #944](https://github.com/Corely-AI/corely/issues/944).
+- [Draft PR #964](https://github.com/Corely-AI/corely/pull/964).
 - Branch `948-spend-safeguards` targets `development` at `ef112185f`. No prerequisite branch.
 - Compare approved or submitted spend within the owning workspace before bill approval, claim approval, receipt submission, or external bill scheduling. An authorized reviewer can clear a plausible duplicate or verification exception with a reason. The check exposes only generic reasons and preserves immutable payment evidence.
 
@@ -16,7 +17,7 @@
 
 Docker PostgreSQL at the ticket-specific loopback port applied all 38 baseline migrations. This change uses existing extension storage and adds no migration or external service configuration.
 
-- The Docker-backed integration suite verified concurrent approval/submission for the same original, legacy hash lookup, workspace isolation, rejection of stale clearance after a changed beneficiary, and replay of the same clearance without another audit action.
+- The 44-test focused API run passed. The Docker-backed integration suite verified concurrent approval/submission for the same original, legacy hash lookup, workspace isolation, rejection of stale clearance after a changed beneficiary, reopened claims with active reimbursements, and replay of the same clearance without another audit action.
 - Matcher and claim regression tests covered same-file and plausible matches, re-encoded evidence, repeats, and exact conversion across amount scales.
 - UI verification uses the rendered Backoffice and synthetic API responses. The browser test exercises unavailability, retry, a blocked approval, and reason-based clearance on desktop and phone.
 

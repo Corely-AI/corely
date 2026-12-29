@@ -1,4 +1,4 @@
-import { currencyMinorUnitDigits } from "@corely/contracts";
+import { currencyMinorUnitDigits, type ExpenseClaimSubmission } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import { Injectable } from "@nestjs/common";
 import { SpendOriginalFingerprints } from "../../../documents/spend-originals.public";
@@ -10,6 +10,7 @@ import {
 } from "../../../../shared/spend-safety/facts";
 import { nearbyDates } from "../../../../shared/spend-safety/merchant-match";
 import { ExpenseClaimRepository } from "../../application/claims/claim-repository.port";
+import { paymentSubmission } from "../../domain/claims/claim-export";
 import { lastSubmission, type ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 
 @Injectable()
@@ -61,14 +62,27 @@ export class ClaimSpendSafetyReader implements SpendSourceReader {
             ? nearbyDates(date).map((expenseDate) => ({ amountCents, currency, expenseDate }))
             : [],
       },
-      { approvedOnly: true, tx }
+      { includeApprovedHistory: true, tx }
     );
-    return records.map((claim) => this.facts(claim));
+    return records.flatMap((claim) => {
+      const current = claim.status === "APPROVED" ? lastSubmission(claim) : null;
+      const settled = claim.reimbursements
+        .filter((payment) => !payment.voided)
+        .map((payment) => paymentSubmission(claim, payment));
+      const submissions = new Map<number, ExpenseClaimSubmission>();
+      for (const submission of [current, ...settled]) {
+        if (submission) {
+          submissions.set(submission.number, submission);
+        }
+      }
+      return [...submissions.values()].map((submission) => this.facts(claim, submission));
+    });
   }
 
-  private facts(claim: ExpenseClaimRecord): SpendFacts {
-    const submission = lastSubmission(claim);
-    const current = claim.status === "DRAFT" || claim.status === "RETURNED" ? null : submission;
+  private facts(claim: ExpenseClaimRecord, snapshot?: ExpenseClaimSubmission): SpendFacts {
+    const current =
+      snapshot ??
+      (claim.status === "DRAFT" || claim.status === "RETURNED" ? null : lastSubmission(claim));
     const facts = current?.facts ?? claim.draft;
     const receipts = current?.receipts ?? claim.receipts;
     return {

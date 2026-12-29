@@ -254,7 +254,10 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
     scope: ClaimScope,
     exceptId: string,
     { sha256, facts }: SimilarClaims,
-    { approvedOnly, tx }: { approvedOnly?: boolean; tx?: TransactionContext } = {}
+    {
+      includeApprovedHistory,
+      tx,
+    }: { includeApprovedHistory?: boolean; tx?: TransactionContext } = {}
   ) {
     const matches: Prisma.ExtKvWhereInput[] = [
       ...sha256.flatMap((hash) => [
@@ -283,11 +286,13 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
         scope: kvScope,
         NOT: { key: exceptId },
         OR: matches,
-        ...(approvedOnly ? field("status", "APPROVED") : {}),
+        ...(includeApprovedHistory
+          ? { AND: [{ OR: [field("status", "APPROVED"), field("index.approved", true)] }] }
+          : {}),
       },
       select: { value: true },
       orderBy: [{ createdAt: "desc" }, { key: "asc" }],
-      ...(approvedOnly ? {} : { take: 100 }),
+      ...(includeApprovedHistory ? {} : { take: 100 }),
     });
     return rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord);
   }

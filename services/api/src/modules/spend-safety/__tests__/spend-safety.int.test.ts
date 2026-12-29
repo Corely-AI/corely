@@ -4,9 +4,14 @@ import { ConflictError, NotFoundError } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Prisma } from "@prisma/client";
 import { SpendOriginalFingerprints } from "../../documents/spend-originals.public";
-import { ExpenseReceiptDraftSchema } from "@corely/contracts";
+import {
+  ExpenseClaimDraftSchema,
+  ExpenseClaimSubmissionSchema,
+  ExpenseReceiptDraftSchema,
+} from "@corely/contracts";
 import { ReceiptSpendSafetyReader } from "../../expenses/infrastructure/adapters/receipt-spend-safety.reader";
 import { PrismaExpenseReceiptDraftStore } from "../../expenses/infrastructure/adapters/prisma-expense-receipt-draft-store";
+import type { ExpenseClaimRecord } from "../../expenses/domain/claims/expense-claim";
 import { ClaimSpendSafetyReader } from "../../expenses/infrastructure/claims/claim-spend-safety.reader";
 import { ExtExpenseClaimRepository } from "../../expenses/infrastructure/claims/ext-expense-claim-repository";
 import { PrismaSupplierQueryAdapter } from "../../purchasing/infrastructure/adapters/prisma-supplier-query.adapter";
@@ -27,6 +32,7 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
   let unitOfWork: PrismaUnitOfWork;
   let receipts: PrismaExpenseReceiptDraftStore;
   let receiptReader: ReceiptSpendSafetyReader;
+  let claims: ExtExpenseClaimRepository;
   let safety: SpendSafetyService;
   const audit = { log: vi.fn(async () => {}) };
 
@@ -46,6 +52,7 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
     const documents = new SpendOriginalFingerprints(prisma);
     receipts = new PrismaExpenseReceiptDraftStore(prisma, kv);
     receiptReader = new ReceiptSpendSafetyReader(prisma, receipts, documents);
+    claims = new ExtExpenseClaimRepository(prisma, kv);
     safety = new SpendSafetyService(
       {
         BILL: new VendorBillSpendSafetyReader(
@@ -55,7 +62,7 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
           kv,
           new VendorBillReviewStoreAdapter(kv)
         ),
-        CLAIM: new ClaimSpendSafetyReader(new ExtExpenseClaimRepository(prisma, kv), documents),
+        CLAIM: new ClaimSpendSafetyReader(claims, documents),
         RECEIPT: receiptReader,
       },
       new ExtSpendClearanceStore(kv, prisma),
@@ -178,6 +185,101 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
     await expect(safety.inspect({ kind: "BILL", id: record.id }, outside)).rejects.toBeInstanceOf(
       NotFoundError
     );
+  });
+
+  it("keeps a reimbursed claim in the comparison while it is reopened for correction", async () => {
+    const hash = "b".repeat(64);
+    const instant = day.toISOString();
+    const draft = ExpenseClaimDraftSchema.parse({
+      merchant: "Synthetic company",
+      expenseDate: "2026-12-01",
+      amountCents: 500,
+      currency: "EUR",
+      category: "other",
+      purpose: "Synthetic test",
+      paidPersonally: true,
+    });
+    const submission = ExpenseClaimSubmissionSchema.parse({
+      number: 1,
+      version: 2,
+      submittedAt: instant,
+      facts: draft,
+      allocationLabels: [],
+      receipts: [
+        {
+          id: randomUUID(),
+          name: "original.pdf",
+          mediaType: "application/pdf",
+          size: 25,
+          addedAt: instant,
+          sha256: hash,
+        },
+      ],
+    });
+    const claim: ExpenseClaimRecord = {
+      id: randomUUID(),
+      claimantUserId: "owner",
+      staffId: "staff",
+      employeeName: "Synthetic claimant",
+      status: "RETURNED",
+      version: 5,
+      draft,
+      receipts: [],
+      submissions: [submission],
+      history: [
+        {
+          action: "APPROVE",
+          version: 3,
+          at: instant,
+          note: null,
+          actorName: null,
+          acceptedExceptions: [],
+        },
+        {
+          action: "REOPEN",
+          version: 5,
+          at: instant,
+          note: "Correction",
+          actorName: null,
+          acceptedExceptions: [],
+        },
+      ],
+      approval: null,
+      reimbursements: [
+        {
+          id: randomUUID(),
+          submissionNumber: 1,
+          amountCents: 500,
+          currency: "EUR",
+          paidOn: submission.facts.expenseDate,
+          reference: "Synthetic evidence",
+          note: null,
+          recordedAt: instant,
+          recordedByName: null,
+          voided: null,
+        },
+      ],
+      exportedLines: [],
+      createdAt: instant,
+      updatedAt: instant,
+    };
+    const record = await bill(outside, { sourceFilename: "supplier.pdf" });
+    await original(outside, "BILL", record.id, hash);
+    await claims.transaction(outside, (tx) => claims.save(outside, claim, tx));
+    const source = { kind: "BILL" as const, id: record.id };
+    await expect(safety.inspect(source, outside)).resolves.toMatchObject({
+      status: "HELD",
+      reasons: ["SAME_DOCUMENT"],
+      canClear: false,
+    });
+    const reimbursements = claim.reimbursements.map((payment) => ({
+      ...payment,
+      voided: { at: instant, reason: "Synthetic correction", byName: null },
+    }));
+    await claims.transaction(outside, (tx) =>
+      claims.save(outside, { ...claim, reimbursements }, tx)
+    );
+    await expect(safety.inspect(source, outside)).resolves.toMatchObject({ status: "CLEAR" });
   });
 
   it("requires a fresh clearance after the evidence changes and safely replays the same decision", async () => {

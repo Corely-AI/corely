@@ -21,7 +21,7 @@ function approvalOf(claim: ExpenseClaimRecord, submission: ExpenseClaimSubmissio
 }
 
 /** Legacy payments have no submission number. Use the approval history at payment recording. */
-function paymentSubmission(claim: ExpenseClaimRecord, payment: ExpenseClaimReimbursement) {
+export function paymentSubmission(claim: ExpenseClaimRecord, payment: ExpenseClaimReimbursement) {
   const recorded = claim.submissions.find(({ number }) => number === payment.submissionNumber);
   if (recorded) {
     return recorded;
