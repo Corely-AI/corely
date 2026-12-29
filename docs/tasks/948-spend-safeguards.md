@@ -36,3 +36,5 @@ Removing the deployment restores the previous approval and scheduling behavior. 
 The review follow-up was verified through four Docker Backoffice browser cases and four disposable PostgreSQL cases. The new reviewer flow protects private draft details while allowing resolution of a submitted plausible duplicate.
 
 - [Desktop receipt clearance](948-assets/receipt-clearance-desktop.png) and [phone receipt clearance](948-assets/receipt-clearance-phone.png).
+
+A later review found that direct posting and settlement could bypass the spend check. The ordinary and Vietnamese Purchasing commands and direct claim reimbursement now check the hold inside their owner transaction before new accounting or payment effects. Seventeen PostgreSQL cases and six focused units passed. The new cases cover direct bill posting, ledger payment, external confirmation and a held claim reimbursement that can be retried after clearance. The Docker API returned 200 from `/health` and rejected an anonymous payment request with 401.

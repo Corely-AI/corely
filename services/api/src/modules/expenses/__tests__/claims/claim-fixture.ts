@@ -18,6 +18,7 @@ import { ApprovalPolicyService } from "../../../approvals/public";
 import { PrismaApprovalPolicyRepository } from "../../../approvals/infrastructure/repositories/prisma-approval-policy-repository";
 import type { GetWorkspacePermissionsUseCase } from "../../../identity/public";
 import type { TenantEntitlementService } from "../../../platform/public";
+import type { SpendSafetyService } from "../../../spend-safety/public";
 import type { DimensionsReadPort } from "../../../platform-custom-attributes";
 import { ExpenseReceiptDocumentsAdapter } from "../../../documents/infrastructure/prisma/expense-receipt-documents.adapter";
 import { PrivateEmailOriginalsAdapter } from "../../../documents/infrastructure/prisma/private-email-originals.adapter";
@@ -85,7 +86,7 @@ export class FakeReceiptReader implements ReceiptReaderPort {
 }
 
 /** Real PostgreSQL adapters with synthetic identities, one tenant and two workspaces per fixture. */
-export async function createClaimFixture() {
+export async function createClaimFixture(safety?: Pick<SpendSafetyService, "assertClear">) {
   const url = new URL(claimDatabase!);
   if (
     !["127.0.0.1", "localhost"].includes(url.hostname) ||
@@ -182,7 +183,7 @@ export async function createClaimFixture() {
   const readings = new ClaimReceiptReadingUseCase(repo, access, reader, documents, audit, clock);
   const duplicates = new ClaimDuplicatesUseCase(repo, access);
   const reviews = new ClaimReviewUseCase(repo, commands, staff);
-  const payments = new ClaimReimbursementUseCase(repo, commands, staff);
+  const payments = new ClaimReimbursementUseCase(repo, commands, staff, safety);
   const exports = new ClaimExportsUseCase(repo, access, staff, audit, outbox, clock);
   const settings = new ClaimReviewSettingsUseCase(repo, access, routing, policies, audit, clock);
 

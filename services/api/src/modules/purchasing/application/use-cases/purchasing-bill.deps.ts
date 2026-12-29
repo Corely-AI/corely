@@ -15,6 +15,7 @@ import type { VendorBillLineItem } from "../../domain/purchasing.types";
 import type { VietnameseVendorBillPosting } from "../vietnamese-vendor-bill-posting";
 import type { WorkspaceRepositoryPort } from "../../../workspaces/public";
 import type { VendorBillReviewService } from "../vendor-bill-review";
+import type { SpendSafetyService } from "../../../spend-safety/public";
 
 export type VendorBillDeps = {
   logger: LoggerPort;
@@ -31,6 +32,7 @@ export type VendorBillDeps = {
   vietnamesePosting?: VietnameseVendorBillPosting;
   unitOfWork?: UnitOfWorkPort;
   review?: Pick<VendorBillReviewService, "assertDirectApprovalAllowed" | "getRoute">;
+  safety?: Pick<SpendSafetyService, "assertClear">;
   workspaces?: Pick<WorkspaceRepositoryPort, "getWorkspaceByIdWithLegalEntity">;
 };
 

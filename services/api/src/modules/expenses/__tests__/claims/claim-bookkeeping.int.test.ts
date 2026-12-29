@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ConflictError } from "@corely/kernel";
 import {
   ExpenseClaimCurrencyLockedCode,
   ExpenseClaimExportEmptyCode,
@@ -8,7 +9,7 @@ import {
   type ExpenseClaimDraft,
   type ExpenseClaimExport,
 } from "@corely/contracts";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimDatabase, createClaimFixture, type ClaimFixture } from "./claim-fixture";
 
 const code = (value: string) => ({ response: { code: value } });
@@ -16,8 +17,10 @@ const status = (value: number) => ({ status: value });
 
 describe.skipIf(!claimDatabase)("expense claim bookkeeping on PostgreSQL", () => {
   let f: ClaimFixture;
+  const assertClear = vi.fn(async () => {});
   beforeEach(async () => {
-    f = await createClaimFixture();
+    assertClear.mockReset();
+    f = await createClaimFixture({ assertClear });
   });
   afterEach(() => f.close());
 
@@ -56,6 +59,24 @@ describe.skipIf(!claimDatabase)("expense claim bookkeeping on PostgreSQL", () =>
   };
   const sum = (batches: ExpenseClaimExport[], kind: "claimsCents" | "reimbursementsCents") =>
     batches.flatMap(({ totals }) => totals).reduce((total, item) => total + item[kind], 0);
+
+  it("rechecks an approved claim at direct reimbursement and preserves its balance on hold", async () => {
+    const claim = await approved({ amountCents: 500 });
+    const key = randomUUID();
+    assertClear.mockRejectedValueOnce(
+      new ConflictError("Resolve the spend hold before proceeding.")
+    );
+    await expect(pay(claim, 500, "TRANSFER-HOLD", key)).rejects.toMatchObject(status(409));
+    expect((await asBea(claim)).bookkeeping?.outstandingCents).toBe(500);
+    expect(assertClear).toHaveBeenCalledWith(
+      { kind: "CLAIM", id: claim.id },
+      expect.objectContaining({ workspaceId: f.ctx("bea").workspaceId }),
+      expect.any(Object)
+    );
+    await expect(pay(claim, 500, "TRANSFER-HOLD", key)).resolves.toMatchObject({
+      bookkeeping: { outstandingCents: 0 },
+    });
+  });
 
   it("keeps approved, exported, partly paid and paid apart", async () => {
     const claim = await approved({ amountCents: 10_000 });

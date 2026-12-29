@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getPrismaClient, PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import { ConflictError, NotFoundError } from "@corely/kernel";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { mock, mockDeep } from "vitest-mock-extended";
 import type { Prisma } from "@prisma/client";
 import { SpendOriginalFingerprints } from "../../documents/spend-originals.public";
 import {
@@ -18,6 +19,12 @@ import { ExtExpenseClaimRepository } from "../../expenses/infrastructure/claims/
 import { PrismaSupplierQueryAdapter } from "../../purchasing/infrastructure/adapters/prisma-supplier-query.adapter";
 import { VendorBillReviewStoreAdapter } from "../../purchasing/infrastructure/adapters/vendor-bill-review-store.adapter";
 import { VendorBillSpendSafetyReader } from "../../purchasing/infrastructure/adapters/vendor-bill-spend-safety.reader";
+import { PrismaVendorBillRepository } from "../../purchasing/infrastructure/adapters/prisma-vendor-bill-repository.adapter";
+import { PostVendorBillUseCase } from "../../purchasing/application/use-cases/post-vendor-bill.usecase";
+import { RecordBillPaymentUseCase } from "../../purchasing/application/use-cases/record-bill-payment.usecase";
+import type { VendorBillDeps } from "../../purchasing/application/use-cases/purchasing-bill.deps";
+import type { PaymentDeps } from "../../purchasing/application/use-cases/purchasing-payment.deps";
+import type { PurchasingSettingsAggregate } from "../../purchasing/domain/settings.aggregate";
 import { SpendSafetyService } from "../application/spend-safety.service";
 import { ExtSpendClearanceStore } from "../infrastructure/ext-spend-clearance.store";
 import { EXPENSE_RECEIPT_DOCUMENT_PREFIX, VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
@@ -133,6 +140,75 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
       },
     });
   }
+
+  it("blocks direct posting, ledger settlement and external confirmation on held bills", async () => {
+    const repository = new PrismaVendorBillRepository(prisma);
+    const approved = await bill(actor, {
+      status: "APPROVED",
+      sourceFilename: "unavailable-original.pdf",
+      supplierPartyId: randomUUID(),
+    });
+    const posted = await bill(actor, {
+      status: "POSTED",
+      sourceFilename: "unavailable-original.pdf",
+    });
+    const accounts = mock<PurchasingSettingsAggregate>({
+      defaultAccountsPayableAccountId: "AP",
+      defaultBankAccountId: "Bank",
+    });
+    const posting = mockDeep<VendorBillDeps>();
+    posting.clock.now.mockReturnValue(day);
+    posting.settingsRepo.findByTenant.mockResolvedValue(accounts);
+    posting.accounting.getSetupStatus.getStatus.mockResolvedValue({
+      isSetup: true,
+      settings: null,
+    });
+    const payment = mockDeep<PaymentDeps>();
+    payment.clock.now.mockReturnValue(day);
+    payment.idGenerator.newId.mockImplementation(randomUUID);
+    payment.idempotency.get.mockResolvedValue(null);
+    payment.paymentRepo.create.mockResolvedValue(undefined);
+    payment.settingsRepo.findByTenant.mockResolvedValue(accounts);
+    payment.accounting.getSetupStatus.getStatus.mockResolvedValue({
+      isSetup: true,
+      settings: null,
+    });
+    const post = new PostVendorBillUseCase({ ...posting, repo: repository, safety, unitOfWork });
+    const pay = new RecordBillPaymentUseCase({
+      ...payment,
+      billRepo: repository,
+      safety,
+      unitOfWork,
+    });
+    const held = {
+      ok: false,
+      error: { code: "CONFLICT", message: "Resolve the spend hold before proceeding." },
+    };
+    await expect(post.execute({ vendorBillId: approved.id }, actor)).resolves.toMatchObject(held);
+    const evidence = {
+      vendorBillId: posted.id,
+      amountCents: 500,
+      currency: "EUR",
+      method: "CASH" as const,
+      paymentDate: "2026-12-01",
+      reference: "Synthetic payment",
+    };
+    await expect(pay.execute(evidence, actor)).resolves.toMatchObject(held);
+    await expect(
+      pay.execute(
+        {
+          ...evidence,
+          vendorBillId: approved.id,
+          confirmedExternally: true,
+          idempotencyKey: randomUUID(),
+        },
+        actor
+      )
+    ).resolves.toMatchObject(held);
+    expect(posting.accounting.createJournalEntry.execute).not.toHaveBeenCalled();
+    expect(payment.accounting.createJournalEntry.execute).not.toHaveBeenCalled();
+    expect(payment.paymentRepo.create).not.toHaveBeenCalled();
+  });
 
   it("serializes exact file reuse across bill approval and receipt submission, including a legacy hash", async () => {
     const digest = "a".repeat(64);
