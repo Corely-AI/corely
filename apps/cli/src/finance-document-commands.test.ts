@@ -72,9 +72,9 @@ test("uploads the supplier original once and recovers the draft by key", async (
   await writeFile(file, xml);
   t.after(() => unlink(file));
   const diagnostics = t.mock.method(process.stderr, "write", () => true);
-  let lostResponse = false;
+  let failure: HttpError | null = null;
   const api = t.mock.fn(async (_path: string, _options?: Options) => {
-    if (lostResponse) throw new HttpError("connection lost", null);
+    if (failure) throw failure;
     return { id: "bill-1" };
   });
   const upload = parseFinanceDocumentCommand(["purchasing", "bills", "upload", file], {
@@ -104,12 +104,14 @@ test("uploads the supplier original once and recovers the draft by key", async (
     /does not match/
   );
   assert.equal(api.mock.callCount(), 2);
-  lostResponse = true;
-  await assert.rejects(
-    runFinanceDocumentCommand(upload, { workspace, "upload-key": key }, api),
-    /bills recover/
-  );
-  assert.equal(api.mock.callCount(), 3);
+  for (const status of [null, 500]) {
+    failure = new HttpError("synthetic response failure", status);
+    await assert.rejects(
+      runFinanceDocumentCommand(upload, { workspace, "upload-key": key }, api),
+      /bills recover/
+    );
+  }
+  assert.equal(api.mock.callCount(), 4);
 });
 
 test("blocks stale writes and requests one attempt for explicit decisions and submission", async (t) => {
@@ -166,6 +168,21 @@ test("blocks stale writes and requests one attempt for explicit decisions and su
     path + "/submit",
     { ...request, body: { revision, idempotencyKey: "test-key" } },
   ]);
+});
+
+test("gives safe recovery guidance after an unconfirmed write without attempting it again", async (t) => {
+  const options = { workspace, revision, yes: true, "idempotency-key": "test-key" };
+  const submit = parseFinanceDocumentCommand(["finance", "documents", "submit", source], options);
+  const api = t.mock.fn(async (_path: string, request?: Options) => {
+    if (request?.method !== "POST") return preview;
+    return { state: "incompatible-response" };
+  });
+  await assert.rejects(
+    runFinanceDocumentCommand(submit, options, api),
+    /Preview the document.*revision is still current.*original input and idempotency key/
+  );
+  assert.equal(api.mock.callCount(), 2);
+  assert.equal(api.mock.calls[1].arguments[1]?.method, "POST");
 });
 
 test("prints preview evidence without the filename or original URL", async () => {

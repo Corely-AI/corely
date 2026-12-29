@@ -560,7 +560,9 @@ within the selected workspace. The CLI writes generated keys to stderr and
 makes one attempt per write. Query `purchasing bills recover <upload-key>` after
 an uncertain response. If the upload is still pending, check again or repeat
 with that key and the same file. On uncertain routing or submission, inspect a
-fresh preview before retrying and keep the original idempotency key.
+fresh preview. Retry unchanged revisions with the original input and idempotency
+key. If the revision changed, check the linked owner record for the outcome
+before making a new decision.
 
 Routing creates an owner draft and reuses the already-stored restricted original.
 Run a new preview before `finance documents submit`. The owner applies its

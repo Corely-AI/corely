@@ -125,8 +125,11 @@ export function parseFinanceDocumentCommand(positionals: string[], options: Opti
 
 function unconfirmed(error: unknown) {
   return error instanceof HttpError
-    ? [null, 502, 503, 504].includes(error.status)
-    : error instanceof DOMException || error instanceof TypeError || error instanceof SyntaxError;
+    ? error.status === null || error.status >= 500
+    : error instanceof DOMException ||
+        error instanceof TypeError ||
+        error instanceof SyntaxError ||
+        error instanceof z.ZodError;
 }
 
 async function supplierUpload(path: string, options: Options, api: CliApi) {
@@ -236,7 +239,7 @@ export async function runFinanceDocumentCommand(command: Command, options: Optio
     if (unconfirmed(error)) {
       throw new CliError(
         "UPSTREAM_UNAVAILABLE",
-        "Corely did not confirm the command. Preview the document and reuse the printed key after checking its state."
+        "Corely did not confirm the command. Preview the document. If its revision is still current, retry with the original input and idempotency key."
       );
     }
     throw error;

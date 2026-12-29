@@ -12,6 +12,7 @@
 - The Web ingress suite covers the allowed method and path pairs, browser header stripping and denial of unlisted paths. The change only affects CLI ingress and terminal commands, so visual evidence is the transcript below.
 - The packed CLI also used its normal OS credential store, the Backoffice SSO middleware, the real Docker API and PostgreSQL on ports 3961 and 6961. The local HTTPS harness mapped the middleware's registered origins to loopback. A seeded synthetic SSO session was authenticated by the real account endpoint and routing guard. The smoke checked workspace selection, cross-workspace denial, payer confirmation, stale revision, session revocation, and one draft and one original after replay. The temporary OS credential was removed.
 - A separate local HTTPS fixture covered supplier multipart transport, retry headers and an intentionally lost upload response. Browser consent, live cloud object storage, email and AI extraction were outside local verification. Package publication and deployment are separate.
+- The CLI follow-up exercises a supplier upload that receives HTTP 500 and a submission that receives an unrecognized write response. Both keep one write attempt and print recovery guidance. All 58 CLI tests and all 13 ingress tests passed.
 
 ## Packed CLI transcript
 
