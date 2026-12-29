@@ -18,8 +18,9 @@ Role controls are available to both legal types. Role administration requires
 
 ## Business details and expenses
 
-Onboarding collects legal entity type with legal and address details. Workspace
-settings show it as business information. Tax strategy selection continues to
+Onboarding collects legal entity type with legal and address details. Workspace owners and admins
+can edit the workspace name, registered legal name, and legal entity type under **Settings →
+Workspace → Profile**. Tax strategy selection continues to
 use the stored legal entity kind. The compatibility upgrade API remains available
 for existing callers, while the product upgrade prompt is removed.
 
