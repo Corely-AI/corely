@@ -9,7 +9,7 @@ The Backoffice Finance documents view is available from Purchasing and Expenses.
 3. Filter by reference or name, category, dates, and supplier when searching supplier invoices.
 4. Choose **View documents** to preview or download the stored original. The business record link returns to the owner’s page.
 
-Uploaded supplier invoices, supplier submissions, inbox receipts and claim receipts remain in their original storage object. Claim submissions keep the individual receipts attached to that revision. The view identifies earlier claim receipts and previously retained invoice PDF versions. Previously overwritten PDF revisions are unavailable. Native invoice PDF regeneration now retains the previous verified object as a version when the subsequent published PDF changes the object key.
+Uploaded supplier invoices, supplier submissions, inbox receipts and claim receipts remain in their original storage object. Claim submissions keep the individual receipts attached to that revision. The view identifies earlier claim receipts and previously retained invoice PDF versions. Previously overwritten PDF revisions are unavailable. During regeneration, the last verified PDF stays available in the version list. Successful regeneration retains the previous verified object when publication changes the object key.
 
 Recorded supplier payments and claim reimbursements can produce a separate Corely payment PDF from the saved payment facts. The PDF records the state held in Corely, including reversal when applicable. It describes the payment as recorded in Corely. Repeated generation of the same facts reuses the saved document. Existing original files are kept separately from generated PDFs.
 
@@ -28,4 +28,4 @@ The existing Documents metadata, workspace-owned storage paths and download sign
 | `STORAGE_S3_ACCESS_KEY_ID`     | Access key from the installation secret store |
 | `STORAGE_S3_SECRET_ACCESS_KEY` | Secret key from the installation secret store |
 
-The endpoint must be reachable by the API and by browsers using signed URLs. It should permit only the required bucket operations. Installations can retain their existing invoice-specific Supabase configuration. Existing files retain their recorded backing provider. Configure access to the existing bucket when changing storage settings.
+The endpoint must be reachable by the API and by browsers using signed URLs. It should permit only the required bucket operations. Installations can retain their existing invoice-specific Supabase configuration. Private originals and generated PDFs use the recorded provider and bucket for reads, including earlier objects saved before a storage change. Configure access to those existing buckets when changing storage settings.

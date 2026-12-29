@@ -13,7 +13,8 @@ export class InvoicePdfStorage {
     private readonly gcs: ObjectStoragePort,
     private readonly supabase: ObjectStoragePort | undefined,
     private readonly writeToSupabase: boolean,
-    private readonly primary: ObjectStoragePort = gcs
+    private readonly primary: ObjectStoragePort = gcs,
+    private readonly gcsForBucket?: (bucket: string) => ObjectStoragePort
   ) {}
 
   get writer() {
@@ -22,6 +23,13 @@ export class InvoicePdfStorage {
 
   forFile = (file: { storageProvider: string; bucket: string }): ObjectStoragePort => {
     if (file.storageProvider !== "s3") {
+      if (
+        file.storageProvider === "gcs" &&
+        file.bucket !== this.gcs.bucket() &&
+        this.gcsForBucket
+      ) {
+        return this.gcsForBucket(file.bucket);
+      }
       return this.gcs;
     }
     if (this.primary.provider() === "s3" && this.primary.bucket() === file.bucket) {
@@ -62,18 +70,18 @@ export class InvoicePdfStorage {
             bucket,
           });
         }
-        const gcs = new GcsObjectStorageAdapter(
-          createGcsClient({
-            projectId: env.GOOGLE_CLOUD_PROJECT,
-            keyFilename: env.GOOGLE_APPLICATION_CREDENTIALS,
-          }),
-          env.STORAGE_BUCKET
-        );
+        const client = createGcsClient({
+          projectId: env.GOOGLE_CLOUD_PROJECT,
+          keyFilename: env.GOOGLE_APPLICATION_CREDENTIALS,
+        });
+        const gcsForBucket = (name: string) => new GcsObjectStorageAdapter(client, name);
+        const gcs = gcsForBucket(env.STORAGE_BUCKET);
         return new InvoicePdfStorage(
           gcs,
           supabase,
           provider === "supabase",
-          documentObjectStorage(env, gcs)
+          documentObjectStorage(env, gcs),
+          gcsForBucket
         );
       },
       inject: [EnvService],

@@ -4,6 +4,7 @@ import { EnvService } from "@corely/config";
 import { PrismaService } from "@corely/data";
 import { VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
 import type { ObjectStoragePort, TransactionContext } from "@corely/kernel";
+import { InvoicePdfStorage } from "../../../../shared/infrastructure/invoice-pdf-storage.module";
 import type {
   StagedVendorBillDocument,
   VendorBillDocumentOwner,
@@ -18,9 +19,10 @@ export class VendorBillDocumentsAdapter implements VendorBillDocumentsPort {
   constructor(
     prisma: PrismaService,
     @Inject(OBJECT_STORAGE_PORT) storage: ObjectStoragePort,
-    env: EnvService
+    env: EnvService,
+    fileStorage?: InvoicePdfStorage
   ) {
-    this.originals = new PrivateEmailOriginalsAdapter(prisma, storage, env);
+    this.originals = new PrivateEmailOriginalsAdapter(prisma, storage, env, fileStorage);
   }
 
   stage(

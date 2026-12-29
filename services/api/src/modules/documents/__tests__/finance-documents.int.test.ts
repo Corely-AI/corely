@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { PrismaService } from "@corely/data";
-import { UNIT_OF_WORK, ok, type UnitOfWorkPort } from "@corely/kernel";
+import { EXPENSE_RECEIPT_DOCUMENT_PREFIX, VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
+import { OBJECT_STORAGE_PORT, UNIT_OF_WORK, ok, type UnitOfWorkPort } from "@corely/kernel";
 import { GcsObjectStorageAdapter } from "@corely/storage";
 import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/testkit";
 import request from "supertest";
@@ -22,6 +23,10 @@ import { InvoicesApplication } from "../../invoices/public";
 import { TenantEntitlementService } from "../../platform/public";
 import { PurchasingApplication, VendorBillLinkAccess } from "../../purchasing/public";
 import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/create-workspace.usecase";
+import {
+  EXPENSE_RECEIPT_DOCUMENTS,
+  type ExpenseReceiptDocumentsPort,
+} from "../application/ports/expense-receipt-documents.port";
 import {
   FINANCE_EVIDENCE_DOCUMENTS,
   type FinanceEvidenceDocumentsPort,
@@ -83,6 +88,10 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
   let primary: string;
   let secondary: string;
   const storage = new FakeObjectStoragePort();
+  const activeStorage = new FakeObjectStoragePort("s3");
+  const legacyStorage = new FakeObjectStoragePort();
+  activeStorage.bucketName = "synthetic-current-s3-bucket";
+  legacyStorage.bucketName = "synthetic-historical-gcs-bucket";
   const api = () => request(app.getHttpServer());
 
   function headers(userId: string, workspaceId: string, userEmail = email) {
@@ -130,8 +139,15 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       .useValue(prisma)
       .overrideProvider(GcsObjectStorageAdapter)
       .useValue(storage)
+      .overrideProvider(OBJECT_STORAGE_PORT)
+      .useValue(activeStorage)
       .overrideProvider(InvoicePdfStorage)
-      .useValue(new InvoicePdfStorage(storage, undefined, false))
+      .useValue(
+        new InvoicePdfStorage(storage, undefined, false, activeStorage, (bucket) => {
+          expect(bucket).toBe(legacyStorage.bucket());
+          return legacyStorage;
+        })
+      )
       .overrideProvider(TenantEntitlementService)
       .useValue({
         isAppEnabled: async () => true,
@@ -211,6 +227,70 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
     expect(url.headers["cache-control"]).toBe("no-store");
     expect(url.body.url).toContain("bill-originals");
     await api().get(`${base}/supplier/${bill.id}/files/${file}`).set(outside).expect(404);
+  });
+
+  it("reads legacy GCS originals from their saved bucket while writing new originals to S3", async () => {
+    const vendor = module.get<VendorBillDocumentsPort>(VENDOR_BILL_DOCUMENTS);
+    const expense = module.get<ExpenseReceiptDocumentsPort>(EXPENSE_RECEIPT_DOCUMENTS);
+    const scope = { tenantId, workspaceId: primary };
+    const legacyBillId = `legacy-supplier-file-${runId}`;
+    const legacyReceiptId = `legacy-receipt-file-${runId}`;
+    const earlierBill = `tenant/${tenantId}/workspaces/${primary}/bill-originals/${legacyBillId}/previous.pdf`;
+    const earlierReceipt = `tenant/${tenantId}/workspaces/${primary}/receipt-originals/${legacyReceiptId}/previous.pdf`;
+    const fixtures = [
+      { documentId: VENDOR_BILL_DOCUMENT_PREFIX + legacyBillId, objectKey: earlierBill },
+      { documentId: EXPENSE_RECEIPT_DOCUMENT_PREFIX + legacyReceiptId, objectKey: earlierReceipt },
+    ];
+    for (const { documentId, objectKey } of fixtures) {
+      await legacyStorage.putObject({ tenantId, objectKey, contentType: "application/pdf", bytes });
+      await prisma.document.create({
+        data: {
+          id: documentId,
+          tenantId,
+          title: "Previous private original",
+          type: "UPLOAD",
+          status: "READY",
+          files: {
+            create: {
+              id: `${documentId}-original`,
+              tenantId,
+              kind: "ORIGINAL",
+              storageProvider: "gcs",
+              bucket: legacyStorage.bucket(),
+              objectKey,
+              contentType: "application/pdf",
+              sizeBytes: bytes.length,
+              isPublic: false,
+            },
+          },
+        },
+      });
+    }
+    const signLegacy = vi.spyOn(legacyStorage, "createSignedDownloadUrl");
+    const signActive = vi.spyOn(activeStorage, "createSignedDownloadUrl");
+    try {
+      const legacyVendor = { ...scope, billId: legacyBillId };
+      const legacyReceipt = { ...scope, receiptId: legacyReceiptId };
+      await expect(vendor.read(legacyVendor, 1024)).resolves.toMatchObject({ bytes });
+      await expect(expense.read(legacyReceipt)).resolves.toEqual(bytes);
+      await vendor.downloadUrl(legacyVendor);
+      await expense.downloadUrl(legacyReceipt);
+      expect(signLegacy.mock.calls.map(([args]) => args.objectKey)).toEqual([
+        earlierBill,
+        earlierReceipt,
+      ]);
+      await vendor.downloadUrl({ ...scope, billId: bill.id });
+      expect(signActive.mock.calls[0]?.[0].objectKey).toContain(`/bill-originals/${bill.id}/`);
+      expect(
+        await prisma.file.findFirst({
+          where: { documentId: VENDOR_BILL_DOCUMENT_PREFIX + bill.id, tenantId },
+          select: { storageProvider: true, bucket: true },
+        })
+      ).toEqual({ storageProvider: "s3", bucket: activeStorage.bucket() });
+    } finally {
+      signActive.mockRestore();
+      signLegacy.mockRestore();
+    }
   });
 
   it("rejects private documents and PDF generation for a role without purchasing access", async () => {
@@ -319,6 +399,35 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       .set(actor)
       .expect(200);
     expect(older.body.url).toContain(earlierKey);
+    const failedAttempt = new Date("2026-12-20T13:00:00.000Z");
+    await prisma.document.update({
+      where: { id: documentId },
+      data: { status: "PENDING", updatedAt: failedAttempt },
+    });
+    const checkLastGoodVersion = async () => {
+      const history = await api().get(endpoint).set(actor).expect(200);
+      expect(history.body.files).toMatchObject([
+        { revision: 2, current: false },
+        { revision: 1, current: false },
+      ]);
+      const lastGood = await api().get(`${endpoint}/files/${fileId}`).set(actor).expect(200);
+      expect(lastGood.body.url).toContain(laterKey);
+    };
+    await checkLastGoodVersion();
+    await publication.fail(
+      {
+        tenantId: primary,
+        documentId,
+        invoiceId: invoice.id,
+        fileId,
+        documentUpdatedAt: failedAttempt,
+      },
+      "Synthetic render failure"
+    );
+    expect(await prisma.document.findUnique({ where: { id: documentId } })).toMatchObject({
+      status: "FAILED",
+    });
+    await checkLastGoodVersion();
     const outside = headers(ownerId, secondary);
     const foreign = await api().get(endpoint).set(outside).expect(200);
     expect(foreign.body.files).toEqual([]);

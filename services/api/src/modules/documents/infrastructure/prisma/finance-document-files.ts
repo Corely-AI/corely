@@ -70,25 +70,33 @@ export class FinanceDocumentFiles implements FinanceDocumentFilesPort {
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
     const revisions = files.filter(({ kind }) => kind === "DERIVED");
-    const current = files
-      .filter((file) => file.kind === "GENERATED" && file.document.status === "READY")
+    const latest = files
+      .filter(
+        (file) =>
+          file.kind === "GENERATED" && (file.document.status === "READY" || Boolean(file.sha256))
+      )
       .sort(
         (left, right) => right.document.updatedAt.getTime() - left.document.updatedAt.getTime()
       )[0];
+    const isCurrent = latest?.document.status === "READY";
     return [
       ...revisions.map((file, index) => ({
         view: this.view({ ...file, title: "Invoice PDF" }, "generated", index + 1, false),
         download: () => this.download(file),
       })),
-      ...(current
+      ...(latest
         ? [
             {
-              download: () => this.download(current),
+              download: () => this.download(latest),
               view: this.view(
-                { ...current, title: "Invoice PDF", createdAt: current.document.updatedAt },
+                {
+                  ...latest,
+                  title: "Invoice PDF",
+                  createdAt: isCurrent ? latest.document.updatedAt : latest.createdAt,
+                },
                 "generated",
                 revisions.length + 1,
-                true
+                isCurrent
               ),
             },
           ]

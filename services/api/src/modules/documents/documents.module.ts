@@ -1,4 +1,4 @@
-import { OBJECT_STORAGE_PORT, type ObjectStoragePort } from "@corely/kernel";
+import { OBJECT_STORAGE_PORT } from "@corely/kernel";
 import { documentObjectStorage } from "../../shared/infrastructure/document-object-storage";
 import { SupportTicketDocuments } from "./application/ports/support-ticket-documents.port";
 import { SupportTicketDocumentsAdapter } from "./infrastructure/prisma/support-ticket-documents.adapter";
@@ -133,7 +133,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       useFactory: (
         documentRepo: PrismaDocumentRepoAdapter,
         fileRepo: PrismaFileRepoAdapter,
-        storage: ObjectStoragePort,
+        storage: GcsObjectStorageAdapter,
         idGen: IdGeneratorPort,
         clock: ClockPort,
         env: EnvService
@@ -152,7 +152,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       inject: [
         PrismaDocumentRepoAdapter,
         PrismaFileRepoAdapter,
-        OBJECT_STORAGE_PORT,
+        GcsObjectStorageAdapter,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
         EnvService,
@@ -163,7 +163,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       useFactory: (
         documentRepo: PrismaDocumentRepoAdapter,
         fileRepo: PrismaFileRepoAdapter,
-        storage: ObjectStoragePort,
+        storage: GcsObjectStorageAdapter,
         clock: ClockPort
       ) =>
         new CompleteUploadUseCase({
@@ -176,7 +176,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       inject: [
         PrismaDocumentRepoAdapter,
         PrismaFileRepoAdapter,
-        OBJECT_STORAGE_PORT,
+        GcsObjectStorageAdapter,
         CLOCK_PORT_TOKEN,
       ],
     },
@@ -210,14 +210,18 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     },
     {
       provide: GetPublicFileUrlUseCase,
-      useFactory: (fileRepo: PrismaFileRepoAdapter, storage: ObjectStoragePort, env: EnvService) =>
+      useFactory: (
+        fileRepo: PrismaFileRepoAdapter,
+        storage: GcsObjectStorageAdapter,
+        env: EnvService
+      ) =>
         new GetPublicFileUrlUseCase({
           logger: new NestLoggerAdapter(),
           fileRepo,
           objectStorage: storage,
           downloadTtlSeconds: env.SIGNED_URL_DOWNLOAD_TTL_SECONDS,
         }),
-      inject: [PrismaFileRepoAdapter, OBJECT_STORAGE_PORT, EnvService],
+      inject: [PrismaFileRepoAdapter, GcsObjectStorageAdapter, EnvService],
     },
     {
       provide: LinkDocumentUseCase,
@@ -326,7 +330,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       useFactory: (
         documentRepo: PrismaDocumentRepoAdapter,
         fileRepo: PrismaFileRepoAdapter,
-        storage: ObjectStoragePort,
+        storage: GcsObjectStorageAdapter,
         idGen: IdGeneratorPort,
         clock: ClockPort,
         env: EnvService
@@ -344,7 +348,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       inject: [
         PrismaDocumentRepoAdapter,
         PrismaFileRepoAdapter,
-        OBJECT_STORAGE_PORT,
+        GcsObjectStorageAdapter,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
         EnvService,
