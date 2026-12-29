@@ -190,7 +190,7 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
   async listFinanceInboxClaims(
     claimScope: ClaimScope,
     audiences: ClaimListFilter["audience"][],
-    { snapshotAt, after, take }: FinanceInboxSourcePage
+    { snapshotAt, after, take, recordId }: FinanceInboxSourcePage
   ) {
     const { tenantId, scope } = keyFor(claimScope, "records", "");
     const rows = await this.prisma.extKv.findMany({
@@ -199,7 +199,7 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
         moduleId,
         scope,
         createdAt: { lte: snapshotAt },
-        key: after ? { not: after.id } : undefined,
+        key: recordId ?? (after ? { not: after.id } : undefined),
         OR: audiences.map((audience) => ({ AND: this.audienceConditions(audience) })),
       },
       orderBy: [{ createdAt: "desc" }, { key: "desc" }],

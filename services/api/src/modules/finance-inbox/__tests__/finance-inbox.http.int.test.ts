@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ssoHash, ssoSecret } from "../../identity/infrastructure/security/sso-crypto";
 import { ListFinanceInboxOutputSchema } from "@corely/contracts";
 import { PrismaService } from "@corely/data";
 import request from "supertest";
@@ -363,4 +364,99 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
     await http.get(`/expense-claims/${claimId}`).set(owner).expect(404);
     await http.get(`/expense-receipts/${personalReceipt}`).set(owner).expect(404);
   });
+
+  it.skipIf(!process.env.FINANCE_INBOX_TEST_SSO_PROXY_KEY)(
+    "authenticates exact CLI lookups and respects the selected workspace",
+    async () => {
+      const http = request(api!);
+      const receipts = await seedTenant(["expenses", "people"], "DE", "EUR");
+      const buying = await seedTenant(["purchasing"], "CA", "CAD");
+      const claimant = await member(receipts, ["expenses.read", "expenses.claims.submit"]);
+      const buyer = await member(buying, ["purchasing.read"]);
+      const environment = "test";
+      const origin = "https://app.corely.one";
+      const key = process.env.FINANCE_INBOX_TEST_SSO_PROXY_KEY!;
+      const expiration = new Date(Date.now() + 600_000);
+      const makeSession = async (userId: string) => {
+        const handle = ssoSecret();
+        const familyId = randomUUID();
+        await prisma.ssoCentralSession.create({
+          data: {
+            id: familyId,
+            environment,
+            userId,
+            handleHash: ssoHash(ssoSecret()),
+            credentialHash: ssoHash("fixture-no-password-login"),
+            createdAt: new Date(),
+            expiresAt: expiration,
+            idleExpiresAt: expiration,
+          },
+        });
+        await prisma.ssoAppSession.create({
+          data: {
+            id: randomUUID(),
+            familyId,
+            environment,
+            userId,
+            appKey: "cli",
+            handleHash: ssoHash(handle),
+            expiresAt: expiration,
+            idleExpiresAt: expiration,
+          },
+        });
+        return {
+          Authorization: `Bearer ${handle}`,
+          "X-Corely-SSO-Origin": origin,
+          "X-Corely-SSO-Proxy-Key": key,
+        };
+      };
+      const receiptId = await receipt(receipts, claimant["x-user-id"], "Synthetic company travel");
+      const hiddenId = await receipt(receipts, buyer["x-user-id"], "Invisible receipt");
+      const cli = await makeSession(claimant["x-user-id"]);
+      const scope = { "X-Tenant-Id": receipts.tenantId, "X-Workspace-Id": receipts.workspaceId };
+      await http
+        .get("/finance-inbox")
+        .set("Authorization", cli.Authorization)
+        .set(scope)
+        .expect(401);
+      await http.get("/finance-inbox").set(cli).expect(400);
+      await http.post("/finance-inbox").set(cli).set(scope).expect(404);
+      const response = await http
+        .get("/finance-inbox")
+        .query({ source: "RECEIPT_DRAFT", recordId: receiptId })
+        .set(cli)
+        .set(scope)
+        .expect(200);
+      expect(response.body.items).toEqual([
+        expect.objectContaining({
+          source: "RECEIPT_DRAFT",
+          id: receiptId,
+          revision: expect.any(String),
+        }),
+      ]);
+      expect(response.body.nextCursor).toBeNull();
+      expect(response.body.sources.VENDOR_BILL).toBe("UNAVAILABLE");
+      const hidden = await http
+        .get("/finance-inbox")
+        .query({ source: "RECEIPT_DRAFT", recordId: hiddenId })
+        .set(cli)
+        .set(scope)
+        .expect(200);
+      expect(hidden.body.items).toEqual([]);
+      await http
+        .get("/finance-inbox")
+        .query({ recordId: receiptId })
+        .set(cli)
+        .set(scope)
+        .expect(400);
+      await http
+        .get("/finance-inbox")
+        .set(cli)
+        .set({
+          "X-Tenant-Id": buying.tenantId,
+          "X-Workspace-Id": buying.workspaceId,
+        })
+        .expect(403);
+    }
+  );
 });

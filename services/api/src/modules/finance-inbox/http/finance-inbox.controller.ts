@@ -8,7 +8,8 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { ListFinanceInboxInputSchema } from "@corely/contracts";
-import { AuthGuard } from "../../identity";
+import { AuthGuard } from "../../identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../identity/adapters/http/cli-session.guard";
 import {
   toAuthenticatedWorkspaceContext,
   type ContextAwareRequest,
@@ -16,7 +17,7 @@ import {
 import { ListFinanceInbox } from "../application/list-finance-inbox";
 
 @Controller("finance-inbox")
-@UseGuards(AuthGuard)
+@UseGuards(CliSessionGuard, AuthGuard)
 export class FinanceInboxController {
   constructor(private readonly inbox: ListFinanceInbox) {}
 

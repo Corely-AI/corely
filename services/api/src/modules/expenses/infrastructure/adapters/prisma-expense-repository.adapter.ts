@@ -99,7 +99,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
 
   async listFinanceInboxExpenses(
     workspaceId: string,
-    { snapshotAt, after, take }: FinanceInboxSourcePage
+    { snapshotAt, after, take, recordId }: FinanceInboxSourcePage
   ): Promise<FinanceInboxCandidate[]> {
     const anchor = after
       ? await this.prisma.expense.findFirst({
@@ -117,7 +117,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
           lte: snapshotAt,
           lt: after && !anchor ? new Date(after.createdAt) : undefined,
         },
-        id: anchor ? { not: anchor.id } : undefined,
+        id: recordId ?? (anchor ? { not: anchor.id } : undefined),
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       ...(anchor ? { cursor: anchor } : {}),
@@ -127,6 +127,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
         merchantName: true,
         expenseDate: true,
         createdAt: true,
+        updatedAt: true,
         totalAmountCents: true,
         currency: true,
         status: true,
@@ -149,6 +150,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
         item: {
           source: "EXPENSE",
           id: expense.id,
+          revision: expense.updatedAt.toISOString(),
           label: null,
           counterparty: expense.merchantName,
           date: expense.expenseDate.toISOString().slice(0, 10),

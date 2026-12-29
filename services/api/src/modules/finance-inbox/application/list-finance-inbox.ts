@@ -77,6 +77,7 @@ function readCursor(value: string) {
 
 function matches(item: FinanceInboxItem, query: ListFinanceInboxInput) {
   return (
+    (!query.recordId || item.id === query.recordId) &&
     (!query.action || item.nextAction === query.action) &&
     (!query.fromDate || item.date >= query.fromDate) &&
     (!query.toDate || item.date <= query.toDate) &&
@@ -206,7 +207,7 @@ export class ListFinanceInbox {
             entry.status = "AVAILABLE";
             entry.read = read;
             if (!query.source || query.source === source) {
-              await this.fill(entry, snapshotAt, positions[source]);
+              await this.fill(entry, snapshotAt, positions[source], query.recordId);
             }
           }
         } catch {
@@ -246,7 +247,7 @@ export class ListFinanceInbox {
           break;
         }
         try {
-          await this.fill(next, snapshotAt, row.position);
+          await this.fill(next, snapshotAt, row.position, query.recordId);
         } catch {
           this.markFailed(next);
         }
@@ -275,12 +276,22 @@ export class ListFinanceInbox {
     };
   }
 
-  private async fill(source: SourceQueue, snapshotAt: Date, after?: FinanceInboxPosition) {
+  private async fill(
+    source: SourceQueue,
+    snapshotAt: Date,
+    after?: FinanceInboxPosition,
+    recordId?: string
+  ) {
     if (!source.read) {
       return;
     }
     source.batches++;
-    const candidates = await source.read({ snapshotAt, after, take: batchSize + 1 });
+    const candidates = await source.read({
+      snapshotAt,
+      after,
+      take: batchSize + 1,
+      ...(recordId ? { recordId } : {}),
+    });
     source.queue = candidates.slice(0, batchSize);
     if (after && source.queue.some(({ position }) => position.id === after.id)) {
       throw new Error("Finance inbox owner did not advance its cursor");

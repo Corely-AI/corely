@@ -385,7 +385,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     tenantId: string,
     workspaceId: string,
     today: string,
-    { after, snapshotAt, take }: FinanceInboxSourcePage
+    { after, snapshotAt, take, recordId }: FinanceInboxSourcePage
   ): Promise<
     Array<
       FinanceInboxCandidate & { supplierPartyId: string | null; exportableRevision: string | null }
@@ -405,7 +405,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
           lte: snapshotAt,
           lt: after && !anchor ? new Date(after.createdAt) : undefined,
         },
-        id: anchor ? { not: anchor.id } : undefined,
+        id: recordId ?? (anchor ? { not: anchor.id } : undefined),
         OR: [
           { status: "DRAFT" },
           {
@@ -434,6 +434,8 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         totalCents: true,
         paidMinor: true,
         paidCents: true,
+        dueCents: true,
+        dueMinor: true,
       },
     });
     return bills.map((bill) => {
@@ -450,6 +452,8 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         item: {
           source: "VENDOR_BILL",
           id: bill.id,
+          revision: bill.updatedAt.toISOString(),
+          outstandingMinor: draft || !bill.currency ? null : moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents),
           label: bill.billNumber ?? bill.internalBillRef ?? bill.sourceFilename,
           counterparty: null,
           date: fromPrismaDate(bill.billDate) ?? bill.createdAt.toISOString().slice(0, 10),

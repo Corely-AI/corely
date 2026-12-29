@@ -5,6 +5,7 @@ export type FinanceInboxSourcePage = {
   snapshotAt: Date;
   after?: FinanceInboxPosition;
   take: number;
+  recordId?: string;
 };
 export type FinanceInboxCandidate = {
   position: FinanceInboxPosition;

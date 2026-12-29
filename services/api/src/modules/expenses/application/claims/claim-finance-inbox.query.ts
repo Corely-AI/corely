@@ -1,3 +1,4 @@
+import { reimbursementBalance } from "../../domain/claims/claim-bookkeeping";
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import { currencyMinorUnitDigits, type FinanceInboxItem } from "@corely/contracts";
 import type { UseCaseContext } from "@corely/kernel";
@@ -65,13 +66,19 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
           return { position, item: null };
         }
         const [nextAction, responsibleRole, reviewStatus] = steps;
+        const outstanding =
+          claim.status === "APPROVED" && auth.can(EXPENSE_CLAIM_PERMISSIONS.bookkeeping)
+            ? reimbursementBalance(claim).outstandingCents
+            : null;
         const item: FinanceInboxItem = {
           source: "CLAIM",
           id: claim.id,
+          revision: String(claim.version),
           label: null,
           counterparty: summary.merchant || null,
           date: summary.expenseDate ?? createdAt.toISOString().slice(0, 10),
           amountMinor: summary.amountCents,
+          outstandingMinor: outstanding !== null && outstanding >= 0 ? outstanding : null,
           currency: summary.currency,
           amountScale: currencyMinorUnitDigits(summary.currency),
           nextAction,

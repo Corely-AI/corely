@@ -90,7 +90,7 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
 
   async listFinanceInboxReceipts(
     actor: Omit<ReceiptActor, "canWrite">,
-    { snapshotAt, after, take }: FinanceInboxSourcePage
+    { snapshotAt, after, take, recordId }: FinanceInboxSourcePage
   ): Promise<FinanceInboxCandidate[]> {
     const { tenantId, scope } = draftKey(actor, "");
     const assigned: Prisma.ExtKvWhereInput = {
@@ -106,7 +106,7 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
         scope,
         createdAt: { lte: snapshotAt },
         value: { path: ["submittedExpenseId"], equals: Prisma.JsonNull },
-        key: after ? { not: after.id } : undefined,
+        key: recordId ?? (after ? { not: after.id } : undefined),
         OR: actor.canReview ? [assigned, unassigned] : [assigned],
       },
       orderBy: [{ createdAt: "desc" }, { key: "desc" }],
@@ -114,15 +114,16 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
         ? { cursor: { tenantId_moduleId_scope_key: { tenantId, moduleId, scope, key: after.id } } }
         : {}),
       take,
-      select: { key: true, value: true, createdAt: true },
+      select: { key: true, value: true, createdAt: true, updatedAt: true },
     });
-    return rows.map(({ key, value, createdAt }) => {
+    return rows.map(({ key, value, createdAt, updatedAt }) => {
       const draft = ExpenseReceiptDraftSchema.parse(value);
       return {
         position: inboxPosition(key, createdAt),
         item: {
           source: "RECEIPT_DRAFT",
           id: draft.id,
+          revision: updatedAt.toISOString(),
           label: draft.filename,
           counterparty: draft.merchant,
           date: draft.expenseDate ?? draft.receivedAt.slice(0, 10),
