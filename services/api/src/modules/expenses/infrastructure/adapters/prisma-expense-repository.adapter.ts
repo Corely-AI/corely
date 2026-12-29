@@ -130,6 +130,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
           merchantName: true,
           expenseDate: true,
           createdAt: true,
+          updatedAt: true,
           totalAmountCents: true,
           currency: true,
           status: true,

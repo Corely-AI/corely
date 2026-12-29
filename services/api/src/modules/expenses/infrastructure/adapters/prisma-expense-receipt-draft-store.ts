@@ -119,7 +119,7 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
           scope,
           createdAt: { lte: snapshotAt },
           value: { path: ["submittedExpenseId"], equals: Prisma.JsonNull },
-          key: after ? { not: after.id } : undefined,
+          key: recordId ?? (after ? { not: after.id } : undefined),
           OR: actor.canReview ? [assigned, unassigned] : [assigned],
         },
         orderBy: [{ createdAt: "desc" }, { key: "desc" }],

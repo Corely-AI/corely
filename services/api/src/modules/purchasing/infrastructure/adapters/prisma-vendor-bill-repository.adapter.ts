@@ -437,6 +437,8 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
           totalCents: true,
           paidMinor: true,
           paidCents: true,
+          dueMinor: true,
+          dueCents: true,
         },
       });
     });

@@ -123,7 +123,7 @@ function line(item: ReturnType<typeof safeItem>) {
   const status = [
     `review ${sourceName(item.reviewStatus)}`,
     item.paymentStatus && `payment ${sourceName(item.paymentStatus)}`,
-    item.filingStatus && `filing ${sourceName(item.filingStatus)}`,
+    item.filingStatus && `accounting export ${sourceName(item.filingStatus)}`,
     item.outstandingMinor !== null && `outstanding ${item.outstandingMinor}`,
     item.overdue && "overdue",
   ]

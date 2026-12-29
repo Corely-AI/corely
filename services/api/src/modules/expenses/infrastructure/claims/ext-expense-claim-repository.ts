@@ -212,7 +212,7 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
           moduleId,
           scope,
           createdAt: { lte: snapshotAt },
-          key: after ? { not: after.id } : undefined,
+          key: recordId ?? (after ? { not: after.id } : undefined),
           OR: audiences.map((audience) => ({ AND: this.audienceConditions(audience) })),
         },
         orderBy: [{ createdAt: "desc" }, { key: "desc" }],
