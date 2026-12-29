@@ -50,17 +50,21 @@ test("filters supplier invoices and opens the original and a recorded payment PD
   page,
   baseURL,
 }, info) => {
+  let failSupplierLookup = true;
   await context.route(
     (url) => url.pathname === "/api/purchasing/suppliers",
-    (route) =>
-      route.fulfill({
+    (route) => {
+      const search = new URL(route.request().url()).searchParams.get("search");
+      if (search === "Example" && failSupplierLookup) {
+        return route.fulfill({ status: 503, json: { message: "Synthetic supplier outage" } });
+      }
+      return route.fulfill({
         json: {
           suppliers:
-            new URL(route.request().url()).searchParams.get("search") === "Example"
-              ? [{ id: "supplier-953", displayName: "Example Supplies" }]
-              : [],
+            search === "Example" ? [{ id: "supplier-953", displayName: "Example Supplies" }] : [],
         },
-      })
+      });
+    }
   );
   let filtered = false;
   let generated = false;
@@ -122,6 +126,9 @@ test("filters supplier invoices and opens the original and a recorded payment PD
   await page.getByRole("button", { name: "Try again" }).click();
   await page.getByLabel("Search references and names").fill("INV-2026");
   await page.getByLabel("Search suppliers").fill("Example");
+  await expect(page.getByRole("alert").filter({ hasText: "Something went wrong" })).toBeVisible();
+  failSupplierLookup = false;
+  await page.getByRole("button", { name: "Try again" }).click();
   await page.getByLabel("Supplier", { exact: true }).selectOption({ label: "Example Supplies" });
   await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByText("INV-2026-42 · Example Supplies")).toBeVisible();

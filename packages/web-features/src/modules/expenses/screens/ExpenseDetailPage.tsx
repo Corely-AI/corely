@@ -353,7 +353,7 @@ export const ExpenseDetailPage = ({
                     {t("common.retry")}
                   </Button>
                 </div>
-              ) : manualReceiptId && manualReceipts.data?.files.length ? (
+              ) : canLookUpReceipts && manualReceiptId && manualReceipts.data?.files.length ? (
                 <Link
                   className="text-primary underline"
                   to={`/finance/documents?source=expense&recordId=${encodeURIComponent(manualReceiptId)}`}

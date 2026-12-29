@@ -354,6 +354,20 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
         entityId: expenseId,
       })
       .expect(201);
+    const intent = await api()
+      .post("/documents/upload-intent")
+      .set(owner)
+      .send({
+        filename: "unfinished-receipt.pdf",
+        contentType: "application/pdf",
+        sizeBytes: bytes.length,
+      })
+      .expect(201);
+    await api()
+      .post(`/documents/${intent.body.document.id}/link`)
+      .set(owner)
+      .send({ entityType: "EXPENSE", entityId: expenseId })
+      .expect(201);
     const sourceId = FINANCE_MANUAL_EXPENSE_PREFIX + expenseId;
     const list = await api()
       .get(base)
@@ -366,6 +380,7 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
     const endpoint = `${base}/expense/${sourceId}`;
     const detail = await api().get(endpoint).set(owner).expect(200);
     expect(detail.body.files).toMatchObject([{ id: fileId, kind: "original" }]);
+    await api().get(`${endpoint}/files/${intent.body.file.id}`).set(owner).expect(404);
     const signed = await api().get(`${endpoint}/files/${fileId}`).set(owner).expect(200);
     expect(signed.body.url).toContain(`tenant/${tenantId}/documents/${uploadId}/files/${fileId}`);
     await api().get(`${endpoint}/files/${fileId}`).set(outside).expect(404);

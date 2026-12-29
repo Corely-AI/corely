@@ -14,7 +14,7 @@ export interface FinanceDocumentFilesPort {
   original(scope: FinanceDocumentScope, documentId: string): Promise<FinanceDocumentRead | null>;
   expenseAttachments(
     scope: FinanceDocumentScope,
-    expenseId: string
-  ): Promise<FinanceDocumentRead[]>;
+    expenseIds: string[]
+  ): Promise<Map<string, FinanceDocumentRead[]>>;
   invoice(scope: FinanceDocumentScope, invoiceId: string): Promise<FinanceDocumentRead[]>;
 }

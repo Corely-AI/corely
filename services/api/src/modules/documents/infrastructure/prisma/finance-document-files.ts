@@ -47,10 +47,19 @@ export class FinanceDocumentFiles implements FinanceDocumentFilesPort {
 
   async expenseAttachments(
     scope: FinanceDocumentScope,
-    expenseId: string
-  ): Promise<FinanceDocumentRead[]> {
-    // The expense owner has already resolved this record in the selected workspace.
+    expenseIds: string[]
+  ): Promise<Map<string, FinanceDocumentRead[]>> {
+    const attachments = new Map<string, FinanceDocumentRead[]>();
+    if (!expenseIds.length) {
+      return attachments;
+    }
+    // The expense owner has already resolved these records in the selected workspace.
     // Generic manual uploads and their EXPENSE links belong to the authenticated tenant.
+    const expenseLinks = {
+      tenantId: scope.tenantId,
+      entityType: "EXPENSE" as const,
+      entityId: { in: expenseIds },
+    };
     const files = await this.prisma.file.findMany({
       where: {
         tenantId: scope.tenantId,
@@ -61,19 +70,35 @@ export class FinanceDocumentFiles implements FinanceDocumentFilesPort {
         document: {
           tenantId: scope.tenantId,
           type: "UPLOAD",
-          // Base64 uploads persist their verified byte size without marking the document ready.
-          status: { in: ["READY", "PENDING"] },
+          // Legacy base64 uploads store their filename as a title after writing the bytes.
+          // An unfinished signed upload intent has no title, even when it declares a file size.
+          OR: [{ status: "READY" }, { status: "PENDING", title: { not: null } }],
           archivedAt: null,
-          links: { some: { tenantId: scope.tenantId, entityType: "EXPENSE", entityId: expenseId } },
+          links: { some: expenseLinks },
         },
       },
-      include: { document: { select: { title: true } } },
+      include: {
+        document: {
+          select: {
+            title: true,
+            links: { where: expenseLinks, select: { entityId: true }, distinct: ["entityId"] },
+          },
+        },
+      },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
-    return files.map((file) => ({
-      view: this.view({ ...file, title: file.document.title }, "original", 1, true),
-      download: () => this.download(file),
-    }));
+    for (const file of files) {
+      const attachment = {
+        view: this.view({ ...file, title: file.document.title }, "original", 1, true),
+        download: () => this.download(file),
+      };
+      for (const { entityId } of file.document.links) {
+        const existing = attachments.get(entityId) ?? [];
+        existing.push(attachment);
+        attachments.set(entityId, existing);
+      }
+    }
+    return attachments;
   }
 
   async invoice(scope: FinanceDocumentScope, invoiceId: string): Promise<FinanceDocumentRead[]> {

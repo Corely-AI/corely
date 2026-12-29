@@ -449,21 +449,20 @@ export class FinanceDocumentsCatalog {
       { page, pageSize: query.pageSize, includeEmailedReceipts: false },
       actor
     );
-    const rows = await Promise.all(
-      result.items.map(async (expense) => {
-        const files = await this.storage.expenseAttachments(actor, expense.id);
-        if (!files.length) {
-          return null;
-        }
-        const item = itemForManualExpense(expense, files);
-        const matchesAttachment = files.some(({ view }) =>
-          matches({ ...item, title: view.title }, query)
-        );
-        return matchesAttachment ? item : null;
-      })
+    const attachments = await this.storage.expenseAttachments(
+      actor,
+      result.items.map(({ id }) => id)
     );
+    const rows = result.items.flatMap((expense) => {
+      const files = attachments.get(expense.id);
+      if (!files?.length) {
+        return [];
+      }
+      const item = itemForManualExpense(expense, files);
+      return files.some(({ view }) => matches({ ...item, title: view.title }, query)) ? [item] : [];
+    });
     return {
-      items: rows.filter((item): item is FinanceDocumentItem => item !== null),
+      items: rows,
       nextCursor: result.pageInfo.hasNextPage
         ? FINANCE_MANUAL_EXPENSE_PREFIX + String(page + 1)
         : null,
@@ -478,7 +477,8 @@ export class FinanceDocumentsCatalog {
       throw new ForbiddenException("Expense document access denied");
     }
     const expense = await this.getExpense.execute({ expenseId: id }, actor);
-    const files = await this.storage.expenseAttachments(actor, expense.id);
+    const files =
+      (await this.storage.expenseAttachments(actor, [expense.id])).get(expense.id) ?? [];
     return { item: itemForManualExpense(expense, files), files };
   }
 

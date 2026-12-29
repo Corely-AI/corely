@@ -235,6 +235,7 @@ function WorkspaceDocuments({ workspaceId }: { workspaceId: string }) {
                   id="finance-document-supplier"
                   value={filters.supplierId}
                   className={selectClass}
+                  aria-busy={supplierQuery.isFetching}
                   onChange={(event) => setFilters({ ...filters, supplierId: event.target.value })}
                 >
                   <option value="">{t("financeDocuments.allSuppliers")}</option>
@@ -244,6 +245,22 @@ function WorkspaceDocuments({ workspaceId }: { workspaceId: string }) {
                     </option>
                   ))}
                 </select>
+                {supplierQuery.isError && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p role="alert" className="text-sm text-destructive">
+                      {t("common.error")}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={supplierQuery.isFetching}
+                      onClick={() => void supplierQuery.refetch()}
+                    >
+                      {t("common.retry")}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
             {source === "claim" && claimAudiences.length > 1 && (
