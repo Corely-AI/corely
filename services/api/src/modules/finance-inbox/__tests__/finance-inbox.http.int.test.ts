@@ -135,7 +135,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
   it("isolates purchasing, personal receipts, team review, and cursors across actual requests", async () => {
     const http = request(api!);
     await http.get("/finance-inbox").expect(401);
-    const purchases = await seedTenant(["purchasing"], "JP", "JPY");
+    const purchases = await seedTenant(["purchasing"], "VN", "VND");
     const expenses = await seedTenant(["expenses", "people"], "DE", "EUR");
     const buyer = await member(purchases, ["purchasing.read", "expenses.read"]);
     const filer = await member(purchases, ["purchasing.read", "purchasing.write"]);
@@ -163,7 +163,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         billNumber: "SYN-809",
         supplierPartyId: "synthetic-export-supplier",
         sourceFilename: "supplier-original.pdf",
-        currency: "JPY",
+        currency: "VND",
         status: "APPROVED",
         amountScale: 0,
         subtotalCents: 1800,
@@ -180,7 +180,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         tenantId: purchases.tenantId,
         workspaceId: purchases.workspaceId,
         billNumber: "SYN-810",
-        currency: "JPY",
+        currency: "VND",
         status: "APPROVED",
         subtotalCents: 350,
         taxCents: 0,
@@ -195,7 +195,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         tenantId: purchases.tenantId,
         workspaceId: alternateWorkspace.id,
         billNumber: "SYN-RESTRICTED",
-        currency: "JPY",
+        currency: "VND",
         subtotalCents: 0,
         taxCents: 0,
         totalCents: 0,
@@ -280,7 +280,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
             billNumber: "SYN-809",
             billDate: null,
             dueDate: "2026-03-20",
-            currency: "JPY",
+            currency: "VND",
             amountScale: 0,
             status: "APPROVED",
             originalName: "supplier-original.pdf",
@@ -348,7 +348,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       data: {
         tenantId: purchases.workspaceId,
         merchantName: "Synthetic workspace cost",
-        currency: "JPY",
+        currency: "VND",
         status: "SUBMITTED",
         expenseDate: createdAt,
         totalAmountCents: 500,
