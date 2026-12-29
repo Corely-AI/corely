@@ -14,6 +14,7 @@ import {
   type ExpenseClaimExport,
 } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
+import type { FinanceInboxSourcePage } from "../../../../shared/finance-inbox/finance-inbox-source";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import {
@@ -147,16 +148,7 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
   async list(scope: ClaimScope, filter: ClaimListFilter) {
     const { tenantId, scope: kvScope } = keyFor(scope, "records", "");
     const { audience, status, open, page, pageSize } = filter;
-    const conditions: Prisma.ExtKvWhereInput[] = {
-      claimant: [field("claimantUserId", audience.userId)],
-      bookkeeper: [field("index.approved", true)],
-      reviewer: [
-        field("approval.reviewerUserId", audience.userId),
-        { NOT: field("claimantUserId", audience.userId) },
-        { NOT: field("status", "DRAFT") },
-        { NOT: field("status", "WITHDRAWN") },
-      ],
-    }[audience.kind];
+    const conditions = this.audienceConditions(audience);
     if (open) {
       conditions.push(
         field(open === "export" ? "index.openExport" : "index.openReimbursement", true)
@@ -180,6 +172,47 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
       items: rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord),
       total,
     };
+  }
+
+  private audienceConditions(audience: ClaimListFilter["audience"]): Prisma.ExtKvWhereInput[] {
+    return {
+      claimant: [field("claimantUserId", audience.userId)],
+      bookkeeper: [field("index.approved", true)],
+      reviewer: [
+        field("approval.reviewerUserId", audience.userId),
+        { NOT: field("claimantUserId", audience.userId) },
+        { NOT: field("status", "DRAFT") },
+        { NOT: field("status", "WITHDRAWN") },
+      ],
+    }[audience.kind];
+  }
+
+  async listFinanceInboxClaims(
+    claimScope: ClaimScope,
+    audiences: ClaimListFilter["audience"][],
+    { snapshotAt, after, take }: FinanceInboxSourcePage
+  ) {
+    const { tenantId, scope } = keyFor(claimScope, "records", "");
+    const rows = await this.prisma.extKv.findMany({
+      where: {
+        tenantId,
+        moduleId,
+        scope,
+        createdAt: { lte: snapshotAt },
+        key: after ? { not: after.id } : undefined,
+        OR: audiences.map((audience) => ({ AND: this.audienceConditions(audience) })),
+      },
+      orderBy: [{ createdAt: "desc" }, { key: "desc" }],
+      ...(after
+        ? { cursor: { tenantId_moduleId_scope_key: { tenantId, moduleId, scope, key: after.id } } }
+        : {}),
+      take,
+      select: { key: true, value: true, createdAt: true },
+    });
+    return rows.map(({ value, ...cursor }) => ({
+      ...cursor,
+      claim: recordSchema.parse(value) as ExpenseClaimRecord,
+    }));
   }
 
   async unassignedSubmissions(scope: ClaimScope, tx: TransactionContext) {

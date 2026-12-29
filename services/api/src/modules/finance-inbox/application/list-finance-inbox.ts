@@ -1,0 +1,297 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+} from "@nestjs/common";
+import {
+  FinanceInboxSourceSchema,
+  SurfaceIdSchema,
+  utcInstantSchema,
+  type FinanceInboxItem,
+  type FinanceInboxSource,
+  type ListFinanceInboxInput,
+  type ListFinanceInboxOutput,
+} from "@corely/contracts";
+import { TimeService, type UseCaseContext } from "@corely/kernel";
+import { z } from "zod";
+import { GetWorkspacePermissionsUseCase } from "../../identity/public";
+import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
+import { WorkspaceExperienceResolverService } from "../../platform/public/workspace-experience";
+import {
+  CLAIM_FINANCE_INBOX_READER,
+  EXPENSE_FINANCE_INBOX_READER,
+  RECEIPT_FINANCE_INBOX_READER,
+  type ClaimFinanceInboxReader,
+  type ExpenseFinanceInboxReader,
+  type ReceiptFinanceInboxReader,
+} from "../../expenses/public/finance-inbox-readers";
+import {
+  PURCHASING_FINANCE_INBOX_READER,
+  type PurchasingFinanceInboxReader,
+} from "../../purchasing/public/finance-inbox-reader";
+import {
+  computeEffectivePermissionSet,
+  hasPermission,
+} from "../../../shared/permissions/effective-permissions";
+import type {
+  FinanceInboxCandidate,
+  FinanceInboxPosition,
+  FinanceInboxSourcePage,
+} from "../../../shared/finance-inbox/finance-inbox-source";
+
+type ReadSource = (page: FinanceInboxSourcePage) => Promise<FinanceInboxCandidate[]>;
+type OpenSource = () => Promise<ReadSource | null>;
+const sources = FinanceInboxSourceSchema.options;
+const batchSize = 25;
+const maxBatchesPerSource = 4;
+type SourceQueue = {
+  source: FinanceInboxSource;
+  status: ListFinanceInboxOutput["sources"][FinanceInboxSource];
+  read?: ReadSource;
+  queue: FinanceInboxCandidate[];
+  more: boolean;
+  batches: number;
+};
+
+const cursorSchema = z.object({
+  scope: z.tuple([z.string(), z.string(), z.string()]),
+  filters: z.string(),
+  snapshotAt: utcInstantSchema,
+  after: z.record(
+    FinanceInboxSourceSchema,
+    z
+      .object({ id: z.string().min(1), createdAt: utcInstantSchema })
+      .transform(({ id, createdAt }): FinanceInboxPosition => ({ id, createdAt }))
+  ),
+});
+
+function readCursor(value: string) {
+  try {
+    return cursorSchema.parse(JSON.parse(Buffer.from(value, "base64url").toString("utf8")));
+  } catch {
+    throw new BadRequestException("Invalid finance inbox cursor");
+  }
+}
+
+function matches(item: FinanceInboxItem, query: ListFinanceInboxInput) {
+  return (
+    (!query.action || item.nextAction === query.action) &&
+    (!query.fromDate || item.date >= query.fromDate) &&
+    (!query.toDate || item.date <= query.toDate) &&
+    (!query.q ||
+      [item.label, item.counterparty].some((value) =>
+        value?.toLowerCase().includes(query.q?.toLowerCase() ?? "")
+      ))
+  );
+}
+
+@Injectable()
+export class ListFinanceInbox {
+  private readonly logger = new Logger(ListFinanceInbox.name);
+
+  constructor(
+    @Inject(GetWorkspacePermissionsUseCase)
+    private readonly permissions: Pick<GetWorkspacePermissionsUseCase, "execute">,
+    @Inject(AuthorizeWorkspaceUseCase)
+    private readonly workspaceAccess: Pick<AuthorizeWorkspaceUseCase, "execute">,
+    @Inject(WorkspaceExperienceResolverService)
+    private readonly experience: {
+      resolve(input: Parameters<WorkspaceExperienceResolverService["resolve"]>[0]): Promise<{
+        entitlement: Pick<
+          Awaited<ReturnType<WorkspaceExperienceResolverService["resolve"]>>["entitlement"],
+          "isAppEnabled"
+        >;
+        capabilities: Pick<
+          Awaited<ReturnType<WorkspaceExperienceResolverService["resolve"]>>["capabilities"],
+          "purchasing.purchaseOrders"
+        >;
+      }>;
+    },
+    @Inject(TimeService)
+    private readonly time: Pick<TimeService, "nowUtc" | "instantToTenantLocalDate">,
+    @Inject(PURCHASING_FINANCE_INBOX_READER)
+    private readonly purchasing: PurchasingFinanceInboxReader,
+    @Inject(EXPENSE_FINANCE_INBOX_READER) private readonly expenses: ExpenseFinanceInboxReader,
+    @Inject(RECEIPT_FINANCE_INBOX_READER) private readonly receipts: ReceiptFinanceInboxReader,
+    @Inject(CLAIM_FINANCE_INBOX_READER) private readonly claims: ClaimFinanceInboxReader
+  ) {}
+
+  async execute(
+    query: ListFinanceInboxInput,
+    ctx: UseCaseContext
+  ): Promise<ListFinanceInboxOutput> {
+    const { tenantId, workspaceId, userId, tenantAdminRoleId } = ctx;
+    if (!tenantId || !workspaceId || !userId) {
+      throw new ForbiddenException("Select an authorized workspace");
+    }
+    const actor = { tenantId, workspaceId, userId, tenantAdminRoleId };
+    const ownership = await this.workspaceAccess.execute(actor);
+    const { permissions } = await this.permissions.execute(ctx);
+    const grants = computeEffectivePermissionSet([
+      ...(permissions.allowAll ? [{ key: "*", effect: "ALLOW" as const }] : []),
+      ...permissions.allowed.map((key) => ({ key, effect: "ALLOW" as const })),
+      ...permissions.denied.map((key) => ({ key, effect: "DENY" as const })),
+    ]);
+    const experience = await this.experience.resolve({
+      ...actor,
+      surfaceId: SurfaceIdSchema.catch("platform").parse(ctx.surfaceId),
+    });
+    const expensesEnabled = experience.entitlement.isAppEnabled("expenses");
+    const canReadExpenses = expensesEnabled && hasPermission(grants, "expenses.read");
+    const canReadBills =
+      experience.entitlement.isAppEnabled("purchasing") &&
+      experience.capabilities["purchasing.purchaseOrders"] &&
+      hasPermission(grants, "purchasing.read");
+    const openers: Record<FinanceInboxSource, OpenSource | null> = {
+      VENDOR_BILL: canReadBills
+        ? async () => {
+            return async (page) =>
+              this.purchasing.listFinanceInboxBills(
+                tenantId,
+                workspaceId,
+                await this.time.instantToTenantLocalDate(tenantId, page.snapshotAt),
+                page,
+                hasPermission(grants, "purchasing.write")
+              );
+          }
+        : null,
+      RECEIPT_DRAFT: canReadExpenses
+        ? async () => (page) =>
+            this.receipts.listFinanceInboxReceipts(
+              { ...actor, canReview: Boolean(ownership.canManage) },
+              page
+            )
+        : null,
+      EXPENSE: canReadExpenses
+        ? async () => (page) => this.expenses.listFinanceInboxExpenses(workspaceId, page)
+        : null,
+      CLAIM:
+        expensesEnabled && experience.entitlement.isAppEnabled("people")
+          ? () => this.claims.openFinanceInboxClaims(ctx)
+          : null,
+    };
+    const scope = [tenantId, workspaceId, userId] as const;
+    const filters = JSON.stringify([
+      query.source,
+      query.action,
+      query.fromDate,
+      query.toDate,
+      query.q,
+    ]);
+    const cursor = query.cursor ? readCursor(query.cursor) : undefined;
+    if (
+      cursor &&
+      (cursor.scope.some((id, index) => id !== scope[index]) || cursor.filters !== filters)
+    ) {
+      throw new BadRequestException(
+        "Restart finance inbox pagination in this workspace with these filters"
+      );
+    }
+    const snapshotAt = cursor ? new Date(cursor.snapshotAt) : this.time.nowUtc();
+    const positions = { ...cursor?.after };
+    const available = await Promise.all(
+      sources.map(async (source): Promise<SourceQueue> => {
+        const entry: SourceQueue = {
+          source,
+          status: "UNAVAILABLE",
+          queue: [],
+          batches: 0,
+          more: false,
+        };
+        try {
+          const read = await openers[source]?.();
+          if (read) {
+            entry.status = "AVAILABLE";
+            entry.read = read;
+            if (!query.source || query.source === source) {
+              await this.fill(entry, snapshotAt, positions[source]);
+            }
+          }
+        } catch {
+          this.markFailed(entry);
+        }
+        return entry;
+      })
+    );
+    if (available.every(({ status }) => status === "UNAVAILABLE")) {
+      throw new ForbiddenException("No finance inbox sources are available to this role");
+    }
+
+    // Each queue stays in database order, including ties below JavaScript Date precision.
+    // Once an unseen row could precede queued rows, continue from the scan positions on
+    // the next request. Carry examined positions even for rows discarded by the filters.
+    const items: FinanceInboxItem[] = [];
+    while (items.length < query.pageSize) {
+      const next = available.reduce<SourceQueue | undefined>((latest, entry) => {
+        const row = entry.queue[0];
+        if (!row) {
+          return latest;
+        }
+        return !latest || row.position.createdAt > latest.queue[0].position.createdAt
+          ? entry
+          : latest;
+      }, undefined);
+      const row = next?.queue.shift();
+      if (!next || !row) {
+        break;
+      }
+      positions[next.source] = row.position;
+      if (row.item && matches(row.item, query)) {
+        items.push(row.item);
+      }
+      if (!next.queue.length && next.more) {
+        if (items.length === query.pageSize || next.batches === maxBatchesPerSource) {
+          break;
+        }
+        try {
+          await this.fill(next, snapshotAt, row.position);
+        } catch {
+          this.markFailed(next);
+        }
+      }
+    }
+    const hasMore = available.some(({ queue, more }) => queue.length > 0 || more);
+    const hasError = available.some(
+      ({ source, status }) => status === "FAILED" && (!query.source || query.source === source)
+    );
+    return {
+      items,
+      sources: Object.fromEntries(
+        available.map(({ source, status }) => [source, status])
+      ) as ListFinanceInboxOutput["sources"],
+      nextCursor:
+        hasMore && !hasError
+          ? Buffer.from(
+              JSON.stringify({
+                scope,
+                filters,
+                snapshotAt: snapshotAt.toISOString(),
+                after: positions,
+              })
+            ).toString("base64url")
+          : null,
+    };
+  }
+
+  private async fill(source: SourceQueue, snapshotAt: Date, after?: FinanceInboxPosition) {
+    if (!source.read) {
+      return;
+    }
+    source.batches++;
+    const candidates = await source.read({ snapshotAt, after, take: batchSize + 1 });
+    source.queue = candidates.slice(0, batchSize);
+    if (after && source.queue.some(({ position }) => position.id === after.id)) {
+      throw new Error("Finance inbox owner did not advance its cursor");
+    }
+    source.more = candidates.length > batchSize;
+  }
+
+  private markFailed(source: SourceQueue) {
+    source.status = "FAILED";
+    source.queue = [];
+    source.more = false;
+    this.logger.warn(`Could not read the finance inbox source ${source.source}`);
+  }
+}

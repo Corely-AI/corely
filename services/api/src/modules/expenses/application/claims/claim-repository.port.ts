@@ -8,6 +8,7 @@ import type { TransactionContext } from "@corely/kernel";
 import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 import type { RawReceiptReading } from "../../domain/claims/receipt-reading";
 import type { ReceiptReaderSource } from "./receipt-reader.port";
+import type { FinanceInboxSourcePage } from "../../../../shared/finance-inbox/finance-inbox-source";
 
 export type ClaimScope = { tenantId: string; workspaceId: string };
 /** The claim as it was when the command completed, so a retry returns the same answer. */
@@ -64,6 +65,11 @@ export abstract class ExpenseClaimRepository {
     scope: ClaimScope,
     filter: ClaimListFilter
   ): Promise<{ items: ExpenseClaimRecord[]; total: number }>;
+  abstract listFinanceInboxClaims(
+    scope: ClaimScope,
+    audiences: ClaimListFilter["audience"][],
+    page: FinanceInboxSourcePage
+  ): Promise<Array<{ key: string; createdAt: Date; claim: ExpenseClaimRecord }>>;
   abstract unassignedSubmissions(
     scope: ClaimScope,
     tx: TransactionContext

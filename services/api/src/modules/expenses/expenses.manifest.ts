@@ -33,6 +33,17 @@ export const expensesAppManifest: AppManifest = {
       order: 20,
     },
     {
+      id: "expenses-finance-inbox",
+      scope: "web",
+      section: "expenses",
+      labelKey: "financeInbox.title",
+      defaultLabel: "Finance inbox",
+      route: "/expenses/finance-inbox",
+      icon: "Inbox",
+      order: 24,
+      requiresPermissions: ["expenses.read"],
+    },
+    {
       id: "expense-claims",
       scope: "web",
       section: "expenses",

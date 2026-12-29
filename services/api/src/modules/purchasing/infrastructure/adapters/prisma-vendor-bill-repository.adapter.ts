@@ -5,6 +5,11 @@ import {
 } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
 import {
+  inboxPosition,
+  type FinanceInboxCandidate,
+  type FinanceInboxSourcePage,
+} from "../../../../shared/finance-inbox/finance-inbox-source";
+import {
   expandedMoneyColumns,
   getPrismaClient,
   moneyStorageColumns,
@@ -373,6 +378,104 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       possibleDuplicateOfBillId: data.possibleDuplicateOfBillId ?? null,
       duplicateScore: data.duplicateScore ?? null,
       payments,
+    });
+  }
+
+  async listFinanceInboxBills(
+    tenantId: string,
+    workspaceId: string,
+    today: string,
+    { after, snapshotAt, take }: FinanceInboxSourcePage
+  ): Promise<
+    Array<
+      FinanceInboxCandidate & { supplierPartyId: string | null; exportableRevision: string | null }
+    >
+  > {
+    const anchor = after
+      ? await this.prisma.vendorBill.findFirst({
+          where: { id: after.id, tenantId, workspaceId },
+          select: { id: true },
+        })
+      : null;
+    const bills = await this.prisma.vendorBill.findMany({
+      where: {
+        tenantId,
+        workspaceId,
+        createdAt: {
+          lte: snapshotAt,
+          lt: after && !anchor ? new Date(after.createdAt) : undefined,
+        },
+        id: anchor ? { not: anchor.id } : undefined,
+        OR: [
+          { status: "DRAFT" },
+          {
+            status: { in: ["APPROVED", "POSTED", "PARTIALLY_PAID"] },
+            OR: [{ dueMinor: { gt: 0 } }, { dueMinor: null, dueCents: { gt: 0 } }],
+          },
+        ],
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      ...(anchor ? { cursor: anchor } : {}),
+      take,
+      select: {
+        id: true,
+        createdAt: true,
+        updatedAt: true,
+        sourceFilename: true,
+        billNumber: true,
+        internalBillRef: true,
+        supplierPartyId: true,
+        billDate: true,
+        dueDate: true,
+        status: true,
+        currency: true,
+        amountScale: true,
+        totalMinor: true,
+        totalCents: true,
+        paidMinor: true,
+        paidCents: true,
+      },
+    });
+    return bills.map((bill) => {
+      const draft = bill.status === "DRAFT";
+      const incomplete = !bill.supplierPartyId || !bill.billDate || !bill.dueDate || !bill.currency;
+      const needsPosting = bill.status === "APPROVED" && bill.amountScale === 0;
+      return {
+        position: inboxPosition(bill.id, bill.createdAt),
+        supplierPartyId: bill.supplierPartyId,
+        exportableRevision:
+          !draft && bill.supplierPartyId && bill.sourceFilename && bill.currency
+            ? bill.updatedAt.toISOString()
+            : null,
+        item: {
+          source: "VENDOR_BILL",
+          id: bill.id,
+          label: bill.billNumber ?? bill.internalBillRef ?? bill.sourceFilename,
+          counterparty: null,
+          date: fromPrismaDate(bill.billDate) ?? bill.createdAt.toISOString().slice(0, 10),
+          amountMinor: bill.currency
+            ? moneyAmountFromStorage(bill.totalMinor ?? bill.totalCents)
+            : null,
+          currency: bill.currency,
+          amountScale: bill.amountScale ?? 2,
+          nextAction: draft
+            ? incomplete
+              ? "COMPLETE_DRAFT"
+              : "REVIEW"
+            : needsPosting
+              ? "POST_BILL"
+              : "RECORD_PAYMENT",
+          responsibleRole: draft ? (incomplete ? "OPERATOR" : "REVIEWER") : "FINANCE",
+          overdue: bill.dueDate ? bill.dueDate.toISOString().slice(0, 10) < today : null,
+          reviewStatus: draft ? "DRAFT" : "APPROVED",
+          paymentStatus: draft
+            ? "NOT_DUE"
+            : moneyAmountFromStorage(bill.paidMinor ?? bill.paidCents) > 0
+              ? "PARTIAL"
+              : "OUTSTANDING",
+          filingStatus: null,
+        },
+      };
     });
   }
 

@@ -36,6 +36,10 @@ import { BILL_PAYMENT_REPO } from "./application/ports/bill-payment-repository.p
 import { PURCHASING_SETTINGS_REPO } from "./application/ports/settings-repository.port";
 import { PURCHASING_ACCOUNT_MAPPING_REPO } from "./application/ports/account-mapping-repository.port";
 import { SUPPLIER_QUERY_PORT } from "./application/ports/supplier-query.port";
+import {
+  PURCHASING_FINANCE_INBOX_READER,
+  type PurchasingFinanceInboxReader,
+} from "./public/finance-inbox-reader";
 import { CreatePurchaseOrderUseCase } from "./application/use-cases/create-purchase-order.usecase";
 import { UpdatePurchaseOrderUseCase } from "./application/use-cases/update-purchase-order.usecase";
 import { ApprovePurchaseOrderUseCase } from "./application/use-cases/approve-purchase-order.usecase";
@@ -53,6 +57,7 @@ import { ListSuppliersUseCase } from "./application/use-cases/list-suppliers.use
 import { WorkspacesModule } from "../workspaces/workspaces.module";
 import { VendorBillVatReviewModule } from "./vendor-bill-vat-review.module";
 import { VendorBillExportModule } from "./vendor-bill-export.module";
+import { VendorBillExportService } from "./application/vendor-bill-export";
 import { purchasingBillProviders } from "./purchasing-bill.providers";
 import { VendorBillReviewController } from "./adapters/http/vendor-bill-review.controller";
 import { VendorBillReviewService } from "./application/vendor-bill-review";
@@ -127,6 +132,52 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
       useExisting: PrismaPurchasingAccountMappingRepository,
     },
     { provide: SUPPLIER_QUERY_PORT, useExisting: PrismaSupplierQueryAdapter },
+    {
+      provide: PURCHASING_FINANCE_INBOX_READER,
+      useFactory: (
+        bills: PrismaVendorBillRepository,
+        suppliers: PrismaSupplierQueryAdapter,
+        exports: VendorBillExportService
+      ): PurchasingFinanceInboxReader => ({
+        async listFinanceInboxBills(tenantId, workspaceId, today, page, canReadFiling) {
+          const rows = await bills.listFinanceInboxBills(tenantId, workspaceId, today, page);
+          const supplierIds = new Set(
+            rows.flatMap(({ supplierPartyId }) => (supplierPartyId ? [supplierPartyId] : []))
+          );
+          const names = new Map(
+            await Promise.all(
+              [...supplierIds].map(
+                async (id) =>
+                  [
+                    id,
+                    (await suppliers.getSupplierById(tenantId, id))?.displayName ?? null,
+                  ] as const
+              )
+            )
+          );
+          return Promise.all(
+            rows.map(async ({ supplierPartyId, exportableRevision, position, item }) => ({
+              position,
+              item: item
+                ? {
+                    ...item,
+                    counterparty: supplierPartyId ? (names.get(supplierPartyId) ?? null) : null,
+                    filingStatus:
+                      canReadFiling && exportableRevision
+                        ? await exports.filingState(
+                            { tenantId, workspaceId },
+                            item.id,
+                            exportableRevision
+                          )
+                        : null,
+                  }
+                : null,
+            }))
+          );
+        },
+      }),
+      inject: [PrismaVendorBillRepository, SUPPLIER_QUERY_PORT, VendorBillExportService],
+    },
     {
       provide: CreatePurchaseOrderUseCase,
       useFactory: (
@@ -505,6 +556,6 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     },
     ...purchasingBillProviders,
   ],
-  exports: [PurchasingApplication],
+  exports: [PurchasingApplication, PURCHASING_FINANCE_INBOX_READER],
 })
 export class PurchasingModule {}

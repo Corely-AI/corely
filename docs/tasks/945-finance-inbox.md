@@ -1,0 +1,30 @@
+# #945 Finance inbox
+
+- [Issue #945](https://github.com/Corely-AI/corely/issues/945) · [Epic #944](https://github.com/Corely-AI/corely/issues/944)
+- Branch `945-finance-inbox` targets `development` at baseline `ef112185f`.
+- Purchasing and Expenses both open the same permission-filtered queue. The list reads owning records and links to their existing detail screens. [Finance inbox operation and API](../backend/finance-inbox.md)
+
+## Implementation
+
+- Composed scoped read ports within Purchasing and Expenses, including the claim owner's existing visibility and status summaries.
+- Added separate follow-up, review, payment, and filing indicators and a bounded cursor scoped to the user, workspace, and current filters.
+- Kept authorization and original documents with their owners. The shared list persists no business records and adds no schema migration.
+
+## Verification
+
+| Command                                                                                                                                  | Result                                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm prisma:generate` and `pnpm prisma:migrate`                                                                                         | Prisma generated and all 38 baseline migrations applied to a disposable Docker PostgreSQL 16 database at loopback port 6945.                                                   |
+| `docker build -f Dockerfile.api -t corely-945-api:local .` and local application smoke                                                   | Built the API and verified the source update in a ticket-private container. The API booted, mapped `GET /finance-inbox`, and returned healthy on loopback port 3945.           |
+| `pnpm arch:check`                                                                                                                        | Passed.                                                                                                                                                                        |
+| `pnpm --filter @corely/web typecheck`                                                                                                    | Passed.                                                                                                                                                                        |
+| `pnpm --dir services/api exec vitest run src/modules/finance-inbox/application/list-finance-inbox.spec.ts --maxWorkers 1 --minWorkers 1` | Five passed, including source eligibility, cursor replay and rejection, bounded search, filtering, and partial failure.                                                        |
+| `pnpm --dir apps/e2e exec playwright test --config playwright.finance-inbox.config.ts`                                                   | Two passed, covering both entry points, initial loading and keyboard focus, filtered claim detail and return, empty state, partial failure and retry, and 390px mobile layout. |
+
+The browser spec uses synthetic API responses. The HTTP integration uses a disposable database selected through `FINANCE_INBOX_TEST_DATABASE_URL` and the real started API selected through `FINANCE_INBOX_TEST_API_URL`. No external delivery or payment operation is part of the read flow.
+
+## UI evidence
+
+- [Desktop mixed queue](945-assets/finance-inbox-desktop.png) and [loading](945-assets/finance-inbox-loading.png) at 1280 × 720.
+- [Empty results](945-assets/finance-inbox-empty.png) and [partial source failure](945-assets/finance-inbox-partial.png) at 1280 × 720.
+- [Expense-only phone layout](945-assets/finance-inbox-phone.png) at 390 × 844.

@@ -18,6 +18,7 @@ import { TransitionExpenseUseCase } from "./application/use-cases/transition-exp
 import { ExpenseReceiptCollectionController } from "./http/expense-receipt-collection.controller";
 import { ExpenseReceiptEmailController } from "./http/expense-receipt-email.controller";
 import { ExpenseReceiptAccess } from "./http/expense-receipt-http";
+import { RECEIPT_FINANCE_INBOX_READER } from "./public/finance-inbox-readers";
 import { ExpenseReceiptWebhookController } from "./http/expense-receipt-webhook.controller";
 import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma-expense-receipt-draft-store";
 
@@ -31,6 +32,7 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
   providers: [
     ExpenseReceiptAccess,
     PrismaExpenseReceiptDraftStore,
+    { provide: RECEIPT_FINANCE_INBOX_READER, useExisting: PrismaExpenseReceiptDraftStore },
     ResendAttachmentAdapter,
     {
       provide: ExpenseReceiptEmail,
@@ -91,5 +93,6 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
       ],
     },
   ],
+  exports: [RECEIPT_FINANCE_INBOX_READER],
 })
 export class ExpenseReceiptEmailModule {}
