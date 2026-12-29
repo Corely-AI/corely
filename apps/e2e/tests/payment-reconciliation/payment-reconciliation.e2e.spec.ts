@@ -97,6 +97,7 @@ test("records a partial mixed result, retries only the unresolved item and rever
   let rejectClaim = true;
   let cancelled = false;
   const submitted: string[][] = [];
+  const claimFiles: string[] = [];
   await context.route(`**/api${prefix}`, async (route) => {
     const request = route.request();
     expect(request.headers()["x-workspace-id"]).toBe("workspace-a");
@@ -119,6 +120,13 @@ test("records a partial mixed result, retries only the unresolved item and rever
       const line = lines.find(({ source }) => source.id === action.source.id);
       if (!line) {
         throw new Error("Synthetic line missing");
+      }
+      if (
+        action.action === "CONFIRM" &&
+        line.source.kind === "CLAIM" &&
+        action.supportingFile?.fileName
+      ) {
+        claimFiles.push(action.supportingFile.fileName);
       }
       if (action.action === "CONFIRM" && line.source.kind === "CLAIM" && rejectClaim) {
         return {
@@ -213,7 +221,17 @@ test("records a partial mixed result, retries only the unresolved item and rever
         animations: "disabled",
       }),
   });
-  await outcome(employee, "CONFIRM", { date: paidOn, reference: "CLAIM-PAID-001", amount: "3000" });
+  await outcome(employee, "CONFIRM", {
+    date: paidOn,
+    reference: "CLAIM-PAID-001",
+    amount: "3000",
+    withFile: true,
+    beforeQueue: async () => {
+      await employee.getByLabel("Outcome").selectOption("FAIL");
+      await employee.getByLabel("Outcome").selectOption("CONFIRM");
+      await expect(employee.getByLabel("Supporting file")).toHaveValue("");
+    },
+  });
   await page.getByRole("button", { name: "Record queued outcomes (2)" }).click();
   await expect(supplier.getByText("Partially settled", { exact: true })).toBeVisible();
   await supplier.getByText("Payment history", { exact: true }).click();
@@ -239,6 +257,7 @@ test("records a partial mixed result, retries only the unresolved item and rever
   await expect(page.getByText("Settled · 1", { exact: true })).toBeVisible();
   await expect(employee.getByText("3,000 JPY", { exact: true })).toBeVisible();
   expect(submitted).toEqual([[billId], [billId], [billId, claimId], [claimId]]);
+  expect(claimFiles).toEqual([]);
   await employee.screenshot({ path: info.outputPath("settled.png"), animations: "disabled" });
   await outcome(employee, "REVERSE", {
     reason: "Synthetic corrected confirmation",

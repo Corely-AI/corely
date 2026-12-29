@@ -94,7 +94,7 @@ function OutcomeForm({
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<PaymentEvidenceMethod | "">("");
   const [note, setNote] = useState("");
-  const [supportingFile, setSupportingFile] = useState<File | null>(null);
+  const supportingFileInput = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
   const [fileError, setFileError] = useState(false);
   const [reason, setReason] = useState("");
@@ -122,6 +122,7 @@ function OutcomeForm({
       return;
     }
     if (action === "CONFIRM" && amountMinor && method) {
+      const supportingFile = supportingFileInput.current?.files?.[0];
       let file: ReturnType<typeof PaymentSupportingFileSchema.parse> | undefined;
       if (supportingFile) {
         setReading(true);
@@ -170,10 +171,12 @@ function OutcomeForm({
             id={`${id}-action`}
             className={selectClass}
             value={action}
+            disabled={reading}
             onChange={(event) => {
               const next = options.find((option) => option === event.target.value);
               if (next) {
                 setAction(next);
+                setFileError(false);
               }
             }}
           >
@@ -255,13 +258,14 @@ function OutcomeForm({
               <div className="space-y-1.5 md:col-span-2">
                 <Label htmlFor={`${id}-document`}>{copy.supportingFile}</Label>
                 <Input
+                  ref={supportingFileInput}
                   id={`${id}-document`}
                   type="file"
                   accept="application/pdf,image/jpeg,image/png"
+                  disabled={reading}
                   aria-describedby={`${id}-file-help`}
                   onChange={(event) => {
                     const file = event.target.files?.[0] ?? null;
-                    setSupportingFile(file);
                     setFileError(Boolean(file && file.size > EXPENSE_RECEIPT_UPLOAD_MAX_BYTES));
                   }}
                 />
