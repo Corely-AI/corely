@@ -16,6 +16,8 @@ Payment approval, Finance handoff, initiation, and settlement are separate workf
 
 ## Finance approval and handoff
 
-Open a saved batch and select **Payment approval and handoff**. A workspace manager configures the primary reviewer, alternate and Finance members. The reviewer can approve, return or reject the submitted version. Approval makes the payment request available in Corely and creates an in-app notification for configured Finance members who can access the underlying records.
+Open a saved batch and select **Payment approval and handoff**. A workspace manager configures the primary reviewer, alternate and Finance members. Each approve, return, reject or withdraw action must include the `reviewId` from the current handoff view along with the batch version. Resubmission creates a new review identity, so an action from an earlier review returns a conflict even when the batch version stays the same.
+
+Approval makes the payment request available in Corely and creates one in-app notification for the configured Finance members who can access every source in the batch. If nobody qualifies, Corely keeps the review pending so the workspace manager can update the Finance audience. The notification opens the approved review version, even after the batch advances. Opening the request applies the owner access checks again. Earlier versions show review and delivery history without actions for the current batch.
 
 Email is optional. When a workspace enables it, an authorized sender previews the recipients and protected Corely links before confirming delivery. A sender can download the request with email disabled. A timeout is reported as uncertain and requires review. Delivery and settlement remain separate.

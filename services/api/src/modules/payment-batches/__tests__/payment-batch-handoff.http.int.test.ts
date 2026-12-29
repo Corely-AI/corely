@@ -30,153 +30,286 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
 
   afterAll(async () => prisma?.$disconnect());
 
-  it("creates a durable internal payment request and authorizes each role without mail or external storage", async () => {
-    const http = request(api!);
-    await http.get("/finance/payment-batch-handoff/settings").expect(401);
-    const id = randomUUID();
-    const tenant = await prisma.tenant.create({ data: { name: "Synthetic handoff", slug: id } });
-    const tenantId = tenant.id;
-    const entity = await prisma.legalEntity.create({
-      data: {
-        tenantId,
-        kind: "COMPANY",
-        legalName: "Synthetic handoff",
-        countryCode: "DE",
-        currency: "EUR",
-      },
-    });
-    const workspace = await prisma.workspace.create({
-      data: {
-        tenantId,
-        legalEntityId: entity.id,
-        name: "Synthetic handoff",
-        onboardingStatus: "DONE",
-      },
-    });
-    const workspaceId = workspace.id;
-    await prisma.tenantAppInstall.create({
-      data: { tenantId, appId: "purchasing", enabled: true, installedVersion: "1.0.0" },
-    });
-    await prisma.tenantFeatureOverride.create({
-      data: { tenantId, featureKey: "app.purchasing.enabled", valueJson: "true" },
-    });
-    async function member(workspaceRole: "OWNER" | "MEMBER") {
-      const { id: userId } = await prisma.user.create({
+  it(
+    "creates a durable internal payment request and authorizes each role without mail or external storage",
+    { timeout: 120_000 },
+    async () => {
+      const http = request(api!);
+      await http.get("/finance/payment-batch-handoff/settings").expect(401);
+      const id = randomUUID();
+      const tenant = await prisma.tenant.create({ data: { name: "Synthetic handoff", slug: id } });
+      const tenantId = tenant.id;
+      const entity = await prisma.legalEntity.create({
         data: {
-          status: "ACTIVE",
-          email: `${randomUUID()}@example.invalid`,
-          passwordHash: "fixture-no-password-login",
+          tenantId,
+          kind: "COMPANY",
+          legalName: "Synthetic handoff",
+          countryCode: "DE",
+          currency: "EUR",
         },
       });
-      const { id: roleId } = await prisma.role.create({
-        data: { tenantId, name: `Synthetic member ${userId}` },
-      });
-      await prisma.membership.create({ data: { tenantId, userId, roleId } });
-      await prisma.workspaceMembership.create({
-        data: { workspaceId, userId, role: workspaceRole },
-      });
-      await prisma.rolePermissionGrant.createMany({
-        data: ["purchasing.read", "purchasing.write"].map((permissionKey) => ({
+      const workspace = await prisma.workspace.create({
+        data: {
           tenantId,
-          roleId,
-          permissionKey,
-          effect: "ALLOW",
+          legalEntityId: entity.id,
+          name: "Synthetic handoff",
+          onboardingStatus: "DONE",
+        },
+      });
+      const workspaceId = workspace.id;
+      const apps = ["purchasing", "expenses", "people"];
+      await prisma.tenantAppInstall.createMany({
+        data: apps.map((appId) => ({ tenantId, appId, enabled: true, installedVersion: "1.0.0" })),
+      });
+      await prisma.tenantFeatureOverride.createMany({
+        data: apps.map((appId) => ({
+          tenantId,
+          featureKey: `app.${appId}.enabled`,
+          valueJson: "true",
         })),
       });
-      return {
-        userId,
-        headers: { "x-tenant-id": tenantId, "x-workspace-id": workspaceId, "x-user-id": userId },
-      };
-    }
-    const buyer = await member("OWNER");
-    const reviewer = await member("MEMBER");
-    const finance = await member("MEMBER");
-    const settings = "/finance/payment-batch-handoff/settings";
-    const empty = await http.get(settings).set(buyer.headers).expect(200);
-    expect(empty.body).toEqual({ settings: null });
-    await http.get(settings).set(reviewer.headers).expect(403);
-    await http
-      .put(settings)
-      .set(buyer.headers)
-      .send({
-        reviewerId: reviewer.userId,
-        alternateId: null,
-        senderIds: [finance.userId],
-        recipients: [],
-        language: "en",
-        template: "SUMMARY",
-        sendingEnabled: false,
-        requireOriginals: false,
-      })
-      .expect(200);
-    const supplier = await prisma.party.create({
-      data: {
-        tenantId,
-        kind: "ORGANIZATION",
-        displayName: "Synthetic supplier",
-        roles: { create: { tenantId, role: "SUPPLIER" } },
-      },
-    });
-    const bill = await prisma.vendorBill.create({
-      data: {
-        tenantId,
-        workspaceId,
-        status: "APPROVED",
-        supplierPartyId: supplier.id,
+      async function member(workspaceRole: "OWNER" | "MEMBER") {
+        const { id: userId } = await prisma.user.create({
+          data: {
+            status: "ACTIVE",
+            email: `${randomUUID()}@example.invalid`,
+            passwordHash: "fixture-no-password-login",
+          },
+        });
+        const { id: roleId } = await prisma.role.create({
+          data: { tenantId, name: `Synthetic member ${userId}` },
+        });
+        await prisma.membership.create({ data: { tenantId, userId, roleId } });
+        await prisma.workspaceMembership.create({
+          data: { workspaceId, userId, role: workspaceRole },
+        });
+        await prisma.rolePermissionGrant.createMany({
+          data: ["purchasing.read", "purchasing.write", "expenses.claims.bookkeeping"].map(
+            (permissionKey) => ({
+              tenantId,
+              roleId,
+              permissionKey,
+              effect: "ALLOW",
+            })
+          ),
+        });
+        return {
+          userId,
+          headers: { "x-tenant-id": tenantId, "x-workspace-id": workspaceId, "x-user-id": userId },
+        };
+      }
+      const buyer = await member("OWNER");
+      const reviewer = await member("MEMBER");
+      const finance = await member("MEMBER");
+      const claimant = await member("MEMBER");
+      const settings = "/finance/payment-batch-handoff/settings";
+      const empty = await http.get(settings).set(buyer.headers).expect(200);
+      expect(empty.body).toEqual({ settings: null });
+      await http.get(settings).set(reviewer.headers).expect(403);
+      const configure = (senderIds: string[]) =>
+        http
+          .put(settings)
+          .set(buyer.headers)
+          .send({
+            reviewerId: buyer.userId,
+            alternateId: reviewer.userId,
+            senderIds,
+            recipients: [],
+            language: "en",
+            template: "SUMMARY",
+            sendingEnabled: false,
+            requireOriginals: false,
+          })
+          .expect(200);
+      await configure([claimant.userId]);
+      const supplier = await prisma.party.create({
+        data: {
+          tenantId,
+          kind: "ORGANIZATION",
+          displayName: "Synthetic supplier",
+          roles: { create: { tenantId, role: "SUPPLIER" } },
+        },
+      });
+      const bill = await prisma.vendorBill.create({
+        data: {
+          tenantId,
+          workspaceId,
+          status: "APPROVED",
+          supplierPartyId: supplier.id,
+          currency: "EUR",
+          subtotalCents: 5000,
+          taxCents: 0,
+          totalCents: 5000,
+          dueCents: 5000,
+          paidCents: 0,
+        },
+      });
+      const claimId = randomUUID();
+      const today = new Date("2026-03-19T13:00:00Z").toISOString();
+      const facts = {
+        merchant: "Synthetic restaurant",
+        expenseDate: "2026-03-19",
+        amountCents: 3200,
         currency: "EUR",
-        subtotalCents: 5000,
-        taxCents: 0,
-        totalCents: 5000,
-        dueCents: 5000,
-        paidCents: 0,
-      },
-    });
-    const source = { kind: "BILL", id: bill.id };
-    const preview = await http
-      .post("/finance/payment-batches/preview")
-      .set(buyer.headers)
-      .send({ sources: [source] })
-      .expect(201);
-    const [line] = PaymentBatchPreviewSchema.parse(preview.body).lines;
-    expect(line.state).toBe("READY");
-    const saved = await http
-      .post("/finance/payment-batches")
-      .set(buyer.headers)
-      .set("x-idempotency-key", randomUUID())
-      .send({ lines: [{ source, revision: line.revision }] })
-      .expect(201);
-    const { manifest } = PaymentBatchDetailSchema.parse(saved.body);
-    const handoff = `/finance/payment-batch-handoff/${manifest.id}`;
-    const command = (actor: { headers: Record<string, string> }, action: string) =>
-      http
-        .post(`${handoff}/decision`)
-        .set(actor.headers)
-        .send({ action, version: manifest.version });
-    await command(buyer, "SUBMIT").expect(201);
-    await command(buyer, "APPROVE").expect(403);
-    await command(reviewer, "APPROVE").expect(201);
-    await command(reviewer, "APPROVE").expect(201);
-    const view = await http.get(handoff).set(finance.headers).expect(200);
-    expect(PaymentBatchHandoffViewSchema.parse(view.body)).toMatchObject({
-      review: { status: "APPROVED" },
-      delivery: null,
-    });
-    const deliveryPreview = await http
-      .get(`${handoff}/preview`)
-      .set(finance.headers)
-      .query({ version: manifest.version })
-      .expect(200);
-    expect(deliveryPreview.body).toMatchObject({ recipients: [], canSend: false });
-    const notifications = await prisma.outboxEvent.findMany({
-      where: { tenantId, eventType: "notifications.intent", correlationId: manifest.id },
-    });
-    expect(notifications).toHaveLength(1);
-    expect(JSON.parse(notifications[0].payloadJson)).toMatchObject({
-      recipientUserIds: [finance.userId],
-      resource: { url: `/finance/payment-batches/${manifest.id}/handoff` },
-    });
-    expect((await prisma.vendorBill.findUniqueOrThrow({ where: { id: bill.id } })).dueCents).toBe(
-      5000
-    );
-  });
+        category: "meals",
+        purpose: "Synthetic meeting",
+        allocation: [],
+        missingReceiptReason: "Synthetic test",
+      };
+      await prisma.extKv.create({
+        data: {
+          tenantId,
+          moduleId: "expenses.claims",
+          scope: `workspace:${workspaceId}:records`,
+          key: claimId,
+          value: {
+            id: claimId,
+            claimantUserId: claimant.userId,
+            staffId: "synthetic-staff",
+            employeeName: "Synthetic claimant",
+            status: "APPROVED",
+            version: 3,
+            draft: { ...facts, paidPersonally: true },
+            receipts: [],
+            submissions: [
+              {
+                number: 1,
+                version: 2,
+                submittedAt: today,
+                facts,
+                allocationLabels: [],
+                receipts: [],
+              },
+            ],
+            approval: { policyId: "synthetic-policy", reviewerUserId: buyer.userId },
+            history: [{ action: "APPROVE", version: 3, at: today, note: null }],
+            reimbursements: [],
+            exportedLines: [],
+            createdAt: today,
+            updatedAt: today,
+          },
+        },
+      });
+      const sources = [
+        { kind: "BILL", id: bill.id },
+        { kind: "CLAIM", id: claimId },
+      ];
+      const preview = await http
+        .post("/finance/payment-batches/preview")
+        .set(buyer.headers)
+        .send({ sources })
+        .expect(201);
+      const { lines } = PaymentBatchPreviewSchema.parse(preview.body);
+      expect(lines.map(({ state }) => state)).toEqual(["READY", "READY"]);
+      const saved = await http
+        .post("/finance/payment-batches")
+        .set(buyer.headers)
+        .set("x-idempotency-key", randomUUID())
+        .send({ lines: lines.map(({ source, revision }) => ({ source, revision })) })
+        .expect(201);
+      const { manifest } = PaymentBatchDetailSchema.parse(saved.body);
+      const handoff = `/finance/payment-batch-handoff/${manifest.id}`;
+      const command = (actor: { headers: Record<string, string> }, action: string, fields = {}) =>
+        http
+          .post(`${handoff}/decision`)
+          .set(actor.headers)
+          .send({ action, version: manifest.version, ...fields });
+      const initial = PaymentBatchHandoffViewSchema.parse(
+        (await command(buyer, "SUBMIT").expect(201)).body
+      );
+      const oldReviewId = initial.review?.id;
+      expect(oldReviewId).toBeDefined();
+      await command(buyer, "APPROVE", { reviewId: oldReviewId }).expect(403);
+      await command(reviewer, "RETURN", {
+        reviewId: oldReviewId,
+        reason: "Check the payment advice",
+      }).expect(201);
+      const reopened = PaymentBatchHandoffViewSchema.parse(
+        (await command(buyer, "SUBMIT").expect(201)).body
+      );
+      const reviewId = reopened.review?.id;
+      expect(reviewId).not.toBe(oldReviewId);
+      await command(reviewer, "APPROVE", { reviewId: oldReviewId }).expect(409);
+      await command(reviewer, "APPROVE", { reviewId }).expect(409);
+      const pending = PaymentBatchHandoffViewSchema.parse(
+        (await http.get(handoff).set(reviewer.headers).expect(200)).body
+      );
+      expect(pending.review).toMatchObject({ id: reviewId, status: "PENDING" });
+      expect(
+        await prisma.outboxEvent.count({
+          where: { tenantId, eventType: "notifications.intent", correlationId: manifest.id },
+        })
+      ).toBe(0);
+      const partial = PaymentBatchDetailSchema.parse(
+        (
+          await http
+            .get(`/finance/payment-batches/${manifest.id}`)
+            .set(claimant.headers)
+            .expect(200)
+        ).body
+      );
+      expect(partial.lines.find(({ source }) => source.id === claimId)).toMatchObject({
+        holdReason: "SOURCE_UNAVAILABLE",
+        payee: null,
+        amountMinor: null,
+      });
+      await configure([finance.userId, claimant.userId]);
+      await command(reviewer, "APPROVE", { reviewId }).expect(201);
+      await command(reviewer, "APPROVE", { reviewId }).expect(201);
+      const view = await http.get(handoff).set(finance.headers).expect(200);
+      expect(PaymentBatchHandoffViewSchema.parse(view.body)).toMatchObject({
+        review: { status: "APPROVED" },
+        delivery: null,
+        canPreview: true,
+      });
+      const deliveryPreview = await http
+        .get(`${handoff}/preview`)
+        .set(finance.headers)
+        .query({ version: manifest.version })
+        .expect(200);
+      expect(deliveryPreview.body).toMatchObject({ recipients: [], canSend: false });
+      const deniedPreview = PaymentBatchHandoffViewSchema.parse(
+        (await http.get(handoff).set(claimant.headers).expect(200)).body
+      );
+      expect(deniedPreview.canPreview).toBe(false);
+      await http
+        .get(`${handoff}/preview`)
+        .set(claimant.headers)
+        .query({ version: manifest.version })
+        .expect(409);
+      const notifications = await prisma.outboxEvent.findMany({
+        where: { tenantId, eventType: "notifications.intent", correlationId: manifest.id },
+      });
+      expect(notifications).toHaveLength(1);
+      expect(JSON.parse(notifications[0].payloadJson)).toMatchObject({
+        recipientUserIds: [finance.userId],
+        resource: {
+          url: `/finance/payment-batches/${manifest.id}/handoff?version=${manifest.version}`,
+        },
+      });
+      await http
+        .post(`/finance/payment-batches/${manifest.id}/reopen`)
+        .set(buyer.headers)
+        .set("x-idempotency-key", randomUUID())
+        .send({ version: manifest.version })
+        .expect(201);
+      const historical = await http
+        .get(handoff)
+        .set(finance.headers)
+        .query({ version: manifest.version })
+        .expect(200);
+      expect(PaymentBatchHandoffViewSchema.parse(historical.body)).toMatchObject({
+        review: { id: reviewId, version: manifest.version, status: "APPROVED" },
+        canSubmit: false,
+        canDecide: false,
+        canWithdraw: false,
+        canPreview: false,
+      });
+      const latest = await http.get(handoff).set(finance.headers).expect(200);
+      expect(PaymentBatchHandoffViewSchema.parse(latest.body)).toMatchObject({ review: null });
+      expect((await prisma.vendorBill.findUniqueOrThrow({ where: { id: bill.id } })).dueCents).toBe(
+        5000
+      );
+    }
+  );
 });

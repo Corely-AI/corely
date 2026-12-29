@@ -104,11 +104,11 @@ export class PaymentBatchService {
     return { lines, subtotals: paymentBatchSubtotals(lines) };
   }
 
-  async get(id: string, ctx: UseCaseContext) {
+  async get(id: string, ctx: UseCaseContext, tx?: TransactionContext) {
     const actor = this.actor(ctx);
-    const available = await this.availableSources(actor);
-    const batch = await this.manifest(actor, id, available);
-    return this.present(batch, actor, available);
+    const available = await this.availableSources(actor, tx);
+    const batch = await this.manifest(actor, id, available, tx);
+    return this.present(batch, actor, available, tx);
   }
 
   create(lines: PaymentBatchSelection[], key: string, ctx: UseCaseContext) {

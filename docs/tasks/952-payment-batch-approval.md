@@ -6,7 +6,7 @@
 ## Workspace workflow
 
 1. Open a saved batch and select **Payment approval and handoff**. A workspace manager configures the primary reviewer, alternate, Finance members, optional email recipients, language, template and evidence rule. Sending starts disabled.
-2. Request approval against the saved batch version. The preparing and submitting members cannot make the departmental decision. The alternate can act when the primary reviewer is ineligible. A reviewer can return or reject the batch with a reason. The requester can resubmit a returned request or prepare a new version after rejection. Approval makes the request available to Finance and sends an in-app notification to configured members with source access.
+2. Request approval against the saved batch version. The preparing and submitting members cannot make the departmental decision. The alternate can act when the primary reviewer is ineligible. A reviewer can return or reject the batch with a reason. The requester can resubmit a returned request or prepare a new version after rejection. The review identity changes with each resubmission. Approval makes the request available to Finance and sends an in-app notification to configured members who have access to every source.
 3. An authorized sender previews the recipients, per-currency amounts and access-controlled links. Required original evidence and the current departmental decision are checked again at confirmation and when the delivery worker claims the request. The sender can download the request when mail is unavailable.
 4. Review the delivery status on the batch. A definite successful send emits `finance.payment-batch.handoff-delivered`. A provider timeout or expired dispatch claim marks an uncertain result for manual review. Replaying a confirmation or a delivery event cannot send a second message for the same attempt. An audited pre-send failure can be retried after a fresh preview and confirmation.
 
@@ -14,7 +14,7 @@
 
 The handoff keeps the Purchasing and Expenses approvals separate and uses their existing source access and revision checks. Departmental review uses the Approvals routing policy and versioned decision records, and the handoff stores delivery attempts under its workspace. Documents remain behind their existing authenticated owners. Email contains the selected plain-text summary and controlled links. Request delivery leaves batch and owner payment state unchanged.
 
-This workflow uses Corely storage and requires no new migration. Existing `WEB_BASE_URL` and configured Resend delivery enable the optional send action. A manager can disable sending while preserving historical review and delivery. Keep approved requests and delivery history when rolling back the application.
+This workflow uses Corely storage and requires no new migration. Deploy the decision API with the Web client so reviewer actions submit the current review identity. Existing `WEB_BASE_URL` and configured Resend delivery enable the optional send action. A manager can disable sending while preserving historical review and delivery. Keep approved requests and delivery history when rolling back the application.
 
 ## Verification
 

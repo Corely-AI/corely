@@ -3,6 +3,8 @@ import { PaymentBatchLineSchema } from "./payment-batch.schema";
 
 const member = z.string().min(1).max(128);
 const version = z.number().int().positive();
+const reviewId = z.string().uuid();
+const reason = z.string().trim().min(1).max(500);
 const recipients = z.array(z.string().trim().email().max(254)).max(20);
 export const PaymentBatchHandoffSettingsSchema = z
   .object({
@@ -26,16 +28,10 @@ export const PaymentBatchHandoffSettingsSchema = z
   });
 export const PaymentBatchHandoffDecisionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("SUBMIT"), version }).strict(),
-  z.object({ action: z.literal("APPROVE"), version }).strict(),
-  z
-    .object({ action: z.literal("REJECT"), version, reason: z.string().trim().min(1).max(500) })
-    .strict(),
-  z
-    .object({ action: z.literal("RETURN"), version, reason: z.string().trim().min(1).max(500) })
-    .strict(),
-  z
-    .object({ action: z.literal("WITHDRAW"), version, reason: z.string().trim().min(1).max(500) })
-    .strict(),
+  z.object({ action: z.literal("APPROVE"), version, reviewId }).strict(),
+  z.object({ action: z.literal("REJECT"), version, reviewId, reason }).strict(),
+  z.object({ action: z.literal("RETURN"), version, reviewId, reason }).strict(),
+  z.object({ action: z.literal("WITHDRAW"), version, reviewId, reason }).strict(),
 ]);
 export const PaymentBatchHandoffConfirmSchema = z
   .object({

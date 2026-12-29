@@ -179,8 +179,10 @@ export class PaymentBatchHandoffService {
       ),
       canPreview: Boolean(
         current &&
+        batch.lines.every(({ state }) => state === "READY") &&
         review?.status === "APPROVED" &&
         review.routeRevision === routeRevision &&
+        reviewer === review.decisionBy &&
         config?.senderIds.includes(actor.userId)
       ),
     };
@@ -196,9 +198,10 @@ export class PaymentBatchHandoffService {
       const now = new Date().toISOString();
       let decision: PaymentBatchHandoffReview;
       if (input.action === "WITHDRAW") {
-        const batch = await this.batches.get(id, actor);
-        if (batch.manifest.version !== input.version || !review)
+        const batch = await this.batches.get(id, actor, tx);
+        if (batch.manifest.version !== input.version || !review || review.id !== input.reviewId) {
           throw new ConflictError("The review changed.");
+        }
         if (
           review.status === "WITHDRAWN" &&
           review.decisionBy === actor.userId &&
@@ -265,14 +268,19 @@ export class PaymentBatchHandoffService {
           const statuses = { APPROVE: "APPROVED", RETURN: "RETURNED", REJECT: "REJECTED" } as const;
           const status = statuses[input.action];
           const reason = input.action === "APPROVE" ? null : input.reason;
+          if (!review || review.id !== input.reviewId) {
+            throw new ConflictError(
+              "The review changed. Open the current request before deciding."
+            );
+          }
           if (
-            review?.status === status &&
+            review.status === status &&
             review.decisionBy === actor.userId &&
             review.reason === reason &&
             review.routeRevision === routeRevision
           )
             return;
-          if (!review || review.status !== "PENDING" || review.routeRevision !== routeRevision)
+          if (review.status !== "PENDING" || review.routeRevision !== routeRevision)
             throw new ConflictError(
               "The request or reviewer assignment changed. Submit the current batch for review again."
             );
@@ -541,8 +549,10 @@ export class PaymentBatchHandoffService {
       try {
         const actor = { tenantId: scope.tenantId, workspaceId: scope.workspaceId, userId };
         await this.access.execute(actor, tx);
-        await this.batches.get(batchId, actor);
-        return userId;
+        const batch = await this.batches.get(batchId, actor, tx);
+        if (this.canReadSources(batch)) {
+          return userId;
+        }
       } catch (error) {
         if (
           !(
@@ -569,8 +579,10 @@ export class PaymentBatchHandoffService {
       const recipient = { tenantId: actor.tenantId, workspaceId: actor.workspaceId, userId };
       try {
         await this.access.execute(recipient, tx);
-        await this.batches.get(batchId, recipient);
-        recipientUserIds.push(userId);
+        const batch = await this.batches.get(batchId, recipient, tx);
+        if (this.canReadSources(batch)) {
+          recipientUserIds.push(userId);
+        }
       } catch (error) {
         if (
           !(
@@ -599,7 +611,7 @@ export class PaymentBatchHandoffService {
         module: "finance",
         entityType: "PaymentBatch",
         entityId: batchId,
-        url: `/finance/payment-batches/${batchId}/handoff`,
+        url: `/finance/payment-batches/${batchId}/handoff?version=${decision.version}`,
       },
       dedupeKey: `finance.payment-request.approved:${decision.id}`,
       createdAt: decision.decidedAt ?? new Date().toISOString(),
@@ -618,6 +630,13 @@ export class PaymentBatchHandoffService {
 
   private routeRevision(config: PaymentBatchHandoffSettings) {
     return paymentSourceRevision([config.reviewerId, config.alternateId]);
+  }
+
+  private canReadSources(batch: PaymentBatchDetail) {
+    return (
+      batch.lines.length > 0 &&
+      batch.lines.every(({ holdReason }) => holdReason !== "SOURCE_UNAVAILABLE")
+    );
   }
 
   private async requireSettings(scope: HandoffScope, tx: TransactionContext) {

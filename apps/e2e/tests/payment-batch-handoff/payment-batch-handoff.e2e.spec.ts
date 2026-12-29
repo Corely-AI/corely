@@ -4,6 +4,8 @@ import type { PaymentBatchHandoffDelivery, PaymentBatchHandoffReview } from "@co
 
 const id = "00000000-0000-4000-8000-000000000001";
 const documentId = "00000000-0000-4000-8000-000000000002";
+const resubmittedId = "00000000-0000-4000-8000-000000000003";
+const refreshedId = "00000000-0000-4000-8000-000000000004";
 const source = { kind: "BILL", id: documentId };
 const revision = "a".repeat(64);
 const date = "2026-12-29T10:00:00.000Z";
@@ -30,6 +32,8 @@ test("returns a request and previews a corrected approval before confirming deli
     routeRevision: revision,
   };
   let delivery: PaymentBatchHandoffDelivery | null = null;
+  let staleApproval = false;
+  let manifestVersion = 1;
   const view = () => ({
     review,
     delivery,
@@ -47,7 +51,7 @@ test("returns a request and previews a corrected approval before confirming deli
         json: {
           manifest: {
             id,
-            version: 1,
+            version: manifestVersion,
             status: "DRAFT",
             sourceKinds: ["BILL"],
             createdBy: "user-b",
@@ -78,14 +82,27 @@ test("returns a request and previews a corrected approval before confirming deli
   );
   await context.route(
     (url) => url.pathname === api,
-    (entry) => entry.fulfill({ json: view() })
+    (entry) => {
+      const version = new URL(entry.request().url()).searchParams.get("version");
+      if (manifestVersion === 2) {
+        return entry.fulfill({
+          json:
+            version === "1"
+              ? { ...view(), canPreview: false, canConfigure: true }
+              : { ...view(), review: null, delivery: null, canSubmit: true, canPreview: false },
+        });
+      }
+      return entry.fulfill({ json: view() });
+    }
   );
   await context.route(
     (url) => url.pathname === `${api}/decision`,
     (entry) => {
       const input = entry.request().postDataJSON();
+      expect(input.version).toBe(1);
       switch (input.action) {
         case "RETURN":
+          expect(input.reviewId).toBe(id);
           review = {
             ...review,
             status: "RETURNED",
@@ -95,8 +112,10 @@ test("returns a request and previews a corrected approval before confirming deli
           };
           break;
         case "SUBMIT":
+          expect(input.reviewId).toBeUndefined();
           review = {
             ...review,
+            id: resubmittedId,
             status: "PENDING",
             decisionBy: null,
             reason: null,
@@ -104,6 +123,16 @@ test("returns a request and previews a corrected approval before confirming deli
           };
           break;
         case "APPROVE":
+          if (!staleApproval) {
+            staleApproval = true;
+            expect(input.reviewId).toBe(resubmittedId);
+            review = { ...review, id: refreshedId };
+            return entry.fulfill({
+              status: 409,
+              json: { message: "The review changed. Open the current request before deciding." },
+            });
+          }
+          expect(input.reviewId).toBe(refreshedId);
           review = { ...review, status: "APPROVED", decisionBy: "user-a", decidedAt: date };
           break;
       }
@@ -161,6 +190,10 @@ test("returns a request and previews a corrected approval before confirming deli
   await page.screenshot({ path: info.outputPath("returned-desktop.png"), fullPage: true });
   await page.getByRole("button", { name: "Request approval" }).click();
   await page.getByRole("button", { name: "Approve request" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "The review changed" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pending approval" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("stale-review-desktop.png"), fullPage: true });
+  await page.getByRole("button", { name: "Approve request" }).click();
   await expect(page.getByRole("heading", { name: "Approved", exact: true })).toBeVisible();
   await expect(page.getByText("Payment request available in Corely.")).toBeVisible();
   await page.getByRole("button", { name: "Preview handoff" }).click();
@@ -179,4 +212,26 @@ test("returns a request and previews a corrected approval before confirming deli
   expect(sends).toBe(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: info.outputPath("delivered-phone.png"), fullPage: true });
+
+  manifestVersion = 2;
+  const pinnedRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === api && url.searchParams.get("version") === "1";
+  });
+  await page.goto(`${route}?version=1`);
+  await pinnedRequest;
+  await expect(page.getByRole("heading", { name: "Approved", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Review version")).toHaveValue("1");
+  for (const action of [
+    "Approve request",
+    "Preview handoff",
+    "Configure handoff",
+    "Request approval",
+  ]) {
+    await expect(page.getByRole("button", { name: action })).toHaveCount(0);
+  }
+  await page.screenshot({ path: info.outputPath("historical-review-phone.png"), fullPage: true });
+  await page.goto(route);
+  await expect(page.getByRole("heading", { name: "Awaiting submission" })).toBeVisible();
+  await expect(page.getByLabel("Review version")).toHaveValue("2");
 });

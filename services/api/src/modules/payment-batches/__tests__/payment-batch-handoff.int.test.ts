@@ -156,22 +156,35 @@ describe.skipIf(!database)("payment request approval and handoff on disposable P
     return { current, id, dispatcher, find, outbox };
   }
 
+  async function submit(dispatcher: PaymentBatchHandoffService, id: string, version: number) {
+    const { review } = await dispatcher.decide(buyer, id, { action: "SUBMIT", version });
+    if (!review) {
+      throw new Error("Review fixture was not created");
+    }
+    return review.id;
+  }
+
   it("revalidates approval, preview recipients, and required evidence and delivers a confirmed version once", async () => {
     const { dispatcher, current, id, find, outbox } = fixture();
     await expect(dispatcher.configure(buyer, defaults)).rejects.toBeInstanceOf(ForbiddenException);
     await dispatcher.configure(manager, defaults);
     await expect(dispatcher.view(stranger, id)).rejects.toBeInstanceOf(ForbiddenError);
-    await dispatcher.decide(buyer, id, { action: "SUBMIT", version: 1 });
+    const oldReviewId = await submit(dispatcher, id, 1);
     await expect(
-      dispatcher.decide(buyer, id, { action: "APPROVE", version: 1 })
+      dispatcher.decide(buyer, id, { action: "APPROVE", version: 1, reviewId: oldReviewId })
     ).rejects.toBeInstanceOf(ForbiddenError);
     await dispatcher.decide(reviewer, id, {
       action: "RETURN",
       version: 1,
+      reviewId: oldReviewId,
       reason: "Check the available evidence",
     });
-    await dispatcher.decide(buyer, id, { action: "SUBMIT", version: 1 });
-    await dispatcher.decide(reviewer, id, { action: "APPROVE", version: 1 });
+    const reviewId = await submit(dispatcher, id, 1);
+    const approval = { action: "APPROVE", version: 1, reviewId } as const;
+    await expect(
+      dispatcher.decide(reviewer, id, { ...approval, reviewId: oldReviewId })
+    ).rejects.toBeInstanceOf(ConflictError);
+    await dispatcher.decide(reviewer, id, approval);
     const original = await dispatcher.preview(buyer, id, 1);
     expect(original.body).toContain("VND 12000");
     expect(original.body).not.toContain("Synthetic Supplier");
@@ -221,10 +234,11 @@ describe.skipIf(!database)("payment request approval and handoff on disposable P
   it("notifies Finance in Corely with email disabled and keeps rejected versions closed", async () => {
     const { dispatcher, current, id, outbox } = fixture();
     await dispatcher.configure(manager, { ...defaults, recipients: [], sendingEnabled: false });
-    await dispatcher.decide(buyer, id, { action: "SUBMIT", version: 1 });
+    const rejectedReviewId = await submit(dispatcher, id, 1);
     await dispatcher.decide(reviewer, id, {
       action: "REJECT",
       version: 1,
+      reviewId: rejectedReviewId,
       reason: "Replace the disputed source",
     });
     await expect(
@@ -232,9 +246,10 @@ describe.skipIf(!database)("payment request approval and handoff on disposable P
     ).rejects.toBeInstanceOf(ConflictError);
     expect(outbox.enqueue).not.toHaveBeenCalled();
     current.manifest.version = 2;
-    await dispatcher.decide(buyer, id, { action: "SUBMIT", version: 2 });
-    await dispatcher.decide(reviewer, id, { action: "APPROVE", version: 2 });
-    await dispatcher.decide(reviewer, id, { action: "APPROVE", version: 2 });
+    const reviewId = await submit(dispatcher, id, 2);
+    const approval = { action: "APPROVE", version: 2, reviewId } as const;
+    await dispatcher.decide(reviewer, id, approval);
+    await dispatcher.decide(reviewer, id, approval);
     const preview = await dispatcher.preview(buyer, id, 2);
     expect(preview).toMatchObject({ recipients: [], canSend: false });
     expect((await dispatcher.view(buyer, id, 2)).review?.status).toBe("APPROVED");
@@ -244,7 +259,9 @@ describe.skipIf(!database)("payment request approval and handoff on disposable P
         eventType: NOTIFICATION_EVENTS.INTENT,
         payload: expect.objectContaining({
           recipientUserIds: [buyer.userId],
-          resource: expect.objectContaining({ url: `/finance/payment-batches/${id}/handoff` }),
+          resource: expect.objectContaining({
+            url: `/finance/payment-batches/${id}/handoff?version=2`,
+          }),
         }),
       }),
       expect.anything()
@@ -254,8 +271,8 @@ describe.skipIf(!database)("payment request approval and handoff on disposable P
   it("prevents resend after a timeout and reconciles a stranded dispatch without external I/O", async () => {
     const { dispatcher, id } = fixture();
     await dispatcher.configure(manager, defaults);
-    await dispatcher.decide(buyer, id, { action: "SUBMIT", version: 1 });
-    await dispatcher.decide(reviewer, id, { action: "APPROVE", version: 1 });
+    const reviewId = await submit(dispatcher, id, 1);
+    await dispatcher.decide(reviewer, id, { action: "APPROVE", version: 1, reviewId });
     let preview = await dispatcher.preview(buyer, id, 1);
     const queued = await dispatcher.send(buyer, id, 1, preview.revision, "one");
     const mail = {

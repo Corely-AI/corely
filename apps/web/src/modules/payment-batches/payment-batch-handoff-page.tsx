@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
@@ -256,7 +256,12 @@ function Handoff({ workspaceId, id }: { workspaceId: string; id: string }) {
   const cache = useQueryClient();
   const client = useMemo(() => clientFor(workspaceId, id), [workspaceId, id]);
   const [configuring, setConfiguring] = useState(false);
-  const [historical, setHistorical] = useState<number>();
+  const [params, setParams] = useSearchParams();
+  const pinned = params.get("version");
+  const historical =
+    pinned && /^[1-9][0-9]*$/.test(pinned) && Number.isSafeInteger(Number(pinned))
+      ? Number(pinned)
+      : undefined;
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const command = useRef<{ revision: string; key: string } | undefined>(undefined);
@@ -315,7 +320,7 @@ function Handoff({ workspaceId, id }: { workspaceId: string; id: string }) {
   const state = view.data;
   const review = state?.review;
   const delivery = state?.delivery;
-  const message = preview.data;
+  const message = preview.data?.version === version ? preview.data : undefined;
   const sourceLink = (kind: string, id: string) =>
     kind === "BILL"
       ? `/purchasing/vendor-bills/${encodeURIComponent(id)}`
@@ -329,9 +334,16 @@ function Handoff({ workspaceId, id }: { workspaceId: string; id: string }) {
     preview.error ??
     send.error;
   const choose = (action: PaymentBatchHandoffDecision["action"]) => {
-    if (action === "RETURN" || action === "REJECT" || action === "WITHDRAW")
-      decision.mutate({ action, version, reason });
-    else decision.mutate({ action, version });
+    if (action === "SUBMIT") {
+      decision.mutate({ action, version });
+    } else if (review?.version === version) {
+      const reviewId = review.id;
+      if (action === "APPROVE") {
+        decision.mutate({ action, version, reviewId });
+      } else {
+        decision.mutate({ action, version, reviewId, reason });
+      }
+    }
   };
   const download = () => {
     if (!message) return;
@@ -411,9 +423,13 @@ function Handoff({ workspaceId, id }: { workspaceId: string; id: string }) {
                       candidate >= 1 &&
                       candidate <= (batch.data?.manifest.version ?? 1)
                     ) {
-                      setHistorical(
-                        candidate === batch.data?.manifest.version ? undefined : candidate
-                      );
+                      const next = new URLSearchParams(params);
+                      if (candidate === batch.data?.manifest.version) {
+                        next.delete("version");
+                      } else {
+                        next.set("version", String(candidate));
+                      }
+                      setParams(next, { replace: true });
                       preview.reset();
                     }
                   }}
@@ -422,7 +438,7 @@ function Handoff({ workspaceId, id }: { workspaceId: string; id: string }) {
               {!state.configured && (
                 <p>Configure reviewers and recipients before sending a request.</p>
               )}
-              {review?.status === "APPROVED" && <p>Payment request available in Corely.</p>}
+              {state.canPreview && <p>Payment request available in Corely.</p>}
               {review?.reason && <p className="break-words">{review.reason}</p>}
               {delivery && <p role="status">{statusLabel[delivery.status]}</p>}
               {(state.canDecide || state.canWithdraw) && (
@@ -436,7 +452,7 @@ function Handoff({ workspaceId, id }: { workspaceId: string; id: string }) {
                 </Label>
               )}
               <div className="flex flex-wrap gap-2">
-                {state.canConfigure && (
+                {state.canConfigure && version === batch.data.manifest.version && (
                   <Button variant="outline" onClick={() => setConfiguring(!configuring)}>
                     Configure handoff
                   </Button>
