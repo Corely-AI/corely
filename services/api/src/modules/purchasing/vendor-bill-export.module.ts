@@ -1,3 +1,4 @@
+import { VendorBillRegisterSource } from "./application/vendor-bill-register-source";
 import { DataModule } from "@corely/data";
 import {
   AUDIT_PORT,
@@ -34,9 +35,11 @@ import { VendorBillExportStoreAdapter } from "./infrastructure/adapters/vendor-b
     PlatformModule,
     WorkspacesModule,
   ],
+  exports: [VendorBillRegisterSource],
   controllers: [VendorBillExportController],
   providers: [
     PrismaVendorBillRepository,
+    VendorBillRegisterSource,
     VendorBillExportStoreAdapter,
     {
       provide: VendorBillExportService,

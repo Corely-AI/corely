@@ -1,3 +1,4 @@
+import { ExpenseRegisterSource } from "./application/expense-register-source";
 import { SourceTaxSnapshotWriter, PrismaSourceTaxSnapshotWriter } from "../tax/public";
 import { expenseSubmissionPolicies } from "./expense-extensions";
 import { Module } from "@nestjs/common";
@@ -55,6 +56,7 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
   ],
   controllers: [ExpensesController],
   providers: [
+    ExpenseRegisterSource,
     { provide: SourceTaxSnapshotWriter, useClass: PrismaSourceTaxSnapshotWriter },
     ExpenseReceiptAccessGuard,
     ExpenseMcpUseCase,
@@ -199,6 +201,11 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
       ],
     },
   ],
-  exports: [CreateExpenseUseCase, ExpenseMcpUseCase, TransitionExpenseUseCase],
+  exports: [
+    ExpenseRegisterSource,
+    CreateExpenseUseCase,
+    ExpenseMcpUseCase,
+    TransitionExpenseUseCase,
+  ],
 })
 export class ExpensesModule {}

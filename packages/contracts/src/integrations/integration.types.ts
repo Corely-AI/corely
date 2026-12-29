@@ -7,6 +7,7 @@ export const IntegrationKindSchema = z.enum([
   "microsoft_graph_mail",
   "google_gmail",
   "resend",
+  "google_sheets",
   "clockify",
 ]);
 export type IntegrationKind = z.infer<typeof IntegrationKindSchema>;

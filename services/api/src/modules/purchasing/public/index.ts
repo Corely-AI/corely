@@ -6,3 +6,4 @@ export {
   SupplierInvoiceRequests,
 } from "../application/supplier-invoice-requests";
 export { VendorBillLinkAccess } from "../application/vendor-bill-link-access";
+export { VendorBillRegisterSource } from "../application/vendor-bill-register-source";

@@ -31,6 +31,7 @@ import {
 } from "./application/ports/mail-oauth.port";
 import { HttpMailOAuthProviderAdapter } from "./infrastructure/oauth/http-mail-oauth-provider.adapter";
 import { MailOAuthStateCodec } from "./infrastructure/oauth/mail-oauth-state.codec";
+import { GoogleSheetsConnection } from "./infrastructure/oauth/google-sheets-connection";
 import { GoogleCalendarConnection } from "./infrastructure/oauth/google-calendar-connection";
 import { GoogleCalendarMeetings } from "./infrastructure/providers/google-calendar-meetings";
 import { GoogleCalendarCallbackController } from "./adapters/http/google-calendar-callback.controller";
@@ -51,6 +52,7 @@ import { GoogleCalendarCallbackController } from "./adapters/http/google-calenda
       useExisting: PrismaIntegrationConnectionRepositoryAdapter,
     },
     IntegrationSecretsService,
+    GoogleSheetsConnection,
     GoogleCalendarConnection,
     GoogleCalendarMeetings,
     IntegrationConnectionResolverService,
@@ -94,6 +96,7 @@ import { GoogleCalendarCallbackController } from "./adapters/http/google-calenda
     },
   ],
   exports: [
+    GoogleSheetsConnection,
     GoogleCalendarConnection,
     GoogleCalendarMeetings,
     IntegrationsCashlessGatewayService,

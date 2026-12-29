@@ -1,0 +1,1 @@
+ALTER TYPE "platform"."IntegrationKind" ADD VALUE IF NOT EXISTS 'GOOGLE_SHEETS';

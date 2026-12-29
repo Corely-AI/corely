@@ -669,6 +669,78 @@
       "cms": {
         "enabled": "CMS"
       },
+      "sheetRegister": {
+        "title": "Google Sheets register",
+        "unavailable": "Google Sheets register is unavailable.",
+        "settingsError": "Could not read the register settings. Check the connection and selected headers.",
+        "account": "Connected as {{account}}",
+        "destination": "Register: {{workbook}} · {{tab}}",
+        "connected": "Google Sheets connected.",
+        "consentFailed": "Google consent was not completed. Start again from this workspace.",
+        "disconnected": "Google Sheets disconnected. The register history is still available.",
+        "connect": "Connect Google Sheets",
+        "reconnect": "Reconnect Google Sheets",
+        "disconnect": "Disconnect",
+        "workbookId": "Spreadsheet ID",
+        "loadTabs": "Load tabs",
+        "choose": "Choose spreadsheet",
+        "tab": "Tab",
+        "headerRow": "Header row",
+        "loadHeaders": "Load columns",
+        "unmapped": "Choose a column",
+        "saveMapping": "Save mapping",
+        "saved": "Register mapping saved.",
+        "openSettings": "Manage the register in workspace settings",
+        "openSheet": "Open in Google Sheets",
+        "previewError": "The register changed or could not be read. Check the connection and mapping, then preview again.",
+        "refresh": "Refresh register preview",
+        "preview": "Preview register export",
+        "matchCandidates": "Possible matches ({{count}})",
+        "row": "Row {{row}}",
+        "confirmMatch": "Link selected row",
+        "confirmCorrection": "Publish separate correction",
+        "confirmPublish": "Publish new row",
+        "fields": {
+          "type": "Document type",
+          "category": "Category",
+          "reference": "Reference",
+          "received": "Received date",
+          "amount": "Amount",
+          "currency": "Currency",
+          "status": "Status",
+          "link": "Document link (optional)"
+        },
+        "statusLabels": {
+          "approved": "Label for approved",
+          "posted": "Label for posted",
+          "paid": "Label for paid"
+        },
+        "outcome": {
+          "pending": "Pending",
+          "published": "Published",
+          "matched": "Matched",
+          "failed": "Failed",
+          "missing": "Missing",
+          "conflict": "Conflict"
+        },
+        "state": {
+          "append": "Corely will insert a row below the header.",
+          "match": "Confirm the row to link. Its existing cells will be preserved.",
+          "published": "This revision is already in the register.",
+          "corrected": "The source changed. Publish a separate correction to keep the original row.",
+          "missing": "The linked row is missing. Restore it in Sheets and refresh the preview.",
+          "conflict": "The register contains edited or duplicate data. Review the rows in Sheets and refresh the preview."
+        },
+        "errors": {
+          "configuration": "Validate the current header row and column mapping.",
+          "protected": "The target cells are protected. Choose a writable register range.",
+          "reconnect": "Reconnect Google Sheets to continue.",
+          "conflict": "Review the register and preview this record again.",
+          "workbook-unavailable": "The workbook is missing or access was removed.",
+          "provider-unavailable": "Google Sheets could not finish. Preview the export to retry.",
+          "source-unavailable": "The reviewed source is no longer available."
+        }
+      },
       "expenses": {
         "enabled": "Expenses"
       },

@@ -5,6 +5,7 @@ import type { ExpenseClaim } from "@corely/contracts";
 import { Button, Card, CardContent, CardHeader, CardTitle, LoadingSkeleton } from "@corely/ui";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
+import { SheetRegisterPanel } from "@corely/web-features/modules/sheets-register";
 import { ClaimEditor } from "./claim-editor";
 import { ClaimReimbursement } from "./claim-reimbursement";
 import { ClaimDecision, ClaimOutcome } from "./claim-review";
@@ -169,6 +170,12 @@ export function ClaimPage() {
               {...{ client, claim, copy, locale, commands }}
               bookkeeping={claim.bookkeeping}
               onChanged={changed}
+            />
+          )}
+          {claim && (
+            <SheetRegisterPanel
+              source={{ kind: "expense-claim", id: claim.id }}
+              approved={claim.status === "APPROVED"}
             />
           )}
           {claim && <ClaimHistory {...{ client, claim, copy, locale, commands }} />}

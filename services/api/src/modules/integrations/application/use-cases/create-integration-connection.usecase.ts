@@ -28,7 +28,7 @@ import { PlatformMailCredentialsService } from "../../infrastructure/providers/p
  * Kinds written only through their owning module's use case (with that module's permissions and
  * audit). Clockify connections belong to Time sources.
  */
-export const OWNED_KINDS: ReadonlySet<string> = new Set(["clockify"]);
+export const OWNED_KINDS: ReadonlySet<string> = new Set(["clockify", "google_sheets"]);
 
 @RequireTenant()
 @Injectable()

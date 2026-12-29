@@ -31,6 +31,7 @@ import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
 import { VendorBillPrint } from "../components/vendor-bill-print";
 import { SubmittedSupplierInvoice } from "../components/submitted-supplier-invoice";
+import { SheetRegisterPanel } from "@corely/web-features/modules/sheets-register";
 import { VendorBillReviewCard } from "../components/vendor-bill-review-card";
 import { VendorBillSuggestionsCard } from "../components/vendor-bill-suggestions-card";
 import {
@@ -585,6 +586,10 @@ export default function VendorBillDetailPage() {
               }}
             />
           )}
+          <SheetRegisterPanel
+            source={{ kind: "vendor-bill", id: data.id }}
+            approved={["APPROVED", "POSTED", "PARTIALLY_PAID", "PAID"].includes(data.status)}
+          />
           <VendorBillSettlement
             bill={data}
             canReadJournal={hasPermission(permissions, "accounting.ledger.read")}

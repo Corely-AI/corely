@@ -656,6 +656,78 @@
       "cms": {
         "enabled": "CMS"
       },
+      "sheetRegister": {
+        "title": "Google-Sheets-Register",
+        "unavailable": "Das Google-Sheets-Register ist nicht verfügbar.",
+        "settingsError": "Die Registereinstellungen konnten nicht gelesen werden. Prüfe Verbindung und Spaltenüberschriften.",
+        "account": "Verbunden als {{account}}",
+        "destination": "Register: {{workbook}} · {{tab}}",
+        "connected": "Google Sheets verbunden.",
+        "consentFailed": "Die Google-Freigabe wurde nicht abgeschlossen. Starte erneut in diesem Arbeitsbereich.",
+        "disconnected": "Google Sheets getrennt. Der Registerverlauf bleibt verfügbar.",
+        "connect": "Google Sheets verbinden",
+        "reconnect": "Google Sheets erneut verbinden",
+        "disconnect": "Trennen",
+        "workbookId": "Tabellen-ID",
+        "loadTabs": "Tabellenblätter laden",
+        "choose": "Tabelle auswählen",
+        "tab": "Tabellenblatt",
+        "headerRow": "Kopfzeile",
+        "loadHeaders": "Spalten laden",
+        "unmapped": "Spalte auswählen",
+        "saveMapping": "Zuordnung speichern",
+        "saved": "Registerzuordnung gespeichert.",
+        "openSettings": "Register in den Arbeitsbereichseinstellungen verwalten",
+        "openSheet": "In Google Sheets öffnen",
+        "previewError": "Das Register hat sich geändert oder konnte nicht gelesen werden. Prüfe Verbindung und Zuordnung und lade die Vorschau neu.",
+        "refresh": "Registervorschau aktualisieren",
+        "preview": "Registerexport ansehen",
+        "matchCandidates": "Mögliche Treffer ({{count}})",
+        "row": "Zeile {{row}}",
+        "confirmMatch": "Ausgewählte Zeile verknüpfen",
+        "confirmCorrection": "Separate Korrektur veröffentlichen",
+        "confirmPublish": "Neue Zeile veröffentlichen",
+        "fields": {
+          "type": "Belegart",
+          "category": "Kategorie",
+          "reference": "Referenz",
+          "received": "Eingangsdatum",
+          "amount": "Betrag",
+          "currency": "Währung",
+          "status": "Status",
+          "link": "Beleglink (optional)"
+        },
+        "statusLabels": {
+          "approved": "Bezeichnung für genehmigt",
+          "posted": "Bezeichnung für gebucht",
+          "paid": "Bezeichnung für bezahlt"
+        },
+        "outcome": {
+          "pending": "Ausstehend",
+          "published": "Veröffentlicht",
+          "matched": "Verknüpft",
+          "failed": "Fehlgeschlagen",
+          "missing": "Fehlt",
+          "conflict": "Konflikt"
+        },
+        "state": {
+          "append": "Corely fügt eine Zeile unterhalb der Kopfzeile ein.",
+          "match": "Bestätige die Zeile. Vorhandene Zellen bleiben erhalten.",
+          "published": "Diese Version ist bereits im Register.",
+          "corrected": "Die Quelle wurde geändert. Veröffentliche eine separate Korrektur.",
+          "missing": "Die verknüpfte Zeile fehlt. Stelle sie in Sheets wieder her und aktualisiere die Vorschau.",
+          "conflict": "Das Register enthält bearbeitete oder doppelte Daten. Prüfe die Zeilen in Sheets und aktualisiere die Vorschau."
+        },
+        "errors": {
+          "configuration": "Prüfe die aktuelle Kopfzeile und Spaltenzuordnung.",
+          "protected": "Die Zielzellen sind geschützt. Wähle einen beschreibbaren Bereich.",
+          "reconnect": "Verbinde Google Sheets erneut.",
+          "conflict": "Prüfe das Register und lade die Vorschau erneut.",
+          "workbook-unavailable": "Die Tabelle fehlt oder der Zugriff wurde entzogen.",
+          "provider-unavailable": "Google Sheets konnte den Vorgang nicht abschließen. Lade die Exportvorschau erneut.",
+          "source-unavailable": "Die geprüfte Quelle ist nicht mehr verfügbar."
+        }
+      },
       "expenses": {
         "enabled": "Ausgaben"
       },

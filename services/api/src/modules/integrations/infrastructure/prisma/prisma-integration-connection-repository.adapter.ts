@@ -233,7 +233,14 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
 
   private toPrismaKind(
     kind: IntegrationKind
-  ): "SUMUP" | "ADYEN" | "MICROSOFT_GRAPH_MAIL" | "GOOGLE_GMAIL" | "RESEND" | "CLOCKIFY" {
+  ):
+    | "SUMUP"
+    | "ADYEN"
+    | "MICROSOFT_GRAPH_MAIL"
+    | "GOOGLE_GMAIL"
+    | "RESEND"
+    | "CLOCKIFY"
+    | "GOOGLE_SHEETS" {
     switch (kind) {
       case "sumup":
         return "SUMUP";
@@ -245,6 +252,8 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
         return "GOOGLE_GMAIL";
       case "resend":
         return "RESEND";
+      case "google_sheets":
+        return "GOOGLE_SHEETS";
       case "clockify":
         return "CLOCKIFY";
     }
@@ -260,6 +269,8 @@ export class PrismaIntegrationConnectionRepositoryAdapter implements Integration
         return "microsoft_graph_mail";
       case "RESEND":
         return "resend";
+      case "GOOGLE_SHEETS":
+        return "google_sheets";
       case "CLOCKIFY":
         return "clockify";
       default:

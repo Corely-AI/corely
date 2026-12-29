@@ -1,3 +1,4 @@
+import { ClaimRegisterSource } from "./application/claims/claim-register-source";
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { KernelModule } from "../../shared/kernel/kernel.module";
@@ -40,12 +41,14 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     ApprovalPoliciesModule,
     PlatformCustomAttributesModule,
   ],
+  exports: [ClaimRegisterSource],
   controllers: [
     ExpenseClaimBookkeepingController,
     ExpenseClaimSuggestionsController,
     ExpenseClaimsController,
   ],
   providers: [
+    ClaimRegisterSource,
     ClaimAccessService,
     ClaimAllocationService,
     ClaimCommandsService,

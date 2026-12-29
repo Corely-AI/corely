@@ -1,3 +1,6 @@
+import { GoogleSheetsRegisterModule } from "../../../../integrations/google-sheets-register.module";
+import { GoogleSheetsRegisterService } from "../../../../integrations/application/google-sheets-register.service";
+import { sheetRegisterHandler } from "./sheet-register.handler";
 import { CrmFollowUpTriggerService } from "../../../../crm";
 import { createCrmOperationalHandlers } from "../crm/crm-operational.handlers";
 import { CrmMeetingChangedHandler } from "../crm/crm-meeting.handlers";
@@ -135,6 +138,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
 @Module({
   imports: [
     CrmModule,
+    GoogleSheetsRegisterModule,
     CrmMailModule,
     IdentityModule,
     KernelModule,
@@ -292,7 +296,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         publishNotification: PublishNotificationUseCase,
         crmMailboxSync: SyncCrmMailboxUseCase,
         bookingMeetings: BookingMeetings,
-        coachingMeetingReady: CoachingMeetingReadyHandler
+        coachingMeetingReady: CoachingMeetingReadyHandler,
+        sheetRegister: GoogleSheetsRegisterService
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -306,6 +311,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           ...createSsoRecordedEventHandlers(),
           ...createEmployeeTaskEventHandlers(),
           ...createExpenseClaimEventHandlers(),
+          sheetRegisterHandler(sheetRegister),
           ...createIdentityMergeHandlers(),
           ...createCrmImportRecordedHandlers(),
           crmImportBatch,
@@ -418,6 +424,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         SyncCrmMailboxUseCase,
         BookingMeetings,
         CoachingMeetingReadyHandler,
+        GoogleSheetsRegisterService,
       ],
     },
   ],

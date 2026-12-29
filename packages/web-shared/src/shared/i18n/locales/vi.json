@@ -657,6 +657,78 @@
       "cms": {
         "enabled": "CMS"
       },
+      "sheetRegister": {
+        "title": "Sổ đăng ký Google Sheets",
+        "unavailable": "Sổ đăng ký Google Sheets không khả dụng.",
+        "settingsError": "Không đọc được cài đặt sổ đăng ký. Hãy kiểm tra kết nối và tiêu đề đã chọn.",
+        "account": "Đã kết nối với {{account}}",
+        "destination": "Sổ đăng ký: {{workbook}} · {{tab}}",
+        "connected": "Đã kết nối Google Sheets.",
+        "consentFailed": "Chưa hoàn tất cấp quyền Google. Hãy bắt đầu lại từ không gian làm việc này.",
+        "disconnected": "Đã ngắt kết nối Google Sheets. Lịch sử sổ đăng ký vẫn có sẵn.",
+        "connect": "Kết nối Google Sheets",
+        "reconnect": "Kết nối lại Google Sheets",
+        "disconnect": "Ngắt kết nối",
+        "workbookId": "ID bảng tính",
+        "loadTabs": "Tải trang tính",
+        "choose": "Chọn bảng tính",
+        "tab": "Trang tính",
+        "headerRow": "Hàng tiêu đề",
+        "loadHeaders": "Tải cột",
+        "unmapped": "Chọn một cột",
+        "saveMapping": "Lưu ánh xạ",
+        "saved": "Đã lưu ánh xạ sổ đăng ký.",
+        "openSettings": "Quản lý sổ đăng ký trong cài đặt không gian làm việc",
+        "openSheet": "Mở trong Google Sheets",
+        "previewError": "Sổ đăng ký đã thay đổi hoặc không đọc được. Hãy kiểm tra kết nối và ánh xạ rồi xem trước lại.",
+        "refresh": "Làm mới bản xem trước",
+        "preview": "Xem trước bản xuất",
+        "matchCandidates": "Kết quả có thể khớp ({{count}})",
+        "row": "Hàng {{row}}",
+        "confirmMatch": "Liên kết hàng đã chọn",
+        "confirmCorrection": "Xuất bản bản sửa riêng",
+        "confirmPublish": "Xuất bản hàng mới",
+        "fields": {
+          "type": "Loại chứng từ",
+          "category": "Danh mục",
+          "reference": "Mã tham chiếu",
+          "received": "Ngày nhận",
+          "amount": "Số tiền",
+          "currency": "Tiền tệ",
+          "status": "Trạng thái",
+          "link": "Liên kết chứng từ (tùy chọn)"
+        },
+        "statusLabels": {
+          "approved": "Nhãn đã duyệt",
+          "posted": "Nhãn đã ghi sổ",
+          "paid": "Nhãn đã thanh toán"
+        },
+        "outcome": {
+          "pending": "Đang chờ",
+          "published": "Đã xuất bản",
+          "matched": "Đã khớp",
+          "failed": "Thất bại",
+          "missing": "Thiếu",
+          "conflict": "Xung đột"
+        },
+        "state": {
+          "append": "Corely sẽ chèn một hàng dưới hàng tiêu đề.",
+          "match": "Xác nhận hàng cần liên kết. Các ô hiện có sẽ được giữ nguyên.",
+          "published": "Phiên bản này đã có trong sổ đăng ký.",
+          "corrected": "Nguồn đã thay đổi. Hãy xuất bản bản sửa riêng để giữ hàng gốc.",
+          "missing": "Thiếu hàng đã liên kết. Hãy khôi phục trong Sheets và làm mới bản xem trước.",
+          "conflict": "Sổ đăng ký chứa dữ liệu đã sửa hoặc trùng lặp. Hãy kiểm tra các hàng trong Sheets và làm mới bản xem trước."
+        },
+        "errors": {
+          "configuration": "Kiểm tra hàng tiêu đề và ánh xạ cột hiện tại.",
+          "protected": "Các ô đích được bảo vệ. Hãy chọn phạm vi có thể ghi.",
+          "reconnect": "Kết nối lại Google Sheets để tiếp tục.",
+          "conflict": "Kiểm tra sổ đăng ký và xem trước bản ghi lại.",
+          "workbook-unavailable": "Không tìm thấy bảng tính hoặc quyền truy cập đã bị thu hồi.",
+          "provider-unavailable": "Google Sheets không thể hoàn tất. Hãy xem trước bản xuất để thử lại.",
+          "source-unavailable": "Nguồn đã duyệt không còn khả dụng."
+        }
+      },
       "expenses": {
         "enabled": "Chi phí"
       },
