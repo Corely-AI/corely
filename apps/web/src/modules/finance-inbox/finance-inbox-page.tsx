@@ -225,7 +225,7 @@ export function FinanceInboxPage() {
         <form
           key={location.search}
           onSubmit={submitFilters}
-          className="grid w-full grid-cols-2 gap-3 xl:grid-cols-[minmax(12rem,1.3fr)_repeat(4,minmax(7rem,1fr))_auto] xl:items-end"
+          className="grid w-full grid-cols-2 gap-3 xl:grid-cols-[minmax(10rem,1.3fr)_repeat(2,minmax(10rem,1.25fr))_repeat(2,minmax(7rem,1fr))_auto] xl:items-end"
         >
           <div className="col-span-2 min-w-0 space-y-1 xl:col-span-1">
             <Label htmlFor="finance-inbox-search">{t("financeInbox.search")}</Label>

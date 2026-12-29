@@ -1,3 +1,5 @@
+import { ExpiredFinanceInboxCursor } from "../../../../shared/finance-inbox/finance-inbox-source";
+import { readFinanceInboxStoragePage } from "../../../../shared/infrastructure/read-finance-inbox-storage-page";
 import {
   inboxPosition,
   type FinanceInboxCandidate,
@@ -118,41 +120,43 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
     workspaceId: string,
     { snapshotAt, after, take }: FinanceInboxSourcePage
   ): Promise<FinanceInboxCandidate[]> {
-    const anchor = after
-      ? await this.prisma.expense.findFirst({
-          where: { id: after.id, tenantId: workspaceId },
-          select: { id: true },
-        })
-      : null;
-    const items = await this.prisma.expense.findMany({
-      where: {
-        // Expense persistence uses the workspace ID as the owner key.
-        tenantId: workspaceId,
-        archivedAt: null,
-        status: { in: ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"] },
-        createdAt: {
-          lte: snapshotAt,
-          lt: after && !anchor ? new Date(after.createdAt) : undefined,
+    const items = await readFinanceInboxStoragePage(this.prisma, after, async (client) => {
+      const anchor = after
+        ? await client.expense.findFirst({
+            where: { id: after.id, tenantId: workspaceId },
+            select: { id: true },
+          })
+        : null;
+      if (after && !anchor) {
+        throw new ExpiredFinanceInboxCursor();
+      }
+      return client.expense.findMany({
+        where: {
+          // Expense persistence uses the workspace ID as the owner key.
+          tenantId: workspaceId,
+          archivedAt: null,
+          status: { in: ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"] },
+          createdAt: { lte: snapshotAt },
+          id: anchor ? { not: anchor.id } : undefined,
         },
-        id: anchor ? { not: anchor.id } : undefined,
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      ...(anchor ? { cursor: anchor } : {}),
-      take,
-      select: {
-        id: true,
-        merchantName: true,
-        expenseDate: true,
-        createdAt: true,
-        totalAmountCents: true,
-        currency: true,
-        status: true,
-      },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        ...(anchor ? { cursor: anchor } : {}),
+        take,
+        select: {
+          id: true,
+          merchantName: true,
+          expenseDate: true,
+          createdAt: true,
+          totalAmountCents: true,
+          currency: true,
+          status: true,
+        },
+      });
     });
     const steps = {
       DRAFT: ["COMPLETE_DRAFT", "OPERATOR", "DRAFT"],
       SUBMITTED: ["REVIEW", "REVIEWER", "PENDING"],
-      APPROVED: ["RECONCILE", "FINANCE", "APPROVED"],
+      APPROVED: ["RECORD_PAYMENT", "FINANCE", "APPROVED"],
       REJECTED: ["CORRECT", "OPERATOR", "CORRECTION_REQUIRED"],
     } as const;
     return items.map((expense) => {
@@ -161,23 +165,25 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
         return { position, item: null };
       }
       const [nextAction, responsibleRole, reviewStatus] = steps[expense.status];
+      const companyPaid = isFinanceRoutedExpense(expense.id);
+      const approved = expense.status === "APPROVED";
       return {
         position,
         item: {
           source: "EXPENSE",
           id: expense.id,
-          canRouteDocument: isFinanceRoutedExpense(expense.id),
+          canRouteDocument: companyPaid,
           label: null,
           counterparty: expense.merchantName,
           date: expense.expenseDate.toISOString().slice(0, 10),
           amountMinor: expense.totalAmountCents,
           currency: expense.currency,
           amountScale: 2,
-          nextAction,
+          nextAction: approved && companyPaid ? "RECONCILE" : nextAction,
           responsibleRole,
           overdue: null,
           reviewStatus,
-          paymentStatus: null,
+          paymentStatus: approved && !companyPaid ? "OUTSTANDING" : null,
           filingStatus: null,
         },
       };

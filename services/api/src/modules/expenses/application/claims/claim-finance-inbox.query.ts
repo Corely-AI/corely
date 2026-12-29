@@ -5,6 +5,7 @@ import {
   inboxPosition,
   type FinanceInboxSourcePage,
 } from "../../../../shared/finance-inbox/finance-inbox-source";
+import { hasPendingExport } from "../../domain/claims/claim-export";
 import { EXPENSE_CLAIM_PERMISSIONS } from "../../expenses.permissions";
 import type { ClaimFinanceInboxReader } from "../../public/finance-inbox-readers";
 import { ClaimAccessService } from "./claim-access.service";
@@ -60,7 +61,12 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
         const paymentStatus = summary.reimbursementState
           ? paymentStates[summary.reimbursementState]
           : null;
-        const steps = claimSteps(summary.status, own, paymentStatus, summary.exportState);
+        const steps = claimSteps(
+          summary.status,
+          own,
+          paymentStatus,
+          Boolean(summary.exportState && hasPendingExport(claim))
+        );
         if (!steps) {
           return { position, item: null };
         }
@@ -92,7 +98,7 @@ function claimSteps(
   status: ReturnType<typeof summarizeClaim>["status"],
   own: boolean,
   payment: FinanceInboxItem["paymentStatus"],
-  filing: FinanceInboxItem["filingStatus"]
+  pendingExport: boolean
 ):
   | [
       FinanceInboxItem["nextAction"],
@@ -115,7 +121,7 @@ function claimSteps(
   if (status === "APPROVED" && (payment === "OUTSTANDING" || payment === "PARTIAL")) {
     return ["RECORD_PAYMENT", "FINANCE", "APPROVED"];
   }
-  if (filing === "NOT_EXPORTED" || filing === "CHANGED") {
+  if (pendingExport) {
     return ["EXPORT", "FINANCE", status === "APPROVED" ? "APPROVED" : "CORRECTION_REQUIRED"];
   }
   return null;

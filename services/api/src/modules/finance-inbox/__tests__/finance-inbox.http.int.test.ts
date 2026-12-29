@@ -210,15 +210,15 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       data: {
         tenantId: expenses.workspaceId,
         merchantName: "Workspace stationery",
-        currency: "EUR",
-        status: "SUBMITTED",
+        currency: "eur",
+        status: "APPROVED",
         expenseDate: createdAt,
         totalAmountCents: 900,
         createdAt,
       },
     });
     const claimId = randomUUID();
-    await prisma.extKv.create({
+    const originalClaim = await prisma.extKv.create({
       data: {
         tenantId: expenses.tenantId,
         moduleId: "expenses.claims",
@@ -327,6 +327,11 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       expect.arrayContaining([personalReceipt, claimId, expense.id])
     );
     expect(mine.items).toHaveLength(3);
+    expect(mine.items.find(({ id }) => id === expense.id)).toMatchObject({
+      currency: "EUR",
+      nextAction: "RECORD_PAYMENT",
+      paymentStatus: "OUTSTANDING",
+    });
     expect(JSON.stringify(mine)).not.toContain("Private purpose");
     expect(JSON.stringify(mine)).not.toContain("Private synthetic name");
     expect((await list(claimant, { q: "Team exception" })).items).toEqual([]);
@@ -362,5 +367,40 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
     );
     await http.get(`/expense-claims/${claimId}`).set(owner).expect(404);
     await http.get(`/expense-receipts/${personalReceipt}`).set(owner).expect(404);
+
+    const bookkeeper = await member(expenses, ["expenses.claims.bookkeeping"]);
+    const reopenedId = randomUUID();
+    await prisma.extKv.create({
+      data: {
+        tenantId: originalClaim.tenantId,
+        moduleId: originalClaim.moduleId,
+        scope: originalClaim.scope,
+        key: reopenedId,
+        createdAt,
+        value: {
+          ...JSON.parse(JSON.stringify(originalClaim.value)),
+          id: reopenedId,
+          version: 3,
+          status: "RETURNED",
+          index: { approved: true },
+          history: [
+            { action: "APPROVE", version: 2, at: createdAt.toISOString(), note: null },
+            {
+              action: "REOPEN",
+              version: 3,
+              at: createdAt.toISOString(),
+              note: "Synthetic correction",
+            },
+          ],
+        },
+      },
+    });
+    expect((await list(bookkeeper, { source: "CLAIM" })).items).toEqual([]);
+
+    await prisma.vendorBill.delete({ where: { id: mainBill.id } });
+    await http.get("/finance-inbox").set(buyer).query(cursor).expect(400);
+    expect((await list(buyer, { pageSize: 1, source: "VENDOR_BILL" })).items).toMatchObject([
+      { id: nextBill.id },
+    ]);
   });
 });

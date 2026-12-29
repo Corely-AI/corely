@@ -41,7 +41,12 @@ export const expensesAppManifest: AppManifest = {
       route: "/expenses/finance-inbox",
       icon: "Inbox",
       order: 24,
-      requiresPermissions: ["expenses.read"],
+      accessAnyOf: [
+        { permission: "expenses.read" },
+        { permission: EXPENSE_CLAIM_PERMISSIONS.submit, app: "people" },
+        { permission: EXPENSE_CLAIM_PERMISSIONS.review, app: "people" },
+        { permission: EXPENSE_CLAIM_PERMISSIONS.bookkeeping, app: "people" },
+      ],
     },
     {
       id: "expense-claims",

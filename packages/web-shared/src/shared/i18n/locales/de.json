@@ -522,7 +522,7 @@
     "unavailable": "Für diesen Arbeitsbereich oder diese Rolle nicht verfügbare Quellen: {{sources}}",
     "loading": "Finanzposteingang wird geladen",
     "denied": "Sie haben in diesem Arbeitsbereich auf keine Quellen im Finanzposteingang Zugriff.",
-    "partial": "{{sources}} konnten nicht geladen werden. Die anderen Einträge werden unten angezeigt.",
+    "partial": "Diese Quellen konnten nicht geladen werden – {{sources}}. Die anderen Einträge werden unten angezeigt.",
     "error": "Der Finanzposteingang konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
     "invalid": "Prüfen Sie den Zeitraum und die Filterwerte.",
@@ -558,7 +558,7 @@
     },
     "role": {
       "OPERATOR": "Sachbearbeitung",
-      "REVIEWER": "Prüfung",
+      "REVIEWER": "Prüfende",
       "SUBMITTER": "Antragstellende",
       "FINANCE": "Finanzen"
     },

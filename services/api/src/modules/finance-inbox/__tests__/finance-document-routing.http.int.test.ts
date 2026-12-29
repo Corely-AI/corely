@@ -410,6 +410,36 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       .expect(200);
     expect(withdrawn.body.status).toBe("WITHDRAWN");
 
+    const mobilePreview = await preview(imagePath);
+    const mobileCompany = await command(imagePath, {
+      revision: mobilePreview.revision,
+      idempotencyKey: "mobile-company",
+      payer: "COMPANY_PAID",
+      fields,
+    }).expect(201);
+    const companyExpenseId: string = mobileCompany.body.target.id;
+    await http
+      .post("/expenses/" + companyExpenseId + "/transition")
+      .set(operator)
+      .send({ to: "SUBMITTED" })
+      .expect(201);
+    await http
+      .post("/expenses/" + companyExpenseId + "/transition")
+      .set(operator)
+      .send({ to: "APPROVED" })
+      .expect(201);
+    const companyQueue = await http.get("/finance-inbox").set(operator).expect(200);
+    expect(companyQueue.body.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: companyExpenseId,
+          nextAction: "RECONCILE",
+          paymentStatus: null,
+        }),
+      ])
+    );
+    expect((await preview(imagePath)).state).toBe("CORRECTION_REQUIRED");
+
     const supplierBill = await prisma.vendorBill.create({
       data: {
         tenantId: purchases.tenantId,
