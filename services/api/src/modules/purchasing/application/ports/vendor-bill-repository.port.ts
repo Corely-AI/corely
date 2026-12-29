@@ -5,6 +5,7 @@ import type { VendorBillStatus } from "../../domain/purchasing.types";
 
 export type ListVendorBillsFilters = {
   workspaceId?: string | null;
+  ownedWorkspaceOnly?: boolean;
   status?: VendorBillStatus;
   supplierPartyId?: string;
   exactBillNumber?: string;

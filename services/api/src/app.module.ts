@@ -75,6 +75,7 @@ import { PublicWorkspacePathMiddleware, PublicWorkspaceResolver } from "./shared
 import { SurfaceGuard } from "./shared/surface";
 
 import { SignModule } from "./modules/sign/sign.module";
+import { PaymentBatchModule } from "./modules/payment-batches/public";
 @Module({
   controllers: [AppController],
   providers: [
@@ -106,6 +107,7 @@ import { SignModule } from "./modules/sign/sign.module";
     ExpensesModule,
     ExpenseReceiptEmailModule,
     ExpenseClaimsModule,
+    PaymentBatchModule,
     InvoicesModule,
     VietnameseEInvoiceModule,
     DocumentsModule,

@@ -37,6 +37,10 @@ import {
 } from "../../modules/issues";
 import { TeacherDashboardPage } from "../../modules/classes";
 import { accountingRoutes } from "./app-shell-accounting-routes";
+import {
+  PaymentBatchesPage,
+  PaymentBatchPage,
+} from "../../modules/payment-batches/payment-batches-page";
 import { expenseRoutes } from "./app-shell-expense-routes";
 import { CmsPostsPage, CmsPostEditorPage, CmsCommentsPage } from "../../modules/cms";
 import {
@@ -310,6 +314,22 @@ export const appShellRoutes = (
       <Route path="/issues/new" element={<NewIssuePage />} />
       <Route path="/issues/:id" element={<IssueDetailPage />} />
       {expenseRoutes}
+      <Route
+        path="/finance/payment-batches"
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <PaymentBatchesPage />
+          </RequireSurface>
+        }
+      />
+      <Route
+        path="/finance/payment-batches/:id"
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <PaymentBatchPage />
+          </RequireSurface>
+        }
+      />
       <Route
         path="/cash/*"
         element={

@@ -117,14 +117,20 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
   }
 
   transaction<T>(scope: ClaimScope, work: (tx: TransactionContext) => Promise<T>) {
-    const lock = JSON.stringify([moduleId, scope.tenantId, scope.workspaceId]);
     return this.prisma.$transaction(
       async (client) => {
-        await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
-        return work(client as unknown as TransactionContext);
+        const tx = client as unknown as TransactionContext;
+        await this.lockScope(scope, tx);
+        return work(tx);
       },
       { timeout: 15000 }
     );
+  }
+
+  async lockScope(scope: ClaimScope, tx: TransactionContext) {
+    const lock = JSON.stringify([moduleId, scope.tenantId, scope.workspaceId]);
+    await getPrismaClient(this.prisma, tx)
+      .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
   }
 
   async get(scope: ClaimScope, id: string, tx?: TransactionContext) {
@@ -164,6 +170,9 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
     }
     if (status) {
       conditions.push(field("status", status));
+    }
+    if (filter.excludeClaimant) {
+      conditions.push({ NOT: field("claimantUserId", filter.excludeClaimant) });
     }
     const where: Prisma.ExtKvWhereInput = { tenantId, moduleId, scope: kvScope, AND: conditions };
     const [rows, total] = await Promise.all([

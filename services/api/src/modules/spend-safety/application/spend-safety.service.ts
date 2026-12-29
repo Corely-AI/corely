@@ -107,14 +107,23 @@ export class SpendSafetyService {
     });
   }
 
-  async assertClear(
+  async inspectLocked(
     source: SpendSourceRef,
     scope: SpendScope,
     tx: TransactionContext,
     supplied?: SpendFacts
   ) {
     await this.decisions.lock(scope, tx);
-    const status = await this.inspect(source, scope, tx, supplied);
+    return this.inspect(source, scope, tx, supplied);
+  }
+
+  async assertClear(
+    source: SpendSourceRef,
+    scope: SpendScope,
+    tx: TransactionContext,
+    supplied?: SpendFacts
+  ) {
+    const status = await this.inspectLocked(source, scope, tx, supplied);
     if (status.status === "HELD") {
       throw new ConflictError("Resolve the spend hold before proceeding.");
     }

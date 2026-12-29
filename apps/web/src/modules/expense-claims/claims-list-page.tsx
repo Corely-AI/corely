@@ -1,3 +1,4 @@
+import { usePaymentBatchCopy } from "@/modules/payment-batches";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
@@ -34,6 +35,7 @@ function pageCopy(view: ClaimView, copy: ClaimsCopy) {
 /** "My claims" for employees, the queue of a reviewer and the open work of a bookkeeper. */
 export function ClaimsListPage({ view = "own" }: { view?: ClaimView }) {
   const { copy, locale } = useClaimsCopy();
+  const { copy: batches } = usePaymentBatchCopy();
   const { client, loading, queryKey } = useClaimsScope();
   const navigate = useNavigate();
   const review = view === "review";
@@ -77,9 +79,14 @@ export function ClaimsListPage({ view = "own" }: { view?: ClaimView }) {
       primaryAction={
         bookkeeping ? (
           data && (
-            <Button variant="outline" asChild>
-              <Link to="/expenses/claims/exports">{copy.exports}</Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" asChild>
+                <Link to="/finance/payment-batches?source=CLAIM">{batches.title}</Link>
+              </Button>
+              <Button variant="outline" asChild>
+                <Link to="/expenses/claims/exports">{copy.exports}</Link>
+              </Button>
+            </div>
           )
         ) : review ? (
           data?.access.canConfigure && (
