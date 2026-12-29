@@ -14,6 +14,7 @@ Reuse the existing signed Resend webhook, provider message ID, mailbox read poli
 
 - All 15 mailbox delivery integration tests passed with Docker PostgreSQL and a fake sender. Signed synthetic requests verified out-of-order events, duplicate webhook deliveries, preserved delivery status, and mailbox read revocation. The saved-draft test verified its text and link destination.
 - API and web-features type checks and five focused CRM UI tests passed.
+- The review follow-up exercised generic, pre-tracking, and tracked Resend retries with one-click unsubscribe configured. The tests compared complete provider requests across retry and checked that delivery receipts retained their original storage shape.
 
 ## UI evidence
 

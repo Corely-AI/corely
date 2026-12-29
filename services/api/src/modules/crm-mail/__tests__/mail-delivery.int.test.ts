@@ -31,6 +31,7 @@ import {
 } from "../application/ports/mail-delivery-receipt.port";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../shared/ports/clock.port";
 import { addMailboxFixture, createMailboxFixture } from "./mail-test-helpers";
+import { stableDigest } from "../../../shared/utils/stable-digest";
 vi.setConfig({ hookTimeout: 120_000, testTimeout: 120_000 });
 describe("CRM durable approved mail delivery (PostgreSQL)", () => {
   let t: ImportTestContext;
@@ -1192,34 +1193,114 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       spies.forEach((spy) => spy.mockRestore());
     }
   });
-  it("retries an uncertain Resend attempt with the same provider key and one provider effect", async () => {
-    const owner = await createMailboxFixture(t, "mail-resend");
-    const effects = new Set<string>();
-    const send = vi.fn(async (...[input, options]: Parameters<EmailSendPort["send"]>) => {
+  it.each(["generic", "legacy", "tracked"] as const)(
+    "retries an uncertain %s Resend send with an identical provider request",
+    async (format) => {
+      const owner = await createMailboxFixture(t, `mail-resend-${format}`);
+      const { to, subject, text, idempotencyKey } = payload("resend");
+      const person =
+        format === "generic"
+          ? null
+          : await t.db.client.party.create({
+              data: {
+                tenantId: owner.tenantId,
+                displayName: "Synthetic retry contact",
+                kind: "INDIVIDUAL",
+                roles: { create: { tenantId: owner.tenantId, role: "CONTACT" } },
+                contactPoints: {
+                  create: {
+                    tenantId: owner.tenantId,
+                    type: "EMAIL",
+                    value: to[0],
+                    isPrimary: true,
+                  },
+                },
+              },
+            });
+      const content = {
+        to,
+        subject,
+        text,
+        ...(person && { target: { type: "party", id: person.id } }),
+      };
+      const request = { ...content, idempotencyKey, approved: true };
+      const legacyFingerprint = stableDigest({
+        ...content,
+        mailboxId: owner.mailboxId,
+        cc: [],
+        bcc: [],
+      });
+      const receiptRow = (id: string) =>
+        t.db.client.extKv.findFirstOrThrow({
+          where: { tenantId: owner.tenantId, moduleId: "crm-mail", key: id },
+        });
+      const send = vi.fn(async (...[, options]: Parameters<EmailSendPort["send"]>) => {
         options?.onSubmit?.();
-        effects.add(input.idempotencyKey ?? "");
-        if (effects.size === 1 && send.mock.calls.length === 1)
+        if (send.mock.calls.length === 1) {
           throw new Error("synthetic response lost");
+        }
         return { providerMessageId: "provider-deduplicated" };
-      }),
-      spies = sender(send);
-    try {
-      await post(owner, "send", payload("resend")).expect(409);
-      const status = (
-        await post(owner, "delivery-status", { idempotencyKey: "resend" }).expect(201)
-      ).body;
-      expect(status).toMatchObject({ state: "UNCERTAIN", canRetry: true });
-      const replay = await post(owner, "send", {
-        ...payload("resend"),
-        expectedReceiptVersion: status.version,
-      }).expect(201);
-      expect(replay.body.receipt).toMatchObject({ state: "RECORDED", attempts: 2 });
-      expect(send).toHaveBeenCalledTimes(2);
-      expect(effects.size).toBe(1);
-    } finally {
-      spies.forEach((spy) => spy.mockRestore());
+      });
+      const spies = sender(send);
+      const env = t.module.get(EnvService);
+      const unsubscribeSecret = vi
+        .spyOn(env, "CRM_MAIL_UNSUBSCRIBE_SECRET", "get")
+        .mockReturnValue("synthetic-unsubscribe-secret");
+      const unsubscribeBase = vi
+        .spyOn(env, "API_BASE_URL", "get")
+        .mockReturnValue("https://api.example.test");
+      try {
+        const review = (await post(owner, "review", request).expect(201)).body;
+        const stored = await receiptRow(review.id);
+        expect(stored.value).not.toHaveProperty("renderedTextVersion");
+        if (format === "legacy") {
+          // Recreate a receipt prepared by the release before HTML tracking.
+          const value = stored.value;
+          if (!value || typeof value !== "object" || Array.isArray(value)) {
+            throw new Error("Expected a stored delivery receipt object");
+          }
+          await t.db.client.extKv.update({
+            where: { id: stored.id },
+            data: { value: { ...value, fingerprint: legacyFingerprint } },
+          });
+        }
+        await post(owner, "send", request).expect(409);
+        const status = (await post(owner, "delivery-status", { idempotencyKey }).expect(201)).body;
+        expect(status).toMatchObject({ state: "UNCERTAIN", canRetry: true });
+        const replay = await post(owner, "send", {
+          ...request,
+          expectedReceiptVersion: status.version,
+        }).expect(201);
+        expect(replay.body.receipt).toMatchObject({ state: "RECORDED", attempts: 2 });
+        expect(send).toHaveBeenCalledTimes(2);
+        const [[first], [second]] = send.mock.calls;
+        expect(first.headers?.["List-Unsubscribe"]).toMatch(
+          /^<https:\/\/api\.example\.test\/crm-mail\/unsubscribe\?token=/
+        );
+        expect(second).toEqual(first);
+        expect(first.html).toBe(
+          format === "tracked" ? `<div style="white-space:pre-wrap">${text}</div>` : undefined
+        );
+        expect((await receiptRow(review.id)).value).toHaveProperty(
+          "fingerprint",
+          legacyFingerprint
+        );
+        expect(
+          await t.db.client.extKv.count({
+            where: {
+              tenantId: owner.tenantId,
+              moduleId: "crm-mail",
+              key: `${review.id}:unsubscribe`,
+            },
+          })
+        ).toBe(0);
+      } finally {
+        unsubscribeSecret.mockRestore();
+        unsubscribeBase.mockRestore();
+        spies.forEach((spy) => spy.mockRestore());
+      }
     }
-  });
+  );
   it("rejects concurrent delivery while the first provider call owns the lease", async () => {
     const owner = await createMailboxFixture(t, "mail-concurrent");
     let release!: () => void, entered!: () => void;

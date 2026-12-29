@@ -8,7 +8,6 @@ export interface MailDeliveryOwner {
 }
 export type StoredMailDeliveryReceipt = Required<Omit<CrmMailDeliveryReceipt, "canRetry">> & {
   outreach?: { leadId?: string; dealId?: string; partyId?: string; contactLead?: boolean };
-  renderedTextVersion?: "v1";
   fingerprint: string;
   policyVersion: number;
   leaseId: string | null;
@@ -26,6 +25,17 @@ export interface MailDeliveryReceiptPort {
   save(
     owner: MailDeliveryOwner,
     receipt: StoredMailDeliveryReceipt,
+    tx: TransactionContext
+  ): Promise<void>;
+  getResendUnsubscribeHeaders(
+    owner: MailDeliveryOwner,
+    id: string,
+    tx: TransactionContext
+  ): Promise<Record<string, string> | null>;
+  saveResendUnsubscribeHeaders(
+    owner: MailDeliveryOwner,
+    id: string,
+    headers: Record<string, string>,
     tx: TransactionContext
   ): Promise<void>;
 }

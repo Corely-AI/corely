@@ -19,7 +19,6 @@ const schema = CrmMailDeliveryReceiptSchema.omit({ canRetry: true })
       })
       .strict()
       .optional(),
-    renderedTextVersion: z.literal("v1").optional(),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     policyVersion: z.number().int().positive(),
     leaseId: z.string().uuid().nullable(),
@@ -28,12 +27,17 @@ const schema = CrmMailDeliveryReceiptSchema.omit({ canRetry: true })
     providerMessageId: z.string().min(1).max(1000).nullable(),
   })
   .strict();
+const unsubscribeHeadersSchema = z.record(
+  z.enum(["List-Unsubscribe", "List-Unsubscribe-Post"]),
+  z.string()
+);
 const key = (owner: MailDeliveryOwner, id: string) => ({
   tenantId: owner.tenantId,
   moduleId: "crm-mail",
   scope: JSON.stringify(["delivery:v1", owner.workspaceId, owner.mailboxId, owner.userId]),
   key: id,
 });
+const unsubscribeKey = (owner: MailDeliveryOwner, id: string) => key(owner, `${id}:unsubscribe`);
 @Injectable()
 export class ExtKvMailDeliveryReceiptAdapter implements MailDeliveryReceiptPort {
   constructor(
@@ -75,10 +79,34 @@ export class ExtKvMailDeliveryReceiptAdapter implements MailDeliveryReceiptPort 
       providerThreadId: value.providerThreadId,
       providerMessageId: value.providerMessageId,
       outreach: value.outreach,
-      renderedTextVersion: value.renderedTextVersion,
     };
   }
   async save(owner: MailDeliveryOwner, receipt: StoredMailDeliveryReceipt, tx: TransactionContext) {
     await this.kv.set({ ...key(owner, receipt.id), value: schema.parse(receipt) }, tx);
+    if (receipt.state === "ACCEPTED" && receipt.providerKind === "resend") {
+      await getPrismaClient(this.prisma, tx).extKv.deleteMany({
+        where: unsubscribeKey(owner, receipt.id),
+      });
+    }
+  }
+
+  async getResendUnsubscribeHeaders(owner: MailDeliveryOwner, id: string, tx: TransactionContext) {
+    const row = await this.kv.get(unsubscribeKey(owner, id), tx);
+    return row ? unsubscribeHeadersSchema.parse(row.value) : null;
+  }
+
+  async saveResendUnsubscribeHeaders(
+    owner: MailDeliveryOwner,
+    id: string,
+    headers: Record<string, string>,
+    tx: TransactionContext
+  ) {
+    await this.kv.set(
+      {
+        ...unsubscribeKey(owner, id),
+        value: unsubscribeHeadersSchema.parse(headers),
+      },
+      tx
+    );
   }
 }
