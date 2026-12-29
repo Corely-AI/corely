@@ -3,6 +3,7 @@ import type { TransactionContext } from "@corely/kernel";
 import {
   paymentSourceRevision,
   type PaymentBatchActor,
+  type PaymentReconciliationOwner,
   type PaymentSourceLine,
   type PaymentSourceReader,
 } from "../../../shared/payment-batches/payment-source";
@@ -75,6 +76,37 @@ export class VendorBillPaymentSource implements PaymentSourceReader {
   async find(actor: PaymentBatchActor, id: string, tx?: TransactionContext) {
     const bill = await this.bills.findById(actor.tenantId, id, actor.workspaceId, tx);
     return bill?.workspaceId === actor.workspaceId ? this.project(bill, tx) : null;
+  }
+
+  async reconciliation(
+    actor: PaymentBatchActor,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<PaymentReconciliationOwner | null> {
+    const bill = await this.bills.findById(actor.tenantId, id, actor.workspaceId, tx);
+    if (!bill || bill.workspaceId !== actor.workspaceId || !bill.currency) {
+      return null;
+    }
+    const { payee, documentRef, scale } = await this.project(bill, tx);
+    return {
+      version: bill.updatedAt.toISOString(),
+      payee,
+      documentRef: documentRef ?? id,
+      currency: bill.currency,
+      scale: scale ?? 2,
+      outstandingMinor: bill.status === "VOID" ? 0 : Math.max(0, bill.totals.dueCents),
+      settledMinor: bill.totals.paidCents,
+      reopened: bill.status === "DRAFT",
+      canConfirm: bill.allowsExternalSettlement,
+      evidence: bill.payments.map((payment) => ({
+        id: payment.id,
+        amountMinor: payment.amountCents,
+        currency: payment.currency,
+        paidOn: payment.paymentDate,
+        reversedAt: payment.reversedAt?.toISOString() ?? null,
+        reversalReason: payment.reversalReason ?? null,
+      })),
+    };
   }
 
   async lock(actor: PaymentBatchActor, ids: string[], tx: TransactionContext) {

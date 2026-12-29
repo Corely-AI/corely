@@ -27,6 +27,7 @@ import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-pro
 import { formatMinorUnitDecimal } from "@corely/web-shared/shared/lib/money-amount";
 import { paymentBatchesClient, type PaymentBatchesClient } from "./payment-batches-api";
 import { usePaymentBatchCopy, type PaymentBatchCopy } from "./payment-batches-copy";
+import { usePaymentReconciliationCopy } from "./payment-reconciliation-copy";
 
 const route = "/finance/payment-batches";
 const sourceKey = ({ kind, id }: PaymentBatchSource) => `${kind}:${id}`;
@@ -485,6 +486,7 @@ function BatchesIndex({ workspaceId }: { workspaceId: string }) {
 }
 
 function BatchDetail({ workspaceId, id }: { workspaceId: string; id: string }) {
+  const { copy: reconciliationCopy } = usePaymentReconciliationCopy();
   const { copy } = usePaymentBatchCopy();
   const cache = useQueryClient();
   const queryKey = ["payment-batch", workspaceId, id];
@@ -647,6 +649,11 @@ function BatchDetail({ workspaceId, id }: { workspaceId: string; id: string }) {
                 </p>
               )}
               {active && <Totals preview={data} />}
+              <Button asChild size="sm" variant="outline">
+                <Link to={`${route}/${encodeURIComponent(id)}/reconciliation`}>
+                  {reconciliationCopy.title}
+                </Link>
+              </Button>
               {askCancel && active && (
                 <form
                   className="space-y-3 rounded-md border border-destructive/50 p-4"

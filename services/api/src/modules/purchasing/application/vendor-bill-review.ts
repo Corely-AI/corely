@@ -179,15 +179,15 @@ export class VendorBillReviewService {
     );
   }
 
-  async view(scope: Actor, id: string) {
-    const bill = await this.deps.bills.findById(scope.tenantId, id, scope.workspaceId);
+  async view(scope: Actor, id: string, tx?: TransactionContext) {
+    const bill = await this.deps.bills.findById(scope.tenantId, id, scope.workspaceId, tx);
     if (!bill) {
       throw new NotFoundError("Vendor bill not found");
     }
     const [record, policyId, canWrite] = await Promise.all([
-      bill.workspaceId ? this.deps.store.get(scope, id) : { history: [], schedule: null },
-      bill.workspaceId ? this.deps.store.route(scope) : null,
-      this.canWrite(scope),
+      bill.workspaceId ? this.deps.store.get(scope, id, tx) : { history: [], schedule: null },
+      bill.workspaceId ? this.deps.store.route(scope, tx) : null,
+      this.canWrite(scope, tx),
     ]);
     return this.present(scope, bill, record, policyId, canWrite);
   }
@@ -301,7 +301,13 @@ export class VendorBillReviewService {
     );
   }
 
-  schedule(scope: Actor, id: string, input: ExternalBillScheduleCommand, key: string) {
+  schedule(
+    scope: Actor,
+    id: string,
+    input: ExternalBillScheduleCommand,
+    key: string,
+    tx?: TransactionContext
+  ) {
     return this.command(
       scope,
       id,
@@ -345,7 +351,8 @@ export class VendorBillReviewService {
             scheduleRevision: revision,
           }
         );
-      }
+      },
+      tx
     );
   }
 
@@ -360,9 +367,10 @@ export class VendorBillReviewService {
       record: BillReviewRecord,
       policyId: string | null,
       tx: TransactionContext
-    ) => Promise<void>
+    ) => Promise<void>,
+    transaction?: TransactionContext
   ) {
-    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+    const execute = async (tx: TransactionContext) => {
       if (!(await this.canWrite(scope, tx))) {
         throw new ForbiddenError("Purchasing write access is required");
       }
@@ -403,7 +411,8 @@ export class VendorBillReviewService {
         tx
       );
       return result;
-    });
+    };
+    return transaction ? execute(transaction) : this.deps.unitOfWork.withinTransaction(execute);
   }
 
   private async reviewer(scope: Actor, policyId: string, tx?: TransactionContext) {

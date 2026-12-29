@@ -41,6 +41,7 @@ import {
   PaymentBatchesPage,
   PaymentBatchPage,
 } from "../../modules/payment-batches/payment-batches-page";
+import { PaymentReconciliationPage } from "../../modules/payment-batches/payment-reconciliation-page";
 import { expenseRoutes } from "./app-shell-expense-routes";
 import { CmsPostsPage, CmsPostEditorPage, CmsCommentsPage } from "../../modules/cms";
 import {
@@ -319,6 +320,14 @@ export const appShellRoutes = (
         element={
           <RequireSurface surfaces={["platform"]}>
             <PaymentBatchesPage />
+          </RequireSurface>
+        }
+      />
+      <Route
+        path="/finance/payment-batches/:id/reconciliation"
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <PaymentReconciliationPage />
           </RequireSurface>
         }
       />

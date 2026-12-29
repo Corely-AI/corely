@@ -21,6 +21,7 @@
     "playwright.helpdesk.config.ts",
     "playwright.expense-claims.config.ts",
     "playwright.payment-batches.config.ts",
+    "playwright.payment-reconciliation.config.ts",
     "playwright.pilot-accessibility.config.ts",
     "playwright.operations-today.config.ts",
     "playwright.focused-ux.config.ts",

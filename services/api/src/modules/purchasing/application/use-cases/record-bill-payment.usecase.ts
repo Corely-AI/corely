@@ -4,6 +4,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  type TransactionContext,
   ConflictError,
   ValidationError,
   NotFoundError,
@@ -51,13 +52,16 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
     const vendorBill = await this.services.billRepo.findById(
       tenantId,
       input.vendorBillId,
-      ctx.workspaceId
+      ctx.workspaceId,
+      ctx.transaction
     );
     if (!vendorBill) {
       return err(new NotFoundError("Vendor bill not found"));
     }
     if (input.confirmedExternally) {
-      return ok(await this.recordExternalPayment(input, tenantId, ctx.workspaceId, userId));
+      return ok(
+        await this.recordExternalPayment(input, tenantId, ctx.workspaceId, userId, ctx.transaction)
+      );
     }
     const ledgerCtx =
       vendorBill.amountScale === 0 ? ctx : await purchasingLedgerContext(ctx, this.services);
@@ -263,7 +267,8 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
     input: RecordBillPaymentInput,
     tenantId: string,
     workspaceId: string | null | undefined,
-    userId: string
+    userId: string,
+    transaction?: TransactionContext
   ) {
     if (!workspaceId || !this.services.unitOfWork) {
       throw new ConflictError("External settlement requires a workspace bill and a transaction");
@@ -288,7 +293,7 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
         ])
       )
       .digest("hex");
-    return this.services.unitOfWork.withinTransaction(async (tx) => {
+    const record = async (tx: TransactionContext) => {
       const bill = await this.services.billRepo.findByIdForUpdate(
         tenantId,
         input.vendorBillId,
@@ -341,6 +346,7 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
       const result = { vendorBill: toVendorBillDto(bill) };
       await storeIdempotentResult({ ...replay, body: { fingerprint, result } });
       return result;
-    });
+    };
+    return transaction ? record(transaction) : this.services.unitOfWork.withinTransaction(record);
   }
 }

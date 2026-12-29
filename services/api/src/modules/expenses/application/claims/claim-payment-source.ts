@@ -4,6 +4,7 @@ import type { TransactionContext } from "@corely/kernel";
 import {
   paymentSourceRevision,
   type PaymentBatchActor,
+  type PaymentReconciliationOwner,
   type PaymentSourceLine,
   type PaymentSourceReader,
 } from "../../../../shared/payment-batches/payment-source";
@@ -58,6 +59,40 @@ export class ClaimPaymentSource implements PaymentSourceReader {
     return claim && claim.claimantUserId !== actor.userId && wasApproved(claim)
       ? this.project(claim)
       : null;
+  }
+
+  async reconciliation(
+    actor: PaymentBatchActor,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<PaymentReconciliationOwner | null> {
+    const claim = await this.claims.get(actor, id, tx);
+    if (!claim || claim.claimantUserId === actor.userId || !wasApproved(claim)) {
+      return null;
+    }
+    const { reimbursedCents, outstandingCents, currency } = reimbursementBalance(claim);
+    if (!currency) {
+      return null;
+    }
+    return {
+      version: String(claim.version),
+      payee: claim.employeeName.trim() || null,
+      documentRef: id,
+      currency,
+      scale: currencyMinorUnitDigits(currency),
+      outstandingMinor: Math.max(0, outstandingCents),
+      settledMinor: reimbursedCents,
+      reopened: claim.status === "RETURNED" || claim.status === "SUBMITTED",
+      canConfirm: claim.status === "APPROVED",
+      evidence: claim.reimbursements.map((payment) => ({
+        id: payment.id,
+        amountMinor: payment.amountCents,
+        currency: payment.currency,
+        paidOn: payment.paidOn,
+        reversedAt: payment.voided?.at ?? null,
+        reversalReason: payment.voided?.reason ?? null,
+      })),
+    };
   }
 
   async lock(actor: PaymentBatchActor, _ids: string[], tx: TransactionContext) {

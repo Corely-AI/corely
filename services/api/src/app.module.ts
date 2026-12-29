@@ -76,6 +76,7 @@ import { SurfaceGuard } from "./shared/surface";
 
 import { SignModule } from "./modules/sign/sign.module";
 import { PaymentBatchModule } from "./modules/payment-batches/public";
+import { PaymentReconciliationModule } from "./modules/payment-batches/public/reconciliation";
 @Module({
   controllers: [AppController],
   providers: [
@@ -108,6 +109,7 @@ import { PaymentBatchModule } from "./modules/payment-batches/public";
     ExpenseReceiptEmailModule,
     ExpenseClaimsModule,
     PaymentBatchModule,
+    PaymentReconciliationModule,
     InvoicesModule,
     VietnameseEInvoiceModule,
     DocumentsModule,
