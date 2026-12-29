@@ -138,3 +138,18 @@ export const ExpenseDeductibilityMetaSchema = z.object({
   homeOfficeDays: z.number().int().min(0).optional(),
 });
 export type ExpenseDeductibilityMeta = z.infer<typeof ExpenseDeductibilityMetaSchema>;
+
+/** Private evidence for a customer or team meal, independent of tax classification. */
+export const ExpenseMealDetailsSchema = ExpenseDeductibilityMetaSchema.pick({ participants: true })
+  .extend({
+    participants: z.string().trim().min(1).max(500).optional(),
+    customerPartyId: z.string().trim().min(1).max(160).optional(),
+  })
+  .strict();
+export type ExpenseMealDetails = z.infer<typeof ExpenseMealDetailsSchema>;
+
+export const isExpenseMealCategory = (category: string | null | undefined) =>
+  category === "MEALS_CLIENT_ENTERTAINMENT" || category === "MEALS_TEAM_EMPLOYEE";
+
+export const ExpenseMealParticipantsRequiredCode = "EXPENSE_MEAL_PARTICIPANTS_REQUIRED";
+export const ExpenseMealCustomerUnavailableCode = "EXPENSE_MEAL_CUSTOMER_UNAVAILABLE";

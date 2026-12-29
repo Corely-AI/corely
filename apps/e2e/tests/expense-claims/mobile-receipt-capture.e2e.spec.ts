@@ -1,0 +1,149 @@
+import { expect, test } from "@playwright/test";
+import type { ExpenseReceiptDraft, ExpenseReceiptDraftFields } from "@corely/contracts";
+import { checkPage, shot } from "./claims-helpers";
+import { ClaimsApiState, open } from "./claims-mock";
+
+const photo = {
+  name: "synthetic-meal.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAIAAAACWCAAAAAAz2t+RAAAAt0lEQVR42u3cywmAMBAFQKvyYDM2YRUWY2VWkJMFCCF+kw3zzhIH8lyEQIa9cgYAgHYA6dcAAAAAAAAABABMbwYAICTAHAAAaAAwPwiAEgIAAAAAdADY3o8tAAAAAAAIB1ivJ79AOIAOAADEGES5d/wyiL4E6AAAQLA/olqD6EuADgAAAAAAACQnJk5MAAAAAGoDxtKcVy94DgDAZwgAAAAAcAOwXE5vAB0AAAAAAOgf4DIcgEqAA561rqEHGeWmAAAAAElFTkSuQmCC",
+    "base64"
+  ),
+};
+
+test("a company-paid photo is previewed, uploaded safely and submitted in Expenses", async ({
+  browser,
+}, testInfo) => {
+  const state = new ClaimsApiState();
+  const page = await open(browser, state, "employee", { mobile: true });
+  const uploads: string[] = [];
+  let record: ExpenseReceiptDraft | undefined;
+  await page.context().route(
+    (url) => url.pathname.startsWith("/api/expense-receipts"),
+    async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      expect((await request.allHeaders())["x-workspace-id"]).toBe("workspace-a");
+      if (path === "/api/expense-receipts/settings") {
+        return route.fulfill({ json: { requireMealParticipants: true } });
+      }
+      if (request.method() === "POST") {
+        const input = request.postDataJSON();
+        expect(input.companyCapture).toBe(true);
+        uploads.push(input.idempotencyKey);
+        if (uploads.length === 1) {
+          return route.fulfill({ status: 503, json: { message: "Synthetic interrupted upload" } });
+        }
+        record = {
+          id: "email-receipt-synthetic",
+          claimantUserId: "user-ada",
+          receivedAt: "2026-12-10T09:00:00.000Z",
+          filename: input.fileName,
+          merchant: null,
+          expenseDate: null,
+          amountCents: null,
+          currency: null,
+          category: null,
+          companyReceipt: { paymentMethod: null, businessPurpose: "" },
+          submittedExpenseId: null,
+        };
+        return route.fulfill({ status: 201, json: record });
+      }
+      if (path === "/api/expense-receipts") {
+        return route.fulfill({
+          json: { items: record ? [record] : [], nextCursor: null, canReview: false },
+        });
+      }
+      if (record && request.method() === "PATCH") {
+        const { submit, ...fields }: ExpenseReceiptDraftFields & { submit: boolean } =
+          request.postDataJSON();
+        expect(submit).toBe(true);
+        record = { ...record, ...fields, submittedExpenseId: record.id };
+      }
+      return route.fulfill({ json: record });
+    }
+  );
+
+  await page.goto("/expenses/receipt-inbox?capture=1");
+  await expect(page.getByRole("link", { name: /I paid personally/ })).toHaveAttribute(
+    "href",
+    "/expenses/claims/new"
+  );
+  const camera = page.getByTestId("company-receipt-camera");
+  await expect(camera).toHaveAttribute("capture", "environment");
+  await camera.setInputFiles(photo);
+  await expect(page.getByRole("img", { name: photo.name })).toBeVisible();
+  const replacement = { ...photo, name: "synthetic-replacement.png" };
+  await page.getByTestId("company-receipt-file").setInputFiles(replacement);
+  const preview = page.getByRole("img", { name: replacement.name });
+  await expect(preview).toBeVisible();
+  await expect
+    .poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBe(128);
+  await shot(page, testInfo, "finance-947-company-photo-mobile.png");
+  await page.getByRole("button", { name: "Upload receipt" }).click();
+  await expect(page.getByRole("alert")).toContainText("upload did not finish");
+  await page.getByRole("button", { name: "Upload receipt" }).click();
+  await expect(page).toHaveURL(/receipt=email-receipt-synthetic/);
+
+  await page.getByLabel("Merchant").fill("Synthetic Café");
+  await page.getByLabel("Date", { exact: true }).fill("2026-12-10");
+  await expect(page.getByLabel("Amount")).toHaveAttribute("inputmode", "decimal");
+  await page.getByLabel("Amount").fill("650");
+  await page.getByLabel("Currency").fill("JPY");
+  await page.getByLabel("Category").selectOption("MEALS_CLIENT_ENTERTAINMENT");
+  await page.getByLabel("Who paid?").selectOption("AUTOMATIC_DEBIT");
+  await page.getByLabel("Business purpose").fill("Discuss the synthetic design proposal");
+  await page.getByLabel("Meal participants").fill("Synthetic attendee");
+  await checkPage(page);
+  await page.getByRole("button", { name: "Submit expense" }).click();
+  await expect(page.getByRole("link", { name: /View expense/i })).toBeVisible();
+  expect(record).toMatchObject({
+    amountCents: 650,
+    currency: "JPY",
+    companyReceipt: {
+      paymentMethod: "AUTOMATIC_DEBIT",
+      mealDetails: { participants: "Synthetic attendee" },
+    },
+  });
+  expect(uploads).toHaveLength(2);
+  expect(uploads[0]).toBe(uploads[1]);
+  expect(state.claims).toHaveLength(0);
+  await shot(page, testInfo, "finance-947-company-submitted-mobile.png");
+  await page.context().close();
+});
+
+test("a personal customer meal requires participants when configured and keeps its receipt locally during a retry", async ({
+  browser,
+}, testInfo) => {
+  const state = new ClaimsApiState();
+  state.settings.requireMealParticipants = true;
+  const claim = state.create(
+    state.draft({ category: "MEALS_CLIENT_ENTERTAINMENT", missingReceiptReason: "No paper copy" })
+  );
+  const page = await open(browser, state, "employee");
+  await page.goto(`/expenses/claims/${claim.id}`);
+  const participants = page.getByLabel("Meal participants");
+  await expect(participants).toHaveAttribute("required", "");
+  await page.getByRole("button", { name: "Submit claim" }).press("Enter");
+  await expect(page.getByRole("alert")).toContainText("Add the meal participants");
+  await participants.fill("Synthetic attendee");
+  await page.getByTestId("claim-receipt-camera").setInputFiles(photo);
+  await expect(page.getByRole("img", { name: photo.name })).toBeVisible();
+  await shot(page, testInfo, "finance-947-personal-meal-desktop.png");
+  state.failures.set(`POST /${claim.id}/receipts`, 503);
+  await page.getByRole("button", { name: "Upload receipt" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("img", { name: photo.name })).toBeVisible();
+  state.failures.clear();
+  await page.getByRole("button", { name: "Upload receipt" }).click();
+  await expect(page.getByText("Receipt added.")).toBeVisible();
+  await page.getByLabel("I paid this with my own money").check();
+  await page.getByRole("button", { name: "Submit claim" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Submit claim" }).click();
+  await expect(page.getByText("Claim submitted for review.")).toBeVisible();
+  expect(state.claims).toHaveLength(1);
+  expect(claim.submissions[0].facts.mealDetails?.participants).toBe("Synthetic attendee");
+  await page.context().close();
+});

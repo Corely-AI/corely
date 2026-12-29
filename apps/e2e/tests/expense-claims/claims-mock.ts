@@ -169,6 +169,7 @@ export class ClaimsApiState {
           currency,
           category,
           purpose,
+          mealDetails: claim.workingDraft.mealDetails,
           allocation,
           missingReceiptReason: claim.receipts.length
             ? null
@@ -305,6 +306,7 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
         allocations: state.allocations,
         limits: state.settings.limits,
         receiptReading: state.reading !== null,
+        requireMealParticipants: state.settings.requireMealParticipants,
       },
     });
   }

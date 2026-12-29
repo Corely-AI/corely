@@ -1,14 +1,17 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Badge, Button, Card, CardContent } from "@corely/ui";
+import { Badge, Button, Card, CardContent, LoadingSkeleton } from "@corely/ui";
 import type { ExpenseReceiptDraft } from "@corely/contracts";
 import { expenseReceiptEmailApi } from "@corely/web-shared/lib/expense-receipt-email-api";
+import { getActiveWorkspaceId } from "@corely/web-shared/shared/workspaces/workspace-store";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { formatDateTime } from "@corely/web-shared/shared/lib/formatters";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
+import { ReceiptCapture } from "../components/receipt-capture";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { ReceiptDraftForm } from "../components/ReceiptDraftForm";
 
 function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
@@ -16,25 +19,34 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
   const [params, setParams] = useSearchParams();
   const selected = params.get("receipt");
   const { user } = useAuth();
+  const permissions = useEffectivePermissions();
+  const canUpload =
+    hasPermission(permissions.data?.permissions, "expenses.write") &&
+    hasPermission(permissions.data?.permissions, "expenses.read");
+  const canClaim = hasPermission(permissions.data?.permissions, "expenses.claims.submit");
+  const capturing = params.get("capture") === "1";
   const queryClient = useQueryClient();
   const [cursors, setCursors] = useState<string[]>([]);
   const after = cursors.at(-1);
-  const listKey = ["expense-receipts", workspaceId];
+  const listKey = ["expense-receipts", workspaceId, user?.userId];
   const list = useQuery({
     queryKey: [...listKey, after],
     queryFn: () => expenseReceiptEmailApi.list(after),
     retry: false,
+    meta: { persist: false },
   });
-  const draftKey = ["expense-receipt", workspaceId, selected];
+  const draftKey = ["expense-receipt", workspaceId, user?.userId, selected];
   const draft = useQuery({
     queryKey: draftKey,
     queryFn: () => expenseReceiptEmailApi.get(selected ?? ""),
     enabled: Boolean(selected),
     retry: false,
+    meta: { persist: false },
   });
 
   const choose = (id?: string) => {
     const next = new URLSearchParams(params);
+    next.delete("capture");
     if (id) {
       next.set("receipt", id);
     } else {
@@ -54,20 +66,50 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
 
   const next = list.data?.nextCursor;
   return (
-    <main className="space-y-5 p-6 lg:p-8">
-      <header className="flex flex-wrap items-center gap-4">
-        <Button asChild variant="ghost" size="icon">
-          <Link to="/expenses" aria-label={t("expenses.title")}>
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-        </Button>
-        <h1 className="text-h1">{t("expenses.receiptEmail.inbox")}</h1>
-      </header>
+    <PageLayout>
+      <PageHeader
+        title={t("expenses.receiptEmail.inbox")}
+        back={{ to: "/expenses", label: t("expenses.title") }}
+        actions={
+          !capturing &&
+          (canUpload || canClaim) && (
+            <Button asChild variant="outline">
+              <Link to="/expenses/receipt-inbox?capture=1">{t("expenses.capture.title")}</Link>
+            </Button>
+          )
+        }
+      />
+      {capturing && (canUpload || canClaim) && (
+        <ReceiptCapture
+          workspaceId={workspaceId}
+          canUpload={canUpload}
+          canClaim={canClaim}
+          onUploaded={(value) => {
+            queryClient.setQueryData(
+              ["expense-receipt", workspaceId, user?.userId, value.id],
+              value
+            );
+            void queryClient.invalidateQueries({ queryKey: listKey });
+            if (getActiveWorkspaceId() === workspaceId) {
+              choose(value.id);
+            }
+          }}
+        />
+      )}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(220px,1fr)_2fr]">
         <Card>
           <CardContent className="space-y-3 p-4">
-            {list.isPending && <p role="status">{t("expenses.receiptEmail.loading")}</p>}
-            {list.isError && <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>}
+            {list.isPending && (
+              <LoadingSkeleton variant="list" label={t("expenses.receiptEmail.loading")} />
+            )}
+            {list.isError && (
+              <div className="space-y-2">
+                <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>
+                <Button type="button" variant="outline" onClick={() => void list.refetch()}>
+                  {t("common.retry")}
+                </Button>
+              </div>
+            )}
             {list.data?.items.length === 0 && <p>{t("expenses.receiptEmail.empty")}</p>}
             <ul className="space-y-2">
               {list.data?.items.map((item) => (
@@ -115,19 +157,32 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
             )}
           </CardContent>
         </Card>
-        {selected && draft.isPending && <p role="status">{t("expenses.receiptEmail.loading")}</p>}
-        {draft.isError && <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>}
-        {draft.data && (
-          <ReceiptDraftForm
-            key={draft.data.id}
-            draft={draft.data}
-            workspaceId={workspaceId}
-            canReview={Boolean(list.data?.canReview)}
-            onChange={changed}
-          />
+        {selected && (
+          <div className="order-first min-w-0 lg:order-last">
+            {draft.isPending && (
+              <LoadingSkeleton variant="form" label={t("expenses.receiptEmail.loading")} />
+            )}
+            {draft.isError && (
+              <div className="space-y-2">
+                <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>
+                <Button type="button" variant="outline" onClick={() => void draft.refetch()}>
+                  {t("common.retry")}
+                </Button>
+              </div>
+            )}
+            {draft.data && (
+              <ReceiptDraftForm
+                key={draft.data.id}
+                draft={draft.data}
+                workspaceId={workspaceId}
+                canReview={Boolean(list.data?.canReview)}
+                onChange={changed}
+              />
+            )}
+          </div>
         )}
       </div>
-    </main>
+    </PageLayout>
   );
 }
 

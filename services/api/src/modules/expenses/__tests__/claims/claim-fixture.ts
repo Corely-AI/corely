@@ -177,7 +177,8 @@ export async function createClaimFixture() {
     commands,
     routing,
     reader,
-    clock
+    clock,
+    { assertReferenceAllowed: async () => {} }
   );
   const readings = new ClaimReceiptReadingUseCase(repo, access, reader, documents, audit, clock);
   const duplicates = new ClaimDuplicatesUseCase(repo, access);

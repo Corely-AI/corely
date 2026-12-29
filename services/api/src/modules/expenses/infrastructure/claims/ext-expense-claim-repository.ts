@@ -78,6 +78,7 @@ const settingsSchema = z.object({
     z.object({ currency: z.string(), amountCents: z.number().int(), policyId: z.string() })
   ),
   limits: z.array(ExpenseClaimLimitSchema),
+  requireMealParticipants: z.boolean().optional(),
   lastCommand: z.object({ key: z.string(), fingerprint: z.string() }),
 });
 const replaySchema = z.object({ fingerprint: z.string(), record: recordSchema });

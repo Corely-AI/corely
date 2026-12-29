@@ -2075,6 +2075,27 @@
     "allowTool": "Trợ lý muốn sử dụng '{{toolName}}'. Bạn có muốn cho phép không?"
   },
   "expenses": {
+    "capture": {
+      "title": "Ghi nhận chứng từ",
+      "companyOnly": "Dành cho khoản thanh toán bằng thẻ công ty hoặc trích nợ tự động. Khoản chi được ghi nhận mà không yêu cầu hoàn tiền.",
+      "personalLink": "Tôi đã tự trả · Tạo đề nghị hoàn tiền",
+      "camera": "Chụp ảnh",
+      "chooseFile": "Chọn tệp",
+      "replace": "Chọn tệp khác",
+      "upload": "Tải chứng từ lên",
+      "invalidFile": "Chọn tệp JPEG, PNG hoặc PDF tối đa 2 MB.",
+      "uploadFailed": "Tệp chưa tải lên xong. Hãy thử tải lại cùng tệp.",
+      "payer": "Ai đã thanh toán?",
+      "choosePayer": "Chọn cách công ty thanh toán",
+      "COMPANY_CARD": "Thẻ công ty",
+      "AUTOMATIC_DEBIT": "Trích nợ tự động",
+      "purpose": "Mục đích công việc",
+      "participants": "Người tham dự",
+      "customer": "Liên kết khách hàng (không bắt buộc)",
+      "customerSelected": "Đã liên kết khách hàng",
+      "removeCustomer": "Bỏ liên kết khách hàng",
+      "customerUnavailable": "Không thể tìm khách hàng. Hãy nhập người tham dự theo cách thủ công."
+    },
     "receiptEmail": {
       "title": "Chứng từ chi phí qua email",
       "enable": "Bật chuyển tiếp chứng từ",

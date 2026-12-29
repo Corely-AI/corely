@@ -1,3 +1,5 @@
+import { PartyModule } from "../party/party.module";
+import { MealCustomerService } from "./application/meal-customer.service";
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { KernelModule } from "../../shared/kernel/kernel.module";
@@ -35,17 +37,20 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     PromptModule,
     IdentityModule,
     PlatformModule,
+    PartyModule,
     PeopleModule,
     DocumentsModule,
     ApprovalPoliciesModule,
     PlatformCustomAttributesModule,
   ],
+  exports: [ExpenseClaimRepository],
   controllers: [
     ExpenseClaimBookkeepingController,
     ExpenseClaimSuggestionsController,
     ExpenseClaimsController,
   ],
   providers: [
+    MealCustomerService,
     ClaimAccessService,
     ClaimAllocationService,
     ClaimCommandsService,
