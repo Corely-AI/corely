@@ -67,6 +67,9 @@ export const SubmittedSupplierInvoiceSchema = z.object({
   supplierPartyId: z.string().min(1),
   currency: z.string().length(3),
   netCents: z.number().int().min(0).max(2_000_000_000),
+  scheduleExceptions: z
+    .array(z.enum(["EXTRA_LINE", "MISSING_LINE", "QUANTITY_CHANGED", "PRICE_CHANGED"]))
+    .optional(),
 });
 
 export type SupplierInvoiceDetails = z.infer<typeof SupplierInvoiceDetailsSchema>;

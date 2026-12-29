@@ -1,0 +1,44 @@
+import type { PurchaseOrderScheduleSettings } from "@corely/contracts";
+import { addCivilDays, resolveCivilMinute } from "@corely/kernel";
+
+function occurrence(settings: PurchaseOrderScheduleSettings, index: number): string {
+  if (settings.frequency === "WEEKLY") {
+    return addCivilDays(settings.startDate, 7 * index);
+  }
+  const [year, month, day] = settings.startDate.split("-").map(Number);
+  const months = { MONTHLY: 1, QUARTERLY: 3, YEARLY: 12 }[settings.frequency];
+  const target = new Date(Date.UTC(year, month - 1 + months * index, 1));
+  const lastDay = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  target.setUTCDate(Math.min(lastDay, day));
+  return target.toISOString().slice(0, 10);
+}
+
+export function nextOrderPeriod(
+  settings: PurchaseOrderScheduleSettings,
+  fromDate: string
+): string | null {
+  const relativeDays = Math.floor(
+    (Date.parse(fromDate) - Date.parse(settings.startDate)) / 86_400_000
+  );
+  const approximateLength = { WEEKLY: 7, MONTHLY: 31, QUARTERLY: 93, YEARLY: 366 }[
+    settings.frequency
+  ];
+  let index = Math.max(0, Math.floor(relativeDays / approximateLength));
+  let date = occurrence(settings, index);
+  while (date < fromDate) {
+    date = occurrence(settings, ++index);
+  }
+  return !settings.endDate || date <= settings.endDate ? date : null;
+}
+
+export function orderScheduleRunAt(date: string, timeZone: string): Date {
+  // Use daylight hours to avoid ordinary DST transitions. For a civil date
+  // skipped entirely by a time-zone reform, process the period the next day.
+  return (
+    resolveCivilMinute(date, "12:00", timeZone) ??
+    resolveCivilMinute(addCivilDays(date, 1), "12:00", timeZone) ??
+    new Date(`${date}T23:59:59Z`)
+  );
+}

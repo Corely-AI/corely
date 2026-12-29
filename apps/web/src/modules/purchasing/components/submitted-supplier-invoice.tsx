@@ -82,6 +82,16 @@ export function SubmittedSupplierInvoice({
         </>
       )}
       {amountsDiffer && <p className="text-sm font-medium">{label("amountMismatch")}</p>}
+      {!print && Boolean(invoice.scheduleExceptions?.length) && (
+        <ul
+          className="list-disc space-y-1 pl-5 text-sm font-medium"
+          aria-label={t("purchasing.orderSchedules.title")}
+        >
+          {invoice.scheduleExceptions?.map((exception) => (
+            <li key={exception}>{t(`purchasing.orderSchedules.exceptions.${exception}`)}</li>
+          ))}
+        </ul>
+      )}
       {showPayment && (
         <div className={print ? "vendor-bill-print__payment" : "space-y-3"}>
           <PaymentHeading className="font-medium">{label("paymentTitle")}</PaymentHeading>

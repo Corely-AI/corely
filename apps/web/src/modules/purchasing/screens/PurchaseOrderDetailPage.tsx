@@ -10,6 +10,7 @@ import { Badge } from "@corely/ui";
 import { Input } from "@corely/ui";
 import { Textarea } from "@corely/ui";
 import { Label } from "@corely/ui";
+import { useWorkspace } from "@/shared/workspaces/workspace-provider";
 import { purchasingApi } from "@/lib/purchasing-api";
 import { SupplierInvoiceRequestCard } from "../components/supplier-invoice-request-card";
 import { formatMoney } from "@/shared/lib/formatters";
@@ -17,13 +18,14 @@ import { formatMoney } from "@/shared/lib/formatters";
 export default function PurchaseOrderDetailPage() {
   const { t, i18n } = useTranslation();
   const { id } = useParams<{ id: string }>();
+  const { activeWorkspaceId } = useWorkspace();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery({
-    queryKey: ["purchaseOrders", id],
+    queryKey: ["purchaseOrders", activeWorkspaceId, id],
     queryFn: () => purchasingApi.getPurchaseOrder(id || ""),
-    enabled: Boolean(id),
+    enabled: Boolean(id && activeWorkspaceId),
   });
 
   const [notes, setNotes] = useState("");
@@ -57,30 +59,35 @@ export default function PurchaseOrderDetailPage() {
         })),
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] });
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] });
       void queryClient.invalidateQueries({ queryKey: ["purchaseOrders"] });
     },
   });
 
   const approve = useMutation({
     mutationFn: () => purchasingApi.approvePurchaseOrder(id || ""),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] }),
   });
   const markSent = useMutation({
     mutationFn: () => purchasingApi.sendPurchaseOrder(id || ""),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] }),
   });
   const markReceived = useMutation({
     mutationFn: () => purchasingApi.receivePurchaseOrder(id || ""),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] }),
   });
   const close = useMutation({
     mutationFn: () => purchasingApi.closePurchaseOrder(id || ""),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] }),
   });
   const cancel = useMutation({
     mutationFn: () => purchasingApi.cancelPurchaseOrder(id || ""),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] }),
   });
 
   if (isLoading) {

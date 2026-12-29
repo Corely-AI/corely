@@ -1,5 +1,6 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { useWorkspace } from "@/shared/workspaces/workspace-provider";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, MoreHorizontal, Check, Send, PackageCheck, XCircle, Archive } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -21,12 +22,14 @@ import { EmptyState } from "@/shared/components/EmptyState";
 
 export default function PurchaseOrdersPage() {
   const { t, i18n } = useTranslation();
+  const { activeWorkspaceId } = useWorkspace();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["purchaseOrders"],
+    queryKey: ["purchaseOrders", activeWorkspaceId],
     queryFn: () => purchasingApi.listPurchaseOrders(),
+    enabled: Boolean(activeWorkspaceId),
   });
 
   const approve = useMutation({
@@ -61,6 +64,11 @@ export default function PurchaseOrdersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-h1 text-foreground">{t("purchasing.purchaseOrders.title")}</h1>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link to="/purchasing/purchase-order-schedules">
+              {t("purchasing.orderSchedules.title")}
+            </Link>
+          </Button>
           <Button variant="accent" onClick={() => navigate("/purchasing/purchase-orders/new")}>
             <Plus className="h-4 w-4" />
             {t("purchasing.purchaseOrders.new")}

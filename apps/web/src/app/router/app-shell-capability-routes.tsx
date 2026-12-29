@@ -13,6 +13,8 @@ import {
 } from "../../modules/sales";
 import {
   PurchaseOrdersPage,
+  PurchaseOrderSchedulesPage,
+  EditPurchaseOrderSchedulePage,
   PurchaseOrderDetailPage,
   NewPurchaseOrderPage,
   VendorBillsPage,
@@ -151,6 +153,36 @@ export const capabilityRoutes = (
       element={
         <RequireCapability capability="sales.quotes">
           <SalesCopilotPage />
+        </RequireCapability>
+      }
+    />
+    <Route
+      path="/purchasing/purchase-order-schedules"
+      element={
+        <RequireCapability capability="purchasing.purchaseOrders">
+          <RequirePermission permission="purchasing.read">
+            <PurchaseOrderSchedulesPage />
+          </RequirePermission>
+        </RequireCapability>
+      }
+    />
+    <Route
+      path="/purchasing/purchase-order-schedules/new"
+      element={
+        <RequireCapability capability="purchasing.purchaseOrders">
+          <RequirePermission permission="purchasing.write">
+            <EditPurchaseOrderSchedulePage />
+          </RequirePermission>
+        </RequireCapability>
+      }
+    />
+    <Route
+      path="/purchasing/purchase-order-schedules/:scheduleId/edit"
+      element={
+        <RequireCapability capability="purchasing.purchaseOrders">
+          <RequirePermission permission="purchasing.write">
+            <EditPurchaseOrderSchedulePage />
+          </RequirePermission>
         </RequireCapability>
       }
     />

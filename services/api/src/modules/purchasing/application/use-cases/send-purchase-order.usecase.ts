@@ -31,7 +31,11 @@ export class SendPurchaseOrderUseCase extends BaseUseCase<
       return err(new ValidationError("userId is required"));
     }
 
-    const purchaseOrder = await this.services.repo.findById(tenantId, input.purchaseOrderId);
+    const purchaseOrder = await this.services.repo.findById(
+      tenantId,
+      input.purchaseOrderId,
+      ctx.workspaceId ?? undefined
+    );
     if (!purchaseOrder) {
       return err(new NotFoundError("Purchase order not found"));
     }

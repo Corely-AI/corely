@@ -1,3 +1,4 @@
+import { RecurringPurchaseOrdersModule } from "./recurring-purchase-orders.module";
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { PurchasingController } from "./adapters/http/purchasing.controller";
@@ -69,6 +70,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     VendorBillVatReviewModule,
     ApprovalPoliciesModule,
     VendorBillExportModule,
+    RecurringPurchaseOrdersModule,
   ],
   controllers: [PurchasingController, VendorBillReviewController],
   providers: [
