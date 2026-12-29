@@ -1,3 +1,4 @@
+import { ExpiredFinanceInboxCursor } from "../../../shared/finance-inbox/finance-inbox-source";
 import {
   BadRequestException,
   ForbiddenException,
@@ -6,6 +7,7 @@ import {
   Logger,
 } from "@nestjs/common";
 import {
+  CurrencyCodeSchema,
   FinanceInboxSourceSchema,
   SurfaceIdSchema,
   utcInstantSchema,
@@ -209,8 +211,8 @@ export class ListFinanceInbox {
               await this.fill(entry, snapshotAt, positions[source]);
             }
           }
-        } catch {
-          this.markFailed(entry);
+        } catch (error) {
+          this.markFailed(entry, error);
         }
         return entry;
       })
@@ -239,7 +241,8 @@ export class ListFinanceInbox {
       }
       positions[next.source] = row.position;
       if (row.item && matches(row.item, query)) {
-        items.push(row.item);
+        const currency = CurrencyCodeSchema.nullable().safeParse(row.item.currency);
+        items.push({ ...row.item, currency: currency.success ? currency.data : null });
       }
       if (!next.queue.length && next.more) {
         if (items.length === query.pageSize || next.batches === maxBatchesPerSource) {
@@ -247,8 +250,8 @@ export class ListFinanceInbox {
         }
         try {
           await this.fill(next, snapshotAt, row.position);
-        } catch {
-          this.markFailed(next);
+        } catch (error) {
+          this.markFailed(next, error);
         }
       }
     }
@@ -288,7 +291,12 @@ export class ListFinanceInbox {
     source.more = candidates.length > batchSize;
   }
 
-  private markFailed(source: SourceQueue) {
+  private markFailed(source: SourceQueue, error: unknown) {
+    if (error instanceof ExpiredFinanceInboxCursor) {
+      throw new BadRequestException(
+        "Restart finance inbox pagination. A cursor record is no longer available."
+      );
+    }
     source.status = "FAILED";
     source.queue = [];
     source.more = false;

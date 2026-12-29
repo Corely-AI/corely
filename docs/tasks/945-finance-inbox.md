@@ -7,7 +7,7 @@
 ## Implementation
 
 - Composed scoped read ports within Purchasing and Expenses, including the claim owner's existing visibility and status summaries.
-- Added separate follow-up, review, payment, and filing indicators and a bounded cursor scoped to the user, workspace, and current filters.
+- Added a next-action column, separate review, payment, and filing indicators, and a bounded cursor scoped to the user, workspace, and current filters.
 - Kept authorization and original documents with their owners. The shared list persists no business records and adds no schema migration.
 
 ## Verification
@@ -29,3 +29,10 @@ The browser spec uses synthetic API responses. The HTTP integration uses the app
 - [Desktop mixed queue](945-assets/finance-inbox-desktop.png) and [loading](945-assets/finance-inbox-loading.png) at 1280 × 720.
 - [Empty results](945-assets/finance-inbox-empty.png) and [partial source failure](945-assets/finance-inbox-partial.png) at 1280 × 720.
 - [Expense-only phone layout](945-assets/finance-inbox-phone.png) at 390 × 844.
+
+## Review follow-up
+
+- Approved expenses point to payment recording. The claim inbox uses the owner's pending export lines to decide whether to offer an export action. Claims-only users can open the Finance Inbox in Expenses when People is enabled.
+- Supplier names are retrieved in one query per batch. Deleted cursor anchors return HTTP 400 so Retry can restart from the first page with the current filters.
+- Twenty-seven API tests passed, including menu authorization and Docker PostgreSQL checks for deleted anchors, currency normalization, payment actions, and a reopened claim without pending export lines. The three browser scenarios passed on Docker Web.
+- [Spanish payment action and partial source failure](945-assets/finance-inbox-spanish.png) at 1280 × 720. All ten inbox catalogs contain the same 62 keys and interpolation markers. The repository-wide catalog check still reports missing translations elsewhere.

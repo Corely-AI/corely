@@ -144,17 +144,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
           const supplierIds = new Set(
             rows.flatMap(({ supplierPartyId }) => (supplierPartyId ? [supplierPartyId] : []))
           );
-          const names = new Map(
-            await Promise.all(
-              [...supplierIds].map(
-                async (id) =>
-                  [
-                    id,
-                    (await suppliers.getSupplierById(tenantId, id))?.displayName ?? null,
-                  ] as const
-              )
-            )
-          );
+          const names = await suppliers.getSupplierNames(tenantId, [...supplierIds]);
           return Promise.all(
             rows.map(async ({ supplierPartyId, exportableRevision, position, item }) => ({
               position,

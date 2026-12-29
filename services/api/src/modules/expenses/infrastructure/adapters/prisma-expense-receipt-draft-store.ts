@@ -1,3 +1,5 @@
+import { ExpiredFinanceInboxCursor } from "../../../../shared/finance-inbox/finance-inbox-source";
+import { readFinanceInboxStoragePage } from "../../../../shared/infrastructure/read-finance-inbox-storage-page";
 import { Injectable } from "@nestjs/common";
 import { getPrismaClient, PrismaExtKvAdapter, PrismaService } from "@corely/data";
 import { ExpenseReceiptDraftSchema, type ExpenseReceiptDraft } from "@corely/contracts";
@@ -99,22 +101,32 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
     const unassigned: Prisma.ExtKvWhereInput = {
       value: { path: ["claimantUserId"], equals: Prisma.JsonNull },
     };
-    const rows = await this.prisma.extKv.findMany({
-      where: {
-        tenantId,
-        moduleId,
-        scope,
-        createdAt: { lte: snapshotAt },
-        value: { path: ["submittedExpenseId"], equals: Prisma.JsonNull },
-        key: after ? { not: after.id } : undefined,
-        OR: actor.canReview ? [assigned, unassigned] : [assigned],
-      },
-      orderBy: [{ createdAt: "desc" }, { key: "desc" }],
-      ...(after
-        ? { cursor: { tenantId_moduleId_scope_key: { tenantId, moduleId, scope, key: after.id } } }
-        : {}),
-      take,
-      select: { key: true, value: true, createdAt: true },
+    const rows = await readFinanceInboxStoragePage(this.prisma, after, async (client) => {
+      const key = after ? { tenantId, moduleId, scope, key: after.id } : null;
+      if (
+        key &&
+        !(await client.extKv.findUnique({
+          where: { tenantId_moduleId_scope_key: key },
+          select: { id: true },
+        }))
+      ) {
+        throw new ExpiredFinanceInboxCursor();
+      }
+      return client.extKv.findMany({
+        where: {
+          tenantId,
+          moduleId,
+          scope,
+          createdAt: { lte: snapshotAt },
+          value: { path: ["submittedExpenseId"], equals: Prisma.JsonNull },
+          key: after ? { not: after.id } : undefined,
+          OR: actor.canReview ? [assigned, unassigned] : [assigned],
+        },
+        orderBy: [{ createdAt: "desc" }, { key: "desc" }],
+        ...(key ? { cursor: { tenantId_moduleId_scope_key: key } } : {}),
+        take,
+        select: { key: true, value: true, createdAt: true },
+      });
     });
     return rows.map(({ key, value, createdAt }) => {
       const draft = ExpenseReceiptDraftSchema.parse(value);
