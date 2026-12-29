@@ -1,4 +1,4 @@
-import type { ListWorkspaceMembersOutput } from "@corely/contracts";
+import type { ListWorkspaceMembersOutput, WorkspaceOnboardingStatus } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import type {
   Workspace,
@@ -42,7 +42,7 @@ export interface UpdateWorkspaceInput {
   verticalId?: string;
   publicEnabled?: boolean;
   publicModules?: Record<string, boolean> | null;
-  onboardingStatus?: string;
+  onboardingStatus?: WorkspaceOnboardingStatus;
   onboardingCompletedAt?: Date;
   invoiceSettings?: any;
 }
@@ -79,7 +79,8 @@ export interface WorkspaceRepositoryPort {
   updateLegalEntity(
     tenantId: string,
     id: string,
-    input: UpdateLegalEntityInput
+    input: UpdateLegalEntityInput,
+    tx?: TransactionContext
   ): Promise<LegalEntity>;
 
   // Workspace operations
@@ -101,7 +102,12 @@ export interface WorkspaceRepositoryPort {
     userId: string,
     tenantAdminRoleId?: string
   ): Promise<Workspace[]>;
-  updateWorkspace(tenantId: string, id: string, input: UpdateWorkspaceInput): Promise<Workspace>;
+  updateWorkspace(
+    tenantId: string,
+    id: string,
+    input: UpdateWorkspaceInput,
+    tx?: TransactionContext
+  ): Promise<Workspace>;
   softDeleteWorkspace(tenantId: string, id: string): Promise<void>;
 
   // Membership operations

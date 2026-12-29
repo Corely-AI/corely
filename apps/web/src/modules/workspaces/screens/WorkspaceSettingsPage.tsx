@@ -4,6 +4,7 @@ import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { WorkspaceKindSchema, type WorkspaceKind } from "@corely/contracts";
 import { Button } from "@corely/ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@corely/ui";
 import { Input } from "@corely/ui";
@@ -23,6 +24,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@corely/ui";
 import { useAuth } from "@/lib/auth-provider";
 
@@ -34,8 +40,10 @@ export const WorkspaceSettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [form, setForm] = useState({
+    workspaceId: "",
     name: "",
     legalName: "",
+    kind: undefined as WorkspaceKind | undefined,
     countryCode: "",
     currency: "",
     taxId: "",
@@ -74,8 +82,10 @@ export const WorkspaceSettingsPage: React.FC = () => {
   useEffect(() => {
     if (activeWorkspace) {
       setForm({
+        workspaceId: activeWorkspace.id,
         name: activeWorkspace.name,
         legalName: activeWorkspace.legalName ?? "",
+        kind: activeWorkspace.kind,
         countryCode: activeWorkspace.countryCode ?? "",
         currency: activeWorkspace.currency ?? "",
         taxId: activeWorkspace.taxId ?? "",
@@ -93,8 +103,10 @@ export const WorkspaceSettingsPage: React.FC = () => {
     return null;
   }
 
+  const isFormReady = activeWorkspace?.id === form.workspaceId;
+
   const handleSave = async () => {
-    if (!activeWorkspaceId) {
+    if (!activeWorkspace || !isFormReady || isSaving) {
       return;
     }
     setIsSaving(true);
@@ -102,6 +114,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
       await workspacesApi.updateWorkspace(activeWorkspaceId, {
         name: form.name,
         legalName: form.legalName,
+        kind: form.kind !== activeWorkspace.kind ? form.kind : undefined,
         countryCode: form.countryCode,
         currency: form.currency,
         taxId: form.taxId || undefined,
@@ -165,7 +178,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
           )}
           <p className="text-muted-foreground">{uiCopy("update-legal-details-currency")}</p>
         </div>
-        <Button className="shrink-0" onClick={handleSave} disabled={isSaving}>
+        <Button className="shrink-0" onClick={handleSave} disabled={!isFormReady || isSaving}>
           {uiCopy("save-changes")}
         </Button>
       </div>
@@ -189,8 +202,9 @@ export const WorkspaceSettingsPage: React.FC = () => {
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <Label>{uiCopy("name")}</Label>
+            <Label htmlFor="workspace-name">{uiCopy("name")}</Label>
             <Input
+              id="workspace-name"
               value={form.name}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             />
@@ -200,8 +214,9 @@ export const WorkspaceSettingsPage: React.FC = () => {
             <Input value={tenantName} readOnly />
           </div>
           <div className="space-y-2">
-            <Label>{uiCopy("legal-name")}</Label>
+            <Label htmlFor="workspace-legal-name">{uiCopy("legal-name")}</Label>
             <Input
+              id="workspace-legal-name"
               value={form.legalName}
               onChange={(e) => setForm((f) => ({ ...f, legalName: e.target.value }))}
               placeholder={uiCopy("registered-name-for-invoices")}
@@ -210,15 +225,21 @@ export const WorkspaceSettingsPage: React.FC = () => {
           {activeWorkspace && (
             <div className="space-y-2">
               <Label htmlFor="workspace-legal-entity-type">{t("workspace.legalEntityType")}</Label>
-              <Input
-                id="workspace-legal-entity-type"
-                value={
-                  activeWorkspace.kind === "COMPANY"
-                    ? t("workspace.legalEntityCompany")
-                    : t("workspace.legalEntityPersonal")
+              <Select
+                value={form.kind ?? activeWorkspace.kind}
+                onValueChange={(value) =>
+                  setForm((draft) => ({ ...draft, kind: WorkspaceKindSchema.parse(value) }))
                 }
-                readOnly
-              />
+                disabled={!isFormReady || isSaving}
+              >
+                <SelectTrigger id="workspace-legal-entity-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PERSONAL">{t("workspace.legalEntityPersonal")}</SelectItem>
+                  <SelectItem value="COMPANY">{t("workspace.legalEntityCompany")}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           )}
           <div className="space-y-2">

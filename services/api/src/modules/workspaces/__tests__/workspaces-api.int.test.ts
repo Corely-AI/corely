@@ -248,20 +248,20 @@ describe("Workspaces API (E2E)", () => {
       navigation: { groups: Array<{ items: Array<{ id: string }> }> };
     }) => body.navigation.groups.flatMap((group) => group.items.map((item) => item.id));
 
-    it("returns workspace config based on kind", async () => {
+    it.each(["PERSONAL", "COMPANY"])("returns shared workspace defaults for %s", async (kind) => {
       const created = await authedPost("/workspaces").send({
-        name: "Config Workspace",
-        kind: "PERSONAL",
+        name: `Config Workspace ${kind}`,
+        kind,
       });
 
       const workspaceId = created.body.workspace.id;
       const res = await authedGet(`/workspaces/${workspaceId}/config`);
 
       expect(res.status).toBe(200);
-      expect(res.body.kind).toBe("PERSONAL");
+      expect(res.body.kind).toBe(kind);
       expect(res.body.capabilities["workspace.multiUser"]).toBe(true);
-      expect(res.body.capabilities["sales.quotes"]).toBe(false);
-      expect(res.body.terminology.partyLabel).toBe("Client");
+      expect(res.body.capabilities["sales.quotes"]).toBe(true);
+      expect(res.body.terminology.partyLabel).toBe("Customer");
       expect(Array.isArray(res.body.navigation.groups)).toBe(true);
     });
 
@@ -453,6 +453,67 @@ describe("Workspaces API (E2E)", () => {
   });
 
   describe("PATCH /workspaces/:id", () => {
+    it("persists profile names and legal entity type changes", async () => {
+      const created = await authedPost("/workspaces").send({
+        name: "Original Name",
+        legalName: "Original Legal Name",
+        kind: "PERSONAL",
+      });
+      expect(created.status).toBe(201);
+      const workspaceId = created.body.workspace.id;
+      const profile = {
+        name: "Updated Workspace",
+        legalName: "Updated Company",
+        kind: "COMPANY",
+      };
+
+      const updated = await authedPatch(`/workspaces/${workspaceId}`).send(profile);
+      expect(updated.status).toBe(200);
+      expect(updated.body.workspace).toMatchObject(profile);
+      const reloaded = await authedGet(`/workspaces/${workspaceId}`);
+      expect(reloaded.body.workspace).toMatchObject(profile);
+      expect(
+        await db.client.auditLog.count({
+          where: {
+            tenantId,
+            entityId: workspaceId,
+            action: "workspaces.legal-entity-kind.update",
+          },
+        })
+      ).toBe(1);
+
+      const corrected = await authedPatch(`/workspaces/${workspaceId}`).send({ kind: "PERSONAL" });
+      expect(corrected.status).toBe(200);
+      expect(corrected.body.workspace).toMatchObject({ ...profile, kind: "PERSONAL" });
+    });
+
+    it("rejects entity type changes from active members without management access", async () => {
+      const created = await authedPost("/workspaces").send({
+        name: "Original Name",
+        kind: "PERSONAL",
+      });
+      expect(created.status).toBe(201);
+      const workspaceId = created.body.workspace.id;
+      const key = "kind-change-owner";
+      const updated = await authedPatch(`/workspaces/${workspaceId}`)
+        .set("x-idempotency-key", key)
+        .send({ kind: "COMPANY" });
+      expect(updated.status).toBe(200);
+
+      await db.client.workspaceMembership.update({
+        where: { workspaceId_userId: { workspaceId, userId } },
+        data: { role: "MEMBER" },
+      });
+      const replay = await authedPatch(`/workspaces/${workspaceId}`)
+        .set("x-idempotency-key", key)
+        .send({ kind: "COMPANY" });
+      expect(replay.status).toBe(403);
+      const denied = await authedPatch(`/workspaces/${workspaceId}`).send({ kind: "PERSONAL" });
+      expect(denied.status).toBe(403);
+      const reloaded = await authedGet(`/workspaces/${workspaceId}`);
+      expect(reloaded.body.workspace.kind).toBe("COMPANY");
+    });
+
     it("updates workspace name", async () => {
       const created = await authedPost("/workspaces").send({
         name: "Original Name",

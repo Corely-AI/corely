@@ -1,4 +1,4 @@
-import { WorkspacePublicationGuard } from "./workspace-publication.guard";
+import { WorkspaceSettingsUpdateGuard } from "./workspace-settings-update.guard";
 import {
   Body,
   Controller,
@@ -142,7 +142,7 @@ export class WorkspacesController {
   }
 
   @Patch(":workspaceId")
-  @UseGuards(WorkspacePublicationGuard)
+  @UseGuards(WorkspaceSettingsUpdateGuard)
   async update(
     @Param("workspaceId") workspaceId: string,
     @Body() body: unknown,

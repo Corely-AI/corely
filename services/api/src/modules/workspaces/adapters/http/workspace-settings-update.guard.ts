@@ -3,16 +3,20 @@ import type { Request } from "express";
 import { AuthorizeWorkspaceUseCase } from "../../application/use-cases/authorize-workspace.usecase";
 import { buildUseCaseContext } from "../../../../shared/http/usecase-mappers";
 
-/** Runs before the legacy idempotency interceptor can return a cached publication response. */
+/** Authorizes sensitive settings before the idempotency interceptor can return a cached response. */
 @Injectable()
-export class WorkspacePublicationGuard implements CanActivate {
+export class WorkspaceSettingsUpdateGuard implements CanActivate {
   constructor(private readonly authorize: AuthorizeWorkspaceUseCase) {}
   async canActivate(context: ExecutionContext) {
     const req = context
       .switchToHttp()
       .getRequest<Request<{ workspaceId: string }, unknown, unknown>>();
     const body = req.body;
-    if (body && typeof body === "object" && ("publicEnabled" in body || "publicModules" in body)) {
+    if (
+      body &&
+      typeof body === "object" &&
+      ("publicEnabled" in body || "publicModules" in body || "kind" in body)
+    ) {
       const ctx = buildUseCaseContext(req);
       if (!ctx.tenantId || !ctx.userId) {
         throw new ForbiddenException("Authenticated workspace context required");

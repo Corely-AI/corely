@@ -7,7 +7,12 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import type { UpdateWorkspaceInput, UpdateWorkspaceOutput } from "@corely/contracts";
-import type { WorkspaceRepositoryPort } from "../ports/workspace-repository.port";
+import { AUDIT_PORT, UNIT_OF_WORK, type AuditPort, type UnitOfWorkPort } from "@corely/kernel";
+import type {
+  UpdateLegalEntityInput,
+  UpdateWorkspaceInput as WorkspaceRecordUpdates,
+  WorkspaceRepositoryPort,
+} from "../ports/workspace-repository.port";
 import { WORKSPACE_REPOSITORY_PORT } from "../ports/workspace-repository.port";
 import type { IdempotencyStoragePort } from "../../../../shared/ports/idempotency-storage.port";
 import { IDEMPOTENCY_STORAGE_PORT_TOKEN } from "../../../../shared/ports/idempotency-storage.port";
@@ -25,7 +30,9 @@ export class UpdateWorkspaceUseCase {
     @Inject(WORKSPACE_REPOSITORY_PORT)
     private readonly workspaceRepo: WorkspaceRepositoryPort,
     @Inject(IDEMPOTENCY_STORAGE_PORT_TOKEN)
-    private readonly idempotency: IdempotencyStoragePort
+    private readonly idempotency: IdempotencyStoragePort,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
+    @Inject(AUDIT_PORT) private readonly audit: AuditPort
   ) {}
 
   async execute(command: UpdateWorkspaceCommand): Promise<UpdateWorkspaceOutput> {
@@ -40,13 +47,17 @@ export class UpdateWorkspaceUseCase {
       throw new ForbiddenException("You do not have access to this workspace");
     }
 
-    if (command.publicEnabled !== undefined || command.publicModules !== undefined) {
+    const updatesPublication =
+      command.publicEnabled !== undefined || command.publicModules !== undefined;
+    if (updatesPublication || command.kind !== undefined) {
       const member = await this.workspaceRepo.getMembershipByUserAndWorkspace(
         command.workspaceId,
         command.userId
       );
       if (!member || member.status !== "ACTIVE" || !["OWNER", "ADMIN"].includes(member.role)) {
-        throw new ForbiddenException("Only workspace owners/admins may change publication");
+        throw new ForbiddenException(
+          "Only workspace owners/admins may change publication or legal entity type"
+        );
       }
     }
 
@@ -73,7 +84,10 @@ export class UpdateWorkspaceUseCase {
     }
 
     // Update legal entity fields
-    const legalEntityUpdates: any = {};
+    const legalEntityUpdates: UpdateLegalEntityInput = {};
+    if (command.kind !== undefined) {
+      legalEntityUpdates.kind = command.kind;
+    }
     if (command.legalName !== undefined) {
       legalEntityUpdates.legalName = command.legalName;
     }
@@ -105,16 +119,8 @@ export class UpdateWorkspaceUseCase {
       legalEntityUpdates.bankAccount = command.bankAccount;
     }
 
-    if (Object.keys(legalEntityUpdates).length > 0) {
-      await this.workspaceRepo.updateLegalEntity(
-        command.tenantId,
-        existing.legalEntityId,
-        legalEntityUpdates
-      );
-    }
-
     // Update workspace fields
-    const workspaceUpdates: any = {};
+    const workspaceUpdates: WorkspaceRecordUpdates = {};
     if (command.name !== undefined) {
       workspaceUpdates.name = command.name;
     }
@@ -144,19 +150,45 @@ export class UpdateWorkspaceUseCase {
       workspaceUpdates.invoiceSettings = command.invoiceSettings;
     }
 
-    if (Object.keys(workspaceUpdates).length > 0) {
-      await this.workspaceRepo.updateWorkspace(
+    const updated = await this.uow.withinTransaction(async (tx) => {
+      if (Object.keys(legalEntityUpdates).length > 0) {
+        await this.workspaceRepo.updateLegalEntity(
+          command.tenantId,
+          existing.legalEntityId,
+          legalEntityUpdates,
+          tx
+        );
+      }
+
+      if (Object.keys(workspaceUpdates).length > 0) {
+        await this.workspaceRepo.updateWorkspace(
+          command.tenantId,
+          command.workspaceId,
+          workspaceUpdates,
+          tx
+        );
+      }
+
+      if (command.kind !== undefined) {
+        await this.audit.log(
+          {
+            tenantId: command.tenantId,
+            userId: command.userId,
+            action: "workspaces.legal-entity-kind.update",
+            entityType: "Workspace",
+            entityId: command.workspaceId,
+            metadata: { kind: command.kind },
+          },
+          tx
+        );
+      }
+
+      return this.workspaceRepo.getWorkspaceByIdWithLegalEntity(
         command.tenantId,
         command.workspaceId,
-        workspaceUpdates
+        tx
       );
-    }
-
-    // Fetch updated workspace
-    const updated = await this.workspaceRepo.getWorkspaceByIdWithLegalEntity(
-      command.tenantId,
-      command.workspaceId
-    );
+    });
 
     const result: UpdateWorkspaceOutput = {
       workspace: {

@@ -1,5 +1,5 @@
 import { ActiveWorkspaceQuery } from "./infrastructure/prisma-active-workspace.query";
-import { WorkspacePublicationGuard } from "./adapters/http/workspace-publication.guard";
+import { WorkspaceSettingsUpdateGuard } from "./adapters/http/workspace-settings-update.guard";
 import { PilotSetupController } from "./adapters/http/pilot-setup.controller";
 import { PilotSetupUseCase } from "./application/use-cases/pilot-setup.usecase";
 import { PILOT_SETUP_REPOSITORY } from "./application/ports/pilot-setup-repository.port";
@@ -29,7 +29,7 @@ import { KernelModule } from "../../shared/kernel/kernel.module";
   controllers: [PilotSetupController, WorkspacesController],
   providers: [
     ActiveWorkspaceQuery,
-    WorkspacePublicationGuard,
+    WorkspaceSettingsUpdateGuard,
     PilotSetupUseCase,
     { provide: PILOT_SETUP_REPOSITORY, useClass: PrismaPilotSetupRepository },
     AuthorizeWorkspaceUseCase,

@@ -321,10 +321,15 @@ describe.skipIf(!enabled)("Pilot setup PostgreSQL boundaries", () => {
     await expect(app.invite(workspaceId, email, { ...ctx, userId: staff })).rejects.toThrow(
       "access denied"
     );
-    const update = new UpdateWorkspaceUseCase(new PrismaWorkspaceRepository(prisma), {
-      get: async () => ({ body: { workspace: { publicEnabled: true } } }),
-      store: async () => {},
-    });
+    const update = new UpdateWorkspaceUseCase(
+      new PrismaWorkspaceRepository(prisma),
+      {
+        get: async () => ({ body: { workspace: { publicEnabled: true } } }),
+        store: async () => {},
+      },
+      new PrismaUnitOfWork(prisma),
+      new PrismaAuditAdapter(prisma)
+    );
     await expect(
       update.execute({
         tenantId,

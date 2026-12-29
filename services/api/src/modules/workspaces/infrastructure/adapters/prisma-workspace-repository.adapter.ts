@@ -1,6 +1,7 @@
 import type { TransactionContext } from "@corely/kernel";
 import { Inject, Injectable } from "@nestjs/common";
 import { PrismaService, getPrismaClient } from "@corely/data";
+import { Prisma } from "@prisma/client";
 import type {
   WorkspaceRepositoryPort,
   CreateLegalEntityInput,
@@ -103,10 +104,11 @@ export class PrismaWorkspaceRepository implements WorkspaceRepositoryPort {
   async updateLegalEntity(
     tenantId: string,
     id: string,
-    input: UpdateLegalEntityInput
+    input: UpdateLegalEntityInput,
+    tx?: TransactionContext
   ): Promise<LegalEntity> {
-    const entity = await this.prisma.legalEntity.update({
-      where: { id },
+    const entity = await getPrismaClient(this.prisma, tx).legalEntity.update({
+      where: { id, tenantId },
       data: {
         kind: input.kind,
         legalName: input.legalName,
@@ -223,17 +225,18 @@ export class PrismaWorkspaceRepository implements WorkspaceRepositoryPort {
   async updateWorkspace(
     tenantId: string,
     id: string,
-    input: UpdateWorkspaceInput
+    input: UpdateWorkspaceInput,
+    tx?: TransactionContext
   ): Promise<Workspace> {
-    const workspace = await (this.prisma.workspace as any).update({
-      where: { id, tenantId, deletedAt: null } as any,
+    const workspace = await getPrismaClient(this.prisma, tx).workspace.update({
+      where: { id, tenantId, deletedAt: null },
       data: {
         name: input.name,
         slug: input.slug,
         verticalId: input.verticalId,
         publicEnabled: input.publicEnabled,
-        publicModules: input.publicModules,
-        onboardingStatus: input.onboardingStatus as any,
+        publicModules: input.publicModules === null ? Prisma.DbNull : input.publicModules,
+        onboardingStatus: input.onboardingStatus,
         onboardingCompletedAt: input.onboardingCompletedAt,
         invoiceSettings: input.invoiceSettings,
       },
