@@ -35,7 +35,7 @@ test("serves crawlable Vietnamese content and links without JavaScript", async (
     await expect(page.getByRole("heading", { name: /Lương tối thiểu 14,60/ })).toBeVisible();
     await expect(page.locator("#intro-letter")).toHaveValue(/Nehmen Sie derzeit neue Mandate an/);
     const schema = JSON.parse(
-      (await page.locator('script[type="application/ld+json"]').textContent()) || "{}"
+      (await page.locator("#handbook-structured-data").textContent()) || "{}"
     );
     expect(schema["@graph"].map((item: { "@type": string }) => item["@type"])).toEqual([
       "CollectionPage",
@@ -136,9 +136,7 @@ test("exposes the German templates and supports copying with a keyboard", async 
   }
 });
 
-test("filters and pages the CMS safely, then opens the Vietnamese article permalink", async ({
-  page,
-}) => {
+test("filters and pages the CMS safely and links to the Vietnamese article", async ({ page }) => {
   const slug = "kiem-tra-chung-tu";
   const article = {
     ...commonPost,
@@ -171,31 +169,11 @@ test("filters and pages the CMS safely, then opens the Vietnamese article permal
       },
     });
   });
-  await page.route(`**/public/cms/posts/${slug}`, (route) =>
-    route.fulfill({
-      json: {
-        post: {
-          ...article,
-          contentHtml: "<p>So sánh với danh sách của văn phòng.</p>",
-          contentText: "So sánh với danh sách của văn phòng.",
-        },
-      },
-    })
-  );
-
   await page.goto(handbookPath + "#tin");
   const link = page.getByRole("link", { name: /Kiểm tra chứng từ trước khi gửi/ });
   await expect(link).toHaveAttribute("href", "/blog/" + slug);
   await expect(link).toContainText("<b>Kiểm tra hóa đơn và biên lai</b>");
   await expect(page.getByText("Unrelated Corely update")).toHaveCount(0);
-  await link.click();
-  const heading = page.getByRole("heading", { level: 1, name: article.title });
-  await expect(heading).toBeVisible();
-  await expect(page.locator("article")).toHaveAttribute("lang", "vi");
-  await expect(page.getByRole("link", { name: /Sổ tay chủ tiệm tại Đức/ })).toHaveAttribute(
-    "href",
-    handbookPath
-  );
 });
 
 test("renders loading, recoverable failure and empty CMS states", async ({ page }) => {

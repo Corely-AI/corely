@@ -1,9 +1,10 @@
 import { ExpenseReceiptEmailSettingsCard } from "./ExpenseReceiptEmailSettingsCard";
 import { InvoiceEmailSettingsCard } from "./InvoiceEmailSettingsCard";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { WorkspaceKindSchema, type WorkspaceDto } from "@corely/contracts";
 import { Button } from "@corely/ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@corely/ui";
 import { Input } from "@corely/ui";
@@ -23,28 +24,54 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from "@corely/ui";
 import { useAuth } from "@/lib/auth-provider";
 
+const workspaceFormValues = (workspace: WorkspaceDto | null) => ({
+  name: workspace?.name ?? "",
+  legalName: workspace?.legalName ?? "",
+  kind: workspace?.kind,
+  countryCode: workspace?.countryCode ?? "",
+  currency: workspace?.currency ?? "",
+  taxId: workspace?.taxId ?? "",
+  addressLine1: workspace?.address?.line1 ?? "",
+  city: workspace?.address?.city ?? "",
+  postalCode: workspace?.address?.postalCode ?? "",
+  slug: workspace?.slug ?? "",
+  publicEnabled: workspace?.publicEnabled ?? false,
+});
+
+type WorkspaceSettingsDraft = Partial<ReturnType<typeof workspaceFormValues>>;
+
 export const WorkspaceSettingsPage: React.FC = () => {
+  const { activeWorkspaceId } = useWorkspace();
+  const navigate = useNavigate();
+
+  if (!activeWorkspaceId) {
+    navigate("/onboarding");
+    return null;
+  }
+
+  return <WorkspaceSettingsForm key={activeWorkspaceId} workspaceId={activeWorkspaceId} />;
+};
+
+const WorkspaceSettingsForm = ({ workspaceId }: { workspaceId: string }) => {
   const uiCopy = useUiCopy("ui.workspaces-workspacesettingspage");
-  const { activeWorkspace, activeWorkspaceId, refresh } = useWorkspace();
+  const { activeWorkspace, refresh } = useWorkspace();
   const { user } = useAuth();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [form, setForm] = useState({
-    name: "",
-    legalName: "",
-    countryCode: "",
-    currency: "",
-    taxId: "",
-    addressLine1: "",
-    city: "",
-    postalCode: "",
-    slug: "",
-    publicEnabled: false,
-  });
+  const [draft, setDraft] = useState<WorkspaceSettingsDraft>({});
+  const form = { ...workspaceFormValues(activeWorkspace), ...draft };
+  const editForm = (changes: WorkspaceSettingsDraft) => {
+    setDraft((current) => ({ ...current, ...changes }));
+  };
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const tenantName = useMemo(() => {
@@ -52,13 +79,9 @@ export const WorkspaceSettingsPage: React.FC = () => {
       return "";
     }
 
-    const byWorkspace = activeWorkspaceId
-      ? user.memberships.find(
-          (membership) =>
-            membership.workspaceId === activeWorkspaceId ||
-            membership.tenantId === activeWorkspaceId
-        )
-      : undefined;
+    const byWorkspace = user.memberships.find(
+      (membership) => membership.workspaceId === workspaceId || membership.tenantId === workspaceId
+    );
 
     if (byWorkspace?.tenantName) {
       return byWorkspace.tenantName;
@@ -69,39 +92,20 @@ export const WorkspaceSettingsPage: React.FC = () => {
       : undefined;
 
     return byTenant?.tenantName ?? "";
-  }, [activeWorkspaceId, user]);
+  }, [workspaceId, user]);
 
-  useEffect(() => {
-    if (activeWorkspace) {
-      setForm({
-        name: activeWorkspace.name,
-        legalName: activeWorkspace.legalName ?? "",
-        countryCode: activeWorkspace.countryCode ?? "",
-        currency: activeWorkspace.currency ?? "",
-        taxId: activeWorkspace.taxId ?? "",
-        addressLine1: activeWorkspace.address?.line1 ?? "",
-        city: activeWorkspace.address?.city ?? "",
-        postalCode: activeWorkspace.address?.postalCode ?? "",
-        slug: activeWorkspace.slug ?? "",
-        publicEnabled: activeWorkspace.publicEnabled ?? false,
-      });
-    }
-  }, [activeWorkspace]);
-
-  if (!activeWorkspaceId) {
-    navigate("/onboarding");
-    return null;
-  }
+  const isFormReady = activeWorkspace?.id === workspaceId;
 
   const handleSave = async () => {
-    if (!activeWorkspaceId) {
+    if (!activeWorkspace || !isFormReady || isSaving) {
       return;
     }
     setIsSaving(true);
     try {
-      await workspacesApi.updateWorkspace(activeWorkspaceId, {
+      await workspacesApi.updateWorkspace(workspaceId, {
         name: form.name,
         legalName: form.legalName,
+        kind: form.kind !== activeWorkspace.kind ? form.kind : undefined,
         countryCode: form.countryCode,
         currency: form.currency,
         taxId: form.taxId || undefined,
@@ -118,6 +122,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
             : undefined,
       });
       await refresh();
+      setDraft((current) => (current === draft ? {} : current));
       toast({ title: "Workspace updated", description: "Your workspace settings were saved." });
     } catch (error) {
       toast({
@@ -131,12 +136,9 @@ export const WorkspaceSettingsPage: React.FC = () => {
   };
 
   const handleDelete = async () => {
-    if (!activeWorkspaceId) {
-      return;
-    }
     setIsDeleting(true);
     try {
-      await workspacesApi.deleteWorkspace(activeWorkspaceId);
+      await workspacesApi.deleteWorkspace(workspaceId);
       await refresh();
       toast({
         title: "Workspace deleted",
@@ -165,7 +167,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
           )}
           <p className="text-muted-foreground">{uiCopy("update-legal-details-currency")}</p>
         </div>
-        <Button className="shrink-0" onClick={handleSave} disabled={isSaving}>
+        <Button className="shrink-0" onClick={handleSave} disabled={!isFormReady || isSaving}>
           {uiCopy("save-changes")}
         </Button>
       </div>
@@ -175,10 +177,10 @@ export const WorkspaceSettingsPage: React.FC = () => {
           {t("settings.emailForwarding")}
         </h2>
         <div className="space-y-4">
-          <InvoiceEmailSettingsCard key={activeWorkspaceId} workspaceId={activeWorkspaceId} />
+          <InvoiceEmailSettingsCard key={workspaceId} workspaceId={workspaceId} />
           <ExpenseReceiptEmailSettingsCard
-            key={`expense-${activeWorkspaceId}`}
-            workspaceId={activeWorkspaceId}
+            key={`expense-${workspaceId}`}
+            workspaceId={workspaceId}
           />
         </div>
       </section>
@@ -189,10 +191,11 @@ export const WorkspaceSettingsPage: React.FC = () => {
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <Label>{uiCopy("name")}</Label>
+            <Label htmlFor="workspace-name">{uiCopy("name")}</Label>
             <Input
+              id="workspace-name"
               value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(e) => editForm({ name: e.target.value })}
             />
           </div>
           <div className="space-y-2">
@@ -200,32 +203,37 @@ export const WorkspaceSettingsPage: React.FC = () => {
             <Input value={tenantName} readOnly />
           </div>
           <div className="space-y-2">
-            <Label>{uiCopy("legal-name")}</Label>
+            <Label htmlFor="workspace-legal-name">{uiCopy("legal-name")}</Label>
             <Input
+              id="workspace-legal-name"
               value={form.legalName}
-              onChange={(e) => setForm((f) => ({ ...f, legalName: e.target.value }))}
+              onChange={(e) => editForm({ legalName: e.target.value })}
               placeholder={uiCopy("registered-name-for-invoices")}
             />
           </div>
           {activeWorkspace && (
             <div className="space-y-2">
               <Label htmlFor="workspace-legal-entity-type">{t("workspace.legalEntityType")}</Label>
-              <Input
-                id="workspace-legal-entity-type"
-                value={
-                  activeWorkspace.kind === "COMPANY"
-                    ? t("workspace.legalEntityCompany")
-                    : t("workspace.legalEntityPersonal")
-                }
-                readOnly
-              />
+              <Select
+                value={form.kind ?? activeWorkspace.kind}
+                onValueChange={(value) => editForm({ kind: WorkspaceKindSchema.parse(value) })}
+                disabled={!isFormReady || isSaving}
+              >
+                <SelectTrigger id="workspace-legal-entity-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PERSONAL">{t("workspace.legalEntityPersonal")}</SelectItem>
+                  <SelectItem value="COMPANY">{t("workspace.legalEntityCompany")}</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           )}
           <div className="space-y-2">
             <Label>{uiCopy("currency")}</Label>
             <Input
               value={form.currency}
-              onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value.toUpperCase() }))}
+              onChange={(e) => editForm({ currency: e.target.value.toUpperCase() })}
               placeholder="EUR"
             />
           </div>
@@ -233,9 +241,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
             <Label>{uiCopy("country-code")}</Label>
             <Input
               value={form.countryCode}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, countryCode: e.target.value.toUpperCase() }))
-              }
+              onChange={(e) => editForm({ countryCode: e.target.value.toUpperCase() })}
               placeholder="DE"
             />
           </div>
@@ -251,30 +257,24 @@ export const WorkspaceSettingsPage: React.FC = () => {
             <Label>{uiCopy("street")}</Label>
             <Input
               value={form.addressLine1}
-              onChange={(e) => setForm((f) => ({ ...f, addressLine1: e.target.value }))}
+              onChange={(e) => editForm({ addressLine1: e.target.value })}
               placeholder={uiCopy("street-and-number")}
             />
           </div>
           <div className="space-y-2">
             <Label>{uiCopy("city")}</Label>
-            <Input
-              value={form.city}
-              onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
-            />
+            <Input value={form.city} onChange={(e) => editForm({ city: e.target.value })} />
           </div>
           <div className="space-y-2">
             <Label>{uiCopy("postal-code")}</Label>
             <Input
               value={form.postalCode}
-              onChange={(e) => setForm((f) => ({ ...f, postalCode: e.target.value }))}
+              onChange={(e) => editForm({ postalCode: e.target.value })}
             />
           </div>
           <div className="space-y-2">
             <Label>{uiCopy("tax-id")}</Label>
-            <Input
-              value={form.taxId}
-              onChange={(e) => setForm((f) => ({ ...f, taxId: e.target.value }))}
-            />
+            <Input value={form.taxId} onChange={(e) => editForm({ taxId: e.target.value })} />
           </div>
         </CardContent>
       </Card>
@@ -295,7 +295,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
                   .replace(/[^a-z0-9-]/g, "-")
                   .replace(/-+/g, "-")
                   .substring(0, 50);
-                setForm((f) => ({ ...f, slug: value }));
+                editForm({ slug: value });
               }}
               placeholder="my-workspace"
             />
@@ -317,7 +317,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
             <Switch
               id="public-enabled"
               checked={form.publicEnabled}
-              onCheckedChange={(checked) => setForm((f) => ({ ...f, publicEnabled: checked }))}
+              onCheckedChange={(checked) => editForm({ publicEnabled: checked })}
             />
           </div>
 

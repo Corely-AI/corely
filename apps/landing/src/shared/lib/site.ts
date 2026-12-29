@@ -1,11 +1,11 @@
 export const siteConfig = {
   name: "Corely",
-  tagline: "Run your business, clearly.",
-  description: "Corely connects solo and team operations in one workspace with the apps you need.",
-  siteUrl: import.meta.env.VITE_SITE_URL || "https://corely.one",
+  description: "Corely is a workspace for running your business with connected apps.",
+  contactEmail: "hi@corely.one",
+  siteUrl: import.meta.env?.VITE_SITE_URL || "https://corely.one",
   social: {
     github: "https://github.com/Corely-AI/corely",
-    docs: "https://docs.corely.one",
+    docs: "https://corely-96b9fe9c.mintlify.dev/",
   },
 };
 

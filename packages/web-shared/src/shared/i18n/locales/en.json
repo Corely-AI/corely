@@ -4675,6 +4675,11 @@
       "consent": "I am authorized to approve these mailbox permissions.",
       "saveAccess": "Save mailbox access",
       "compose": "New email",
+      "sendDraft": "Send draft",
+      "draftSent": "Sent",
+      "finishDraftHelp": "Finish recording to update the CRM timeline.",
+      "noDraftMailbox": "No mailbox is available to send this draft.",
+      "draftCc": "Cc",
       "draftHelp": "Drafts stay in this page and are lost when you leave. Review every message before sending.",
       "to": "To",
       "subject": "Subject",
@@ -7598,6 +7603,11 @@
       "no-users-found": "No users found."
     },
     "platform-tenant-management-tenantslistpage": {
+      "platform-tenant-name": "Platform tenant",
+      "signup-email": "Signup email",
+      "workspace-names": "Workspaces:",
+      "no-signup-email": "Unavailable",
+      "tenant-search-placeholder": "Tenant, slug, workspace, or email",
       "failed-to-load-tenants": "Failed to load tenants. Please try again.",
       "plan": "Plan",
       "active": "active",

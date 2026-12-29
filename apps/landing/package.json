@@ -44,7 +44,7 @@
     "prebuild": "pnpm --filter @corely/vite-config build",
     "build": "vite build",
     "build:dev": "vite build --mode development",
-    "check:seo": "node --test scripts/check-seo.test.mjs",
+    "check:seo": "node --test scripts/check-seo.test.mjs scripts/blog-runtime.test.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit"

@@ -85,7 +85,7 @@ export const toEntity = (row: ActivityRow): ActivityEntity => {
     type: mappedType,
     subject: row.subject,
     body: row.body,
-    channelKey: row.channelKey,
+    channelKey: row.channelKey ?? (row.type === "EMAIL_DRAFT" ? "email" : null),
     direction:
       row.direction ?? (row.messageDirection?.toLowerCase() === "inbound" ? "INBOUND" : "OUTBOUND"),
     communicationStatus:

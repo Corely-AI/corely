@@ -1,3 +1,4 @@
+import { siteStructuredData } from "../../shared/seo/site-structured-data";
 import { de, deMonthly } from "./copy/de";
 import { en, enMonthly } from "./copy/en";
 import { vi, viMonthly, monthlyConversation } from "./copy/vi";
@@ -96,13 +97,7 @@ function structuredData(locale: OfficeLocale, copy: OfficePageCopy, preview: boo
   const url = officeUrl(locale);
   const serviceId = `${officeUrl(officeService.defaultLocale)}#service`;
   const graph: Record<string, unknown>[] = [
-    {
-      "@type": "Organization",
-      "@id": officeService.organization.id,
-      name: officeService.organization.name,
-      url: officeService.organization.url,
-      email: copy.contactEmail,
-    },
+    ...siteStructuredData(preview ? copy.contactEmail : undefined)["@graph"],
     {
       "@type": "Service",
       "@id": serviceId,

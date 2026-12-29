@@ -4650,6 +4650,11 @@
       "consent": "Tôi được phép cấp các quyền truy cập hộp thư này.",
       "saveAccess": "Lưu quyền truy cập hộp thư",
       "compose": "Email mới",
+      "sendDraft": "Gửi bản nháp",
+      "draftSent": "Đã gửi",
+      "finishDraftHelp": "Hoàn tất ghi nhận để cập nhật dòng thời gian CRM.",
+      "noDraftMailbox": "Không có hộp thư để gửi bản nháp này.",
+      "draftCc": "Cc",
       "draftHelp": "Bản nháp chỉ nằm trên trang này và sẽ mất khi bạn rời đi. Kiểm tra từng thư trước khi gửi.",
       "to": "Đến",
       "subject": "Tiêu đề",
@@ -7556,6 +7561,11 @@
       "no-users-found": "Không tìm thấy người dùng nào."
     },
     "platform-tenant-management-tenantslistpage": {
+      "platform-tenant-name": "Đơn vị trên nền tảng",
+      "signup-email": "Email đăng ký",
+      "workspace-names": "Không gian làm việc:",
+      "no-signup-email": "Không có",
+      "tenant-search-placeholder": "Tìm theo đơn vị, slug, không gian làm việc hoặc email đăng ký",
       "failed-to-load-tenants": "Không thể tải đối tượng thuê. Vui lòng thử lại.",
       "plan": "kế hoạch",
       "active": "hoạt động",

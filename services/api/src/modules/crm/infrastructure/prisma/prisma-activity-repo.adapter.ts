@@ -258,6 +258,10 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
         type: activity.type,
         subject: activity.subject,
         body: activity.body,
+        outreachWorkspaceId:
+          typeof activity.metadata?.crmOutreachWorkspaceId === "string"
+            ? activity.metadata.crmOutreachWorkspaceId
+            : null,
         channelKey: activity.channelKey,
         direction: activity.direction,
         communicationStatus: activity.communicationStatus,
@@ -326,22 +330,27 @@ export class PrismaActivityRepoAdapter implements ActivityRepoPort {
       (raw) => {
         const activity = toEntity(raw as ActivityRow);
         const isCommunication = activity.type === "COMMUNICATION";
+        const mailboxOutreach = typeof activity.metadata?.crmOutreachMessageId === "string";
+        const sentFromDraft = mailboxOutreach && !!activity.metadata?.crmOutreachDraftReceiptId;
         return {
           id: activity.id,
           type: isCommunication ? ("MESSAGE" as const) : ("ACTIVITY" as const),
           timestamp: activity.activityDate ?? activity.createdAt,
-          subject: activity.subject,
-          body: activity.body,
+          subject: sentFromDraft ? "Outbound email" : activity.subject,
+          body: sentFromDraft ? null : activity.body,
           actorUserId: activity.createdByUserId,
           channelKey: activity.channelKey ?? undefined,
           direction: activity.direction ?? activity.messageDirection ?? undefined,
           status: activity.communicationStatus ?? undefined,
-          to: activity.toRecipients?.at(0) ?? activity.messageTo ?? undefined,
+          to: sentFromDraft
+            ? undefined
+            : (activity.toRecipients?.at(0) ?? activity.messageTo ?? undefined),
           threadKey: activity.threadKey ?? activity.externalThreadId ?? undefined,
           openUrl: activity.openUrl ?? undefined,
           metadata: {
             activityType: activity.type,
-            mailboxOutreach: typeof activity.metadata?.crmOutreachMessageId === "string",
+            mailboxOutreach,
+            ...(sentFromDraft ? { sentFromDraft } : {}),
             mailboxOutreachSender: activity.metadata?.crmOutreachSender,
             pinned: activity.metadata?.crmPinned === true,
             attachments: activity.attachments ?? [],

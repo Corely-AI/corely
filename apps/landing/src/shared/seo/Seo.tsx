@@ -35,6 +35,16 @@ export function Seo(metadata: PageMetadata) {
     const { title, canonical, names, properties } = headTags(metadata);
     document.title = title;
     setCanonical(canonical);
+    document.head
+      .querySelectorAll('link[rel="alternate"][hreflang]')
+      .forEach((link) => link.remove());
+    for (const [locale, path] of Object.entries(metadata.alternates ?? {})) {
+      const link = document.createElement("link");
+      link.rel = "alternate";
+      link.hreflang = locale;
+      link.href = new URL(path, canonical).href;
+      document.head.appendChild(link);
+    }
     for (const [key, content] of Object.entries(names)) {
       setMetaTag("name", key, content);
     }

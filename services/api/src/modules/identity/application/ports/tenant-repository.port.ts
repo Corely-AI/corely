@@ -12,6 +12,7 @@ export class TenantSlugTakenError extends ConflictError {
 
 export interface ListTenantsRepoQuery {
   q?: string;
+  workspaceMatchTenantIds?: string[];
   status?: TenantStatus;
   page: number;
   pageSize: number;
@@ -20,6 +21,7 @@ export interface ListTenantsRepoQuery {
 
 export interface ListTenantsRepoResult {
   items: Tenant[];
+  signupEmails: ReadonlyMap<string, string>;
   total: number;
 }
 

@@ -292,6 +292,24 @@ Neither `send` nor batch email delivers to an address on the workspace's suppres
 `crm communications send` only marks a drafted communication as queued in the CRM timeline; it
 does not deliver email.
 
+To deliver a saved email draft without re-entering the message, use the draft ID returned by
+`crm communications draft`:
+
+```sh
+corely crm mailboxes review-draft <mailbox-id> <draft-id> --workspace demo-crm --json
+corely crm mailboxes send-draft <mailbox-id> <draft-id> --workspace demo-crm --yes \
+  --data '{"idempotencyKey":"<key from review>","expectedReceiptVersion":1}'
+```
+
+Replace the version in the example with `receipt.version` from the review. The review shows the
+sending mailbox, recipients, subject and message. Email permission and suppression are checked
+before approval and again before delivery. The original CRM activity becomes Sent after provider
+acceptance. If delivery is uncertain, check `crm mailboxes delivery-status` with the same review key
+before retrying. Once the provider accepts the email, both draft commands return delivery status.
+Open the sent message through a mailbox you can read. If status is `ACCEPTED`, use the current
+receipt version to finish recording with `send-draft`. Saved attachment records need an
+attachment-capable delivery workflow.
+
 ## CRM contacts, segments and batch email
 
 These commands take named flags instead of `--data`. Each requires `--workspace <id-or-slug>`

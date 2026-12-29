@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ForbiddenError } from "@corely/domain";
 import { ListTenantsUseCase } from "../list-tenants.usecase";
 import { FakeTenantRepository } from "../../../testkit/fakes/fake-tenant-repo";
@@ -22,7 +22,10 @@ describe("ListTenantsUseCase", () => {
   beforeEach(() => {
     tenantRepo = new FakeTenantRepository();
     grantRepo = new FakeRolePermissionGrantRepository();
-    useCase = new ListTenantsUseCase(tenantRepo, grantRepo);
+    useCase = new ListTenantsUseCase(tenantRepo, grantRepo, {
+      findTenantIdsByName: vi.fn().mockResolvedValue([]),
+      listNamesForTenants: vi.fn().mockResolvedValue([]),
+    });
   });
 
   it("lists tenants with paging, filter, and sort", async () => {

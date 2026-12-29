@@ -11,9 +11,11 @@ import {
   CreateCrmMailboxOutputSchema,
   SyncCrmMailboxOutputSchema,
   SendCrmMailboxMessageOutputSchema,
+  CrmDraftMailReviewSchema,
   type SetCrmMailboxPolicy,
   type SendCrmMailboxMessageInput,
   type LeadReplyDeliveryInput,
+  type SendCrmDraftMail,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
 const request = (path: string, method: string, body?: unknown, signal?: AbortSignal) =>
@@ -95,6 +97,16 @@ export const crmMailApi = {
         input,
         signal
       )
+    );
+  },
+  async reviewDraft(mailboxId: string, draftId: string, signal?: AbortSignal) {
+    return CrmDraftMailReviewSchema.parse(
+      await request(path(mailboxId) + "/drafts" + path(draftId) + "/review", "POST", {}, signal)
+    );
+  },
+  async sendDraft(mailboxId: string, draftId: string, approval: SendCrmDraftMail) {
+    return CrmMailDeliveryReceiptSchema.parse(
+      await request(path(mailboxId) + "/drafts" + path(draftId) + "/send", "POST", approval)
     );
   },
   async finishLeadReply(input: LeadReplyDeliveryInput, signal?: AbortSignal) {

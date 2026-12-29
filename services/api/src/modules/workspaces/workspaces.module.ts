@@ -1,4 +1,5 @@
-import { WorkspacePublicationGuard } from "./adapters/http/workspace-publication.guard";
+import { ActiveWorkspaceQuery } from "./infrastructure/prisma-active-workspace.query";
+import { WorkspaceSettingsUpdateGuard } from "./adapters/http/workspace-settings-update.guard";
 import { PilotSetupController } from "./adapters/http/pilot-setup.controller";
 import { PilotSetupUseCase } from "./application/use-cases/pilot-setup.usecase";
 import { PILOT_SETUP_REPOSITORY } from "./application/ports/pilot-setup-repository.port";
@@ -27,7 +28,8 @@ import { KernelModule } from "../../shared/kernel/kernel.module";
   imports: [DataModule, forwardRef(() => IdentityModule), KernelModule],
   controllers: [PilotSetupController, WorkspacesController],
   providers: [
-    WorkspacePublicationGuard,
+    ActiveWorkspaceQuery,
+    WorkspaceSettingsUpdateGuard,
     PilotSetupUseCase,
     { provide: PILOT_SETUP_REPOSITORY, useClass: PrismaPilotSetupRepository },
     AuthorizeWorkspaceUseCase,
@@ -50,6 +52,7 @@ import { KernelModule } from "../../shared/kernel/kernel.module";
     DeleteWorkspaceUseCase,
   ],
   exports: [
+    ActiveWorkspaceQuery,
     PilotSetupUseCase,
     AuthorizeWorkspaceUseCase,
     // Expose repository + token so external modules (e.g., TestHarness) can inject it

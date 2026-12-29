@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from "@corely/ui";
 import { CreditCard, AlertCircle, Power, PowerOff } from "lucide-react";
 import { useTenants } from "../../hooks/useTenants";
 import { useUpdateTenant } from "../../hooks/useUpdateTenant";
-import type { TenantDto, UpdateTenantInput } from "@corely/contracts";
+import type { TenantDto, TenantListItem, UpdateTenantInput } from "@corely/contracts";
 import { apiClient } from "@corely/web-shared/lib/api-client";
 import { setTenantAdminSession } from "@corely/web-shared/lib/tenant-admin-session";
 import { TenantAdminSessionSchema } from "@corely/contracts";
@@ -162,6 +162,7 @@ export function TenantsListPage() {
         <CardContent className="space-y-4">
           <ListToolbar
             search={state.q}
+            placeholder={uiCopy("tenant-search-placeholder")}
             onSearchChange={(value) => setUrlState({ q: value, page: 1 })}
             sort={state.sort}
             onSortChange={(value) => setUrlState({ sort: value, page: 1 })}
@@ -189,7 +190,8 @@ export function TenantsListPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{t("common.name")}</TableHead>
+                <TableHead>{uiCopy("platform-tenant-name")}</TableHead>
+                <TableHead>{uiCopy("signup-email")}</TableHead>
                 <TableHead>{t("tenants.slug")}</TableHead>
                 <TableHead>{t("tenants.status")}</TableHead>
                 <TableHead>{uiCopy("plan")}</TableHead>
@@ -200,14 +202,26 @@ export function TenantsListPage() {
             <TableBody>
               {tenants.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center text-muted-foreground">
                     {t("tenants.noTenants")}
                   </TableCell>
                 </TableRow>
               ) : (
-                tenants.map((tenant: TenantDto) => (
+                tenants.map((tenant: TenantListItem) => (
                   <TableRow key={tenant.id} data-testid={`tenant-row-${tenant.id}`}>
-                    <TableCell className="font-medium">{tenant.name}</TableCell>
+                    <TableCell className="font-medium">
+                      {tenant.name}
+                      {tenant.workspaceNames?.length ? (
+                        <div className="mt-1 whitespace-normal text-xs font-normal text-muted-foreground">
+                          {uiCopy("workspace-names")} {tenant.workspaceNames.join(", ")}
+                        </div>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="whitespace-normal break-all">
+                      {tenant.signupEmail ?? (
+                        <span className="text-muted-foreground">{uiCopy("no-signup-email")}</span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-muted-foreground">{tenant.slug}</TableCell>
                     <TableCell>
                       <Badge variant={tenant.status === "ACTIVE" ? "success" : "secondary"}>

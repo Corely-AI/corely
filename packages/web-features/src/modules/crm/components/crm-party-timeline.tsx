@@ -106,6 +106,7 @@ export function CrmPartyTimeline({
           <TimelineView
             target={{ type, id: recordId }}
             items={query.data.pages.flatMap((page) => page.items)}
+            onDraftSent={() => void query.refetch()}
           />
         )}
         {query.hasNextPage && (

@@ -15,6 +15,7 @@ export interface PageMetadata {
   image?: ShareImage;
   type?: string;
   noIndex?: boolean;
+  alternates?: Readonly<Record<string, string>>;
 }
 
 const logo: ShareImage = { url: "/og-corely.png", alt: "Corely logo.", width: 512, height: 512 };

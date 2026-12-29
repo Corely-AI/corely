@@ -2,16 +2,18 @@ import type { ActivityDto } from "@corely/contracts";
 import type { ActivityEntity } from "../../domain/activity.entity";
 
 export function toActivityDto(activity: ActivityEntity): ActivityDto {
+  const sentFromDraft =
+    !!activity.metadata?.crmOutreachMessageId && !!activity.metadata.crmOutreachDraftReceiptId;
   const base = {
     id: activity.id,
     tenantId: activity.tenantId,
-    subject: activity.subject,
-    body: activity.body,
+    subject: sentFromDraft ? "Outbound email" : activity.subject,
+    body: sentFromDraft ? null : activity.body,
     channelKey: activity.channelKey,
     direction: activity.direction,
     communicationStatus: activity.communicationStatus,
     messageDirection: activity.messageDirection,
-    messageTo: activity.messageTo,
+    messageTo: sentFromDraft ? null : activity.messageTo,
     openUrl: activity.openUrl,
     leadId: activity.leadId,
     partyId: activity.partyId,
@@ -20,9 +22,9 @@ export function toActivityDto(activity: ActivityEntity): ActivityDto {
     ownerId: activity.ownerId,
     recordSource: activity.recordSource,
     recordSourceDetails: activity.recordSourceDetails,
-    to: activity.toRecipients ?? undefined,
-    cc: activity.ccRecipients ?? undefined,
-    participants: activity.participants ?? undefined,
+    to: sentFromDraft ? undefined : (activity.toRecipients ?? undefined),
+    cc: sentFromDraft ? undefined : (activity.ccRecipients ?? undefined),
+    participants: sentFromDraft ? undefined : (activity.participants ?? undefined),
     threadKey: activity.threadKey,
     externalThreadId: activity.externalThreadId,
     externalMessageId: activity.externalMessageId,
@@ -38,11 +40,12 @@ export function toActivityDto(activity: ActivityEntity): ActivityDto {
     durationSeconds: activity.durationSeconds,
     location: activity.location,
     attendees: activity.attendees ?? undefined,
-    metadata:
-      activity.metadata &&
-      Object.fromEntries(
-        Object.entries(activity.metadata).filter(([key]) => !key.startsWith("crmOutreach"))
-      ),
+    metadata: sentFromDraft
+      ? null
+      : activity.metadata &&
+        Object.fromEntries(
+          Object.entries(activity.metadata).filter(([key]) => !key.startsWith("crmOutreach"))
+        ),
     assignedToUserId: activity.assignedToUserId,
     createdByUserId: activity.createdByUserId,
     createdAt: activity.createdAt.toISOString(),
