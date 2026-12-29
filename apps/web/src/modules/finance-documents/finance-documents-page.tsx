@@ -169,6 +169,8 @@ function WorkspaceDocuments({ workspaceId }: { workspaceId: string }) {
     setPages([]);
     closeDetail();
   };
+  const isListLoading = effective.isPending || Boolean(source && results.isPending);
+  const listError = effective.isError ? effective : results.isError ? results : null;
   return (
     <CrudListPageLayout
       title={t("financeDocuments.title")}
@@ -297,19 +299,24 @@ function WorkspaceDocuments({ workspaceId }: { workspaceId: string }) {
         )
       }
     >
-      {(effective.isPending || (source && results.isPending)) && (
-        <TableLoadingSkeleton columns={4} label={t("common.loading")} />
-      )}
-      {(effective.isError || results.isError) && (
-        <p role="alert" className="p-4">
-          {t("financeDocuments.loadError")}
-        </p>
+      {listError && (
+        <div className="flex flex-wrap items-center gap-3 p-4">
+          <p role="alert">{t("financeDocuments.loadError")}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={listError.isFetching}
+            onClick={() => void listError.refetch()}
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
       )}
       {!effective.isPending && !choices.length && !effective.isError && (
         <p className="p-4">{t("financeDocuments.noAccess")}</p>
       )}
       {results.data?.items.length === 0 && <p className="p-4">{t("financeDocuments.empty")}</p>}
-      {results.data && results.data.items.length > 0 && (
+      {(isListLoading || Boolean(results.data?.items.length)) && (
         <Table>
           <TableHeader>
             <TableRow>
@@ -324,7 +331,8 @@ function WorkspaceDocuments({ workspaceId }: { workspaceId: string }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {results.data.items.map((item) => (
+            {isListLoading && <TableLoadingSkeleton columns={4} label={t("common.loading")} />}
+            {results.data?.items.map((item) => (
               <TableRow key={item.id}>
                 <TableCell className="max-w-[13rem] whitespace-normal break-words">
                   <p className="font-medium">{item.title}</p>
@@ -465,9 +473,20 @@ function DocumentDetail({
           </Button>
         )}
         {detail.isPending && <LoadingSkeleton variant="list" label={t("common.loading")} />}
-        {(detail.isError || open.isError || payment.isError) && (
-          <p role="alert">{t("financeDocuments.fileError")}</p>
+        {detail.isError && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="alert">{t("financeDocuments.fileError")}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={detail.isFetching}
+              onClick={() => void detail.refetch()}
+            >
+              {t("common.retry")}
+            </Button>
+          </div>
         )}
+        {(open.isError || payment.isError) && <p role="alert">{t("financeDocuments.fileError")}</p>}
         {detail.data?.files.length === 0 && <p>{t("financeDocuments.noFiles")}</p>}
         <ul className="space-y-2">
           {detail.data?.files.map((file) => (

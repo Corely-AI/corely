@@ -5,7 +5,7 @@
 
 ## Outcome
 
-The native Finance documents view links back to Purchasing, Expenses, Expense Claims and Invoices. It uses existing source records and private Documents storage to preview and download original files, retrieve available PDF revisions, and generate a separate confirmation PDF of an already recorded payment. Payment owners can associate authorized existing evidence without re-uploading it.
+The native Finance documents view links back to Purchasing, Expenses, Expense Claims and Invoices. It uses existing source records and private Documents storage to preview and download original files, retrieve available PDF revisions, and generate a separate confirmation PDF of an already recorded payment. The Documents evidence port can link an authorized existing file in a payment owner's transaction. The payment-owner attachment commands are delivered in #956.
 
 See [Finance documents](../backend/finance-documents.md) for user workflows, roles, the evidence port and S3-compatible configuration.
 

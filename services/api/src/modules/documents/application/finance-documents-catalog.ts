@@ -186,13 +186,10 @@ export class FinanceDocumentsCatalog {
             const original = bill.sourceFilename
               ? await this.storage.original(actor, `${VENDOR_BILL_DOCUMENT_PREFIX}${bill.id}`)
               : null;
-            if (!original && !bill.payments?.length) {
-              return null;
-            }
             const scoped = unwrap(
               await this.purchasing.getVendorBill.execute({ vendorBillId: bill.id }, actor)
             ).vendorBill;
-            return itemForBill(scoped);
+            return original || scoped.payments?.length ? itemForBill(scoped) : null;
           })
         );
         return {

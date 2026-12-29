@@ -22,13 +22,13 @@ The existing Documents metadata, workspace-owned storage paths and download sign
 | Setting                        | Value                                                     |
 | ------------------------------ | --------------------------------------------------------- |
 | `STORAGE_PROVIDER`             | `s3`, or `local` with the S3 variables below              |
-| `STORAGE_BUCKET`               | An existing private bucket                                |
+| `STORAGE_S3_BUCKET`            | An existing private Finance documents bucket              |
 | `STORAGE_KEY_PREFIX`           | Optional fixed prefix without a leading or trailing slash |
 | `STORAGE_S3_ENDPOINT`          | The trusted S3-compatible endpoint                        |
 | `STORAGE_S3_REGION`            | The endpoint’s region                                     |
 | `STORAGE_S3_ACCESS_KEY_ID`     | Access key from the installation secret store             |
 | `STORAGE_S3_SECRET_ACCESS_KEY` | Secret key from the installation secret store             |
 
-The endpoint must be reachable by the API and by browsers using signed URLs. It should permit only the required bucket operations. Installations can keep their existing invoice-specific Supabase configuration under a bucket name distinct from the general S3 bucket. Corely refuses to start when those two adapters would share a bucket name because saved S3 metadata identifies the provider and bucket, without an endpoint identifier.
+Keep `STORAGE_BUCKET` set to the existing GCS bucket for the other applications that use it. The Finance S3 endpoint must be reachable by the API and by browsers using signed URLs. It should permit only the required bucket operations. Installations can keep their existing invoice-specific Supabase configuration under a bucket name distinct from the Finance S3 bucket. Corely refuses to start when those two adapters would share a bucket name because saved S3 metadata identifies the provider and bucket, without an endpoint identifier.
 
 Keep the S3 endpoint, bucket and `STORAGE_KEY_PREFIX` stable while Corely references objects there. Changing these settings requires migrating the affected objects and their references before switching the configuration. The configured Supabase invoice bucket and historical GCS buckets remain readable through their recorded provider and bucket when the corresponding credentials authorize access.

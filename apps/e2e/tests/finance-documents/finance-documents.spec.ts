@@ -64,6 +64,8 @@ test("filters supplier invoices and opens the original and a recorded payment PD
   );
   let filtered = false;
   let generated = false;
+  let failList = true;
+  let failDetail = true;
   await context.route(
     (url) => url.pathname.startsWith(prefix),
     async (route) => {
@@ -71,12 +73,18 @@ test("filters supplier invoices and opens the original and a recorded payment PD
       expect(req.headers()["x-workspace-id"]).toBe("workspace-a");
       const { pathname, searchParams } = new URL(req.url());
       if (pathname === prefix) {
+        if (failList) {
+          return route.fulfill({ status: 503, json: { message: "Synthetic list outage" } });
+        }
         filtered =
           searchParams.get("search") === "INV-2026" &&
           searchParams.get("supplierId") === "supplier-953";
         return route.fulfill({ json: { items: filtered ? [vendor] : [], nextCursor: null } });
       }
       if (pathname === `${prefix}/supplier/${vendor.id}`) {
+        if (failDetail) {
+          return route.fulfill({ status: 503, json: { message: "Synthetic detail outage" } });
+        }
         const paymentFile = {
           ...original,
           id: "payment-953",
@@ -109,6 +117,9 @@ test("filters supplier invoices and opens the original and a recorded payment PD
     })
   );
   await page.goto("/finance/documents?source=supplier");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  failList = false;
+  await page.getByRole("button", { name: "Try again" }).click();
   await page.getByLabel("Search references and names").fill("INV-2026");
   await page.getByLabel("Search suppliers").fill("Example");
   await page.getByLabel("Supplier", { exact: true }).selectOption({ label: "Example Supplies" });
@@ -117,6 +128,9 @@ test("filters supplier invoices and opens the original and a recorded payment PD
   expect(filtered).toBe(true);
   await page.getByRole("button", { name: "View documents" }).click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
+  failDetail = false;
+  await dialog.getByRole("button", { name: "Try again" }).click();
   await expect(dialog.getByText("Original · Revision 1")).toBeVisible();
   await expect(dialog.getByRole("link", { name: "Open business record" })).toHaveAttribute(
     "href",

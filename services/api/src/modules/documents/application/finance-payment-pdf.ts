@@ -82,7 +82,7 @@ export class FinancePaymentPdf {
     document.setModificationDate(recordedDate);
     document.setTitle("Recorded payment");
     document.setSubject(facts.reference ?? owner.id);
-    const page = document.addPage();
+    let page = document.addPage();
     const font = await document.embedFont(StandardFonts.Helvetica);
     const bold = await document.embedFont(StandardFonts.HelveticaBold);
     const supported = new Set(font.getCharacterSet());
@@ -91,8 +91,12 @@ export class FinancePaymentPdf {
         const codePoint = character.codePointAt(0) ?? 0;
         return supported.has(codePoint) ? character : `U+${codePoint.toString(16).toUpperCase()}`;
       }).join("");
+    const margin = 48;
+    const fontSize = 11;
+    const lineHeight = 18;
     const start = page.getHeight() - 70;
-    page.drawText("Recorded payment", { x: 48, y: start, size: 23, font: bold });
+    const width = page.getWidth() - 2 * margin;
+    page.drawText("Recorded payment", { x: margin, y: start, size: 23, font: bold });
     const label = owner.kind === "CLAIM_REIMBURSEMENT" ? "Expense claim" : "Supplier invoice";
     const lines = [
       `${label}: ${facts.sourceReference}`,
@@ -104,10 +108,25 @@ export class FinancePaymentPdf {
     ];
     let y = start - 38;
     for (const line of lines) {
-      const text = printable(line);
-      for (let index = 0; index < text.length; index += 84) {
-        page.drawText(text.slice(index, index + 84), { x: 48, y, size: 11, font });
-        y -= 18;
+      const wrapped = [];
+      let segment = "";
+      for (const character of printable(line)) {
+        const next = segment + character;
+        if (segment && font.widthOfTextAtSize(next, fontSize) > width) {
+          wrapped.push(segment);
+          segment = character;
+        } else {
+          segment = next;
+        }
+      }
+      wrapped.push(segment);
+      for (const text of wrapped) {
+        if (y < margin) {
+          page = document.addPage();
+          y = page.getHeight() - margin;
+        }
+        page.drawText(text, { x: margin, y, size: fontSize, font });
+        y -= lineHeight;
       }
     }
     return Buffer.from(await document.save());

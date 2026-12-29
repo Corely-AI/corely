@@ -1,4 +1,4 @@
-import { OBJECT_STORAGE_PORT } from "@corely/kernel";
+import { FINANCE_OBJECT_STORAGE } from "../../../../shared/infrastructure/document-object-storage";
 import { Inject, Injectable } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { PrismaService } from "@corely/data";
@@ -18,7 +18,7 @@ export class VendorBillDocumentsAdapter implements VendorBillDocumentsPort {
 
   constructor(
     prisma: PrismaService,
-    @Inject(OBJECT_STORAGE_PORT) storage: ObjectStoragePort,
+    @Inject(FINANCE_OBJECT_STORAGE) storage: ObjectStoragePort,
     env: EnvService,
     fileStorage?: InvoicePdfStorage
   ) {

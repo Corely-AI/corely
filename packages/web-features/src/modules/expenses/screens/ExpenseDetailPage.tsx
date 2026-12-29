@@ -118,6 +118,9 @@ export const ExpenseDetailPage = ({
     expense && !expense.id.startsWith(EMAILED_EXPENSE_PREFIX)
       ? FINANCE_MANUAL_EXPENSE_PREFIX + expense.id
       : undefined;
+  const canLookUpReceipts = Boolean(
+    workspaceId && manualReceiptId && hasPermission(effective.data?.permissions, "documents.read")
+  );
   const manualReceipts = useQuery({
     queryKey: ["expense-linked-receipts", workspaceId, manualReceiptId],
     queryFn: async () => {
@@ -131,9 +134,7 @@ export const ExpenseDetailPage = ({
       );
       return FinanceDocumentDetailSchema.parse(result);
     },
-    enabled: Boolean(
-      workspaceId && manualReceiptId && hasPermission(effective.data?.permissions, "documents.read")
-    ),
+    enabled: canLookUpReceipts,
     retry: false,
     meta: { persist: false },
   });
@@ -338,6 +339,20 @@ export const ExpenseDetailPage = ({
                 >
                   {t("expenses.receiptEmail.original")}
                 </Link>
+              ) : canLookUpReceipts && manualReceipts.isPending ? (
+                <p role="status">{t("common.loading")}</p>
+              ) : canLookUpReceipts && manualReceipts.isError ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p role="alert">{t("financeDocuments.fileError")}</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={manualReceipts.isFetching}
+                    onClick={() => void manualReceipts.refetch()}
+                  >
+                    {t("common.retry")}
+                  </Button>
+                </div>
               ) : manualReceiptId && manualReceipts.data?.files.length ? (
                 <Link
                   className="text-primary underline"
@@ -345,9 +360,9 @@ export const ExpenseDetailPage = ({
                 >
                   {t("financeDocuments.view")}
                 </Link>
-              ) : (
+              ) : canLookUpReceipts || expense.id.startsWith(EMAILED_EXPENSE_PREFIX) ? (
                 t("expenses.detail.attachReceipts")
-              )}
+              ) : null}
             </CardContent>
           </Card>
           <Card>

@@ -1,4 +1,7 @@
-import { OBJECT_STORAGE_PORT } from "@corely/kernel";
+import {
+  FINANCE_OBJECT_STORAGE,
+  FINANCE_PRIVATE_ORIGINALS,
+} from "../../../../shared/infrastructure/document-object-storage";
 import { Inject, Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
 import type { GcsObjectStorageAdapter } from "@corely/storage";
@@ -14,9 +17,9 @@ import { PrivateEmailOriginalsAdapter } from "./private-email-originals.adapter"
 @Injectable()
 export class ExpenseReceiptDocumentsAdapter implements ExpenseReceiptDocumentsPort {
   constructor(
-    private readonly originals: PrivateEmailOriginalsAdapter,
+    @Inject(FINANCE_PRIVATE_ORIGINALS) private readonly originals: PrivateEmailOriginalsAdapter,
     private readonly prisma: PrismaService,
-    @Inject(OBJECT_STORAGE_PORT)
+    @Inject(FINANCE_OBJECT_STORAGE)
     private readonly storage: Pick<GcsObjectStorageAdapter, "deleteObjectsByPrefix">
   ) {}
 

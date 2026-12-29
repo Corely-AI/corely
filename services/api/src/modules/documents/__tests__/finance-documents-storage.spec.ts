@@ -48,6 +48,29 @@ describe("Native finance document S3 signing", () => {
       })
     ).rejects.toThrow("Document object key");
   });
+
+  it("uses a separate bucket for Finance when the installation keeps using legacy GCS", () => {
+    const gcs = new FakeObjectStoragePort();
+    const env = mock<EnvService>({
+      STORAGE_PROVIDER: "s3",
+      STORAGE_BUCKET: gcs.bucket(),
+      STORAGE_KEY_PREFIX: undefined,
+    });
+    const config = {
+      STORAGE_S3_ENDPOINT: "http://127.0.0.1:19000",
+      STORAGE_S3_BUCKET: "synthetic-finance-only",
+      STORAGE_S3_REGION: "us-east-1",
+      STORAGE_S3_ACCESS_KEY_ID: "synthetic-access",
+      STORAGE_S3_SECRET_ACCESS_KEY: "synthetic-secret",
+    };
+    env.getValue.mockImplementation((key) => config[key as keyof typeof config]);
+    expect(documentObjectStorage(env, gcs).bucket()).toBe(config.STORAGE_S3_BUCKET);
+    env.getValue.mockImplementation((key) =>
+      key === "STORAGE_S3_BUCKET" ? undefined : config[key as keyof typeof config]
+    );
+    expect(() => documentObjectStorage(env, gcs)).toThrow("STORAGE_S3_BUCKET");
+  });
+
   it("rejects a malformed S3 namespace at startup", () => {
     const env = mock<EnvService>({ STORAGE_PROVIDER: "s3", STORAGE_KEY_PREFIX: "stage/finance/" });
     env.getValue.mockReturnValue("synthetic-value");

@@ -253,6 +253,7 @@ export const envSchema = z.object({
   // ============================================================================
   STORAGE_PROVIDER: z.enum(["gcs", "s3", "local"]).default("gcs"),
   STORAGE_BUCKET: z.string().default("uploads"),
+  STORAGE_S3_BUCKET: z.string().min(1).optional(),
   STORAGE_S3_ENDPOINT: z.string().url().optional(),
   STORAGE_S3_REGION: z.string().min(1).optional(),
   STORAGE_S3_ACCESS_KEY_ID: z.string().min(1).optional(),

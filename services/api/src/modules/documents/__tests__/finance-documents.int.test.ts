@@ -5,12 +5,14 @@ import { FINANCE_MANUAL_EXPENSE_PREFIX } from "@corely/contracts";
 import { mock } from "vitest-mock-extended";
 import { PrismaService } from "@corely/data";
 import { EXPENSE_RECEIPT_DOCUMENT_PREFIX, VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
-import { OBJECT_STORAGE_PORT, UNIT_OF_WORK, ok, type UnitOfWorkPort } from "@corely/kernel";
+import { UNIT_OF_WORK, ok, type UnitOfWorkPort } from "@corely/kernel";
 import { GcsObjectStorageAdapter } from "@corely/storage";
 import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/testkit";
+import { PDFDocument, PDFPage } from "pdf-lib";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
+import { FINANCE_OBJECT_STORAGE } from "../../../shared/infrastructure/document-object-storage";
 import { invoicePdfObjectKey } from "../../../shared/infrastructure/invoice-pdf-object-key";
 import { InvoicePdfStorage } from "../../../shared/infrastructure/invoice-pdf-storage.module";
 import { HEADER_WORKSPACE_ID } from "../../../shared/request-context";
@@ -43,6 +45,7 @@ import {
   type VendorBillDocumentsPort,
 } from "../application/ports/vendor-bill-documents.port";
 import { FinancePaymentPdf } from "../application/finance-payment-pdf";
+import { PrivateEmailOriginalsAdapter } from "../infrastructure/prisma/private-email-originals.adapter";
 import { FinanceDocumentsModule } from "../finance-documents.module";
 import { FakeObjectStoragePort } from "../testkit/fakes/fake-object-storage";
 
@@ -73,6 +76,12 @@ const payment = {
   amountCents: 16099,
   currency: "EUR",
   reference: "SYNTHETIC-TRANSFER",
+};
+const paymentOnlyBill = {
+  ...bill,
+  id: `payment-only-bill-${runId}`,
+  sourceFilename: null,
+  billNumber: "PAYMENT-ONLY-2026",
 };
 const invoice = {
   id: `synthetic-invoice-${runId}`,
@@ -132,10 +141,18 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
           if (ctx.workspaceId !== primary) return ok({ items: [], nextCursor: null });
           if (!query.cursor) return ok({ items: [], nextCursor: "older-bill-page" });
           const numberMatches = !query.search || bill.billNumber.includes(query.search);
-          return ok({ items: numberMatches ? [bill] : [], nextCursor: null });
+          return ok({ items: numberMatches ? [bill, paymentOnlyBill] : [], nextCursor: null });
         },
       },
-      getVendorBill: { execute: async () => ok({ vendorBill: bill }) },
+      getVendorBill: {
+        execute: async ({ vendorBillId }: { vendorBillId: string }) =>
+          ok({
+            vendorBill:
+              vendorBillId === paymentOnlyBill.id
+                ? { ...paymentOnlyBill, payments: [{ ...payment, vendorBillId }] }
+                : bill,
+          }),
+      },
       listBillPayments: { execute: async () => ok({ payments: [payment] }) },
     };
     module = await Test.createTestingModule({ imports: [FinanceDocumentsModule] })
@@ -143,7 +160,7 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       .useValue(prisma)
       .overrideProvider(GcsObjectStorageAdapter)
       .useValue(storage)
-      .overrideProvider(OBJECT_STORAGE_PORT)
+      .overrideProvider(FINANCE_OBJECT_STORAGE)
       .useValue(activeStorage)
       .overrideProvider(InvoicePdfStorage)
       .useValue(
@@ -170,7 +187,9 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       .overrideProvider(VendorBillLinkAccess)
       .useValue({
         find: async (id: string, ctx: { workspaceId: string }) =>
-          id === bill.id && ctx.workspaceId === primary ? { vendorBillId: id } : null,
+          (id === bill.id || id === paymentOnlyBill.id) && ctx.workspaceId === primary
+            ? { vendorBillId: id }
+            : null,
       })
       .compile();
 
@@ -232,6 +251,70 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
     expect(url.headers["cache-control"]).toBe("no-store");
     expect(url.body.url).toContain("bill-originals");
     await api().get(`${base}/supplier/${bill.id}/files/${file}`).set(outside).expect(404);
+  });
+
+  it("finds payments on saved bills even when the supplier list omits payment rows and originals", async () => {
+    const list = await api()
+      .get(base)
+      .set(headers(ownerId, primary))
+      .query({ source: "supplier", search: paymentOnlyBill.billNumber })
+      .expect(200);
+    expect(list.body.items).toMatchObject([
+      { id: paymentOnlyBill.id, reference: paymentOnlyBill.billNumber },
+    ]);
+  });
+
+  it("keeps the existing storage backend for attachments outside the finance owners", async () => {
+    const originals = module.get(PrivateEmailOriginalsAdapter);
+    const owner = { tenantId, workspaceId: primary, id: "synthetic-task-attachment" };
+    const staged = await originals.stage(
+      owner,
+      { filename: "task.pdf", contentType: "application/pdf", bytes },
+      "task-attachments"
+    );
+    expect(storage.objects.has(staged.objectKey)).toBe(true);
+    expect(activeStorage.objects.has(staged.objectKey)).toBe(false);
+  });
+
+  it("wraps wide payment references and renders the status on a visible page", async () => {
+    const generate = module.get(FinancePaymentPdf);
+    const reference = "W".repeat(4_000);
+    const drawText = vi.spyOn(PDFPage.prototype, "drawText");
+    try {
+      await generate.generate(
+        {
+          tenantId,
+          workspaceId: primary,
+          id: "long-reference-payment",
+          kind: "VENDOR_BILL_PAYMENT",
+        },
+        {
+          sourceReference: "INV-LONG-REFERENCE",
+          amountMinor: 1234,
+          currency: "EUR",
+          scale: 2,
+          paidOn: "2026-12-19",
+          reference,
+          reversed: true,
+        },
+        ownerId
+      );
+      const generated = [...activeStorage.objects.values()].at(-1)?.bytes;
+      expect(generated).toBeDefined();
+      const pdf = await PDFDocument.load(generated!);
+      expect(pdf.getPageCount()).toBeGreaterThan(1);
+      expect(drawText.mock.calls.some(([line]) => line === "Status in Corely: Reversed")).toBe(
+        true
+      );
+      for (const [line, options] of drawText.mock.calls) {
+        expect(options?.y).toBeGreaterThanOrEqual(48);
+        expect(options!.font!.widthOfTextAtSize(line, options!.size!)).toBeLessThanOrEqual(
+          pdf.getPage(0).getWidth() - 96
+        );
+      }
+    } finally {
+      drawText.mockRestore();
+    }
   });
 
   it("discovers and signs an ordinary expense upload using separate expense-workspace and document-tenant scopes", async () => {

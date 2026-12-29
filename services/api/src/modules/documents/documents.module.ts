@@ -1,5 +1,7 @@
-import { OBJECT_STORAGE_PORT } from "@corely/kernel";
-import { documentObjectStorage } from "../../shared/infrastructure/document-object-storage";
+import {
+  FINANCE_OBJECT_STORAGE,
+  documentObjectStorage,
+} from "../../shared/infrastructure/document-object-storage";
 import { SupportTicketDocuments } from "./application/ports/support-ticket-documents.port";
 import { SupportTicketDocumentsAdapter } from "./infrastructure/prisma/support-ticket-documents.adapter";
 import { CRM_TABULAR_DOCUMENTS } from "./application/ports/crm-tabular-documents.port";
@@ -25,7 +27,10 @@ import { ProcedureDocumentsAdapter } from "./infrastructure/prisma/procedure-doc
 import { ExpenseReceiptDocumentsAdapter } from "./infrastructure/prisma/expense-receipt-documents.adapter";
 import { FinanceEvidenceDocumentsAdapter } from "./infrastructure/prisma/finance-evidence-documents.adapter";
 import { FINANCE_EVIDENCE_DOCUMENTS } from "./application/ports/finance-evidence-documents.port";
-import { PrivateEmailOriginalsAdapter } from "./infrastructure/prisma/private-email-originals.adapter";
+import {
+  financePrivateOriginalsProvider,
+  PrivateEmailOriginalsAdapter,
+} from "./infrastructure/prisma/private-email-originals.adapter";
 import { VietnameseEInvoiceXmlAdapter } from "./infrastructure/prisma/vietnamese-einvoice-xml.adapter";
 import { VendorBillDocumentsAdapter } from "./infrastructure/prisma/vendor-bill-documents.adapter";
 import { DataModule } from "@corely/data";
@@ -123,11 +128,12 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
       inject: [EnvService],
     },
     {
-      provide: OBJECT_STORAGE_PORT,
+      provide: FINANCE_OBJECT_STORAGE,
       useFactory: (env: EnvService, gcs: GcsObjectStorageAdapter) =>
         documentObjectStorage(env, gcs),
       inject: [EnvService, GcsObjectStorageAdapter],
     },
+    financePrivateOriginalsProvider,
     {
       provide: CreateUploadIntentUseCase,
       useFactory: (

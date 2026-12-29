@@ -1,10 +1,14 @@
-import { OBJECT_STORAGE_PORT } from "@corely/kernel";
 import { createHash } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, type FactoryProvider } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { getPrismaClient, PrismaService } from "@corely/data";
 import type { ObjectStoragePort, TransactionContext } from "@corely/kernel";
-import type { GcsObjectStorageAdapter } from "@corely/storage";
+import { GcsObjectStorageAdapter } from "@corely/storage";
+import {
+  FINANCE_OBJECT_STORAGE,
+  FINANCE_PRIVATE_ORIGINALS,
+  type DocumentObjectStorage,
+} from "../../../../shared/infrastructure/document-object-storage";
 import { InvoicePdfStorage } from "../../../../shared/infrastructure/invoice-pdf-storage.module";
 import type { StagedVendorBillDocument } from "../../application/ports/vendor-bill-documents.port";
 
@@ -14,7 +18,7 @@ type OriginalOwner = { tenantId: string; workspaceId: string; id: string };
 export class PrivateEmailOriginalsAdapter {
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(OBJECT_STORAGE_PORT)
+    @Inject(GcsObjectStorageAdapter)
     private readonly storage: ObjectStoragePort &
       Partial<Pick<GcsObjectStorageAdapter, "deleteObjectsByPrefix">>,
     private readonly env: EnvService,
@@ -147,3 +151,14 @@ export class PrivateEmailOriginalsAdapter {
     });
   }
 }
+
+export const financePrivateOriginalsProvider: FactoryProvider<PrivateEmailOriginalsAdapter> = {
+  provide: FINANCE_PRIVATE_ORIGINALS,
+  useFactory: (
+    prisma: PrismaService,
+    storage: DocumentObjectStorage,
+    env: EnvService,
+    fileStorage: InvoicePdfStorage
+  ) => new PrivateEmailOriginalsAdapter(prisma, storage, env, fileStorage),
+  inject: [PrismaService, FINANCE_OBJECT_STORAGE, EnvService, InvoicePdfStorage],
+};

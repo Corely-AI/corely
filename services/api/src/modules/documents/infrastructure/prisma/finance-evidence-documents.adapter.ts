@@ -1,5 +1,8 @@
+import {
+  FINANCE_OBJECT_STORAGE,
+  FINANCE_PRIVATE_ORIGINALS,
+} from "../../../../shared/infrastructure/document-object-storage";
 import { randomUUID } from "node:crypto";
-import { OBJECT_STORAGE_PORT } from "@corely/kernel";
 import { Inject, Injectable } from "@nestjs/common";
 import { ExpenseClaimReceiptMediaTypeSchema, type FinanceDocumentFile } from "@corely/contracts";
 import { getPrismaClient, PrismaService } from "@corely/data";
@@ -33,10 +36,10 @@ const MIME = new Set(["application/pdf", "image/jpeg", "image/png"]);
 export class FinanceEvidenceDocumentsAdapter implements FinanceEvidenceDocumentsPort {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly originals: PrivateEmailOriginalsAdapter,
+    @Inject(FINANCE_PRIVATE_ORIGINALS) private readonly originals: PrivateEmailOriginalsAdapter,
     private readonly env: EnvService,
     private readonly fileStorage: InvoicePdfStorage,
-    @Inject(OBJECT_STORAGE_PORT) private readonly storage: ObjectStoragePort
+    @Inject(FINANCE_OBJECT_STORAGE) private readonly storage: ObjectStoragePort
   ) {}
 
   async stage(

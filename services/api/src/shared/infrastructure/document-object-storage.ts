@@ -2,10 +2,13 @@ import type { EnvService } from "@corely/config";
 import type { ObjectStoragePort } from "@corely/kernel";
 import { createS3DocumentStorage, type GcsObjectStorageAdapter } from "@corely/storage";
 
+export const FINANCE_OBJECT_STORAGE = Symbol("FINANCE_OBJECT_STORAGE");
+export const FINANCE_PRIVATE_ORIGINALS = Symbol("FINANCE_PRIVATE_ORIGINALS");
+
 export type DocumentObjectStorage = ObjectStoragePort &
   Pick<GcsObjectStorageAdapter, "deleteObjectsByPrefix">;
 
-/** Documents use the configured provider through the existing ObjectStoragePort. */
+/** Finance documents use the configured provider through the existing ObjectStoragePort. */
 export function documentObjectStorage(
   env: EnvService,
   gcs: DocumentObjectStorage
@@ -19,11 +22,14 @@ export function documentObjectStorage(
   if (provider === "local" && !endpoint) {
     return gcs;
   }
+  const bucket = env.getValue("STORAGE_S3_BUCKET");
   const region = env.getValue("STORAGE_S3_REGION");
   const accessKeyId = env.getValue("STORAGE_S3_ACCESS_KEY_ID");
   const secretAccessKey = env.getValue("STORAGE_S3_SECRET_ACCESS_KEY");
-  if (!endpoint || !region || !accessKeyId || !secretAccessKey) {
-    throw new Error("S3 document storage requires an endpoint, region and credentials");
+  if (!endpoint || !bucket || !region || !accessKeyId || !secretAccessKey) {
+    throw new Error(
+      "S3 document storage requires an endpoint, STORAGE_S3_BUCKET, region and credentials"
+    );
   }
   const keyPrefix = env.STORAGE_KEY_PREFIX;
   if (
@@ -37,7 +43,7 @@ export function documentObjectStorage(
     );
   }
   return createS3DocumentStorage(
-    { endpoint, region, accessKeyId, secretAccessKey, bucket: env.STORAGE_BUCKET },
+    { endpoint, region, accessKeyId, secretAccessKey, bucket },
     keyPrefix
   );
 }
