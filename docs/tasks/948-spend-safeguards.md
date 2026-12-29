@@ -20,7 +20,7 @@ Docker PostgreSQL at the ticket-specific loopback port applied all 38 baseline m
 - The 44-test focused API run passed. The Docker-backed integration suite verified concurrent approval/submission for the same original, legacy hash lookup, workspace isolation, rejection of stale clearance after a changed beneficiary, reopened claims with active reimbursements, and replay of the same clearance without another audit action.
 - Matcher and claim regression tests covered same-file and plausible matches, re-encoded evidence, repeats, and exact conversion across amount scales.
 - The API package typecheck, architecture check, and targeted ESLint completed. ESLint reported no errors.
-- Two Playwright cases passed on the Docker-hosted Backoffice with synthetic authentication and finance API responses. Both tested unavailability, retry, a blocked approval, and reason-based clearance. The desktop case was rerun after improving the hold panel's text contrast.
+- Two Playwright cases passed on the Docker-hosted Backoffice with synthetic authentication and finance API responses. The bill case covered unavailability, retry, blocked approval and reason-based clearance. The receipt case covered a redacted hold summary and authorized clearance.
 
 ## UI evidence
 
@@ -38,3 +38,7 @@ The review follow-up was verified through four Docker Backoffice browser cases a
 - [Desktop receipt clearance](948-assets/receipt-clearance-desktop.png) and [phone receipt clearance](948-assets/receipt-clearance-phone.png).
 
 A later review found that direct posting and settlement could bypass the spend check. The ordinary and Vietnamese Purchasing commands and direct claim reimbursement now check the hold inside their owner transaction before new accounting or payment effects. Seventeen PostgreSQL cases and six focused units passed. The new cases cover direct bill posting, ledger payment, external confirmation and a held claim reimbursement that can be retried after clearance. The Docker API returned 200 from `/health` and rejected an anonymous payment request with 401.
+
+The latest review added regressions for historical reviewer authorization, inactive policy reads, claimant and clearance privacy, and beneficiary verification tied to the prior bill's current evidence. Legacy clearances still apply to their original hold revision. A new beneficiary requires a verification-specific clearance. Historical comparisons read bounded database pages and still examine records after the first page. Receipt intake on this branch continues to store hundredths of the major currency unit. Verify the cross-branch receipt amount scale again when the mobile capture changes from #966 integrate.
+
+The focused checks passed 22 PostgreSQL cases and four matcher cases. The rebuilt Docker API returned 200 from `/health` and 401 to an anonymous hold request. Four English desktop and Vietnamese phone browser cases verified bill approval after clearance, receipt redaction, explanation reset, and keeping Save Draft available while a hold blocks Submit. See the [desktop receipt controls](948-assets/receipt-held-controls-desktop.png) and [phone receipt controls](948-assets/receipt-held-controls-phone.png).

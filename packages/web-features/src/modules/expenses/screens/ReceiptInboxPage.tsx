@@ -95,15 +95,17 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
                     <span className="text-xs text-muted-foreground">
                       {formatDateTime(item.receivedAt, i18n.t("common.locale"))}
                     </span>
-                    <Badge>
-                      {t(
-                        item.submittedExpenseId
-                          ? "expenses.receiptEmail.submitted"
-                          : item.claimantUserId
-                            ? "expenses.receiptEmail.draft"
-                            : "expenses.receiptEmail.unassigned"
-                      )}
-                    </Badge>
+                    {!(item.spendReviewRequested && !item.claimantUserId) && (
+                      <Badge>
+                        {t(
+                          item.submittedExpenseId
+                            ? "expenses.receiptEmail.submitted"
+                            : item.claimantUserId
+                              ? "expenses.receiptEmail.draft"
+                              : "expenses.receiptEmail.unassigned"
+                        )}
+                      </Badge>
+                    )}
                   </Button>
                 </li>
               ))}
@@ -129,7 +131,7 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
           </CardContent>
         </Card>
         {review && <SpendSafetyPanel {...safety} />}
-        {selected && !review && draft.isFetching && (
+        {selected && !review && draft.isLoading && (
           <p role="status">{t("expenses.receiptEmail.loading")}</p>
         )}
         {!review && draft.isError && <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>}

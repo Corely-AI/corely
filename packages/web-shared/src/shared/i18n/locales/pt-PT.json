@@ -8847,7 +8847,7 @@
     "retry": "Tentar novamente",
     "clearError": "Não foi possível levantar o bloqueio. Atualize a revisão e tente novamente.",
     "reasons": {
-      "SAME_DOCUMENT": "Este original já foi utilizado numa fatura ou num pedido de reembolso aprovado, ou num recibo submetido.",
+      "SAME_DOCUMENT": "Este original já foi utilizado numa fatura aprovada, num pedido de reembolso aprovado ou num recibo submetido.",
       "POSSIBLE_DUPLICATE": "Esta despesa poderá corresponder a outra já registada.",
       "TOTAL_MISMATCH": "O total indicado pelo fornecedor difere do total da fatura.",
       "CURRENCY_MISMATCH": "A moeda indicada pelo fornecedor difere da moeda da fatura.",

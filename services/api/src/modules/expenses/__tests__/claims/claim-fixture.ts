@@ -86,7 +86,10 @@ export class FakeReceiptReader implements ReceiptReaderPort {
 }
 
 /** Real PostgreSQL adapters with synthetic identities, one tenant and two workspaces per fixture. */
-export async function createClaimFixture(safety?: Pick<SpendSafetyService, "assertClear">) {
+export async function createClaimFixture(
+  safety?: Pick<SpendSafetyService, "assertClear">,
+  reviewSafety?: SpendSafetyService
+) {
   const url = new URL(claimDatabase!);
   if (
     !["127.0.0.1", "localhost"].includes(url.hostname) ||
@@ -182,7 +185,7 @@ export async function createClaimFixture(safety?: Pick<SpendSafetyService, "asse
   );
   const readings = new ClaimReceiptReadingUseCase(repo, access, reader, documents, audit, clock);
   const duplicates = new ClaimDuplicatesUseCase(repo, access);
-  const reviews = new ClaimReviewUseCase(repo, commands, staff);
+  const reviews = new ClaimReviewUseCase(repo, commands, staff, reviewSafety, access);
   const payments = new ClaimReimbursementUseCase(repo, commands, staff, safety);
   const exports = new ClaimExportsUseCase(repo, access, staff, audit, outbox, clock);
   const settings = new ClaimReviewSettingsUseCase(repo, access, routing, policies, audit, clock);

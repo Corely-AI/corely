@@ -3,6 +3,7 @@ import type { TransactionContext } from "@corely/kernel";
 import { Injectable } from "@nestjs/common";
 import { SpendOriginalFingerprints } from "../../../documents/spend-originals.public";
 import {
+  duplicateSpendReason,
   spendAmountAtScale,
   type SpendFacts,
   type SpendScope,
@@ -52,31 +53,43 @@ export class ClaimSpendSafetyReader implements SpendSourceReader {
     const amountCents = currency
       ? spendAmountAtScale(subject, currencyMinorUnitDigits(currency))
       : null;
-    const records = await this.claims.similar(
-      scope,
-      subject.source.kind === "CLAIM" ? subject.source.id : "",
-      {
-        sha256: subject.hashes,
-        facts:
-          amountCents !== null && date && currency
-            ? nearbyDates(date).map((expenseDate) => ({ amountCents, currency, expenseDate }))
-            : [],
-      },
-      { includeApprovedHistory: true, tx }
-    );
-    return records.flatMap((claim) => {
-      const current = claim.status === "APPROVED" ? lastSubmission(claim) : null;
-      const settled = claim.reimbursements
-        .filter((payment) => !payment.voided)
-        .map((payment) => paymentSubmission(claim, payment));
-      const submissions = new Map<number, ExpenseClaimSubmission>();
-      for (const submission of [current, ...settled]) {
-        if (submission) {
-          submissions.set(submission.number, submission);
+    const match = {
+      sha256: subject.hashes,
+      facts:
+        amountCents !== null && date && currency
+          ? nearbyDates(date).map((expenseDate) => ({ amountCents, currency, expenseDate }))
+          : [],
+    };
+    const exceptId = subject.source.kind === "CLAIM" ? subject.source.id : "";
+    const candidates: SpendFacts[] = [];
+    let afterId: string | undefined;
+    do {
+      const records = await this.claims.similar(scope, exceptId, match, {
+        includeApprovedHistory: true,
+        tx,
+        ...(afterId ? { afterId } : {}),
+      });
+      for (const claim of records) {
+        const current = claim.status === "APPROVED" ? lastSubmission(claim) : null;
+        const settled = claim.reimbursements
+          .filter((payment) => !payment.voided)
+          .map((payment) => paymentSubmission(claim, payment));
+        const submissions = new Map<number, ExpenseClaimSubmission>();
+        for (const submission of [current, ...settled]) {
+          if (submission) {
+            submissions.set(submission.number, submission);
+          }
+        }
+        for (const submission of submissions.values()) {
+          const candidate = this.facts(claim, submission);
+          if (duplicateSpendReason(subject, candidate)) {
+            candidates.push(candidate);
+          }
         }
       }
-      return [...submissions.values()].map((submission) => this.facts(claim, submission));
-    });
+      afterId = records.at(-1)?.id;
+    } while (afterId);
+    return candidates;
   }
 
   private facts(claim: ExpenseClaimRecord, snapshot?: ExpenseClaimSubmission): SpendFacts {

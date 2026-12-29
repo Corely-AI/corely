@@ -37,7 +37,8 @@ export abstract class SpendClearanceStore {
     source: SpendSourceRef,
     revision: string,
     clearance: NonNullable<SpendSafetyReview["clearance"]>,
-    tx: TransactionContext
+    tx: TransactionContext,
+    beneficiaryEvidence?: string
   ): Promise<void>;
 }
 
@@ -129,7 +130,11 @@ export class SpendSafetyService {
   ) {
     const scope = { tenantId: actor.tenantId, workspaceId: actor.workspaceId };
     await this.decisions.lock(scope, tx);
-    const status = await this.inspect(source, scope, tx);
+    const subject = await this.readers[source.kind].find(scope, source.id, tx);
+    if (!subject) {
+      throw new NotFoundError("Spend record not found");
+    }
+    const status = await this.inspect(source, scope, tx, subject);
     if (input.revision !== status.revision) {
       throw new ConflictError(
         "Spend evidence changed. Refresh the review before clearing the hold."
@@ -142,7 +147,14 @@ export class SpendSafetyService {
       throw new ConflictError("Correct or reject the source record to resolve this hold.");
     }
     const clearance = { actorId: actor.userId, reason: input.reason, at: new Date().toISOString() };
-    await this.decisions.save(scope, source, input.revision, clearance, tx);
+    await this.decisions.save(
+      scope,
+      source,
+      input.revision,
+      clearance,
+      tx,
+      status.reasons.includes("VERIFY_BENEFICIARY") ? subject.beneficiaryEvidence : undefined
+    );
     await this.audit.log(
       {
         tenantId: scope.tenantId,

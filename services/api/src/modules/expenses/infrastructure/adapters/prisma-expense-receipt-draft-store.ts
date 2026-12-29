@@ -119,7 +119,7 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
         return {
           id: draft.id,
           receivedAt: draft.receivedAt,
-          claimantUserId: draft.claimantUserId,
+          claimantUserId: null,
           submittedExpenseId: null,
           spendReviewRequested: true,
           filename: "",

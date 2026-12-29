@@ -1,13 +1,15 @@
+import { createHash } from "node:crypto";
 import {
   moneyAmountFromStorage,
   SubmittedSupplierInvoiceSchema,
   type SpendHoldReason,
   type SupplierInvoiceDetails,
 } from "@corely/contracts";
-import { getPrismaClient, PrismaExtKvAdapter, PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaService } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import { Injectable } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { z } from "zod";
 import { SpendOriginalFingerprints } from "../../../documents/spend-originals.public";
 import {
   normalizeSpendInvoiceNumber,
@@ -60,13 +62,53 @@ function beneficiary(details: SupplierInvoiceDetails, bankName?: string) {
   ]);
 }
 
+const verification = z.object({ beneficiaryEvidence: z.string() });
+
+function billBasis(
+  bill: Bill,
+  submitted: z.infer<typeof SubmittedSupplierInvoiceSchema> | null,
+  paymentBasis: string | null
+) {
+  return [
+    bill.supplierPartyId,
+    bill.purchaseOrderId,
+    bill.billNumber,
+    bill.billDate,
+    bill.currency,
+    money(bill),
+    scale(bill),
+    submitted
+      ? [submitted.netCents, submitted.currency, submitted.details.declaredVatCents, paymentBasis]
+      : null,
+  ];
+}
+
+function verificationBasis(
+  basis: unknown,
+  hashes: string[],
+  submitted: z.infer<typeof SubmittedSupplierInvoiceSchema>
+) {
+  const { legalName, billingAddress, billingEmail } = submitted.details;
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        basis,
+        hashes,
+        submitted.supplierPartyId,
+        legalName,
+        billingAddress,
+        billingEmail,
+      ])
+    )
+    .digest("hex");
+}
+
 @Injectable()
 export class VendorBillSpendSafetyReader implements SpendSourceReader {
   constructor(
     private readonly prisma: PrismaService,
     private readonly documents: SpendOriginalFingerprints,
     private readonly suppliers: PrismaSupplierQueryAdapter,
-    private readonly kv: PrismaExtKvAdapter,
     private readonly reviews: VendorBillReviewStoreAdapter
   ) {}
 
@@ -134,18 +176,29 @@ export class VendorBillSpendSafetyReader implements SpendSourceReader {
     const client = getPrismaClient(this.prisma, tx);
     const invoice = subject.invoiceNumber && normalizeSpendInvoiceNumber(subject.invoiceNumber);
     if (invoice && (subject.partyId || subject.partyName)) {
-      const references = await client.vendorBill.findMany({
-        where: {
-          ...scope,
-          status: approved,
-          billNumber: { not: null },
-          ...(!subject.partyName && subject.partyId ? { supplierPartyId: subject.partyId } : {}),
-        },
-        select: { id: true, billNumber: true },
-      });
-      const ids = references.flatMap(({ id, billNumber }) =>
-        billNumber && normalizeSpendInvoiceNumber(billNumber) === invoice ? [id] : []
-      );
+      // Separate supplier records may still represent the same merchant. Preserve that comparison.
+      const ids: string[] = [];
+      let after: string | undefined;
+      do {
+        const references = await client.vendorBill.findMany({
+          where: {
+            ...scope,
+            status: approved,
+            billNumber: { not: null },
+            ...(!subject.partyName && subject.partyId ? { supplierPartyId: subject.partyId } : {}),
+            ...(after ? { id: { gt: after } } : {}),
+          },
+          select: { id: true, billNumber: true },
+          orderBy: { id: "asc" },
+          take: 100,
+        });
+        for (const { id, billNumber } of references) {
+          if (billNumber && normalizeSpendInvoiceNumber(billNumber) === invoice) {
+            ids.push(id);
+          }
+        }
+        after = references.at(-1)?.id;
+      } while (after);
       if (ids.length) {
         predicates.push({ id: { in: ids } });
       }
@@ -177,36 +230,65 @@ export class VendorBillSpendSafetyReader implements SpendSourceReader {
     if (!row.supplierPartyId) {
       return null;
     }
-    const previous = await getPrismaClient(this.prisma, tx).vendorBill.findMany({
-      where: {
-        ...scope,
-        id: { not: row.id },
-        supplierPartyId: row.supplierPartyId,
-        status: approved,
-      },
-      orderBy: [{ approvedAt: "desc" }, { id: "desc" }],
-      select: { supplierInvoiceDetails: true, id: true },
-    });
-    // The existing draft can proceed only after an authorized reviewer verifies the instructions.
-    // Recheck each submitted destination; an unrelated accounting approval is no verification.
-    for (const bill of previous) {
-      const submitted = SubmittedSupplierInvoiceSchema.safeParse(bill.supplierInvoiceDetails);
-      if (submitted.success) {
-        const clearance = await this.kv.get(
-          {
-            tenantId: scope.tenantId,
-            moduleId: "purchasing",
-            scope: `workspace:${scope.workspaceId}:spend-holds`,
-            key: bill.id,
-          },
-          tx
-        );
-        if (clearance) {
-          return beneficiary(submitted.data.details, submitted.data.bankName);
+    const client = getPrismaClient(this.prisma, tx);
+    const pageSize = 32;
+    let after: string | undefined;
+    while (true) {
+      const previous = await client.vendorBill.findMany({
+        where: {
+          ...scope,
+          id: { not: row.id },
+          supplierPartyId: row.supplierPartyId,
+          supplierInvoiceDetails: { not: Prisma.DbNull },
+          status: approved,
+        },
+        orderBy: [{ approvedAt: "desc" }, { id: "desc" }],
+        ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+        take: pageSize,
+        select,
+      });
+      if (!previous.length) {
+        return null;
+      }
+      const markers = await client.extKv.findMany({
+        where: {
+          tenantId: scope.tenantId,
+          moduleId: "purchasing",
+          scope: `workspace:${scope.workspaceId}:spend-holds`,
+          key: { in: previous.map(({ id }) => id) },
+        },
+        select: { key: true, value: true },
+      });
+      const verified = new Map(
+        markers.flatMap(({ key, value }) => {
+          const marker = verification.safeParse(value);
+          return marker.success ? [[key, marker.data.beneficiaryEvidence] as const] : [];
+        })
+      );
+      if (verified.size) {
+        const hashes = await this.documents.find(scope, "BILL", { ids: [...verified.keys()] }, tx);
+        for (const bill of previous) {
+          const submitted = SubmittedSupplierInvoiceSchema.safeParse(bill.supplierInvoiceDetails);
+          if (!verified.has(bill.id) || !submitted.success) {
+            continue;
+          }
+          const payment = beneficiary(submitted.data.details, submitted.data.bankName);
+          const sha256 = hashes.get(bill.id);
+          const evidence = verificationBasis(
+            billBasis(bill, submitted.data, payment),
+            sha256 ? [sha256] : [],
+            submitted.data
+          );
+          if (verified.get(bill.id) === evidence) {
+            return payment;
+          }
         }
       }
+      if (previous.length < pageSize) {
+        return null;
+      }
+      after = previous.at(-1)?.id;
     }
-    return null;
   }
 
   private async facts(
@@ -221,25 +303,14 @@ export class VendorBillSpendSafetyReader implements SpendSourceReader {
     const supplier = bill.supplierPartyId
       ? await this.suppliers.getSupplierById(scope.tenantId, bill.supplierPartyId, tx)
       : null;
+    const basis = billBasis(bill, submitted.success ? submitted.data : null, paymentBasis);
+    const hashes = sha256 ? [sha256] : [];
     return {
       source: { kind: "BILL", id: bill.id },
-      basis: [
-        bill.supplierPartyId,
-        bill.purchaseOrderId,
-        bill.billNumber,
-        bill.billDate,
-        bill.currency,
-        money(bill),
-        scale(bill),
-        submitted.success
-          ? [
-              submitted.data.netCents,
-              submitted.data.currency,
-              submitted.data.details.declaredVatCents,
-              paymentBasis,
-            ]
-          : null,
-      ],
+      basis,
+      ...(submitted.success && paymentBasis
+        ? { beneficiaryEvidence: verificationBasis(basis, hashes, submitted.data) }
+        : {}),
       partyId: bill.supplierPartyId,
       partyName: submitted.success
         ? submitted.data.details.legalName
@@ -249,7 +320,7 @@ export class VendorBillSpendSafetyReader implements SpendSourceReader {
       currency: bill.currency,
       amount: money(bill),
       scale: scale(bill),
-      hashes: sha256 ? [sha256] : [],
+      hashes,
       reasons,
     };
   }

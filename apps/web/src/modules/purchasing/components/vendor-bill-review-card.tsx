@@ -168,7 +168,7 @@ export function VendorBillReviewCard({
             {t("purchasing.billReview.schedule")}
           </Button>
         )}
-        {review.mayRecordSchedule && scheduleOpen && (
+        {review.mayRecordSchedule && !held && scheduleOpen && (
           <form
             className="space-y-2"
             onSubmit={(event) => {

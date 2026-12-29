@@ -44,8 +44,6 @@ export function useSpendSafety(
 
 export function SpendSafetyPanel({ query, clear }: ReturnType<typeof useSpendSafety>) {
   const { t } = useTranslation();
-  const reasonId = useId();
-  const [reason, setReason] = useState("");
   if (query.isError) {
     return (
       <Alert variant="destructive">
@@ -74,31 +72,39 @@ export function SpendSafetyPanel({ query, clear }: ReturnType<typeof useSpendSaf
           ))}
         </ul>
         {clearance && <p>{clearance.reason}</p>}
-        {canClear && (
-          <div className="space-y-2">
-            <Label htmlFor={reasonId}>{t("spendSafety.reason")}</Label>
-            <Textarea
-              id={reasonId}
-              maxLength={500}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-            <Button
-              type="button"
-              disabled={!reason.trim() || clear.isPending}
-              onClick={() =>
-                clear.mutate(
-                  { revision, reason: reason.trim() },
-                  { onSuccess: () => setReason("") }
-                )
-              }
-            >
-              {t("spendSafety.clear")}
-            </Button>
-            {clear.isError && <p role="alert">{t("spendSafety.clearError")}</p>}
-          </div>
-        )}
+        {canClear && <ClearanceForm key={revision} revision={revision} clear={clear} />}
       </AlertDescription>
     </Alert>
+  );
+}
+
+function ClearanceForm({
+  revision,
+  clear,
+}: {
+  revision: string;
+  clear: ReturnType<typeof useSpendSafety>["clear"];
+}) {
+  const { t } = useTranslation();
+  const reasonId = useId();
+  const [reason, setReason] = useState("");
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={reasonId}>{t("spendSafety.reason")}</Label>
+      <Textarea
+        id={reasonId}
+        maxLength={500}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+      />
+      <Button
+        type="button"
+        disabled={!reason.trim() || clear.isPending}
+        onClick={() => clear.mutate({ revision, reason: reason.trim() })}
+      >
+        {t("spendSafety.clear")}
+      </Button>
+      {clear.isError && <p role="alert">{t("spendSafety.clearError")}</p>}
+    </div>
   );
 }

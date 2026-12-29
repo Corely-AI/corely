@@ -106,8 +106,11 @@ export class VendorBillReviewService {
     if (policyId || record.history.at(-1)?.action === "SUBMIT") {
       throw new ConflictError("This bill must be approved through the workspace review flow");
     }
-    if (tx) {
-      await this.deps.safety?.assertClear({ kind: "BILL", id: bill.id }, scope, tx);
+    if (this.deps.safety) {
+      if (!tx) {
+        throw new ConflictError("Bill approval requires a spend-safety transaction");
+      }
+      await this.deps.safety.assertClear({ kind: "BILL", id: bill.id }, scope, tx);
     }
   }
 
@@ -167,19 +170,31 @@ export class VendorBillReviewService {
     if (!canWrite || bill.status === "VOID" || bill.status === "PAID") {
       return false;
     }
-    if (!policy) {
-      return true;
-    }
     const latest = record.history.at(-1);
-    if (!latest && bill.status !== "DRAFT") {
-      return (await this.reviewer(scope, policy, tx)) === scope.userId;
+    if (!latest) {
+      return !policy || (bill.status !== "DRAFT" && this.isCurrentReviewer(scope, policy, tx));
     }
+    const assignment =
+      policy || latest.action === "SUBMIT" || latest.action === "APPROVE"
+        ? latest
+        : [...record.history].reverse().find(({ action }) => action === "SUBMIT");
     return (
-      (latest?.action === "SUBMIT" || latest?.action === "APPROVE") &&
-      latest.reviewerUserId === scope.userId &&
-      (latest.action === "APPROVE" || latest.userId !== scope.userId) &&
-      (await this.reviewer(scope, latest.policyId, tx)) === scope.userId
+      (assignment?.action === "SUBMIT" || assignment?.action === "APPROVE") &&
+      assignment.reviewerUserId === scope.userId &&
+      (assignment.action === "APPROVE" || assignment.userId !== scope.userId) &&
+      (await this.isCurrentReviewer(scope, assignment.policyId, tx))
     );
+  }
+
+  private async isCurrentReviewer(scope: Actor, policyId: string, tx?: TransactionContext) {
+    try {
+      return (await this.reviewer(scope, policyId, tx)) === scope.userId;
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        return false;
+      }
+      throw error;
+    }
   }
 
   async view(scope: Actor, id: string) {

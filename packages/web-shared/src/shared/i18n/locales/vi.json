@@ -10326,7 +10326,7 @@
     "retry": "Thử lại",
     "clearError": "Không thể gỡ tạm giữ. Hãy tải lại kết quả kiểm tra và thử lại.",
     "reasons": {
-      "SAME_DOCUMENT": "Chứng từ gốc này đã được dùng cho hóa đơn hoặc yêu cầu hoàn tiền đã duyệt, hoặc biên nhận đã gửi.",
+      "SAME_DOCUMENT": "Chứng từ gốc này đã được dùng cho hóa đơn đã duyệt, đề nghị hoàn chi đã duyệt hoặc biên nhận đã gửi.",
       "POSSIBLE_DUPLICATE": "Khoản chi này có thể trùng với một mục đã ghi nhận.",
       "TOTAL_MISMATCH": "Tổng tiền do nhà cung cấp khai khác tổng tiền trên hóa đơn.",
       "CURRENCY_MISMATCH": "Đơn vị tiền tệ do nhà cung cấp khai khác đơn vị tiền tệ trên hóa đơn.",

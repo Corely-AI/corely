@@ -10315,7 +10315,7 @@
     "retry": "Erneut versuchen",
     "clearError": "Die Sperre konnte nicht aufgehoben werden. Aktualisieren Sie die Prüfung und versuchen Sie es erneut.",
     "reasons": {
-      "SAME_DOCUMENT": "Dieser Originalbeleg wurde bereits für eine genehmigte Rechnung, einen genehmigten Antrag oder einen eingereichten Beleg verwendet.",
+      "SAME_DOCUMENT": "Dieser Originalbeleg wurde bereits für eine genehmigte Rechnung, einen genehmigten Auslagenantrag oder einen eingereichten Beleg verwendet.",
       "POSSIBLE_DUPLICATE": "Diese Kosten wurden möglicherweise bereits erfasst.",
       "TOTAL_MISMATCH": "Der vom Lieferanten angegebene Gesamtbetrag weicht vom Rechnungsbetrag ab.",
       "CURRENCY_MISMATCH": "Die vom Lieferanten angegebene Währung weicht von der Rechnungswährung ab.",

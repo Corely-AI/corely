@@ -8834,7 +8834,7 @@
     }
   },
   "spendSafety": {
-    "held": "Harcama beklemede",
+    "held": "Harcama bloke edildi",
     "cleared": "Bloke kaldırıldı",
     "reason": "Doğrulama nedeni",
     "clear": "Blokeyi kaldır",
@@ -8847,7 +8847,7 @@
       "TOTAL_MISMATCH": "Tedarikçinin bildirdiği toplam, fatura toplamından farklı.",
       "CURRENCY_MISMATCH": "Tedarikçinin bildirdiği para birimi, fatura para biriminden farklı.",
       "MISSING_EVIDENCE": "Zorunlu asıl belge eksik veya kullanılamıyor.",
-      "DISPUTED": "Bu kayıt itiraz edildiği için beklemede veya reddedildi.",
+      "DISPUTED": "Bu kayda itiraz edildi veya kayıt reddedildi.",
       "VERIFY_BENEFICIARY": "Tedarikçinin ödeme talimatlarını bağımsız ve güvenilir bir kanal üzerinden doğrulayın."
     }
   }

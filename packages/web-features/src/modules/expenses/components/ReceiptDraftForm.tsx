@@ -41,11 +41,13 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
       draft.amountCents,
       draft.currency,
       draft.category,
+      draft.claimantUserId,
     ])
   );
   const [assignee, setAssignee] = useState("");
   const [amountError, setAmountError] = useState(false);
   const needsAssignment = !draft.claimantUserId;
+  const held = spendSafety.query.data?.status === "HELD";
   const members = useQuery({
     queryKey: ["expense-receipt-claimants", workspaceId],
     queryFn: () => workspacesApi.listMembers(workspaceId),
@@ -74,6 +76,9 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
     });
   };
   const save = (submit: boolean) => {
+    if (submit && held) {
+      return;
+    }
     const value = fields.amount.trim();
     if (
       value &&
@@ -232,7 +237,9 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
               </Button>
               <Button
                 type="submit"
-                disabled={update.isPending || Object.values(fields).some((value) => !value.trim())}
+                disabled={
+                  held || update.isPending || Object.values(fields).some((value) => !value.trim())
+                }
               >
                 {t("expenses.receiptEmail.submit")}
               </Button>

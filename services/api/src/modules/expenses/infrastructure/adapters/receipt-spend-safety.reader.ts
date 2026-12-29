@@ -13,6 +13,9 @@ import {
 import { nearbyDates } from "../../../../shared/spend-safety/merchant-match";
 import { PrismaExpenseReceiptDraftStore } from "./prisma-expense-receipt-draft-store";
 
+// Receipt intake and Expense persistence both store hundredths of the major currency unit.
+const receiptAmountScale = 2;
+
 @Injectable()
 export class ReceiptSpendSafetyReader implements SpendSourceReader {
   constructor(
@@ -43,7 +46,7 @@ export class ReceiptSpendSafetyReader implements SpendSourceReader {
     if (matching.size) {
       predicates.push({ key: { in: [...matching.keys()] } });
     }
-    const amountCents = spendAmountAtScale(subject, 2);
+    const amountCents = spendAmountAtScale(subject, receiptAmountScale);
     if (subject.date && subject.currency && amountCents !== null) {
       predicates.push({
         AND: [
@@ -94,7 +97,7 @@ export class ReceiptSpendSafetyReader implements SpendSourceReader {
       date: draft.expenseDate,
       currency: draft.currency,
       amount: draft.amountCents,
-      scale: 2,
+      scale: receiptAmountScale,
       hashes: sha256 ? [sha256] : [],
       reasons: sha256 ? [] : ["MISSING_EVIDENCE"],
     };

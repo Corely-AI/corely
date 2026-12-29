@@ -33,7 +33,7 @@ export function ClaimPage() {
   const { id } = useParams<{ id?: string }>();
   const { copy, locale } = useClaimsCopy();
   const { client, loading, queryKey } = useClaimsScope();
-  const { activeWorkspace } = useWorkspace();
+  const { activeWorkspace, activeWorkspaceId } = useWorkspace();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -161,7 +161,7 @@ export function ClaimPage() {
               key={`${claim.id}:${claim.version}`}
               {...{ client, claim, copy, locale, commands }}
               onChanged={changed}
-              workspaceId={activeWorkspace?.id ?? ""}
+              workspaceId={activeWorkspaceId ?? ""}
             />
           )}
           {claim?.bookkeeping && (

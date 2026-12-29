@@ -8,6 +8,8 @@ export type SpendFacts = {
   source: SpendSourceRef;
   /** Identifies the current payable snapshot; payment recording does not modify it. */
   basis: unknown;
+  /** Current owner evidence used to verify a beneficiary. */
+  beneficiaryEvidence?: string;
   partyId: string | null;
   partyName: string | null;
   invoiceNumber: string | null;
