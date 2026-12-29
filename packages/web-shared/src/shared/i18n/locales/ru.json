@@ -56,7 +56,7 @@
     "indicator": {
       "review": "Проверка",
       "payment": "Оплата",
-      "filing": "Архивация"
+      "filing": "Экспорт для бухгалтерии"
     },
     "indicatorValue": {
       "DRAFT": "Черновик",

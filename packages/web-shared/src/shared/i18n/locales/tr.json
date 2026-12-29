@@ -56,7 +56,7 @@
     "indicator": {
       "review": "İnceleme",
       "payment": "Ödeme",
-      "filing": "Arşivleme"
+      "filing": "Muhasebe dışa aktarımı"
     },
     "indicatorValue": {
       "DRAFT": "Taslak",

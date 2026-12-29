@@ -8,7 +8,7 @@ Open **Finance inbox** in Purchasing or Expenses to find work you can see in the
 - Business expenses and receipts require Expenses and `expenses.read`. The receipt source includes drafts assigned to the signed-in user and unassigned drafts when that user can manage the workspace. Drafts already submitted to Expenses appear only through their expense record.
 - Claims follow the existing Expenses and People app requirements. Employees can see their own claims, assigned reviewers can see submissions in their review queue, and bookkeepers can see claims after first approval. Claim summaries omit employee names, business purpose, internal notes, and receipt contents. Attachment downloads still go through their owner.
 - Source availability reflects the workspace and role. A source outage preserves other results and offers a retry. The inbox has no combined total or cross-currency conversion. Each amount uses the scale stored by its owner.
-- Review, payment, and filing are independent. If the owner has no visible state for an indicator, the inbox leaves it blank. A bill becomes overdue after its due date in the tenant time zone. Claims show the existing accounting export status when the viewer may see it. Supplier bill filing reflects the last archived revision for roles allowed to read Purchasing exports.
+- Review, payment, and accounting export are independent. If the owner has no visible state for an indicator, the inbox leaves it blank. A bill becomes overdue after its due date in the tenant time zone. Claims show the existing accounting export status when the viewer may see it. Supplier bill accounting export reflects the last archived revision for roles allowed to read Purchasing exports.
 
 ## Read API
 
