@@ -78,9 +78,11 @@ export default function PurchaseOrdersPage() {
               {t("purchasing.purchaseOrders.new")}
             </Button>
           )}
-          <Button variant="outline" onClick={() => navigate("/purchasing/copilot")}>
-            {t("purchasing.purchaseOrders.aiCreate")}
-          </Button>
+          {canWrite && (
+            <Button variant="outline" onClick={() => navigate("/purchasing/copilot")}>
+              {t("purchasing.purchaseOrders.aiCreate")}
+            </Button>
+          )}
         </div>
       </div>
 
