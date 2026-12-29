@@ -37,14 +37,19 @@ export function driveFilingClient(workspaceId: string) {
         await request("/consent/complete", "POST", { ticket, browserProof })
       ),
     disconnect: async () => DriveFilingSettingsSchema.parse(await request("/connection", "DELETE")),
-    picker: async () =>
-      z
+    async picker(): Promise<{ accessToken: string; appId: string; apiKey: string }> {
+      const { accessToken, appId, apiKey } = z
         .object({
-          accessToken: z.string(),
-          appId: z.string(),
-          apiKey: z.string(),
+          accessToken: z.string().min(1),
+          appId: z.string().min(1),
+          apiKey: z.string().min(1),
         })
-        .parse(await request("/picker", "POST")),
+        .parse(await request("/picker", "POST"));
+      if (!accessToken || !appId || !apiKey) {
+        throw new Error("Missing Google Picker grant.");
+      }
+      return { accessToken, appId, apiKey };
+    },
     folderPreview: async (folderId: string, template: string) =>
       z
         .object({ folder: DriveFilingFolderSchema, filename: z.string() })
