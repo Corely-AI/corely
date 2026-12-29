@@ -105,7 +105,7 @@ export const crmMailApi = {
     );
   },
   async sendDraft(mailboxId: string, draftId: string, approval: SendCrmDraftMail) {
-    return SendCrmMailboxMessageOutputSchema.parse(
+    return CrmMailDeliveryReceiptSchema.parse(
       await request(path(mailboxId) + "/drafts" + path(draftId) + "/send", "POST", approval)
     );
   },

@@ -84,7 +84,7 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       vi.spyOn(port, "send").mockImplementation(implementation)
     );
   }
-  it("sends a saved draft once and rechecks email permission after review", async () => {
+  it("recovers a saved draft with its original recipient and protects accepted message content", async () => {
     const org = await t.org("saved-email-draft");
     const owner = await addMailboxFixture(t, org, "resend", "draft-sender@example.test");
     const second = await addMailboxFixture(t, org, "resend", "other-draft-sender@example.test");
@@ -108,9 +108,9 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
           channelKey: "email",
           direction: "OUTBOUND",
           partyId: person.id,
-          to: [email],
           subject: "Saved draft subject",
           body: "Saved draft message",
+          metadata: { recipientEmail: email },
         })
         .expect(201)
     ).body.activity as { id: string };
@@ -170,8 +170,36 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       await post(owner, `${route}/send`, approve(firstReview)).expect(409);
       const winnerReview = await review(owner);
       const otherReview = await review(second);
-      await post(owner, `${route}/send`, approve(winnerReview)).expect(201);
-      await post(owner, `${route}/send`, approve(winnerReview)).expect(201);
+      const broken = ports<CrmMailboxRepositoryPort>(CRM_MAILBOX_REPOSITORY_PORT).map((port) =>
+        vi
+          .spyOn(port, "createOutgoingMessage")
+          .mockRejectedValue(new Error("synthetic storage failure"))
+      );
+      try {
+        await post(owner, `${route}/send`, approve(winnerReview)).expect(500);
+      } finally {
+        broken.forEach((spy) => spy.mockRestore());
+      }
+      await t.db.client.contactPoint.updateMany({
+        where: { partyId: person.id, type: "EMAIL" },
+        data: { value: "changed-draft-recipient@example.test" },
+      });
+      await permission("NONE", "draft-opt-out-after-acceptance");
+      await setReadPolicy(owner, "draft-owner-send-only", []);
+      const accepted = await review(owner);
+      expect(accepted).toEqual({
+        idempotencyKey: winnerReview.idempotencyKey,
+        receipt: expect.objectContaining({ state: "ACCEPTED", canRetry: true }),
+      });
+      const recorded = (await post(owner, `${route}/send`, approve(accepted)).expect(201)).body;
+      expect(CrmMailDeliveryReceiptSchema.strict().parse(recorded).state).toBe("RECORDED");
+      expect((await post(owner, `${route}/send`, approve(accepted)).expect(201)).body).toEqual(
+        recorded
+      );
+      expect(await review(owner)).toEqual({
+        idempotencyKey: accepted.idempotencyKey,
+        receipt: recorded,
+      });
       await post(second, `${route}/send`, approve(otherReview)).expect(409);
       await post(second, `${route}/review`, {}).expect(409);
 
@@ -192,6 +220,17 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
         body: null,
       });
       expect(JSON.stringify(timeline.body)).not.toContain(email);
+      const activities = await t.api
+        .get(`/crm/activities?partyId=${person.id}`)
+        .set(owner.auth)
+        .expect(200);
+      expect(JSON.stringify(activities.body)).not.toContain(email);
+      const outreachPath = `/crm/mailboxes/outreach/${draft.id}`;
+      await t.api.get(outreachPath).set(owner.auth).expect(403);
+      await setReadPolicy(owner, "draft-owner-read-restored", [owner.userId]);
+      expect((await t.api.get(outreachPath).set(owner.auth).expect(200)).body.to).toEqual([
+        { email, name: null },
+      ]);
     } finally {
       spies.forEach((spy) => spy.mockRestore());
     }

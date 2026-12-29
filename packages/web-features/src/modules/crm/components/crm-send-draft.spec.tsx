@@ -76,4 +76,25 @@ describe("Send saved email draft", () => {
     expect(dialog.queryByRole("button", { name: "crm.mail.approveSend" })).toBeNull();
     expect(api.sendDraft).not.toHaveBeenCalled();
   });
+
+  it("can finish recording from a receipt-only review", async () => {
+    api.reviewDraft.mockResolvedValue({
+      idempotencyKey: "review-key",
+      receipt: { state: "ACCEPTED", version: 3, canRetry: true },
+    });
+    api.sendDraft.mockResolvedValue({ state: "RECORDED", version: 4, canRetry: false });
+    const onSent = vi.fn();
+    const dialog = await openDraft(onSent);
+    const finish = await dialog.findByRole("button", { name: "crm.mail.finishRecording" });
+    expect(dialog.queryByText("crm.mail.to")).not.toBeInTheDocument();
+    fireEvent.click(finish);
+    await waitFor(() => {
+      expect(api.sendDraft).toHaveBeenCalledWith("mailbox-1", "draft-1", {
+        approved: true,
+        idempotencyKey: "review-key",
+        expectedReceiptVersion: 3,
+      });
+      expect(onSent).toHaveBeenCalledOnce();
+    });
+  });
 });

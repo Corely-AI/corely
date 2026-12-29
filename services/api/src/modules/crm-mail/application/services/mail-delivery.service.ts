@@ -313,15 +313,18 @@ export class MailDeliveryService {
   async reviewDraft(ctx: UseCaseContext, mailboxId: string, draftId: string) {
     const input = await this.draftInput(ctx, mailboxId, draftId);
     const receipt = await this.prepare(input, ctx);
+    const review = { idempotencyKey: input.idempotencyKey, receipt };
+    if (receipt.state === "ACCEPTED" || receipt.state === "RECORDED") {
+      return review;
+    }
     const mailbox = await this.mailbox(ctx, mailboxId);
     return {
+      ...review,
       from: mailbox.address,
       to: input.to,
       cc: input.cc,
       subject: input.subject,
       text: input.text,
-      idempotencyKey: input.idempotencyKey,
-      receipt,
     };
   }
 
@@ -335,7 +338,8 @@ export class MailDeliveryService {
     if (approval.idempotencyKey !== input.idempotencyKey) {
       throw new ConflictError("The email draft changed. Review it again before sending.");
     }
-    return this.send({ ...input, ...approval }, ctx);
+    const { receipt } = await this.send({ ...input, ...approval }, ctx);
+    return receipt;
   }
 
   async prepare(raw: Input, ctx: UseCaseContext) {
@@ -349,7 +353,9 @@ export class MailDeliveryService {
       await this.mailbox(ctx, input.mailboxId),
       true
     );
-    await this.recipients(input, policy, ctx);
+    if (!input.savedDraft || (receipt.state !== "ACCEPTED" && receipt.state !== "RECORDED")) {
+      await this.recipients(input, policy, ctx);
+    }
     return this.view(receipt, policy.version);
   }
   async status(ctx: UseCaseContext, mailboxId: string, key: string) {

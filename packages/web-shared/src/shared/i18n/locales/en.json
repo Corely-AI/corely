@@ -4677,6 +4677,7 @@
       "compose": "New email",
       "sendDraft": "Send draft",
       "draftSent": "Sent",
+      "finishDraftHelp": "Finish recording to update the CRM timeline.",
       "noDraftMailbox": "No mailbox is available to send this draft.",
       "draftCc": "Cc",
       "draftHelp": "Drafts stay in this page and are lost when you leave. Review every message before sending.",

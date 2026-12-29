@@ -90,21 +90,21 @@ export class CrmMailboxOutreachService {
     if (!target || !activity.body?.trim()) {
       throw new ValidationError("The email draft needs a CRM record and a message body");
     }
-    const person = activity.partyId
-      ? await this.people.getSalesIdentity(ctx.tenantId, activity.partyId, tx)
-      : null;
-    const lead =
-      activity.leadId && !activity.toRecipients?.length && !person?.email
-        ? await this.leads.findById(ctx.tenantId, activity.leadId, tx)
-        : null;
-    const fallbackEmail = activity.messageTo ?? person?.email ?? lead?.email;
-    const to = activity.toRecipients?.length
-      ? activity.toRecipients
-      : fallbackEmail
-        ? [fallbackEmail]
-        : [];
+    let to = activity.toRecipients ?? [];
     if (!to.length) {
-      throw new ValidationError("The email draft needs a recipient");
+      const claimedEmail = activity.metadata?.crmOutreachDraftResolvedEmail;
+      const fallbackEmail =
+        (typeof claimedEmail === "string" ? claimedEmail : activity.messageTo) ??
+        (activity.partyId
+          ? (await this.people.getSalesIdentity(ctx.tenantId, activity.partyId, tx))?.email
+          : undefined) ??
+        (activity.leadId
+          ? (await this.leads.findById(ctx.tenantId, activity.leadId, tx))?.email
+          : undefined);
+      if (!fallbackEmail) {
+        throw new ValidationError("The email draft needs a recipient");
+      }
+      to = [fallbackEmail];
     }
     return {
       target,
@@ -136,7 +136,8 @@ export class CrmMailboxOutreachService {
     if (activity.communicationStatus !== "DRAFT" || (reserved && reserved !== draft.receiptId)) {
       throw new ConflictError("This draft already has a send attempt. Check its delivery status.");
     }
-    if (stableDigest(await this.draftContent(ctx, activity, tx)) !== draft.fingerprint) {
+    const content = await this.draftContent(ctx, activity, tx);
+    if (stableDigest(content) !== draft.fingerprint) {
       throw new ConflictError("The email draft changed. Review it again before sending.");
     }
     if (!reserved) {
@@ -147,6 +148,9 @@ export class CrmMailboxOutreachService {
             crmOutreachWorkspaceId: ctx.workspaceId,
             crmOutreachMailboxId: draft.mailboxId,
             crmOutreachDraftReceiptId: draft.receiptId,
+            ...(activity.toRecipients?.length
+              ? {}
+              : { crmOutreachDraftResolvedEmail: content.to[0] }),
           },
         },
         now
@@ -168,6 +172,7 @@ export class CrmMailboxOutreachService {
       delete metadata.crmOutreachWorkspaceId;
       delete metadata.crmOutreachMailboxId;
       delete metadata.crmOutreachDraftReceiptId;
+      delete metadata.crmOutreachDraftResolvedEmail;
       activity.updateActivity({ metadata }, now);
       await this.activities.update(ctx.tenantId, activity, tx);
     }

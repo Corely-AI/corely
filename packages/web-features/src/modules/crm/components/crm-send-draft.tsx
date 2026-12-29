@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
   LoadingSkeleton,
+  Skeleton,
 } from "@corely/ui";
 import { useCrmSearchScope } from "../hooks/use-crm-favorites";
 import { CrmSelect } from "./crm-select";
@@ -62,6 +63,10 @@ export function CrmSendDraft({ draftId, onSent }: { draftId: string; onSent: () 
     },
   });
   const receipt = status.data ?? preview?.receipt;
+  const message =
+    preview && "from" in preview && receipt?.state !== "ACCEPTED" && receipt?.state !== "RECORDED"
+      ? preview
+      : undefined;
   const delivery = useMutation({
     mutationFn: (approval: { id: string; messageKey: string; version: number }) =>
       crmMailApi.sendDraft(approval.id, draftId, {
@@ -105,10 +110,17 @@ export function CrmSendDraft({ draftId, onSent }: { draftId: string; onSent: () 
       >
         <DialogHeader>
           <DialogTitle>{t("crm.mail.sendDraft")}</DialogTitle>
-          <DialogDescription>{t("crm.mail.reviewHelp")}</DialogDescription>
+          <DialogDescription>
+            {t(receipt?.state === "ACCEPTED" ? "crm.mail.finishDraftHelp" : "crm.mail.reviewHelp")}
+          </DialogDescription>
         </DialogHeader>
         {mailboxes.isPending ? (
-          <LoadingSkeleton variant="cards" label={t("common.loading")} />
+          <LoadingSkeleton label={t("common.loading")}>
+            <div className="space-y-4">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-11 w-32" />
+            </div>
+          </LoadingSkeleton>
         ) : mailboxes.isError ? (
           <Button variant="outline" onClick={() => void mailboxes.refetch()}>
             {t("common.retry")}
@@ -135,30 +147,32 @@ export function CrmSendDraft({ draftId, onSent }: { draftId: string; onSent: () 
         )}
         {preview && receipt && reviewedMailbox && (
           <>
-            <dl className="space-y-2 break-words text-sm">
-              <div>
-                <dt>{t("crm.outreach.from")}</dt>
-                <dd>{preview.from}</dd>
-              </div>
-              <div>
-                <dt>{t("crm.mail.to")}</dt>
-                <dd>{preview.to.join(", ")}</dd>
-              </div>
-              {!!preview.cc.length && (
+            {message && (
+              <dl className="space-y-2 break-words text-sm">
                 <div>
-                  <dt>{t("crm.mail.draftCc")}</dt>
-                  <dd>{preview.cc.join(", ")}</dd>
+                  <dt>{t("crm.outreach.from")}</dt>
+                  <dd>{message.from}</dd>
                 </div>
-              )}
-              <div>
-                <dt>{t("crm.mail.subject")}</dt>
-                <dd>{preview.subject}</dd>
-              </div>
-              <div>
-                <dt>{t("crm.mail.body")}</dt>
-                <dd className="whitespace-pre-wrap">{preview.text}</dd>
-              </div>
-            </dl>
+                <div>
+                  <dt>{t("crm.mail.to")}</dt>
+                  <dd>{message.to.join(", ")}</dd>
+                </div>
+                {!!message.cc.length && (
+                  <div>
+                    <dt>{t("crm.mail.draftCc")}</dt>
+                    <dd>{message.cc.join(", ")}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>{t("crm.mail.subject")}</dt>
+                  <dd>{message.subject}</dd>
+                </div>
+                <div>
+                  <dt>{t("crm.mail.body")}</dt>
+                  <dd className="whitespace-pre-wrap">{message.text}</dd>
+                </div>
+              </dl>
+            )}
             <p role="status" className="text-sm">
               {t("crm.mail.states." + receipt.state)}
             </p>

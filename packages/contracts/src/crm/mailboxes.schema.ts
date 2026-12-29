@@ -142,15 +142,21 @@ export const SendCrmMailboxMessageInputSchema = z.object({
 });
 export type SendCrmMailboxMessageInput = z.infer<typeof SendCrmMailboxMessageInputSchema>;
 
-export const CrmDraftMailReviewSchema = z.object({
-  from: z.string().email(),
-  to: z.array(z.string().email()).min(1),
-  cc: z.array(z.string().email()),
-  subject: z.string(),
-  text: z.string(),
+const CrmDraftMailReviewReceiptSchema = z.strictObject({
   idempotencyKey: z.string(),
   receipt: CrmMailDeliveryReceiptSchema,
 });
+
+export const CrmDraftMailReviewSchema = z.union([
+  CrmDraftMailReviewReceiptSchema.extend({
+    from: z.string().email(),
+    to: z.array(z.string().email()).min(1),
+    cc: z.array(z.string().email()),
+    subject: z.string(),
+    text: z.string(),
+  }),
+  CrmDraftMailReviewReceiptSchema,
+]);
 
 export const SendCrmDraftMailSchema = z
   .object({

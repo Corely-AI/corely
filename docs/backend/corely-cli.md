@@ -305,7 +305,10 @@ Replace the version in the example with `receipt.version` from the review. The r
 sending mailbox, recipients, subject and message. Email permission and suppression are checked
 before approval and again before delivery. The original CRM activity becomes Sent after provider
 acceptance. If delivery is uncertain, check `crm mailboxes delivery-status` with the same review key
-before retrying. Saved attachment records need an attachment-capable delivery workflow.
+before retrying. Once the provider accepts the email, both draft commands return delivery status.
+Open the sent message through a mailbox you can read. If status is `ACCEPTED`, use the current
+receipt version to finish recording with `send-draft`. Saved attachment records need an
+attachment-capable delivery workflow.
 
 ## CRM contacts, segments and batch email
 

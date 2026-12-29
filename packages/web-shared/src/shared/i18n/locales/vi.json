@@ -4652,6 +4652,7 @@
       "compose": "Email mới",
       "sendDraft": "Gửi bản nháp",
       "draftSent": "Đã gửi",
+      "finishDraftHelp": "Hoàn tất ghi nhận để cập nhật dòng thời gian CRM.",
       "noDraftMailbox": "Không có hộp thư để gửi bản nháp này.",
       "draftCc": "Cc",
       "draftHelp": "Bản nháp chỉ nằm trên trang này và sẽ mất khi bạn rời đi. Kiểm tra từng thư trước khi gửi.",
