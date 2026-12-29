@@ -35,3 +35,4 @@ export * from "./vendor-bill-vat-review.schema";
 export * from "./vendor-bill-review.schema";
 export * from "./vendor-bill-export.schema";
 export * from "./vendor-bill-suggestions.schema";
+export * from "./vendor-bill-top-up.schema";

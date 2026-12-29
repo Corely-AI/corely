@@ -31,6 +31,7 @@ import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
 import { VendorBillPrint } from "../components/vendor-bill-print";
 import { SubmittedSupplierInvoice } from "../components/submitted-supplier-invoice";
+import { SupplierTopUpCard } from "../components/supplier-top-up-card";
 import { VendorBillReviewCard } from "../components/vendor-bill-review-card";
 import { VendorBillSuggestionsCard } from "../components/vendor-bill-suggestions-card";
 import {
@@ -581,6 +582,19 @@ export default function VendorBillDetailPage() {
                 void queryClient.invalidateQueries({
                   queryKey: ["vendorBills", activeWorkspaceId],
                 });
+                void queryClient.invalidateQueries({ queryKey: reviewQueryKey });
+              }}
+            />
+          )}
+          {activeWorkspaceId && data.workspaceId === activeWorkspaceId && (
+            <SupplierTopUpCard
+              key={`${activeWorkspaceId}:${data.id}`}
+              bill={data}
+              workspaceId={activeWorkspaceId}
+              canWrite={canWrite}
+              dirty={dirty || pending}
+              onChange={() => {
+                void queryClient.invalidateQueries({ queryKey: billQueryKey });
                 void queryClient.invalidateQueries({ queryKey: reviewQueryKey });
               }}
             />
