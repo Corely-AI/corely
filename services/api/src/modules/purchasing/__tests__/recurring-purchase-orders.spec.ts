@@ -280,7 +280,7 @@ describe("recurring purchase orders", () => {
   });
 
   it("keeps valid reminders after a final skip and ignores delayed expired invitations", async () => {
-    const { useCase, deliverScheduledReminder, queued, setTime } = harness();
+    const { useCase, canRun, deliverScheduledReminder, queued, setTime } = harness();
     await useCase.save(firstActor, null, {
       settings: { ...scheduleSettings, frequency: "WEEKLY", endDate: "2026-02-07" },
       commandId,
@@ -304,17 +304,22 @@ describe("recurring purchase orders", () => {
       expiresAt: "2026-02-05T18:00:00.000Z",
     });
     expect(queued(REMIND_RECURRING_PURCHASE_ORDER)).toHaveLength(1);
-    const stoppedGeneration = await useCase.change(firstActor, record.id, {
+    const otherBuyer = { ...firstActor, userId: "another-buyer" };
+    const stoppedGeneration = await useCase.change(otherBuyer, record.id, {
       action: "SKIP",
       expectedVersion: record.version,
       commandId: controlId,
     });
     expect(stoppedGeneration).toMatchObject({ status: "ENDED", canStopReminders: true });
-    await useCase.remind(
-      "tenant",
-      RecurringOrderReminderEventSchema.parse(queued(REMIND_RECURRING_PURCHASE_ORDER)[0].payload),
-      { sendEmail: vi.fn() }
+    const reminder = RecurringOrderReminderEventSchema.parse(
+      queued(REMIND_RECURRING_PURCHASE_ORDER)[0].payload
     );
+    const sender = { sendEmail: vi.fn() };
+    canRun.mockImplementation(async ({ userId }) => userId === otherBuyer.userId);
+    await useCase.remind("tenant", reminder, sender);
+    expect(deliverScheduledReminder).not.toHaveBeenCalled();
+    canRun.mockResolvedValue(true);
+    await useCase.remind("tenant", reminder, sender);
     expect(deliverScheduledReminder).toHaveBeenCalledTimes(1);
   });
 

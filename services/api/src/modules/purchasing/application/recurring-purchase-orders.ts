@@ -154,7 +154,8 @@ export class RecurringPurchaseOrders {
         ...current,
         version: current.version + 1,
         reminderRevision: current.reminderRevision + (input.action === "SKIP" ? 0 : 1),
-        authorizedBy: actor.userId,
+        // Skipping a period does not grant authority for reminders already queued.
+        authorizedBy: input.action === "SKIP" ? current.authorizedBy : actor.userId,
         commandId: input.commandId,
       };
       switch (input.action) {
