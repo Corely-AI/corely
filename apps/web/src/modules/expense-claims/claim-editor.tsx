@@ -525,7 +525,7 @@ export function ClaimEditor({
                   onApply={set}
                 />
               )}
-              {!receipts.length && (
+              {!receipts.length && !selectedFile && (
                 <div className="space-y-2">
                   <Label htmlFor="claim-missing">{copy.missingReceipt}</Label>
                   <Textarea

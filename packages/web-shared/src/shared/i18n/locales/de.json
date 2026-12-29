@@ -2087,6 +2087,8 @@
       "payer": "Wer hat bezahlt?",
       "choosePayer": "Zahlungsart des Unternehmens auswählen",
       "COMPANY_CARD": "Firmenkarte",
+      "MEALS_CLIENT_ENTERTAINMENT": "Kundenessen",
+      "MEALS_TEAM_EMPLOYEE": "Teamessen",
       "AUTOMATIC_DEBIT": "Lastschrift",
       "purpose": "Geschäftlicher Anlass",
       "participants": "Teilnehmende",

@@ -4,6 +4,7 @@ import { normalizeError } from "@corely/api-client";
 import {
   CompanyReceiptPaymentMethodSchema,
   CurrencyCodeSchema,
+  EXPENSE_CLAIM_CATEGORIES,
   currencyMinorUnitDigits,
   isExpenseMealCategory,
   type ExpenseReceiptDraft,
@@ -41,6 +42,16 @@ type Props = {
 };
 
 const blank = (value: string) => value.trim() || null;
+
+const captureCategories = EXPENSE_CLAIM_CATEGORIES.filter(
+  (category) => category !== "meals" && category !== "GIFTS_BUSINESS_PARTNER"
+).map((value) => ({
+  value,
+  labelKey:
+    value === "MEALS_CLIENT_ENTERTAINMENT" || value === "MEALS_TEAM_EMPLOYEE"
+      ? `expenses.capture.${value}`
+      : `expenses.categories.${value}`,
+}));
 
 export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Props) {
   const { t } = useTranslation();
@@ -263,7 +274,7 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 >
                   <option value="">{t("expenses.receiptEmail.chooseCategory")}</option>
-                  {DE_EXPENSE_CATEGORIES.map((option) => (
+                  {(companyCapture ? captureCategories : DE_EXPENSE_CATEGORIES).map((option) => (
                     <option key={option.value} value={option.value}>
                       {t(option.labelKey)}
                     </option>

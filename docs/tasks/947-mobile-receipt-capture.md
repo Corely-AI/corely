@@ -21,3 +21,12 @@ and private object-storage fakes. It does not open a physical camera or send any
   with `EXPENSE_CLAIM_TEST_DATABASE_URL` set to the disposable claims test database. Both suites passed
   all 21 cases, including upload and submit replay, workspace isolation, meal evidence privacy,
   alternate review, and company-paid exclusion from claims.
+
+The rendered previews use the production Backoffice bundle served by local Docker Nginx
+with synthetic API responses. The initial browser run passed eight existing claim scenarios.
+The personal capture scenario passed on the Docker app. The company scenario exposed the
+shared client's automatic retry behavior, so the final test keeps the simulated outage
+active through the automatic attempts before exercising the visible retry action.
+
+- [Phone company receipt preview](./947-assets/company-receipt-mobile.png) at 390 × 844.
+- [Desktop personal claim preview](./947-assets/personal-meal-desktop.png) at 1280 × 720.

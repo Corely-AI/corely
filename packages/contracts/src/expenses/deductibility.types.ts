@@ -149,7 +149,9 @@ export const ExpenseMealDetailsSchema = ExpenseDeductibilityMetaSchema.pick({ pa
 export type ExpenseMealDetails = z.infer<typeof ExpenseMealDetailsSchema>;
 
 export const isExpenseMealCategory = (category: string | null | undefined) =>
-  category === "MEALS_CLIENT_ENTERTAINMENT" || category === "MEALS_TEAM_EMPLOYEE";
+  category === "MEALS_CLIENT_ENTERTAINMENT" ||
+  category === "MEALS_TEAM_EMPLOYEE" ||
+  category === "meals";
 
 export const ExpenseMealParticipantsRequiredCode = "EXPENSE_MEAL_PARTICIPANTS_REQUIRED";
 export const ExpenseMealCustomerUnavailableCode = "EXPENSE_MEAL_CUSTOMER_UNAVAILABLE";

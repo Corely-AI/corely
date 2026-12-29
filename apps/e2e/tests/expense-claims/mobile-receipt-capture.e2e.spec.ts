@@ -18,6 +18,7 @@ test("a company-paid photo is previewed, uploaded safely and submitted in Expens
   const state = new ClaimsApiState();
   const page = await open(browser, state, "employee", { mobile: true });
   const uploads: string[] = [];
+  let outage = true;
   let record: ExpenseReceiptDraft | undefined;
   await page.context().route(
     (url) => url.pathname.startsWith("/api/expense-receipts"),
@@ -32,7 +33,7 @@ test("a company-paid photo is previewed, uploaded safely and submitted in Expens
         const input = request.postDataJSON();
         expect(input.companyCapture).toBe(true);
         uploads.push(input.idempotencyKey);
-        if (uploads.length === 1) {
+        if (outage) {
           return route.fulfill({ status: 503, json: { message: "Synthetic interrupted upload" } });
         }
         record = {
@@ -84,6 +85,7 @@ test("a company-paid photo is previewed, uploaded safely and submitted in Expens
   await shot(page, testInfo, "finance-947-company-photo-mobile.png");
   await page.getByRole("button", { name: "Upload receipt" }).click();
   await expect(page.getByRole("alert")).toContainText("upload did not finish");
+  outage = false;
   await page.getByRole("button", { name: "Upload receipt" }).click();
   await expect(page).toHaveURL(/receipt=email-receipt-synthetic/);
 
@@ -92,6 +94,7 @@ test("a company-paid photo is previewed, uploaded safely and submitted in Expens
   await expect(page.getByLabel("Amount")).toHaveAttribute("inputmode", "decimal");
   await page.getByLabel("Amount").fill("650");
   await page.getByLabel("Currency").fill("JPY");
+  await expect(page.getByLabel("Category")).not.toContainText(/70%/);
   await page.getByLabel("Category").selectOption("MEALS_CLIENT_ENTERTAINMENT");
   await page.getByLabel("Who paid?").selectOption("AUTOMATIC_DEBIT");
   await page.getByLabel("Business purpose").fill("Discuss the synthetic design proposal");
@@ -107,8 +110,8 @@ test("a company-paid photo is previewed, uploaded safely and submitted in Expens
       mealDetails: { participants: "Synthetic attendee" },
     },
   });
-  expect(uploads).toHaveLength(2);
-  expect(uploads[0]).toBe(uploads[1]);
+  expect(uploads.length).toBeGreaterThan(1);
+  expect(new Set(uploads).size).toBe(1);
   expect(state.claims).toHaveLength(0);
   await shot(page, testInfo, "finance-947-company-submitted-mobile.png");
   await page.context().close();

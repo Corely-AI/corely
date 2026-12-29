@@ -2106,6 +2106,8 @@
       "payer": "Who paid?",
       "choosePayer": "Choose how the company paid",
       "COMPANY_CARD": "Company card",
+      "MEALS_CLIENT_ENTERTAINMENT": "Customer meal",
+      "MEALS_TEAM_EMPLOYEE": "Team meal",
       "AUTOMATIC_DEBIT": "Automatic debit",
       "purpose": "Business purpose",
       "participants": "Meal participants",
