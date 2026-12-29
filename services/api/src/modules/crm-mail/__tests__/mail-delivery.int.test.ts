@@ -6,6 +6,7 @@ import { LEAD_BOARD_SIGNALS_PORT, type LeadBoardSignalsPort } from "../../crm";
 import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/create-workspace.usecase";
 import {
   CrmMailDeliveryReceiptSchema,
+  CrmDraftMailReviewSchema,
   CrmMailboxPolicyViewSchema,
   LeadReplyPreviewSchema,
 } from "@corely/contracts";
@@ -83,6 +84,158 @@ describe("CRM durable approved mail delivery (PostgreSQL)", () => {
       vi.spyOn(port, "send").mockImplementation(implementation)
     );
   }
+  it("recovers a saved draft with its original recipient and protects accepted message content", async () => {
+    const org = await t.org("saved-email-draft");
+    const owner = await addMailboxFixture(t, org, "resend", "draft-sender@example.test");
+    const second = await addMailboxFixture(t, org, "resend", "other-draft-sender@example.test");
+    const email = "draft-recipient@example.test";
+    const person = await t.db.client.party.create({
+      data: {
+        tenantId: owner.tenantId,
+        displayName: "Synthetic Draft Recipient",
+        kind: "INDIVIDUAL",
+        roles: { create: { tenantId: owner.tenantId, role: "CONTACT" } },
+        contactPoints: {
+          create: { tenantId: owner.tenantId, type: "EMAIL", value: email, isPrimary: true },
+        },
+      },
+    });
+    const draft = (
+      await t.api
+        .post("/crm/communications/draft")
+        .set(owner.auth)
+        .send({
+          channelKey: "email",
+          direction: "OUTBOUND",
+          partyId: person.id,
+          subject: "Saved draft subject",
+          body: "Saved draft message",
+          metadata: { recipientEmail: email },
+        })
+        .expect(201)
+    ).body.activity as { id: string };
+    const route = `drafts/${draft.id}`;
+    const permission = (basis: "OPT_IN" | "NONE", idempotencyKey: string) =>
+      t.api
+        .put(`/crm/identities/${person.id}/email-permission`)
+        .set(owner.auth)
+        .send({ basis, source: "Synthetic test", reason: "Synthetic permission", idempotencyKey })
+        .expect(200);
+    const review = async (mailbox: Owner) =>
+      CrmDraftMailReviewSchema.parse((await post(mailbox, `${route}/review`, {}).expect(201)).body);
+    const approve = (preview: Awaited<ReturnType<typeof review>>) => ({
+      approved: true,
+      idempotencyKey: preview.idempotencyKey,
+      expectedReceiptVersion: preview.receipt.version,
+    });
+    const send = vi.fn(async (..._args: Parameters<EmailSendPort["send"]>) => ({
+      providerMessageId: "saved-draft-provider-message",
+    }));
+    const spies = sender(send);
+    try {
+      const blocked = await post(owner, `${route}/review`, {}).expect(403);
+      expect(JSON.stringify(blocked.body)).toContain("Email permission is off or missing");
+      await permission("OPT_IN", "draft-opt-in");
+      const firstReview = await review(owner);
+      expect(firstReview).toMatchObject({
+        to: [email],
+        subject: "Saved draft subject",
+        text: "Saved draft message",
+      });
+      const afterExpiry = new Date(Date.parse(firstReview.receipt.expiresAt) + 1);
+      const clocks = ports<ClockPort>(CLOCK_PORT_TOKEN).map((clock) =>
+        vi.spyOn(clock, "now").mockReturnValue(afterExpiry)
+      );
+      const renewedReview = await review(owner).finally(() =>
+        clocks.forEach((clock) => clock.mockRestore())
+      );
+      expect(renewedReview.idempotencyKey).toBe(firstReview.idempotencyKey);
+      expect(renewedReview.receipt.version).toBeGreaterThan(firstReview.receipt.version);
+      await post(owner, `${route}/send`, approve(firstReview)).expect(409);
+      await permission("NONE", "draft-opt-out");
+      await post(owner, `${route}/review`, {}).expect(403);
+      await post(owner, `${route}/send`, approve(renewedReview)).expect(403);
+      expect(send).not.toHaveBeenCalled();
+      expect(
+        (await t.db.client.activity.findUniqueOrThrow({ where: { id: draft.id } }))
+          .communicationStatus
+      ).toBe("DRAFT");
+
+      await permission("OPT_IN", "draft-restored");
+      await t.api
+        .patch(`/crm/activities/${draft.id}`)
+        .set(owner.auth)
+        .send({ body: "Edited draft message" })
+        .expect(200);
+      await post(owner, `${route}/send`, approve(firstReview)).expect(409);
+      const winnerReview = await review(owner);
+      const otherReview = await review(second);
+      const broken = ports<CrmMailboxRepositoryPort>(CRM_MAILBOX_REPOSITORY_PORT).map((port) =>
+        vi
+          .spyOn(port, "createOutgoingMessage")
+          .mockRejectedValue(new Error("synthetic storage failure"))
+      );
+      try {
+        await post(owner, `${route}/send`, approve(winnerReview)).expect(500);
+      } finally {
+        broken.forEach((spy) => spy.mockRestore());
+      }
+      await t.db.client.contactPoint.updateMany({
+        where: { partyId: person.id, type: "EMAIL" },
+        data: { value: "changed-draft-recipient@example.test" },
+      });
+      await permission("NONE", "draft-opt-out-after-acceptance");
+      await setReadPolicy(owner, "draft-owner-send-only", []);
+      const accepted = await review(owner);
+      expect(accepted).toEqual({
+        idempotencyKey: winnerReview.idempotencyKey,
+        receipt: expect.objectContaining({ state: "ACCEPTED", canRetry: true }),
+      });
+      const recorded = (await post(owner, `${route}/send`, approve(accepted)).expect(201)).body;
+      expect(CrmMailDeliveryReceiptSchema.strict().parse(recorded).state).toBe("RECORDED");
+      expect((await post(owner, `${route}/send`, approve(accepted)).expect(201)).body).toEqual(
+        recorded
+      );
+      expect(await review(owner)).toEqual({
+        idempotencyKey: accepted.idempotencyKey,
+        receipt: recorded,
+      });
+      await post(second, `${route}/send`, approve(otherReview)).expect(409);
+      await post(second, `${route}/review`, {}).expect(409);
+
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "Edited draft message", to: [email] }),
+        expect.anything()
+      );
+      const timeline = await t.api
+        .get(`/crm/timeline/party/${person.id}`)
+        .set(owner.auth)
+        .expect(200);
+      expect(timeline.body.items).toHaveLength(1);
+      expect(timeline.body.items[0]).toMatchObject({
+        id: draft.id,
+        status: "SENT",
+        subject: "Outbound email",
+        body: null,
+      });
+      expect(JSON.stringify(timeline.body)).not.toContain(email);
+      const activities = await t.api
+        .get(`/crm/activities?partyId=${person.id}`)
+        .set(owner.auth)
+        .expect(200);
+      expect(JSON.stringify(activities.body)).not.toContain(email);
+      const outreachPath = `/crm/mailboxes/outreach/${draft.id}`;
+      await t.api.get(outreachPath).set(owner.auth).expect(403);
+      await setReadPolicy(owner, "draft-owner-read-restored", [owner.userId]);
+      expect((await t.api.get(outreachPath).set(owner.auth).expect(200)).body.to).toEqual([
+        { email, name: null },
+      ]);
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
   it.each(["resend", "google_gmail", "microsoft_graph_mail"] as const)(
     "links accepted %s outreach once and preserves the mailbox read boundary",
     async (kind) => {

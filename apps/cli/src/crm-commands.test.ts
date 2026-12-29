@@ -48,6 +48,28 @@ test("maps a read action onto its CRM route with query parameters", async () => 
   assert.equal(calls[0].options, undefined);
 });
 
+test("reviews and delivers a saved mail draft by ID with explicit approval", async () => {
+  const { calls, api } = recorder();
+  const review = parseCrmCommand(["crm", "mailboxes", "review-draft", "mailbox", "draft"], {
+    workspace,
+  });
+  await runCrmCommand(review, {}, "ws-1", api);
+  assert.equal(calls[0].path, "crm/mailboxes/mailbox/drafts/draft/review");
+  assert.equal(calls[0].options?.method, "POST");
+
+  const args = ["crm", "mailboxes", "send-draft", "mailbox", "draft"];
+  const data = '{"idempotencyKey":"draft:reviewed","expectedReceiptVersion":1}';
+  assert.throws(() => parseCrmCommand(args, { workspace, data }), /--yes/);
+  const send = parseCrmCommand(args, { workspace, yes: true, data });
+  await runCrmCommand(send, { yes: true, data }, "ws-1", api);
+  assert.equal(calls[1].path, "crm/mailboxes/mailbox/drafts/draft/send");
+  assert.deepEqual(calls[1].options?.body, {
+    approved: true,
+    idempotencyKey: "draft:reviewed",
+    expectedReceiptVersion: 1,
+  });
+});
+
 test("fills record identifiers and the selected workspace into the path", async () => {
   const command = parseCrmCommand(["crm", "channel-templates", "update", "tpl-1"], {
     workspace,
