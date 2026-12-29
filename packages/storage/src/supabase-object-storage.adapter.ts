@@ -117,7 +117,9 @@ export class SupabaseObjectStorageAdapter implements ObjectStoragePort {
             Delete: { Objects: keys },
           })
         );
-        if (result.Errors?.length) throw new Error("Could not remove a staged document");
+        if (result.Errors?.length) {
+          throw new Error("Could not remove a staged document");
+        }
       }
       token = page.NextContinuationToken;
     } while (token);

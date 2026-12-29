@@ -155,11 +155,15 @@ export class FinanceDocumentsCatalog {
         );
         const owners = await Promise.all(
           items.map(async (bill) => {
-            if (!(await this.billAccess.find(bill.id, actor))) return null;
+            if (!(await this.billAccess.find(bill.id, actor))) {
+              return null;
+            }
             const original = bill.sourceFilename
               ? await this.storage.original(actor, `${VENDOR_BILL_DOCUMENT_PREFIX}${bill.id}`)
               : null;
-            if (!original && !bill.payments?.length) return null;
+            if (!original && !bill.payments?.length) {
+              return null;
+            }
             const scoped = unwrap(
               await this.purchasing.getVendorBill.execute({ vendorBillId: bill.id }, actor)
             ).vendorBill;
@@ -248,7 +252,9 @@ export class FinanceDocumentsCatalog {
     const { files } = await this.resolve(actor, source, id);
     const file = files.find(({ view }) => view.id === fileId);
     const url = file ? await file.download() : null;
-    if (!url) throw new NotFoundException("Document file not found");
+    if (!url) {
+      throw new NotFoundException("Document file not found");
+    }
     return url;
   }
 
@@ -314,8 +320,9 @@ export class FinanceDocumentsCatalog {
     await this.authorize(actor, source);
     switch (source) {
       case "supplier": {
-        if (!(await this.billAccess.find(id, actor)))
+        if (!(await this.billAccess.find(id, actor))) {
           throw new NotFoundException("Supplier invoice not found");
+        }
         const { vendorBill } = unwrap(
           await this.purchasing.getVendorBill.execute({ vendorBillId: id }, actor)
         );
@@ -467,7 +474,10 @@ export class FinanceDocumentsCatalog {
   }
 
   private async authorize(actor: FinanceDocumentActor, source: FinanceDocumentSource) {
-    if (source === "claim") return; // Claim use cases enforce audience, ownership, and tenancy themselves.
+    if (source === "claim") {
+      // Claim use cases enforce audience, ownership, and tenancy.
+      return;
+    }
     const { app, permission } = sourceAccess[source];
     const [{ permissions }, entitlement] = await Promise.all([
       this.authorization.execute(actor),
@@ -484,7 +494,9 @@ export class FinanceDocumentsCatalog {
   }
 
   private page(cursor?: string) {
-    if (!cursor) return 1;
+    if (!cursor) {
+      return 1;
+    }
     const value = Number(cursor);
     if (!Number.isInteger(value) || value < 1 || value > 10_000) {
       throw new NotFoundException("Document page not found");

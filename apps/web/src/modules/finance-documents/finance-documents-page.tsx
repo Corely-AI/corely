@@ -343,7 +343,9 @@ function WorkspaceDocuments({ workspaceId }: { workspaceId: string }) {
             disabled={!results.data?.nextCursor}
             onClick={() => {
               const next = results.data?.nextCursor;
-              if (next) setPages((prev) => [...prev, next]);
+              if (next) {
+                setPages((prev) => [...prev, next]);
+              }
             }}
           >
             {t("financeDocuments.next")}
@@ -402,21 +404,27 @@ function DocumentDetail({
     mutationFn: async ({ id }: { id: string; tab: Window | null }) =>
       client.payment(source, recordId, id),
     onSuccess: ({ url }, { tab }) => {
-      if (tab) tab.location.replace(url);
+      if (tab) {
+        tab.location.replace(url);
+      }
       void cache.invalidateQueries({ queryKey: key });
     },
     onError: (_error, { tab }) => tab?.close(),
   });
   const newTab = () => {
     const tab = window.open("about:blank", "_blank");
-    if (tab) tab.opener = null;
+    if (tab) {
+      tab.opener = null;
+    }
     return tab;
   };
   return (
     <Dialog
       open
       onOpenChange={(value) => {
-        if (!value) onClose();
+        if (!value) {
+          onClose();
+        }
       }}
     >
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
@@ -459,7 +467,9 @@ function DocumentDetail({
                     onClick={() => {
                       if (file.contentType === "application/pdf") {
                         const tab = newTab();
-                        if (tab) open.mutate({ file, tab });
+                        if (tab) {
+                          open.mutate({ file, tab });
+                        }
                       } else {
                         open.mutate({ file });
                       }
@@ -474,7 +484,9 @@ function DocumentDetail({
                   disabled={open.isPending}
                   onClick={() => {
                     const tab = newTab();
-                    if (tab) open.mutate({ file, tab });
+                    if (tab) {
+                      open.mutate({ file, tab });
+                    }
                   }}
                 >
                   {t("financeDocuments.download")}

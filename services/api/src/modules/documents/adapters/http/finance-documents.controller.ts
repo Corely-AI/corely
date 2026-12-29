@@ -97,7 +97,9 @@ export class FinanceDocumentsController {
         idSchema.parse(paymentId)
       )
     );
-    if (!document) throw new NotFoundException("Payment PDF unavailable");
+    if (!document) {
+      throw new NotFoundException("Payment PDF unavailable");
+    }
     return document;
   }
 }

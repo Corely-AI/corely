@@ -1,4 +1,4 @@
-import { EnvService } from "@corely/config";
+import type { EnvService } from "@corely/config";
 import type { ObjectStoragePort } from "@corely/kernel";
 import { createS3DocumentStorage, type GcsObjectStorageAdapter } from "@corely/storage";
 
@@ -11,10 +11,14 @@ export function documentObjectStorage(
   gcs: DocumentObjectStorage
 ): DocumentObjectStorage {
   const provider = env.STORAGE_PROVIDER ?? "gcs";
-  if (provider === "gcs") return gcs;
+  if (provider === "gcs") {
+    return gcs;
+  }
   const endpoint = env.getValue("STORAGE_S3_ENDPOINT");
   // Existing local environments without an S3 endpoint keep their current storage seam.
-  if (provider === "local" && !endpoint) return gcs;
+  if (provider === "local" && !endpoint) {
+    return gcs;
+  }
   const region = env.getValue("STORAGE_S3_REGION");
   const accessKeyId = env.getValue("STORAGE_S3_ACCESS_KEY_ID");
   const secretAccessKey = env.getValue("STORAGE_S3_SECRET_ACCESS_KEY");

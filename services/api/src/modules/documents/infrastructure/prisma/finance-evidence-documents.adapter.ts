@@ -43,7 +43,7 @@ export class FinanceEvidenceDocumentsAdapter implements FinanceEvidenceDocuments
     input: { filename: string; contentType: string; bytes: Buffer }
   ) {
     const filename = input.filename
-      .replace(/[\x00-\x1f\x7f/\\]/g, "-")
+      .replace(/[\p{Cc}/\\]/gu, "-")
       .trim()
       .slice(0, 180);
     const media = ExpenseClaimReceiptMediaTypeSchema.safeParse(input.contentType);
@@ -116,7 +116,9 @@ export class FinanceEvidenceDocumentsAdapter implements FinanceEvidenceDocuments
       },
       select: { id: true },
     });
-    if (!file) return false;
+    if (!file) {
+      return false;
+    }
     const entityId = this.binding(owner);
     await client.documentLink.upsert({
       where: { id: stableDigest([owner.tenantId, entityId, documentId]) },
@@ -166,7 +168,9 @@ export class FinanceEvidenceDocumentsAdapter implements FinanceEvidenceDocuments
       where: { ...this.linkedFiles(owner), id: fileId },
       select: { tenantId: true, objectKey: true, storageProvider: true, bucket: true },
     });
-    if (!file) return null;
+    if (!file) {
+      return null;
+    }
     return this.fileStorage.forFile(file).createSignedDownloadUrl({
       tenantId: file.tenantId,
       objectKey: file.objectKey,
