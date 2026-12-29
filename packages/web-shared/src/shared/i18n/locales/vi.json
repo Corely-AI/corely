@@ -560,7 +560,7 @@
     "indicator": {
       "review": "Xét duyệt",
       "payment": "Thanh toán",
-      "filing": "Lưu hồ sơ"
+      "filing": "Xuất dữ liệu kế toán"
     },
     "indicatorValue": {
       "DRAFT": "Bản nháp",

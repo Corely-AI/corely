@@ -100,7 +100,7 @@
     "indicator": {
       "review": "Examen",
       "payment": "Paiement",
-      "filing": "Archivage"
+      "filing": "Export comptable"
     },
     "indicatorValue": {
       "DRAFT": "Brouillon",

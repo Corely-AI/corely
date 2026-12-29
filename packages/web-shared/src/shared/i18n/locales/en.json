@@ -564,7 +564,7 @@
     "indicator": {
       "review": "Review",
       "payment": "Payment",
-      "filing": "Filing"
+      "filing": "Accounting export"
     },
     "indicatorValue": {
       "DRAFT": "Draft",

@@ -100,7 +100,7 @@
     "indicator": {
       "review": "Revisión",
       "payment": "Pago",
-      "filing": "Archivado"
+      "filing": "Exportación contable"
     },
     "indicatorValue": {
       "DRAFT": "Borrador",

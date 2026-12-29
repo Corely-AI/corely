@@ -100,7 +100,7 @@
     "indicator": {
       "review": "Weryfikacja",
       "payment": "Płatność",
-      "filing": "Archiwizacja"
+      "filing": "Eksport księgowy"
     },
     "indicatorValue": {
       "DRAFT": "Szkic",

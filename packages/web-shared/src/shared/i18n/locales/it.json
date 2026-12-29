@@ -100,7 +100,7 @@
     "indicator": {
       "review": "Revisione",
       "payment": "Pagamento",
-      "filing": "Archiviazione"
+      "filing": "Esportazione contabile"
     },
     "indicatorValue": {
       "DRAFT": "Bozza",
