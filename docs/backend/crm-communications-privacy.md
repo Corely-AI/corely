@@ -201,6 +201,26 @@ Mailbox sync keeps exact Gmail and Microsoft 365 outcome references with the pri
 message so send-recording recovery can apply them. Resend keeps a bounded set of pending reply
 references for replay when a matching outbound event arrives. Replay rechecks mailbox access.
 
+## Resend outreach engagement
+
+For new CRM outreach reviews that use a Resend mailbox, Corely creates an HTML alternative for
+plain-text messages and preserves their text version. Explicit HTTP and HTTPS links in the text
+become links to the same destinations. Pending receipts keep the provider payload fingerprint
+chosen at review so a retry uses the same content and idempotency key. Once the provider accepts
+the email, the receipt uses the original input fingerprint for recording recovery. During a
+rollback, keep a tracking-capable API available to finish sends with an unconfirmed HTML attempt.
+Corely also reuses the originally issued one-click unsubscribe headers on Resend retries.
+
+To receive engagement events, enable **Open Tracking** and **Click Tracking** for the sending
+domain in Resend and subscribe the existing signed CRM mail webhook to `email.opened` and
+`email.clicked`. Changes apply to future tracked sends. The contact timeline shows the first
+tracked open, total open and click events, and up to ten recent clicks with their time and
+destination hostname. The sent message's mailbox read policy also governs these details.
+
+Corely counts each signed webhook event once. Delivery status continues to come from delivery
+events. Engagement storage keeps event IDs, counts, timestamps and click hostnames. Email apps
+and security scanners can affect these counts. [Resend open and click tracking](https://resend.com/blog/open-and-click-tracking)
+
 ## Review and durable send
 
 `POST /crm/mailboxes/:id/review` creates a status-only receipt, scoped to tenant/workspace/

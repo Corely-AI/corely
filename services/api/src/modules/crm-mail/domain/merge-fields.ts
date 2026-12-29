@@ -1,4 +1,5 @@
 import { crmMailMergeFields, type CrmMailMergeField } from "@corely/contracts";
+import { escapeHtml } from "./email-html";
 
 const TOKEN = /\{\{\s*([A-Za-z]+)\s*(?:\|([^}]*))?\}\}/g;
 
@@ -14,14 +15,6 @@ export const unknownMergeFields = (template: string): string[] => {
   }
   return [...unknown];
 };
-
-const escapeHtml = (value: string) =>
-  value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 
 /**
  * Replaces {{field}} and {{field|fallback}}. Values are HTML-escaped in HTML templates.

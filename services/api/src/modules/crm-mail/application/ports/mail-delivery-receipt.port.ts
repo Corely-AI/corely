@@ -27,5 +27,16 @@ export interface MailDeliveryReceiptPort {
     receipt: StoredMailDeliveryReceipt,
     tx: TransactionContext
   ): Promise<void>;
+  getResendUnsubscribeHeaders(
+    owner: MailDeliveryOwner,
+    id: string,
+    tx: TransactionContext
+  ): Promise<Record<string, string> | null>;
+  saveResendUnsubscribeHeaders(
+    owner: MailDeliveryOwner,
+    id: string,
+    headers: Record<string, string>,
+    tx: TransactionContext
+  ): Promise<void>;
 }
 export const MAIL_DELIVERY_RECEIPT_PORT = "crm-mail/delivery-receipt";
