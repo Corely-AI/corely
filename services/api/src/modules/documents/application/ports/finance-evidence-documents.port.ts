@@ -1,0 +1,35 @@
+import type { TransactionContext } from "@corely/kernel";
+import type { FinanceDocumentFile } from "@corely/contracts";
+import type { StagedVendorBillDocument } from "./vendor-bill-documents.port";
+
+export type FinanceEvidenceScope = { tenantId: string; workspaceId: string };
+export type FinanceEvidenceOwner = FinanceEvidenceScope & {
+  kind: "VENDOR_BILL_PAYMENT" | "CLAIM_REIMBURSEMENT";
+  id: string;
+};
+
+export const FINANCE_EVIDENCE_DOCUMENTS = "documents/finance-evidence";
+
+export interface FinanceEvidenceDocumentsPort {
+  stage(
+    scope: FinanceEvidenceScope,
+    uploadId: string,
+    input: { filename: string; contentType: string; bytes: Buffer }
+  ): Promise<StagedVendorBillDocument>;
+  register(
+    scope: FinanceEvidenceScope,
+    uploadId: string,
+    staged: StagedVendorBillDocument,
+    tx: TransactionContext,
+    options?: { generated?: boolean }
+  ): Promise<string>;
+  /** Authorize the source document and the owner record before calling. */
+  attachExisting(
+    owner: FinanceEvidenceOwner,
+    documentId: string,
+    tx: TransactionContext
+  ): Promise<boolean>;
+  /** These operations do not replace the owning payment's authorization. */
+  list(owner: FinanceEvidenceOwner): Promise<FinanceDocumentFile[]>;
+  downloadUrl(owner: FinanceEvidenceOwner, fileId: string): Promise<{ url: string } | null>;
+}

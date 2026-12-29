@@ -97,6 +97,7 @@ export class VendorBillPaymentSource implements PaymentSourceReader {
       outstandingMinor: bill.status === "VOID" ? 0 : Math.max(0, bill.totals.dueCents),
       settledMinor: bill.totals.paidCents,
       reopened: bill.status === "DRAFT",
+      closure: bill.status === "VOID" ? "VOIDED" : null,
       canConfirm: bill.allowsExternalSettlement,
       evidence: bill.payments.map((payment) => ({
         id: payment.id,
@@ -105,6 +106,11 @@ export class VendorBillPaymentSource implements PaymentSourceReader {
         paidOn: payment.paymentDate,
         reversedAt: payment.reversedAt?.toISOString() ?? null,
         reversalReason: payment.reversalReason ?? null,
+        method: payment.method,
+        reference: payment.reference ?? null,
+        note: payment.notes ?? null,
+        recordedAt: payment.recordedAt.toISOString(),
+        recordedByUserId: payment.recordedByUserId ?? null,
       })),
     };
   }

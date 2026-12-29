@@ -40,7 +40,17 @@ const claim: PaymentReconciliationLine = {
 async function outcome(
   item: Locator,
   action: string,
-  fields: { date?: string; reference?: string; amount?: string; reason?: string; evidence?: string }
+  fields: {
+    date?: string;
+    reference?: string;
+    amount?: string;
+    reason?: string;
+    evidence?: string;
+    method?: string;
+    note?: string;
+    withFile?: boolean;
+    beforeQueue?: () => Promise<unknown>;
+  }
 ) {
   await item.getByRole("button", { name: "Record outcome" }).click();
   await item.getByLabel("Outcome").selectOption(action);
@@ -52,6 +62,17 @@ async function outcome(
   }
   if (fields.amount) {
     await item.getByLabel(/^Amount/).fill(fields.amount);
+    await item.getByLabel("Payment method").selectOption(fields.method ?? "BANK_TRANSFER");
+  }
+  if (fields.note) {
+    await item.getByLabel("Payment notes").fill(fields.note);
+  }
+  if (fields.withFile) {
+    await item.getByLabel("Supporting file").setInputFiles({
+      name: "Synthetic bank confirmation.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.7\nSynthetic payment proof\n%%EOF\n"),
+    });
   }
   if (fields.reason) {
     await item.getByLabel("Reason").fill(fields.reason);
@@ -59,6 +80,7 @@ async function outcome(
   if (fields.evidence) {
     await item.getByLabel("Payment evidence", { exact: true }).selectOption(fields.evidence);
   }
+  await fields.beforeQueue?.();
   await item.getByRole("button", { name: "Queue outcome" }).click();
 }
 
@@ -73,13 +95,22 @@ test("records a partial mixed result, retries only the unresolved item and rever
   });
   const lines = [structuredClone(bill), structuredClone(claim)];
   let rejectClaim = true;
+  let cancelled = false;
   const submitted: string[][] = [];
   await context.route(`**/api${prefix}`, async (route) => {
     const request = route.request();
     expect(request.headers()["x-workspace-id"]).toBe("workspace-a");
     if (request.method() === "GET") {
       return route.fulfill({
-        json: { batchId, version: 1, cancelled: false, deliveredAt: null, lines },
+        json: {
+          batchId,
+          version: 1,
+          cancelled,
+          deliveredAt: null,
+          lines,
+          evidenceDocumentsAvailable: true,
+          cancellationReason: cancelled ? "Synthetic duplicate request cancelled" : null,
+        },
       });
     }
     expect(request.headers()["x-idempotency-key"]).toBeTruthy();
@@ -99,10 +130,14 @@ test("records a partial mixed result, retries only the unresolved item and rever
       if (action.action === "INITIATE") {
         line.state = "INITIATED";
         line.initiatedOn = action.date;
+      } else if (action.action === "FAIL") {
+        line.state = "FAILED";
+        line.failureReason = action.reason;
       } else if (action.action === "CONFIRM") {
         line.outstandingMinor -= action.amountMinor;
         line.settledMinor += action.amountMinor;
         line.state = line.outstandingMinor ? "PARTIAL" : "SETTLED";
+        line.failureReason = null;
         line.evidence.push({
           id: action.reference,
           paidOn: action.date,
@@ -110,6 +145,25 @@ test("records a partial mixed result, retries only the unresolved item and rever
           amountMinor: action.amountMinor,
           reversedAt: null,
           reversalReason: null,
+          method: action.method,
+          reference: action.reference,
+          note: action.note,
+          recordedAt: "2026-12-10T09:00:00.000Z",
+          recordedByName: "Finance Example",
+          documents: action.supportingFile
+            ? [
+                {
+                  id: "synthetic-proof-file",
+                  title: action.supportingFile.fileName,
+                  contentType: action.supportingFile.contentType,
+                  sizeBytes: 47,
+                  kind: "evidence",
+                  recordedAt: "2026-12-10T09:00:00.000Z",
+                  revision: 1,
+                  current: true,
+                },
+              ]
+            : [],
         });
       } else if (action.action === "REVERSE") {
         const evidence = line.evidence.find(({ id }) => id === action.evidenceId);
@@ -142,10 +196,39 @@ test("records a partial mixed result, retries only the unresolved item and rever
   await expect(supplier.getByText("Initiated", { exact: true })).toBeVisible();
   await expect(supplier.getByText("125.00 EUR", { exact: true })).toBeVisible();
   await supplier.screenshot({ path: info.outputPath("initiated.png"), animations: "disabled" });
-  await outcome(supplier, "CONFIRM", { date: paidOn, reference: "PAID-001", amount: "50" });
+  await outcome(supplier, "FAIL", { reason: "Synthetic external processor rejection" });
+  await page.getByRole("button", { name: "Record queued outcomes (1)" }).click();
+  await expect(supplier.getByText("Failed", { exact: true })).toBeVisible();
+  await supplier.screenshot({ path: info.outputPath("failed.png"), animations: "disabled" });
+  await outcome(supplier, "CONFIRM", {
+    date: paidOn,
+    reference: "PAID-001",
+    amount: "50",
+    method: "CARD",
+    note: "Synthetic card confirmation after retry",
+    withFile: true,
+    beforeQueue: () =>
+      supplier.screenshot({
+        path: info.outputPath("confirmation-form.png"),
+        animations: "disabled",
+      }),
+  });
   await outcome(employee, "CONFIRM", { date: paidOn, reference: "CLAIM-PAID-001", amount: "3000" });
   await page.getByRole("button", { name: "Record queued outcomes (2)" }).click();
   await expect(supplier.getByText("Partially settled", { exact: true })).toBeVisible();
+  await supplier.getByText("Payment history", { exact: true }).click();
+  await expect(supplier.getByText("Card", { exact: true })).toBeVisible();
+  await expect(supplier.getByText("Finance Example", { exact: true })).toBeVisible();
+  await expect(
+    supplier.getByText("Synthetic card confirmation after retry", { exact: true })
+  ).toBeVisible();
+  await expect(
+    supplier.getByRole("button", { name: "Synthetic bank confirmation.pdf" })
+  ).toBeVisible();
+  await supplier.screenshot({
+    path: info.outputPath("evidence-history.png"),
+    animations: "disabled",
+  });
   await expect(employee.getByRole("alert")).toContainText("Needs review");
   await expect(page.getByRole("button", { name: "Retry unresolved outcomes (1)" })).toBeVisible();
   await supplier.screenshot({ path: info.outputPath("partial.png"), animations: "disabled" });
@@ -153,8 +236,9 @@ test("records a partial mixed result, retries only the unresolved item and rever
   await employee.screenshot({ path: info.outputPath("unresolved.png"), animations: "disabled" });
   rejectClaim = false;
   await page.getByRole("button", { name: "Retry unresolved outcomes (1)" }).click();
+  await expect(page.getByText("Settled · 1", { exact: true })).toBeVisible();
   await expect(employee.getByText("3,000 JPY", { exact: true })).toBeVisible();
-  expect(submitted).toEqual([[billId], [billId, claimId], [claimId]]);
+  expect(submitted).toEqual([[billId], [billId], [billId, claimId], [claimId]]);
   await employee.screenshot({ path: info.outputPath("settled.png"), animations: "disabled" });
   await outcome(employee, "REVERSE", {
     reason: "Synthetic corrected confirmation",
@@ -172,6 +256,13 @@ test("records a partial mixed result, retries only the unresolved item and rever
   await page.reload();
   await expect(employee.getByText("Reopened", { exact: true })).toBeVisible({ timeout: 85_000 });
   await employee.screenshot({ path: info.outputPath("reopened.png"), animations: "disabled" });
+  cancelled = true;
+  await page.reload();
+  await expect(page.getByText("Synthetic duplicate request cancelled")).toBeVisible({
+    timeout: 85_000,
+  });
+  await expect(page.getByRole("button", { name: "Record outcome" })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("cancelled.png"), animations: "disabled" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   );

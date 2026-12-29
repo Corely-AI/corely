@@ -4,6 +4,7 @@ import {
   PaymentBatchHistorySchema,
   PaymentBatchPreviewSchema,
   PaymentBatchReconciliationSchema,
+  PaymentEvidenceDownloadSchema,
   PaymentReconciliationResultSchema,
   type ReconcilePaymentBatch,
   type PaymentBatchSelection,
@@ -52,6 +53,15 @@ export function paymentBatchesClient(workspaceId: string) {
       return PaymentReconciliationResultSchema.parse(
         await write(`${path(batchId)}/reconciliation`, "POST", input, key)
       );
+    },
+    async evidenceDownload(
+      batchId: string,
+      source: PaymentBatchSource,
+      paymentId: string,
+      fileId: string
+    ) {
+      const location = `${path(batchId)}/reconciliation/${source.kind}/${encodeURIComponent(source.id)}/evidence/${encodeURIComponent(paymentId)}/files/${encodeURIComponent(fileId)}`;
+      return PaymentEvidenceDownloadSchema.parse(await get(location));
     },
     async preview(sources: PaymentBatchSource[], batchId?: string) {
       return PaymentBatchPreviewSchema.parse(

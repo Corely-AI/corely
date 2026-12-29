@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   RecordExpenseClaimReimbursementSchema,
+  PaymentEvidenceMethodSchema,
   currencyMinorUnitDigits,
   type ExpenseClaim,
+  type PaymentEvidenceMethod,
 } from "@corely/contracts";
 import {
   AlertDialog,
@@ -109,6 +111,7 @@ export function ClaimReimbursement({ locale, ...section }: SectionProps & { loca
                       {formatMinorUnitMoney(payment.amountCents, locale, payment.currency)}
                     </span>{" "}
                     · {formatLocalDate(payment.paidOn, locale)} · {payment.reference}
+                    {payment.method && ` · ${copy.paymentMethods[payment.method]}`}
                   </p>
                   {payment.note && (
                     <p className="whitespace-pre-wrap break-words">{payment.note}</p>
@@ -192,6 +195,7 @@ function PaymentForm({ client, claim, bookkeeping, copy, commands, onChanged }: 
   const [paidOn, setPaidOn] = useState("");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
+  const [method, setMethod] = useState<PaymentEvidenceMethod | undefined>();
 
   function record() {
     const evidence = RecordExpenseClaimReimbursementSchema.safeParse({
@@ -199,6 +203,7 @@ function PaymentForm({ client, claim, bookkeeping, copy, commands, onChanged }: 
       amountCents: parseMinorUnitDecimal(amount, digits),
       paidOn,
       reference,
+      method,
       note: note.trim() || null,
     });
     if (!evidence.success) {
@@ -267,6 +272,25 @@ function PaymentForm({ client, claim, bookkeeping, copy, commands, onChanged }: 
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="payment-method">{copy.paymentMethod}</Label>
+          <select
+            id="payment-method"
+            className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            value={method ?? ""}
+            onChange={(event) => {
+              const parsed = PaymentEvidenceMethodSchema.safeParse(event.target.value);
+              setMethod(parsed.success ? parsed.data : undefined);
+            }}
+          >
+            <option value="">{copy.paymentMethodUnspecified}</option>
+            {PaymentEvidenceMethodSchema.options.map((value) => (
+              <option key={value} value={value}>
+                {copy.paymentMethods[value]}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="sm:col-span-2">
           <Button type="submit">{copy.recordPayment}</Button>

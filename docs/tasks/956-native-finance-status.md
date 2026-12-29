@@ -1,0 +1,23 @@
+# 956 · Manage Finance statuses and payment evidence in Corely
+
+[Issue #956](https://github.com/Corely-AI/corely/issues/956) is part of [Finance Inbox #944](https://github.com/Corely-AI/corely/issues/944). Branch `956-native-finance-status` builds on [reconciliation PR #974](https://github.com/Corely-AI/corely/pull/974) at `dfe6f185d`. The stacked target is `955-external-payment-reconciliation` until that work integrates.
+
+## Native workflow
+
+Finance records an external payment in the existing reconciliation form with its date, currency, amount, reference, method, and optional note. The owner payment history displays those details and the recorder, timestamp, and reversal reason when available. The direct Expense Claim form also records and displays an optional payment method. Closed owner records identify the owning outcome. A cancelled batch shows its cancellation reason and keeps prior evidence visible.
+
+[Native handoff PR #976](https://github.com/Corely-AI/corely/pull/976) owns review approval, return, rejection, withdrawal, and the internal payment request. [Issue #953](https://github.com/Corely-AI/corely/issues/953) owns private file storage and the evidence adapter. This branch uses its shared Documents port. An installed adapter enables the optional payment proof control and links the proof to the immutable owner payment or reimbursement. The batch actor must be able to read the owner and its linked file for every signed download. With no adapter, manual confirmation still works. The file control stays hidden and the API rejects a request carrying a file before recording payment.
+
+The [operator and API guide](../backend/payment-reconciliation.md) describes the supported transitions, authorization, retries and rollback behavior. This work reuses the owner histories, ext storage, transactional audit and outbox. It requires no database migration or provider configuration for payment recording.
+
+## Verification
+
+- 24 tests passed against disposable PostgreSQL across payment reconciliation, batch reservations and Expense Claim bookkeeping. A 30-second per-test allowance accommodated shared host load. The new cases cover the missing Documents adapter, owner method and note persistence, an atomic proof association using a scoped fake Documents port, replay, guarded downloads, and voided versus cancelled status.
+- Two browser scenarios passed on Chromium at 1440 × 900 desktop and 390 × 844 phone. The synthetic reconciliation fixture covers method, notes, proof controls, payment history, mixed outcomes, partial and full payment, reversal and cancellation. The browser uses a mocked upload and signed download. The actual #953 storage adapter requires both branches on a common base.
+- The direct Expense Claim bookkeeping browser scenario passed at 1280 × 720, including selecting a bank transfer, reading its reference and method in history, and exporting each payment line once.
+
+## UI evidence
+
+- Desktop [confirmation form](956-assets/desktop-confirmation-form.png), [payment history](956-assets/desktop-evidence-history.png), [failure](956-assets/desktop-failed.png), and [cancelled batch](956-assets/desktop-cancelled.png)
+- Phone [payment history](956-assets/phone-evidence-history.png) and [reversed evidence](956-assets/phone-reversed.png)
+- Direct Expense Claim [method and partial payment history](956-assets/desktop-direct-claim.png)

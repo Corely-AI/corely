@@ -1,10 +1,15 @@
-import { ReconcilePaymentBatchSchema } from "@corely/contracts";
+import {
+  PaymentBatchSourceSchema,
+  PaymentEvidenceDownloadSchema,
+  ReconcilePaymentBatchSchema,
+} from "@corely/contracts";
 import { UseCaseError, type UseCaseContext } from "@corely/kernel";
 import {
   Body,
   Controller,
   ForbiddenException,
   Get,
+  Header,
   Headers,
   Param,
   ParseUUIDPipe,
@@ -25,6 +30,8 @@ import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
 
 const commandKey = z.string().trim().min(1).max(128);
+const paymentKey = z.string().min(1).max(150);
+const fileKey = z.string().min(1).max(200);
 
 @Controller("finance/payment-batches/:id/reconciliation")
 @UseGuards(AuthGuard)
@@ -38,6 +45,30 @@ export class PaymentReconciliationController {
   @Get()
   async detail(@Req() req: ContextAwareRequest, @Param("id", ParseUUIDPipe) id: string) {
     return this.run(req, (ctx) => this.service.get(id, ctx));
+  }
+
+  @Get(":kind/:sourceId/evidence/:paymentId/files/:fileId")
+  @Header("Cache-Control", "no-store")
+  async downloadEvidence(
+    @Req() req: ContextAwareRequest,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("kind") kind: string,
+    @Param("sourceId") sourceId: string,
+    @Param("paymentId") paymentId: string,
+    @Param("fileId") fileId: string
+  ) {
+    const source = PaymentBatchSourceSchema.parse({ kind, id: sourceId });
+    return this.run(req, async (ctx) =>
+      PaymentEvidenceDownloadSchema.parse(
+        await this.service.downloadEvidence(
+          id,
+          source,
+          paymentKey.parse(paymentId),
+          fileKey.parse(fileId),
+          ctx
+        )
+      )
+    );
   }
 
   @Post()

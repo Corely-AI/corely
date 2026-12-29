@@ -83,6 +83,7 @@ export class ClaimPaymentSource implements PaymentSourceReader {
       outstandingMinor: Math.max(0, outstandingCents),
       settledMinor: reimbursedCents,
       reopened: claim.status === "RETURNED" || claim.status === "SUBMITTED",
+      closure: claim.status === "REJECTED" || claim.status === "WITHDRAWN" ? claim.status : null,
       canConfirm: claim.status === "APPROVED",
       evidence: claim.reimbursements.map((payment) => ({
         id: payment.id,
@@ -91,6 +92,12 @@ export class ClaimPaymentSource implements PaymentSourceReader {
         paidOn: payment.paidOn,
         reversedAt: payment.voided?.at ?? null,
         reversalReason: payment.voided?.reason ?? null,
+        method: payment.method ?? null,
+        reference: payment.reference,
+        note: payment.note,
+        recordedAt: payment.recordedAt,
+        recordedByUserId: payment.recordedByUserId ?? null,
+        recordedByName: payment.recordedByName,
       })),
     };
   }

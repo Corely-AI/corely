@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
+import { PaymentEvidenceMethodSchema } from "../shared/payment-evidence-method.schema";
 import { SubmittedSupplierInvoiceSchema } from "./supplier-invoice-details.schema";
 
 export const VendorBillStatusSchema = z.enum([
@@ -15,7 +16,7 @@ export type VendorBillStatus = z.infer<typeof VendorBillStatusSchema>;
 export const VendorBillMoneyBasisSchema = z.object({ wholeDongForVnd: z.boolean() });
 export type VendorBillMoneyBasis = z.infer<typeof VendorBillMoneyBasisSchema>;
 
-export const BillPaymentMethodSchema = z.enum(["BANK_TRANSFER", "CASH", "CARD", "OTHER"]);
+export const BillPaymentMethodSchema = PaymentEvidenceMethodSchema;
 export type BillPaymentMethod = z.infer<typeof BillPaymentMethodSchema>;
 
 export const VendorBillLineItemSchema = z.object({

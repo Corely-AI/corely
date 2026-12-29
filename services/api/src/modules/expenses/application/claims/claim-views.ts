@@ -78,7 +78,12 @@ function bookkeepingView(
   return {
     ...balance,
     reimbursementState: state,
-    reimbursements: claim.reimbursements,
+    reimbursements:
+      bookkept && claim.claimantUserId !== auth.userId
+        ? claim.reimbursements
+        : claim.reimbursements.map(
+            ({ recordedByUserId: _recordedByUserId, ...payment }) => payment
+          ),
     exportState: bookkept ? exportState(claim) : null,
     exports: bookkept ? [...batches.values()] : [],
   };
