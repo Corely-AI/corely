@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Header, Param, Patch, Post, Req, UseGuards } from "@nestjs/common";
 import {
   AssignExpenseReceiptSchema,
+  ClearSpendHoldSchema,
   SetExpenseReceiptEmailSchema,
   UpdateExpenseReceiptDraftSchema,
 } from "@corely/contracts";
@@ -45,6 +46,24 @@ export class ExpenseReceiptEmailController {
   async get(@Req() req: ContextAwareRequest, @Param("id") id: string) {
     const { actor } = await this.access.actor(req);
     return runReceiptUseCase(() => this.receipts.get(actor, id));
+  }
+
+  @Get(":id/spend-safety")
+  @Header("Cache-Control", "no-store")
+  async safety(@Req() req: ContextAwareRequest, @Param("id") id: string) {
+    const { actor } = await this.access.actor(req);
+    return runReceiptUseCase(() => this.receipts.safety(actor, id));
+  }
+
+  @Post(":id/spend-safety/clear")
+  async clearSafety(
+    @Req() req: ContextAwareRequest,
+    @Param("id") id: string,
+    @Body() body: unknown
+  ) {
+    const { actor } = await this.access.actor(req);
+    const input = parseReceiptBody(ClearSpendHoldSchema, body);
+    return runReceiptUseCase(() => this.receipts.clearSafety(actor, id, input));
   }
 
   @Get(":id/original")

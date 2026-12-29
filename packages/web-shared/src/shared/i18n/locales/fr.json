@@ -8837,5 +8837,23 @@
         "mixedTimeZones": "Les périodes sélectionnées ont été approuvées dans des fuseaux horaires différents. Exportez-les dans des lots séparés."
       }
     }
+  },
+  "spendSafety": {
+    "held": "Dépense bloquée",
+    "cleared": "Blocage levé",
+    "reason": "Motif de la vérification",
+    "clear": "Lever le blocage",
+    "unavailable": "Le contrôle des dépenses est indisponible.",
+    "retry": "Réessayer",
+    "clearError": "Impossible de lever le blocage. Actualisez le contrôle et réessayez.",
+    "reasons": {
+      "SAME_DOCUMENT": "Cette pièce a déjà servi pour une facture ou une demande de remboursement approuvée, ou pour un reçu transmis.",
+      "POSSIBLE_DUPLICATE": "Cette dépense pourrait correspondre à un coût déjà enregistré.",
+      "TOTAL_MISMATCH": "Le total déclaré par le fournisseur diffère du total de la facture.",
+      "CURRENCY_MISMATCH": "La devise déclarée par le fournisseur diffère de celle de la facture.",
+      "MISSING_EVIDENCE": "La pièce justificative originale requise manque ou est indisponible.",
+      "DISPUTED": "Cet élément a été contesté ou rejeté.",
+      "VERIFY_BENEFICIARY": "Vérifiez les instructions de paiement du fournisseur par un moyen indépendant et fiable."
+    }
   }
 }

@@ -86,6 +86,7 @@ export class PrivateEmailOriginalsAdapter {
             isPublic: false,
             contentType: document.contentType,
             sizeBytes: document.sizeBytes,
+            sha256: document.objectKey.split("/").at(-1),
             createdAt: now,
           },
         },

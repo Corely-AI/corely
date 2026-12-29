@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaExtKvAdapter, PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaExtKvAdapter, PrismaService } from "@corely/data";
 import {
   ExpenseClaimDraftSchema,
   ExpenseClaimEventSchema,
@@ -250,7 +250,12 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
     return { items: rows.map(({ value }) => ExpenseClaimExportSummarySchema.parse(value)), total };
   }
 
-  async similar(scope: ClaimScope, exceptId: string, { sha256, facts }: SimilarClaims) {
+  async similar(
+    scope: ClaimScope,
+    exceptId: string,
+    { sha256, facts }: SimilarClaims,
+    { approvedOnly, tx }: { approvedOnly?: boolean; tx?: TransactionContext } = {}
+  ) {
     const matches: Prisma.ExtKvWhereInput[] = [
       ...sha256.flatMap((hash) => [
         contains("receipts", { sha256: hash }),
@@ -271,11 +276,18 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
       return [];
     }
     const { tenantId, scope: kvScope } = keyFor(scope, "records", "");
-    const rows = await this.prisma.extKv.findMany({
-      where: { tenantId, moduleId, scope: kvScope, NOT: { key: exceptId }, OR: matches },
+    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: {
+        tenantId,
+        moduleId,
+        scope: kvScope,
+        NOT: { key: exceptId },
+        OR: matches,
+        ...(approvedOnly ? field("status", "APPROVED") : {}),
+      },
       select: { value: true },
       orderBy: [{ createdAt: "desc" }, { key: "asc" }],
-      take: 100,
+      ...(approvedOnly ? {} : { take: 100 }),
     });
     return rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord);
   }

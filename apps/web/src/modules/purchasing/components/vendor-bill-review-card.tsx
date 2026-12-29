@@ -15,11 +15,13 @@ export function VendorBillReviewCard({
   review,
   dirty,
   afterChange,
+  held,
 }: {
   id: string;
   workspaceId: string;
   review: VendorBillReview;
   dirty: boolean;
+  held?: boolean;
   afterChange: () => void;
 }) {
   const { t } = useTranslation();
@@ -100,6 +102,7 @@ export function VendorBillReviewCard({
                 disabled={
                   pending ||
                   dirty ||
+                  (action === "APPROVE" && held) ||
                   (!reason.trim() &&
                     (action === "RETURN" ||
                       action === "REJECT" ||
@@ -149,7 +152,7 @@ export function VendorBillReviewCard({
             })}
           </p>
         )}
-        {review.mayRecordSchedule && !scheduleOpen && (
+        {review.mayRecordSchedule && !held && !scheduleOpen && (
           <Button
             size="sm"
             variant="outline"

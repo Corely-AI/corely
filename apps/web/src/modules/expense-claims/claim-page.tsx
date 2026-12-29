@@ -161,6 +161,7 @@ export function ClaimPage() {
               key={`${claim.id}:${claim.version}`}
               {...{ client, claim, copy, locale, commands }}
               onChanged={changed}
+              workspaceId={activeWorkspace?.id ?? ""}
             />
           )}
           {claim?.bookkeeping && (

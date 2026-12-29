@@ -10358,5 +10358,23 @@
         "mixedTimeZones": "The selected periods were approved in different time zones. Export them in separate batches."
       }
     }
+  },
+  "spendSafety": {
+    "held": "Spend on hold",
+    "cleared": "Hold cleared",
+    "reason": "Verification reason",
+    "clear": "Clear hold",
+    "unavailable": "Spend checks are unavailable.",
+    "retry": "Retry",
+    "clearError": "The hold could not be cleared. Refresh the review and try again.",
+    "reasons": {
+      "SAME_DOCUMENT": "This original was already used for an approved bill, claim, or submitted receipt.",
+      "POSSIBLE_DUPLICATE": "This may be the same cost as another recorded item.",
+      "TOTAL_MISMATCH": "The supplier’s declared total differs from the bill total.",
+      "CURRENCY_MISMATCH": "The supplier’s declared currency differs from the bill currency.",
+      "MISSING_EVIDENCE": "Required original evidence is missing or unavailable.",
+      "DISPUTED": "This item was disputed or rejected.",
+      "VERIFY_BENEFICIARY": "Verify the supplier’s payment instructions through an independent, trusted channel."
+    }
   }
 }

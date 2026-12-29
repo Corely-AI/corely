@@ -425,3 +425,5 @@ export * from "./sign/field-placement";
 export * from "./localization";
 
 export * from "./platform/operations-today.schema";
+
+export * from "./shared/spend-safety.schema";

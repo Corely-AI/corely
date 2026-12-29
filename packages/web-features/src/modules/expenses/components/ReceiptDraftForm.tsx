@@ -1,3 +1,7 @@
+import {
+  SpendSafetyPanel,
+  useSpendSafety,
+} from "@corely/web-shared/shared/components/spend-safety-panel";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { normalizeError } from "@corely/api-client";
@@ -28,6 +32,17 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
     currency: draft.currency ?? "",
     category: draft.category ?? "",
   });
+  const spendSafety = useSpendSafety(
+    `/expense-receipts/${encodeURIComponent(draft.id)}`,
+    workspaceId,
+    JSON.stringify([
+      draft.merchant,
+      draft.expenseDate,
+      draft.amountCents,
+      draft.currency,
+      draft.category,
+    ])
+  );
   const [assignee, setAssignee] = useState("");
   const [amountError, setAmountError] = useState(false);
   const needsAssignment = !draft.claimantUserId;
@@ -40,6 +55,7 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
     mutationFn: ({ input, submit }: { input: ExpenseReceiptDraftFields; submit: boolean }) =>
       expenseReceiptEmailApi.update(draft.id, input, submit),
     onSuccess: onChange,
+    onSettled: () => void spendSafety.query.refetch(),
   });
   const assign = useMutation({
     mutationFn: () => expenseReceiptEmailApi.assign(draft.id, assignee),
@@ -106,6 +122,7 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        <SpendSafetyPanel {...spendSafety} />
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {normalizeError(error).detail}

@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
 import { DataModule } from "@corely/data";
 import { PurchasingController } from "./adapters/http/purchasing.controller";
 import { PurchasingApplication } from "./application/purchasing.application";
@@ -61,6 +62,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
 @Module({
   imports: [
     DataModule,
+    SpendSafetyModule,
     KernelModule,
     IdentityModule,
     PlatformModule,
@@ -91,7 +93,8 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
         unitOfWork: UnitOfWorkPort,
         audit: AuditPort,
         outbox: OutboxPort,
-        clock: ClockPort
+        clock: ClockPort,
+        safety: SpendSafetyService
       ) =>
         new VendorBillReviewService({
           bills,
@@ -104,6 +107,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
           audit,
           outbox,
           clock,
+          safety,
         }),
       inject: [
         PrismaVendorBillRepository,
@@ -116,6 +120,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
         AUDIT_PORT,
         OUTBOX_PORT,
         CLOCK_PORT_TOKEN,
+        SpendSafetyService,
       ],
     },
     { provide: PURCHASE_ORDER_REPO, useExisting: PrismaPurchaseOrderRepository },

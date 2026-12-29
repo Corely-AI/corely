@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import {
   EXPENSE_RECEIPT_UPLOAD_MAX_BYTES,
+  type ClearSpendHold,
   type ExpenseReceiptDraft,
   type ExpenseReceiptDraftFields,
 } from "@corely/contracts";
@@ -14,6 +15,8 @@ import {
   type UnitOfWorkPort,
   type TransactionContext,
 } from "@corely/kernel";
+import type { SpendSafetyService } from "../../spend-safety/public";
+import type { ReceiptSpendSafetyReader } from "../infrastructure/adapters/receipt-spend-safety.reader";
 import type { ExpenseReceiptDocumentsPort } from "../../documents/public";
 import {
   describeReceiptAttachment,
@@ -54,6 +57,8 @@ export type ReceiptUpload = {
 };
 
 type Deps = {
+  safety?: SpendSafetyService;
+  spendReceipts?: Pick<ReceiptSpendSafetyReader, "forSubmission">;
   store: ExpenseReceiptDraftStore;
   unitOfWork: UnitOfWorkPort;
   documents: ExpenseReceiptDocumentsPort;
@@ -124,6 +129,31 @@ export class ExpenseReceiptEmail {
     return this.requireVisible(actor, draft);
   }
 
+  async safety(actor: ReceiptActor, id: string) {
+    await this.get(actor, id);
+    if (!this.deps.safety) {
+      throw new NotFoundError("Receipt not found");
+    }
+    const review = await this.deps.safety.inspect({ kind: "RECEIPT", id }, actor);
+    const canReview = actor.canWrite && actor.canReview;
+    return {
+      ...review,
+      canClear: review.canClear && canReview,
+      clearance: canReview ? review.clearance : null,
+    };
+  }
+
+  async clearSafety(actor: ReceiptActor, id: string, input: ClearSpendHold) {
+    const { safety } = this.deps;
+    if (!actor.canWrite || !actor.canReview || !safety) {
+      throw new ForbiddenError("Only an authorized receipt reviewer can clear a hold.");
+    }
+    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+      this.requireVisible(actor, await this.deps.store.lock(actor, id, tx));
+      return safety.clear({ kind: "RECEIPT", id }, actor, input, tx);
+    });
+  }
+
   async original(actor: ReceiptActor, id: string) {
     await this.get(actor, id);
     const original = await this.deps.documents.downloadUrl({ ...actor, receiptId: id });
@@ -176,6 +206,10 @@ export class ExpenseReceiptEmail {
           throw new ValidationError(
             "Complete the merchant, date, amount, currency and category before submitting"
           );
+        }
+        if (this.deps.safety && this.deps.spendReceipts) {
+          const facts = await this.deps.spendReceipts.forSubmission(actor, next, tx);
+          await this.deps.safety.assertClear({ kind: "RECEIPT", id }, actor, tx, facts);
         }
         const issuedAt = new Date(`${parseLocalDate(expenseDate)}T00:00:00.000Z`);
         await this.deps.submit(

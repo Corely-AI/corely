@@ -8842,5 +8842,23 @@
         "mixedTimeZones": "Wybrane okresy zatwierdzono w różnych strefach czasowych. Wyeksportuj je w osobnych partiach."
       }
     }
+  },
+  "spendSafety": {
+    "held": "Wydatek wstrzymany",
+    "cleared": "Wstrzymanie zniesione",
+    "reason": "Powód weryfikacji",
+    "clear": "Znieś wstrzymanie",
+    "unavailable": "Sprawdzanie wydatków jest niedostępne.",
+    "retry": "Spróbuj ponownie",
+    "clearError": "Nie udało się znieść wstrzymania. Odśwież weryfikację i spróbuj ponownie.",
+    "reasons": {
+      "SAME_DOCUMENT": "Tego oryginału użyto już do zatwierdzonej faktury, zatwierdzonego wniosku o zwrot lub przesłanego paragonu.",
+      "POSSIBLE_DUPLICATE": "Ten koszt może być już zarejestrowany.",
+      "TOTAL_MISMATCH": "Kwota podana przez dostawcę różni się od sumy faktury.",
+      "CURRENCY_MISMATCH": "Waluta podana przez dostawcę różni się od waluty faktury.",
+      "MISSING_EVIDENCE": "Brakuje wymaganego oryginału lub jest on niedostępny.",
+      "DISPUTED": "Pozycja została zakwestionowana lub odrzucona.",
+      "VERIFY_BENEFICIARY": "Zweryfikuj instrukcje płatnicze dostawcy za pośrednictwem niezależnego, zaufanego kanału."
+    }
   }
 }

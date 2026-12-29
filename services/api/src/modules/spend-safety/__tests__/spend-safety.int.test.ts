@@ -1,0 +1,234 @@
+import { randomUUID } from "node:crypto";
+import { getPrismaClient, PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
+import { ConflictError, NotFoundError } from "@corely/kernel";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { Prisma } from "@prisma/client";
+import { SpendOriginalFingerprints } from "../../documents/spend-originals.public";
+import { ExpenseReceiptDraftSchema } from "@corely/contracts";
+import { ReceiptSpendSafetyReader } from "../../expenses/infrastructure/adapters/receipt-spend-safety.reader";
+import { PrismaExpenseReceiptDraftStore } from "../../expenses/infrastructure/adapters/prisma-expense-receipt-draft-store";
+import { ClaimSpendSafetyReader } from "../../expenses/infrastructure/claims/claim-spend-safety.reader";
+import { ExtExpenseClaimRepository } from "../../expenses/infrastructure/claims/ext-expense-claim-repository";
+import { PrismaSupplierQueryAdapter } from "../../purchasing/infrastructure/adapters/prisma-supplier-query.adapter";
+import { VendorBillReviewStoreAdapter } from "../../purchasing/infrastructure/adapters/vendor-bill-review-store.adapter";
+import { VendorBillSpendSafetyReader } from "../../purchasing/infrastructure/adapters/vendor-bill-spend-safety.reader";
+import { SpendSafetyService } from "../application/spend-safety.service";
+import { ExtSpendClearanceStore } from "../infrastructure/ext-spend-clearance.store";
+import { EXPENSE_RECEIPT_DOCUMENT_PREFIX, VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
+
+const database = process.env.SPEND_SAFETY_TEST_DATABASE_URL;
+const tenantId = randomUUID();
+const actor = { tenantId, workspaceId: randomUUID(), userId: "reviewer" };
+const outside = { ...actor, workspaceId: randomUUID() };
+const day = new Date("2026-12-01T00:00:00.000Z");
+
+describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
+  let prisma: PrismaService;
+  let unitOfWork: PrismaUnitOfWork;
+  let receipts: PrismaExpenseReceiptDraftStore;
+  let receiptReader: ReceiptSpendSafetyReader;
+  let safety: SpendSafetyService;
+  const audit = { log: vi.fn(async () => {}) };
+
+  beforeAll(async () => {
+    const target = new URL(database!);
+    if (
+      !["127.0.0.1", "localhost"].includes(target.hostname) ||
+      target.pathname !== "/corely_948_test"
+    ) {
+      throw new Error("Use a disposable local corely_948_test database");
+    }
+    process.env.DATABASE_URL = database;
+    prisma = new PrismaService();
+    await prisma.$connect();
+    unitOfWork = new PrismaUnitOfWork(prisma);
+    const kv = new PrismaExtKvAdapter(prisma);
+    const documents = new SpendOriginalFingerprints(prisma);
+    receipts = new PrismaExpenseReceiptDraftStore(prisma, kv);
+    receiptReader = new ReceiptSpendSafetyReader(prisma, receipts, documents);
+    safety = new SpendSafetyService(
+      {
+        BILL: new VendorBillSpendSafetyReader(
+          prisma,
+          documents,
+          new PrismaSupplierQueryAdapter(prisma),
+          kv,
+          new VendorBillReviewStoreAdapter(kv)
+        ),
+        CLAIM: new ClaimSpendSafetyReader(new ExtExpenseClaimRepository(prisma, kv), documents),
+        RECEIPT: receiptReader,
+      },
+      new ExtSpendClearanceStore(kv, prisma),
+      audit
+    );
+  });
+
+  afterAll(async () => {
+    if (prisma) {
+      const where = { tenantId };
+      await prisma.file.deleteMany({ where });
+      await prisma.document.deleteMany({ where });
+      await prisma.vendorBill.deleteMany({ where });
+      await prisma.extKv.deleteMany({ where });
+      await prisma.$disconnect();
+    }
+  });
+
+  async function bill(
+    scope: typeof actor,
+    patch: Partial<Prisma.VendorBillUncheckedCreateInput> = {}
+  ) {
+    return prisma.vendorBill.create({
+      data: {
+        id: randomUUID(),
+        tenantId: scope.tenantId,
+        workspaceId: scope.workspaceId,
+        billDate: day,
+        currency: "EUR",
+        subtotalCents: 500,
+        taxCents: 0,
+        totalCents: 500,
+        paidCents: 0,
+        dueCents: 500,
+        ...patch,
+      },
+    });
+  }
+
+  async function original(
+    scope: typeof actor,
+    kind: "BILL" | "RECEIPT",
+    id: string,
+    hash: string,
+    legacy = false
+  ) {
+    const prefix = kind === "BILL" ? VENDOR_BILL_DOCUMENT_PREFIX : EXPENSE_RECEIPT_DOCUMENT_PREFIX;
+    const directory = kind === "BILL" ? "bill-originals" : "receipt-originals";
+    await prisma.document.create({
+      data: {
+        id: prefix + id,
+        tenantId,
+        type: "UPLOAD",
+        status: "READY",
+        files: {
+          create: {
+            tenantId,
+            kind: "ORIGINAL",
+            storageProvider: "gcs",
+            bucket: "test",
+            objectKey: `tenant/${tenantId}/workspaces/${scope.workspaceId}/${directory}/${id}/${hash}`,
+            sha256: legacy ? null : hash,
+          },
+        },
+      },
+    });
+  }
+
+  it("serializes exact file reuse across bill approval and receipt submission, including a legacy hash", async () => {
+    const digest = "a".repeat(64);
+    const record = await bill(actor, { sourceFilename: "supplier.pdf" });
+    const draft = ExpenseReceiptDraftSchema.parse({
+      id: randomUUID(),
+      filename: "receipt.pdf",
+      receivedAt: day.toISOString(),
+      claimantUserId: "member",
+      submittedExpenseId: null,
+      merchant: "Other merchant",
+      amountCents: 800,
+      currency: "EUR",
+      expenseDate: "2026-12-01",
+      category: "other",
+    });
+    await Promise.all([
+      original(actor, "BILL", record.id, digest, true),
+      original(actor, "RECEIPT", draft.id, digest),
+      unitOfWork.withinTransaction((tx) => receipts.create(actor, draft, tx)),
+    ]);
+    const result = await Promise.allSettled([
+      unitOfWork.withinTransaction(async (tx) => {
+        await safety.assertClear({ kind: "BILL", id: record.id }, actor, tx);
+        await getPrismaClient(prisma, tx).vendorBill.update({
+          where: { id: record.id },
+          data: { status: "APPROVED" },
+        });
+      }),
+      unitOfWork.withinTransaction(async (tx) => {
+        const facts = await receiptReader.forSubmission(actor, draft, tx);
+        await safety.assertClear(facts.source, actor, tx, facts);
+        await receipts.save(actor, { ...draft, submittedExpenseId: draft.id }, tx);
+      }),
+    ]);
+    expect(result.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+    expect(result.find(({ status }) => status === "rejected")).toMatchObject({
+      reason: expect.any(ConflictError),
+    });
+
+    const review = await safety.inspect({ kind: "RECEIPT", id: draft.id }, actor);
+    const billReview = await safety.inspect({ kind: "BILL", id: record.id }, actor);
+    const blocked = [review, billReview].filter(({ status }) => status === "HELD");
+    expect(blocked).toEqual([
+      expect.objectContaining({ reasons: ["SAME_DOCUMENT"], canClear: false }),
+    ]);
+    expect(JSON.stringify(blocked)).not.toContain("Other merchant");
+    const elsewhere = await bill(outside, { sourceFilename: "same.pdf" });
+    await original(outside, "BILL", elsewhere.id, digest);
+    await expect(
+      safety.inspect({ kind: "BILL", id: elsewhere.id }, outside)
+    ).resolves.toMatchObject({ status: "CLEAR" });
+    await expect(safety.inspect({ kind: "BILL", id: record.id }, outside)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
+  });
+
+  it("requires a fresh clearance after the evidence changes and safely replays the same decision", async () => {
+    const record = await bill(actor, {
+      supplierInvoiceDetails: {
+        supplierPartyId: "synthetic",
+        currency: "EUR",
+        netCents: 500,
+        details: {
+          legalName: "Example",
+          billingAddress: "Synthetic address",
+          billingEmail: "supplier@example.invalid",
+          payment: { method: "OTHER", instructions: "Verified through a test callback" },
+        },
+      },
+    });
+    const source = { kind: "BILL" as const, id: record.id };
+    const first = await safety.inspect(source, actor);
+    expect(first).toMatchObject({
+      status: "HELD",
+      reasons: ["VERIFY_BENEFICIARY"],
+      canClear: true,
+    });
+    const confirmation = { revision: first.revision, reason: "Synthetic verification" };
+    await unitOfWork.withinTransaction((tx) => safety.clear(source, actor, confirmation, tx));
+    await unitOfWork.withinTransaction((tx) => safety.clear(source, actor, confirmation, tx));
+    expect(audit.log).toHaveBeenCalledTimes(1);
+    await unitOfWork.withinTransaction((tx) => safety.assertClear(source, actor, tx));
+
+    const details = record.supplierInvoiceDetails as Prisma.InputJsonObject;
+    await prisma.vendorBill.update({
+      where: { id: record.id },
+      data: {
+        supplierInvoiceDetails: {
+          ...details,
+          details: {
+            ...(details.details as Prisma.InputJsonObject),
+            payment: { method: "OTHER", instructions: "Changed beneficiary" },
+          },
+        },
+      },
+    });
+    const changed = await safety.inspect(source, actor);
+    expect(changed).toMatchObject({
+      status: "HELD",
+      reasons: ["VERIFY_BENEFICIARY"],
+      clearance: null,
+    });
+    expect(changed.revision).not.toEqual(first.revision);
+    await expect(
+      unitOfWork.withinTransaction((tx) => safety.clear(source, actor, confirmation, tx))
+    ).rejects.toBeInstanceOf(ConflictError);
+  });
+});

@@ -98,6 +98,20 @@ export class ExpenseClaimsController {
     return this.claims.withdraw(id, body, resolveIdempotencyKey(req), toUseCaseContext(req));
   }
 
+  @Get(":id/spend-safety")
+  safety(@Param("id", ParseUUIDPipe) id: string, @Req() req: ContextAwareRequest) {
+    return this.reviews.safety(id, toUseCaseContext(req));
+  }
+
+  @Post(":id/spend-safety/clear")
+  clearSafety(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Req() req: ContextAwareRequest
+  ) {
+    return this.reviews.clearSafety(id, body, toUseCaseContext(req));
+  }
+
   @Post(":id/decision")
   decide(
     @Param("id", ParseUUIDPipe) id: string,

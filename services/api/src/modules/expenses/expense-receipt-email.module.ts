@@ -1,5 +1,7 @@
 import { ForbiddenException, Module } from "@nestjs/common";
 import { EnvService } from "@corely/config";
+import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
+import { ReceiptSpendSafetyReader } from "./infrastructure/adapters/receipt-spend-safety.reader";
 import { DataModule } from "@corely/data";
 import { AUDIT_PORT, UNIT_OF_WORK, type AuditPort, type UnitOfWorkPort } from "@corely/kernel";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
@@ -22,7 +24,14 @@ import { ExpenseReceiptWebhookController } from "./http/expense-receipt-webhook.
 import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma-expense-receipt-draft-store";
 
 @Module({
-  imports: [DataModule, DocumentsModule, IdentityModule, WorkspacesModule, ExpensesModule],
+  imports: [
+    SpendSafetyModule,
+    DataModule,
+    DocumentsModule,
+    IdentityModule,
+    WorkspacesModule,
+    ExpensesModule,
+  ],
   controllers: [
     ExpenseReceiptCollectionController,
     ExpenseReceiptEmailController,
@@ -44,10 +53,14 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
         provider: ResendAttachmentAdapter,
         create: CreateExpenseUseCase,
         transition: TransitionExpenseUseCase,
-        env: EnvService
+        env: EnvService,
+        safety: SpendSafetyService,
+        spendReceipts: ReceiptSpendSafetyReader
       ) =>
         new ExpenseReceiptEmail({
           store,
+          safety,
+          spendReceipts,
           unitOfWork,
           audit,
           documents,
@@ -88,6 +101,8 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
         CreateExpenseUseCase,
         TransitionExpenseUseCase,
         EnvService,
+        SpendSafetyService,
+        ReceiptSpendSafetyReader,
       ],
     },
   ],

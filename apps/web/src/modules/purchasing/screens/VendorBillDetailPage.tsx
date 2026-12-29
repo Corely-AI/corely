@@ -1,3 +1,7 @@
+import {
+  SpendSafetyPanel,
+  useSpendSafety,
+} from "@corely/web-shared/shared/components/spend-safety-panel";
 import { normalizeError } from "@corely/api-client";
 import { VendorBillComparisonDraftSchema } from "@corely/contracts";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
@@ -82,6 +86,12 @@ export default function VendorBillDetailPage() {
     retry: false,
     meta: { persist: false },
   });
+  const spendSafety = useSpendSafety(
+    data && id ? `/purchasing/vendor-bills/${encodeURIComponent(id)}` : null,
+    activeWorkspaceId,
+    data?.updatedAt
+  );
+  const held = spendSafety.query.data?.status === "HELD";
   const routed = Boolean(
     review.data?.routePolicyId || review.data?.history.at(-1)?.action === "SUBMIT"
   );
@@ -305,7 +315,7 @@ export default function VendorBillDetailPage() {
           {editable && !routed && (
             <Button
               variant="outline"
-              disabled={pending || (importedDraft && (dirty || !savedBillComplete))}
+              disabled={pending || held || (importedDraft && (dirty || !savedBillComplete))}
               onClick={() => approve.mutate()}
             >
               <Check className="h-4 w-4" />
@@ -570,6 +580,7 @@ export default function VendorBillDetailPage() {
               ))}
             </CardContent>
           </Card>
+          <SpendSafetyPanel {...spendSafety} />
           {activeWorkspaceId && review.data?.billRevision === data.updatedAt && (
             <VendorBillReviewCard
               key={`${activeWorkspaceId}:${data.id}:${data.updatedAt}`}
@@ -577,11 +588,13 @@ export default function VendorBillDetailPage() {
               workspaceId={activeWorkspaceId}
               dirty={dirty || pending}
               review={review.data}
+              held={held}
               afterChange={() => {
                 void queryClient.invalidateQueries({
                   queryKey: ["vendorBills", activeWorkspaceId],
                 });
                 void queryClient.invalidateQueries({ queryKey: reviewQueryKey });
+                void spendSafety.query.refetch();
               }}
             />
           )}
