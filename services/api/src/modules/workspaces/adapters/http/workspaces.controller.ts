@@ -66,7 +66,6 @@ function extractAuthUser(req: Request, bodyData?: any): AuthUser {
 
 @Controller("workspaces")
 @UseGuards(AuthGuard)
-@UseInterceptors(IdempotencyInterceptor)
 export class WorkspacesController {
   constructor(
     @Inject(CreateWorkspaceUseCase)
@@ -92,6 +91,7 @@ export class WorkspacesController {
   ) {}
 
   @Post()
+  @UseInterceptors(IdempotencyInterceptor)
   async create(@Body() body: unknown, @Req() req: ContextAwareRequest) {
     if (req.user?.tenantAdminRoleId) {
       throw new ForbiddenException("Workspace creation requires a permanent tenant membership");
@@ -161,6 +161,7 @@ export class WorkspacesController {
   }
 
   @Post(":workspaceId/upgrade")
+  @UseInterceptors(IdempotencyInterceptor)
   async upgrade(
     @Param("workspaceId") workspaceId: string,
     @Body() body: unknown,
@@ -179,6 +180,7 @@ export class WorkspacesController {
   }
 
   @Post(":workspaceId/domains")
+  @UseInterceptors(IdempotencyInterceptor)
   async addDomain(
     @Param("workspaceId") workspaceId: string,
     @Body() body: unknown,
@@ -196,6 +198,7 @@ export class WorkspacesController {
   }
 
   @Delete(":workspaceId/domains/:domainId")
+  @UseInterceptors(IdempotencyInterceptor)
   async deleteDomain(
     @Param("workspaceId") workspaceId: string,
     @Param("domainId") domainId: string,
@@ -212,6 +215,7 @@ export class WorkspacesController {
   }
 
   @Patch(":workspaceId/domains/:domainId")
+  @UseInterceptors(IdempotencyInterceptor)
   async setPrimaryDomain(
     @Param("workspaceId") workspaceId: string,
     @Param("domainId") domainId: string,
@@ -230,6 +234,7 @@ export class WorkspacesController {
   }
 
   @Delete(":workspaceId")
+  @UseInterceptors(IdempotencyInterceptor)
   async delete(
     @Param("workspaceId") workspaceId: string,
     @Body() body: unknown,

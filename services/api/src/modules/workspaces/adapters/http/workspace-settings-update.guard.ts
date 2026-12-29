@@ -3,7 +3,7 @@ import type { Request } from "express";
 import { AuthorizeWorkspaceUseCase } from "../../application/use-cases/authorize-workspace.usecase";
 import { buildUseCaseContext } from "../../../../shared/http/usecase-mappers";
 
-/** Authorizes sensitive settings before the idempotency interceptor can return a cached response. */
+/** Authorizes requests to change publication or legal entity type. */
 @Injectable()
 export class WorkspaceSettingsUpdateGuard implements CanActivate {
   constructor(private readonly authorize: AuthorizeWorkspaceUseCase) {}

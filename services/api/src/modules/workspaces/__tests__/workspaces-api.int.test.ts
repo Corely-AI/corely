@@ -11,6 +11,10 @@ import {
 } from "@corely/testkit";
 import { HEADER_TENANT_ID } from "@shared/request-context";
 import {
+  IDEMPOTENCY_STORAGE_PORT_TOKEN,
+  type IdempotencyStoragePort,
+} from "@shared/ports/idempotency-storage.port";
+import {
   TENANT_APP_INSTALL_REPOSITORY_TOKEN,
   type TenantAppInstallRepositoryPort,
 } from "../../platform/application/ports/tenant-app-install-repository.port";
@@ -512,6 +516,46 @@ describe("Workspaces API (E2E)", () => {
       expect(denied.status).toBe(403);
       const reloaded = await authedGet(`/workspaces/${workspaceId}`);
       expect(reloaded.body.workspace.kind).toBe("COMPANY");
+    });
+
+    it("rolls back the profile and audit if replay storage fails, then deduplicates concurrent retries", async () => {
+      const created = await authedPost("/workspaces").send({
+        name: "Original Name",
+        kind: "PERSONAL",
+      });
+      expect(created.status).toBe(201);
+      const workspaceId = created.body.workspace.id;
+      const endpoint = `/workspaces/${workspaceId}`;
+      const replay = () =>
+        authedPatch(endpoint)
+          .set("x-idempotency-key", "update-profile-retry")
+          .send({ name: "Updated Name", kind: "COMPANY" });
+      const auditCount = () =>
+        db.client.auditLog.count({
+          where: { tenantId, entityId: workspaceId, action: "workspaces.legal-entity-kind.update" },
+        });
+
+      const idempotency = app.get<IdempotencyStoragePort>(IDEMPOTENCY_STORAGE_PORT_TOKEN);
+      const store = vi.spyOn(idempotency, "store").mockRejectedValueOnce(new Error("Store failed"));
+      try {
+        expect((await replay()).status).toBe(500);
+        const afterFailure = await authedGet(endpoint);
+        expect(afterFailure.body.workspace).toMatchObject({
+          name: "Original Name",
+          kind: "PERSONAL",
+        });
+        expect(await auditCount()).toBe(0);
+
+        const [first, second] = await Promise.all([replay(), replay()]);
+        expect(first.status).toBe(200);
+        expect(second.status).toBe(200);
+        expect(first.body.workspace).toMatchObject({ name: "Updated Name", kind: "COMPANY" });
+        expect(second.body).toEqual(first.body);
+        expect(await auditCount()).toBe(1);
+        expect(store).toHaveBeenCalledTimes(2);
+      } finally {
+        store.mockRestore();
+      }
     });
 
     it("updates workspace name", async () => {

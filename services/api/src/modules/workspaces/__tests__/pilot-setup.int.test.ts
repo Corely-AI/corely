@@ -324,6 +324,7 @@ describe.skipIf(!enabled)("Pilot setup PostgreSQL boundaries", () => {
     const update = new UpdateWorkspaceUseCase(
       new PrismaWorkspaceRepository(prisma),
       {
+        lock: async () => {},
         get: async () => ({ body: { workspace: { publicEnabled: true } } }),
         store: async () => {},
       },
