@@ -21,7 +21,7 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
   const selected = params.get("receipt");
   const { user } = useAuth();
   const permissions = useEffectivePermissions();
-  const { canUpload, canClaim } = receiptCapturePermissions(permissions.data?.permissions);
+  const { canRead, canUpload, canClaim } = receiptCapturePermissions(permissions.data?.permissions);
   const capturing = params.get("capture") === "1";
   const queryClient = useQueryClient();
   const [cursors, setCursors] = useState<string[]>([]);
@@ -30,6 +30,7 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
   const list = useQuery({
     queryKey: [...listKey, after],
     queryFn: () => expenseReceiptEmailApi.list(after),
+    enabled: canRead,
     retry: false,
     meta: { persist: false },
   });
@@ -37,7 +38,7 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
   const draft = useQuery({
     queryKey: draftKey,
     queryFn: () => expenseReceiptEmailApi.get(selected ?? ""),
-    enabled: Boolean(selected),
+    enabled: canRead && Boolean(selected),
     retry: false,
     meta: { persist: false },
   });
@@ -66,8 +67,11 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
   return (
     <PageLayout>
       <PageHeader
-        title={t("expenses.receiptEmail.inbox")}
-        back={{ to: "/expenses", label: t("expenses.title") }}
+        title={t(canRead ? "expenses.receiptEmail.inbox" : "expenses.capture.title")}
+        back={{
+          to: canRead ? "/expenses" : "/expenses/claims",
+          label: t(canRead ? "expenses.title" : "nav.expenseClaims"),
+        }}
         actions={
           !capturing &&
           (canUpload || canClaim) && (
@@ -94,92 +98,94 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
           }}
         />
       )}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(220px,1fr)_2fr]">
-        <Card>
-          <CardContent className="space-y-3 p-4">
-            {list.isPending && (
-              <LoadingSkeleton variant="list" label={t("expenses.receiptEmail.loading")} />
-            )}
-            {list.isError && (
-              <div className="space-y-2">
-                <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>
-                <Button type="button" variant="outline" onClick={() => void list.refetch()}>
-                  {t("common.retry")}
-                </Button>
-              </div>
-            )}
-            {list.data?.items.length === 0 && <p>{t("expenses.receiptEmail.empty")}</p>}
-            <ul className="space-y-2">
-              {list.data?.items.map((item) => (
-                <li key={item.id}>
-                  <Button
-                    variant={selected === item.id ? "secondary" : "ghost"}
-                    aria-pressed={selected === item.id}
-                    className="h-auto w-full flex-col items-start gap-1 whitespace-normal p-3 text-left"
-                    onClick={() => choose(item.id)}
-                  >
-                    <span className="break-all">{item.filename}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {formatDateTime(item.receivedAt, i18n.t("common.locale"))}
-                    </span>
-                    <Badge>
-                      {t(
-                        item.submittedExpenseId
-                          ? "expenses.receiptEmail.submitted"
-                          : item.claimantUserId
-                            ? "expenses.receiptEmail.draft"
-                            : "expenses.receiptEmail.unassigned"
-                      )}
-                    </Badge>
+      {canRead && (
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(220px,1fr)_2fr]">
+          <Card>
+            <CardContent className="space-y-3 p-4">
+              {list.isPending && (
+                <LoadingSkeleton variant="list" label={t("expenses.receiptEmail.loading")} />
+              )}
+              {list.isError && (
+                <div className="space-y-2">
+                  <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>
+                  <Button type="button" variant="outline" onClick={() => void list.refetch()}>
+                    {t("common.retry")}
                   </Button>
-                </li>
-              ))}
-            </ul>
-            {(next || after) && (
-              <div className="flex justify-between gap-2">
-                <Button
-                  variant="outline"
-                  disabled={!after}
-                  onClick={() => setCursors((items) => items.slice(0, -1))}
-                >
-                  {t("expenses.receiptEmail.previous")}
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={!next}
-                  onClick={() => next && setCursors((items) => [...items, next])}
-                >
-                  {t("expenses.receiptEmail.next")}
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-        {selected && (
-          <div className="order-first min-w-0 lg:order-last">
-            {draft.isPending && (
-              <LoadingSkeleton variant="form" label={t("expenses.receiptEmail.loading")} />
-            )}
-            {draft.isError && (
-              <div className="space-y-2">
-                <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>
-                <Button type="button" variant="outline" onClick={() => void draft.refetch()}>
-                  {t("common.retry")}
-                </Button>
-              </div>
-            )}
-            {draft.data && (
-              <ReceiptDraftForm
-                key={draft.data.id}
-                draft={draft.data}
-                workspaceId={workspaceId}
-                canReview={Boolean(list.data?.canReview)}
-                onChange={changed}
-              />
-            )}
-          </div>
-        )}
-      </div>
+                </div>
+              )}
+              {list.data?.items.length === 0 && <p>{t("expenses.receiptEmail.empty")}</p>}
+              <ul className="space-y-2">
+                {list.data?.items.map((item) => (
+                  <li key={item.id}>
+                    <Button
+                      variant={selected === item.id ? "secondary" : "ghost"}
+                      aria-pressed={selected === item.id}
+                      className="h-auto w-full flex-col items-start gap-1 whitespace-normal p-3 text-left"
+                      onClick={() => choose(item.id)}
+                    >
+                      <span className="break-all">{item.filename}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {formatDateTime(item.receivedAt, i18n.t("common.locale"))}
+                      </span>
+                      <Badge>
+                        {t(
+                          item.submittedExpenseId
+                            ? "expenses.receiptEmail.submitted"
+                            : item.claimantUserId
+                              ? "expenses.receiptEmail.draft"
+                              : "expenses.receiptEmail.unassigned"
+                        )}
+                      </Badge>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {(next || after) && (
+                <div className="flex justify-between gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={!after}
+                    onClick={() => setCursors((items) => items.slice(0, -1))}
+                  >
+                    {t("expenses.receiptEmail.previous")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={!next}
+                    onClick={() => next && setCursors((items) => [...items, next])}
+                  >
+                    {t("expenses.receiptEmail.next")}
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          {selected && (
+            <div className="order-first min-w-0 lg:order-last">
+              {draft.isPending && (
+                <LoadingSkeleton variant="form" label={t("expenses.receiptEmail.loading")} />
+              )}
+              {draft.isError && (
+                <div className="space-y-2">
+                  <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>
+                  <Button type="button" variant="outline" onClick={() => void draft.refetch()}>
+                    {t("common.retry")}
+                  </Button>
+                </div>
+              )}
+              {draft.data && (
+                <ReceiptDraftForm
+                  key={draft.data.id}
+                  draft={draft.data}
+                  workspaceId={workspaceId}
+                  canReview={Boolean(list.data?.canReview)}
+                  onChange={changed}
+                />
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </PageLayout>
   );
 }

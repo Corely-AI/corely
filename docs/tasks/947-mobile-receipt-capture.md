@@ -37,6 +37,16 @@ claim owner's view of private meal details, reconcile an accepted upload before 
 reuse the exact retry key, and hide receipt capture for read-only access. The browser mock
 preserves the production distinction between the claim owner, reviewer and bookkeeper.
 
+A later review covered saved receipt amounts, claim-only capture, and localized copy. The form
+keeps the entered amount visible while the currency changes and requires a complete, compatible
+amount and currency before submission. Claim-only users can open personal capture without fetching
+the receipt inbox or a receipt detail. The browser replay tests simulate a receipt committed before
+the first response and both automatic retries fail, then verify the manual retry adds no duplicate.
+The focused PostgreSQL suites passed 22 cases, and nine scenarios passed in Edge on the Docker-hosted
+Backoffice. The Backoffice production build, typecheck, architecture check, and targeted lint also passed.
+
 - [Phone company receipt preview](./947-assets/company-receipt-mobile.png) at 390 × 844.
 - [Phone submitted company receipt](./947-assets/company-receipt-submitted-mobile.png) at 390 × 844.
 - [Desktop personal claim preview](./947-assets/personal-meal-desktop.png) at 1280 × 720.
+- [Phone amount preserved when changing currency](./947-assets/currency-change-mobile.png) and
+  [phone claim-only capture](./947-assets/claim-only-capture-mobile.png), both at 390 × 844.

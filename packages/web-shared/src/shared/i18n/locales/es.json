@@ -2088,7 +2088,7 @@
     "capture": {
       "title": "Capturar un recibo",
       "companyOnly": "Para pagos con tarjeta de empresa o por domiciliación. Registra un gasto de empresa sin solicitar un reembolso.",
-      "personalLink": "Pagué personalmente · Crear una solicitud",
+      "personalLink": "Pagué personalmente · Solicitar el reembolso de gastos",
       "camera": "Hacer una foto",
       "chooseFile": "Elegir un archivo",
       "replace": "Elegir otro archivo",

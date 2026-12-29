@@ -79,10 +79,12 @@ export function ReceiptCapture({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>{t("expenses.capture.title")}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
+      {canUpload && (
+        <CardHeader>
+          <CardTitle>{t("expenses.capture.title")}</CardTitle>
+        </CardHeader>
+      )}
+      <CardContent className={canUpload ? "space-y-4" : "pt-6"}>
         {canUpload && (
           <>
             <p className="text-sm">{t("expenses.capture.companyOnly")}</p>

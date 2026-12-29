@@ -75,19 +75,29 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
     expenseDate: draft.expenseDate ?? "",
     category: draft.category ?? "",
   });
-  const currency =
-    fields.currency ??
-    draft.currency ??
-    (companyCapture ? activeWorkspace?.currency : undefined) ??
-    "";
+  const originalCurrency = draft.currency ?? (companyCapture ? activeWorkspace?.currency : "");
+  const originalCode = CurrencyCodeSchema.safeParse(originalCurrency);
+  const currency = fields.currency ?? originalCurrency ?? "";
+  const currencyCode = CurrencyCodeSchema.safeParse(currency);
   const amount =
     fields.amount ??
     (draft.amountCents == null
       ? ""
       : formatMinorUnitDecimal(
           draft.amountCents,
-          currency ? currencyMinorUnitDigits(currency) : 2
+          originalCode.success ? currencyMinorUnitDigits(originalCode.data) : 2
         ));
+  const amountCents = currencyCode.success
+    ? parseMinorUnitDecimal(amount, currencyMinorUnitDigits(currencyCode.data))
+    : undefined;
+  const validAmount = amountCents !== undefined && amountCents > 0 && amountCents <= 2_147_483_647;
+  const invalidCurrency = Boolean(currency.trim()) && !currencyCode.success;
+  const canSubmit =
+    Boolean(fields.merchant.trim() && fields.expenseDate && fields.category) &&
+    currencyCode.success &&
+    validAmount &&
+    (!companyReceipt ||
+      Boolean(companyReceipt.paymentMethod && companyReceipt.businessPurpose.trim()));
   const [assignee, setAssignee] = useState("");
   const [amountError, setAmountError] = useState(false);
   const needsAssignment = !draft.claimantUserId;
@@ -118,13 +128,10 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
     });
   };
   const save = (submit: boolean) => {
-    const value = amount.trim();
-    const currencyCode = CurrencyCodeSchema.safeParse(currency.trim().toUpperCase());
-    const amountCents =
-      value && currencyCode.success
-        ? parseMinorUnitDecimal(value, currencyMinorUnitDigits(currencyCode.data))
-        : null;
-    if (value && (!amountCents || amountCents > 2_147_483_647)) {
+    if (invalidCurrency || (submit && !canSubmit)) {
+      return;
+    }
+    if (amount.trim() && !validAmount) {
       setAmountError(true);
       return;
     }
@@ -136,7 +143,7 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
         expenseDate: blank(fields.expenseDate),
         amountCents: amountCents ?? null,
         companyReceipt,
-        currency: blank(currency.toUpperCase()),
+        currency: currencyCode.success ? currencyCode.data : null,
         category: blank(fields.category),
       },
     });
@@ -272,6 +279,7 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
                   id="receipt-currency"
                   maxLength={3}
                   value={currency}
+                  aria-invalid={invalidCurrency}
                   onChange={(event) => edit("currency", event.target.value)}
                 />
               </div>
@@ -371,22 +379,12 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
               <Button
                 type="button"
                 variant="outline"
-                disabled={update.isPending}
+                disabled={update.isPending || invalidCurrency}
                 onClick={() => save(false)}
               >
                 {t("expenses.receiptEmail.saveDraft")}
               </Button>
-              <Button
-                type="submit"
-                disabled={
-                  update.isPending ||
-                  Object.values(fields).some((value) => !value.trim()) ||
-                  Boolean(
-                    companyReceipt &&
-                    (!companyReceipt.paymentMethod || !companyReceipt.businessPurpose.trim())
-                  )
-                }
-              >
+              <Button type="submit" disabled={update.isPending || !canSubmit}>
                 {t("expenses.receiptEmail.submit")}
               </Button>
             </div>

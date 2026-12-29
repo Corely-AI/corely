@@ -79,8 +79,7 @@ test("a company-paid photo is previewed, uploaded safely and submitted in Expens
       if (record && request.method() === "PATCH") {
         const { submit, ...fields }: ExpenseReceiptDraftFields & { submit: boolean } =
           request.postDataJSON();
-        expect(submit).toBe(true);
-        record = { ...record, ...fields, submittedExpenseId: record.id };
+        record = { ...record, ...fields, submittedExpenseId: submit ? record.id : null };
       }
       return route.fulfill({ json: record });
     }
@@ -113,15 +112,33 @@ test("a company-paid photo is previewed, uploaded safely and submitted in Expens
   await page.getByLabel("Date", { exact: true }).fill("2026-12-10");
   await expect(page.getByLabel("Amount")).toHaveAttribute("inputmode", "decimal");
   await expect(page.getByLabel("Currency")).toHaveValue("EUR");
-  await page.getByLabel("Amount").fill("650");
-  await page.getByLabel("Currency").fill("JPY");
   await expect(page.getByLabel("Category")).not.toContainText(/70%/);
   await page.getByLabel("Category").selectOption("MEALS_CLIENT_ENTERTAINMENT");
   await page.getByLabel("Who paid?").selectOption("AUTOMATIC_DEBIT");
   await page.getByLabel("Business purpose").fill("Discuss the synthetic design proposal");
   await page.getByLabel("Meal participants").fill("Synthetic attendee");
+  const submit = page.getByRole("button", { name: "Submit expense" });
+  await expect(submit).toBeDisabled();
+  await page.getByLabel("Amount").fill("6.50");
+  const saved = page.waitForResponse((response) => response.request().method() === "PATCH");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  expect((await saved).ok()).toBe(true);
+  expect(record).toMatchObject({ amountCents: 650, currency: "EUR", submittedExpenseId: null });
+  await page.reload();
+  await expect(page.getByLabel("Amount")).toHaveValue("6.50");
+  for (const partial of ["", "U", "US"]) {
+    await page.getByLabel("Currency").fill(partial);
+    await expect(page.getByLabel("Amount")).toHaveValue("6.50");
+    await expect(submit).toBeDisabled();
+  }
+  await page.getByLabel("Currency").fill("JPY");
+  await expect(page.getByLabel("Amount")).toHaveValue("6.50");
+  await expect(submit).toBeDisabled();
+  await page.getByLabel("Amount").scrollIntoViewIfNeeded();
+  await shot(page, testInfo, "finance-947-currency-change-mobile.png");
+  await page.getByLabel("Amount").fill("650");
   await checkPage(page);
-  await page.getByRole("button", { name: "Submit expense" }).click();
+  await submit.click();
   await expect(page.getByRole("link", { name: /View expense/i })).toBeVisible();
   expect(record).toMatchObject({
     amountCents: 650,
@@ -165,13 +182,15 @@ test("a personal customer meal requires participants when configured and keeps i
   await page.getByTestId("claim-receipt-camera").setInputFiles(photo);
   await expect(page.getByRole("img", { name: photo.name })).toBeVisible();
   await shot(page, testInfo, "finance-947-personal-meal-desktop.png");
-  state.failures.set(`POST /${claim.id}/receipts`, 503);
+  // Lose the response from the initial request and both automatic HTTP retries.
+  state.failuresAfterCommit.set(`POST /${claim.id}/receipts`, 3);
   await page.getByRole("button", { name: "Upload receipt" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.getByRole("img", { name: photo.name })).toBeVisible();
-  state.failures.clear();
+  expect(claim.receipts).toHaveLength(1);
   await page.getByRole("button", { name: "Upload receipt" }).click();
   await expect(page.getByText("Receipt added.")).toBeVisible();
+  expect(claim.receipts).toHaveLength(1);
   expect(attemptKeys.length).toBeGreaterThanOrEqual(2);
   expect(attemptKeys[0]).toBeTruthy();
   expect([...new Set(attemptKeys)]).toEqual([attemptKeys[0]]);
@@ -181,6 +200,36 @@ test("a personal customer meal requires participants when configured and keeps i
   await expect(page.getByText("Claim submitted for review.")).toBeVisible();
   expect(state.claims).toHaveLength(1);
   expect(claim.submissions[0].facts.mealDetails?.participants).toBe("Synthetic attendee");
+  await page.context().close();
+});
+
+test("claim-only users can open personal capture without fetching the receipt inbox", async ({
+  browser,
+}, testInfo) => {
+  const page = await open(browser, new ClaimsApiState(), "employee", { mobile: true });
+  const inboxRequests: string[] = [];
+  await page.context().route("**/api/identity/permissions/effective", (route) =>
+    route.fulfill({
+      json: { permissions: { allowAll: false, allowed: ["expenses.claims.submit"], denied: [] } },
+    })
+  );
+  await page.context().route(
+    (url) => url.pathname.startsWith("/api/expense-receipts"),
+    (route) => {
+      inboxRequests.push(route.request().url());
+      return route.fulfill({ status: 403, json: { message: "Synthetic receipt inbox denial" } });
+    }
+  );
+  await page.goto("/expenses/receipt-inbox?capture=1&receipt=synthetic-unreadable-draft");
+  const personal = page.getByRole("link", { name: /I paid personally/ });
+  await expect(personal).toBeVisible();
+  await expect(page.getByText("Capture a receipt", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Upload receipt" })).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await shot(page, testInfo, "finance-947-claim-only-capture-mobile.png");
+  await personal.click();
+  await expect(page).toHaveURL(/\/expenses\/claims\/new$/);
+  expect(inboxRequests).toEqual([]);
   await page.context().close();
 });
 
@@ -196,7 +245,7 @@ test("reconciles an accepted upload before sending a different receipt", async (
     buffer: Buffer.concat([photo.buffer, Buffer.from("second synthetic receipt")]),
   };
   await page.getByTestId("claim-receipt-camera").setInputFiles(first);
-  state.failuresAfterCommit.add(`POST /${claim.id}/receipts`);
+  state.failuresAfterCommit.set(`POST /${claim.id}/receipts`, 3);
   await page.getByRole("button", { name: "Upload receipt" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   expect(claim.receipts.map(({ name }) => name)).toEqual([first.name]);

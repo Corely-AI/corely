@@ -2088,7 +2088,7 @@
     "capture": {
       "title": "Zarejestruj paragon",
       "companyOnly": "Dotyczy płatności kartą firmową lub poleceniem zapłaty. Rejestruje wydatek firmowy bez wniosku o zwrot.",
-      "personalLink": "Zapłaciłem osobiście · Utwórz wniosek o zwrot",
+      "personalLink": "Płatność ze środków własnych · Utwórz wniosek o zwrot",
       "camera": "Zrób zdjęcie",
       "chooseFile": "Wybierz plik",
       "replace": "Wybierz inny plik",
@@ -2106,7 +2106,7 @@
       "customer": "Powiązanie z klientem (opcjonalne)",
       "customerSelected": "Powiązano klienta",
       "removeCustomer": "Usuń powiązanie z klientem",
-      "customerUnavailable": "Wyszukiwanie klientów jest niedostępne. Wpisz nazwiska uczestników ręcznie."
+      "customerUnavailable": "Wyszukiwanie klientów jest niedostępne. Wpisz imiona i nazwiska uczestników ręcznie."
     },
     "title": "Wydatki",
     "addExpense": "Dodaj wydatek",
