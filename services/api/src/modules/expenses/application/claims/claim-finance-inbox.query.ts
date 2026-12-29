@@ -12,6 +12,7 @@ import { isEditable, lastSubmission } from "../../domain/claims/expense-claim";
 import { hasPendingExport } from "../../domain/claims/claim-export";
 import { EXPENSE_CLAIM_PERMISSIONS } from "../../expenses.permissions";
 import type { ClaimFinanceInboxReader } from "../../public/finance-inbox-readers";
+import { StaffOperationsLookup } from "../../../people/public";
 import { ClaimAccessService } from "./claim-access.service";
 import { ExpenseClaimRepository, type ClaimListFilter } from "./claim-repository.port";
 import { isVisible, summarizeClaim } from "./claim-views";
@@ -27,7 +28,8 @@ const paymentStates = {
 export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
   constructor(
     private readonly access: ClaimAccessService,
-    private readonly claims: ExpenseClaimRepository
+    private readonly claims: ExpenseClaimRepository,
+    private readonly staff: StaffOperationsLookup
   ) {}
 
   async openFinanceInboxClaims(ctx: UseCaseContext) {
@@ -53,9 +55,25 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
     if (!audiences.length) {
       return null;
     }
+    const reviewerNames = new Map<string, Promise<string | null>>();
+    const reviewerName = (userId: string) => {
+      const cached = reviewerNames.get(userId);
+      if (cached) {
+        return cached;
+      }
+      const name = this.staff
+        .forAccount(auth.scope, userId)
+        .then((profile) => profile?.displayName ?? null);
+      reviewerNames.set(userId, name);
+      return name;
+    };
     return async (page: FinanceInboxSourcePage) => {
       const rows = await this.claims.listFinanceInboxClaims(auth.scope, audiences, page);
-      return rows.map<FinanceInboxCandidate>(({ key, createdAt, claim }) => {
+      const project = async ({
+        key,
+        createdAt,
+        claim,
+      }: (typeof rows)[number]): Promise<FinanceInboxCandidate> => {
         const position = inboxPosition(key, createdAt);
         if (!isVisible(claim, auth)) {
           return { position, item: null };
@@ -114,6 +132,16 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
                   right.recordedAt.localeCompare(left.recordedAt)
               )[0]
           : undefined;
+        const latestReview = [...claim.history]
+          .reverse()
+          .find(({ action }) => action === "APPROVE" || action === "RETURN" || action === "REJECT");
+        const assignedReviewerId = claim.approval?.reviewerUserId;
+        const reviewer =
+          claim.status === "SUBMITTED"
+            ? assignedReviewerId
+              ? await reviewerName(assignedReviewerId)
+              : null
+            : (latestReview?.actorName ?? null);
         return {
           position,
           item: null,
@@ -126,7 +154,7 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
               description: facts?.purpose || null,
               invoiceDate: summary.expenseDate ?? null,
               submittedBy: submission ? claim.employeeName : null,
-              assignedReviewer: claim.approval?.reviewerUserId ?? null,
+              assignedReviewer: reviewer,
               paymentDate: latestPayment?.paidOn ?? null,
               paymentReference: latestPayment?.reference ?? null,
               outstandingMinor: summary.reimbursementState
@@ -137,7 +165,8 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
             }),
           },
         };
-      });
+      };
+      return Promise.all(rows.map(project));
     };
   }
 }

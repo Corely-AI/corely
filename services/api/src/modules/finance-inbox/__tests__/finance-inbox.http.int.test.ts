@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   ListFinanceInboxOutputSchema,
   ListFinanceRegisterOutputSchema,
+  StaffProfileSchema,
   VendorBillExportBatchSchema,
 } from "@corely/contracts";
 import { PrismaService } from "@corely/data";
@@ -631,54 +632,61 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       sha256: "f".repeat(64),
       addedAt: createdAt.toISOString(),
     };
-    await prisma.extKv.create({
-      data: {
-        tenantId: expenses.tenantId,
-        moduleId: "expenses.claims",
-        scope: `workspace:${expenses.workspaceId}:records`,
-        key: claimId,
-        createdAt,
-        value: {
-          id: claimId,
-          claimantUserId: claimant["x-user-id"],
-          staffId: "synthetic-staff",
-          employeeName: "Synthetic claimant",
-          status: "APPROVED",
-          version: 3,
-          draft: { ...facts, purpose: "Unsubmitted private correction", paidPersonally: true },
-          receipts: [original],
-          submissions: [
-            {
-              number: 1,
-              version: 2,
-              submittedAt: createdAt.toISOString(),
-              facts,
-              allocationLabels: [],
-              receipts: [original],
-            },
-          ],
-          approval: { policyId: "synthetic-policy", reviewerUserId: claimReviewer["x-user-id"] },
-          history: [{ action: "APPROVE", version: 3, at: createdAt.toISOString(), note: null }],
-          reimbursements: [
-            {
-              id: randomUUID(),
-              submissionNumber: 1,
-              amountCents: 1200,
-              currency: "EUR",
-              paidOn: "2026-04-04",
-              reference: "Synthetic reimbursement 101",
-              note: null,
-              recordedAt: createdAt.toISOString(),
-              recordedByName: null,
-              voided: null,
-            },
-          ],
-          index: { approved: true, openExport: true },
-          createdAt: createdAt.toISOString(),
-          updatedAt: createdAt.toISOString(),
-        },
+    const approvedClaim = {
+      tenantId: expenses.tenantId,
+      moduleId: "expenses.claims",
+      scope: `workspace:${expenses.workspaceId}:records`,
+      key: claimId,
+      createdAt,
+      value: {
+        id: claimId,
+        claimantUserId: claimant["x-user-id"],
+        staffId: "synthetic-staff",
+        employeeName: "Synthetic claimant",
+        status: "APPROVED",
+        version: 3,
+        draft: { ...facts, purpose: "Unsubmitted private correction", paidPersonally: true },
+        receipts: [original],
+        submissions: [
+          {
+            number: 1,
+            version: 2,
+            submittedAt: createdAt.toISOString(),
+            facts,
+            allocationLabels: [],
+            receipts: [original],
+          },
+        ],
+        approval: { policyId: "synthetic-policy", reviewerUserId: claimReviewer["x-user-id"] },
+        history: [
+          {
+            action: "APPROVE",
+            version: 3,
+            at: createdAt.toISOString(),
+            note: null,
+            actorName: "Synthetic previous reviewer",
+          },
+        ],
+        reimbursements: [
+          {
+            id: randomUUID(),
+            submissionNumber: 1,
+            amountCents: 1200,
+            currency: "EUR",
+            paidOn: "2026-04-04",
+            reference: "Synthetic reimbursement 101",
+            note: null,
+            recordedAt: createdAt.toISOString(),
+            recordedByName: null,
+            voided: null,
+          },
+        ],
+        index: { approved: true, openExport: true },
+        createdAt: createdAt.toISOString(),
+        updatedAt: createdAt.toISOString(),
       },
-    });
+    };
+    await prisma.extKv.create({ data: approvedClaim });
     const claimQuery = { source: "CLAIM", recordId: claimId };
     expect((await list(claimReviewer, claimQuery)).items).toMatchObject([
       {
@@ -691,6 +699,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
           outstandingMinor: null,
           hasDocuments: true,
           hasPaymentHistory: false,
+          assignedReviewer: "Synthetic previous reviewer",
         },
       },
     ]);
@@ -729,6 +738,47 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
     expect((await list(bookkeeper, claimQuery)).items).toMatchObject([
       { filingStatus: "EXPORTED" },
     ]);
+
+    const pendingClaimId = randomUUID();
+    const reviewerStaffId = randomUUID();
+    await prisma.extKv.createMany({
+      data: [
+        {
+          tenantId: expenses.tenantId,
+          moduleId: "people",
+          scope: `workspace:${expenses.workspaceId}:profiles`,
+          key: reviewerStaffId,
+          value: StaffProfileSchema.parse({
+            id: reviewerStaffId,
+            workspaceId: expenses.workspaceId,
+            displayName: "Synthetic current reviewer",
+            accountId: claimReviewer["x-user-id"],
+            version: 1,
+            archivedAt: null,
+            createdAt: createdAt.toISOString(),
+            updatedAt: createdAt.toISOString(),
+          }),
+        },
+        {
+          tenantId: approvedClaim.tenantId,
+          moduleId: approvedClaim.moduleId,
+          scope: approvedClaim.scope,
+          key: pendingClaimId,
+          value: {
+            ...approvedClaim.value,
+            id: pendingClaimId,
+            status: "SUBMITTED",
+            version: 2,
+            history: [],
+            reimbursements: [],
+            index: {},
+          },
+        },
+      ],
+    });
+    expect(
+      (await list(claimant, { source: "CLAIM", recordId: pendingClaimId })).items
+    ).toMatchObject([{ register: { assignedReviewer: "Synthetic current reviewer" } }]);
 
     const exportPath = "/purchasing/vendor-bill-exports";
     const selection = { billIds: [paid.id, partial.id] };
