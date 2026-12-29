@@ -23,6 +23,8 @@ import {
 import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-import.handlers";
 import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
 import { SupplierInvoiceRequestModule } from "../../../../purchasing";
+import { PaymentBatchModule } from "../../../../payment-batches/public";
+import { PaymentBatchHandoffHandler } from "./payment-batch-handoff.handler";
 import { SupplierInvoiceRequestedHandler } from "./supplier-invoice-requested.handler";
 import { IssuesModule } from "../../../../issues";
 import { IssueClientUpdateHandler } from "../issues/issue-client-update.handler";
@@ -159,6 +161,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     WorkspacesModule,
     SignModule,
     SupplierInvoiceRequestModule,
+    PaymentBatchModule,
     ShiftsModule,
     AssetsFollowUpModule,
   ],
@@ -179,6 +182,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SignCollectedHandler,
     SignInvitationHandler,
     SupplierInvoiceRequestedHandler,
+    PaymentBatchHandoffHandler,
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
     SupportAttachmentCleanupHandler,
@@ -278,6 +282,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         appointmentDeliveryHandler: AppointmentDeliveryHandler,
         openBukBookingCreatedHandler: OpenBukBookingCreatedHandler,
         supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler,
+        paymentBatchHandoffHandler: PaymentBatchHandoffHandler,
         crmImportBatch: CrmImportBatchHandler,
         crmImportExpiration: CrmImportExpirationHandler,
         crmExportRequested: CrmExportRequestedHandler,
@@ -300,6 +305,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           appointmentDeliveryHandler,
           openBukBookingCreatedHandler,
           supplierInvoiceRequestedHandler,
+          paymentBatchHandoffHandler,
           supplierInvoiceRequestedHandler.composedHandler(),
           supplierInvoiceRequestedHandler.uploadCleanupHandler(),
           supplierInvoiceRequestedHandler.receiptHandler(),
@@ -403,6 +409,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         AppointmentDeliveryHandler,
         OpenBukBookingCreatedHandler,
         SupplierInvoiceRequestedHandler,
+        PaymentBatchHandoffHandler,
         CrmImportBatchHandler,
         CrmImportExpirationHandler,
         CrmExportRequestedHandler,

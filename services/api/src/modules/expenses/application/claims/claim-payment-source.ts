@@ -9,7 +9,7 @@ import {
 } from "../../../../shared/payment-batches/payment-source";
 import { EXPENSE_CLAIM_PERMISSIONS } from "../../expenses.permissions";
 import { reimbursementBalance, wasApproved } from "../../domain/claims/claim-bookkeeping";
-import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
+import { lastSubmission, type ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 import { ExpenseClaimRepository } from "./claim-repository.port";
 import { ClaimAccessService } from "./claim-access.service";
 
@@ -58,6 +58,17 @@ export class ClaimPaymentSource implements PaymentSourceReader {
     return claim && claim.claimantUserId !== actor.userId && wasApproved(claim)
       ? this.project(claim)
       : null;
+  }
+
+  async hasOriginal(actor: PaymentBatchActor, id: string, tx: TransactionContext) {
+    if (!(await this.canAccess(actor, tx))) return false;
+    const claim = await this.claims.get(actor, id, tx);
+    return Boolean(
+      claim &&
+      claim.status === "APPROVED" &&
+      claim.claimantUserId !== actor.userId &&
+      lastSubmission(claim)?.receipts.length
+    );
   }
 
   async lock(actor: PaymentBatchActor, _ids: string[], tx: TransactionContext) {

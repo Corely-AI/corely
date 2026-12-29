@@ -1,0 +1,182 @@
+import { expect, test } from "@playwright/test";
+import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
+import type { PaymentBatchHandoffDelivery, PaymentBatchHandoffReview } from "@corely/contracts";
+
+const id = "00000000-0000-4000-8000-000000000001";
+const documentId = "00000000-0000-4000-8000-000000000002";
+const source = { kind: "BILL", id: documentId };
+const revision = "a".repeat(64);
+const date = "2026-12-29T10:00:00.000Z";
+const route = `/finance/payment-batches/${id}/handoff`;
+const api = `/api/finance/payment-batch-handoff/${id}`;
+
+test("returns a request and previews a corrected approval before confirming delivery", async ({
+  page,
+  context,
+}, info) => {
+  await legacyInvoiceTransport(context);
+  await context.addInitScript(() => {
+    localStorage.setItem("Corely One ERP-theme", JSON.stringify({ state: { theme: "light" } }));
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let review: PaymentBatchHandoffReview = {
+    id,
+    version: 1,
+    status: "PENDING",
+    requesterId: "user-b",
+    decisionBy: null,
+    reason: null,
+    decidedAt: null,
+    routeRevision: revision,
+  };
+  let delivery: PaymentBatchHandoffDelivery | null = null;
+  const view = () => ({
+    review,
+    delivery,
+    canSubmit: review.status === "RETURNED",
+    canDecide: review.status === "PENDING",
+    canWithdraw: false,
+    canPreview: review.status === "APPROVED",
+    canConfigure: false,
+    configured: true,
+  });
+  await context.route(
+    (url) => url.pathname === `/api/finance/payment-batches/${id}`,
+    (entry) =>
+      entry.fulfill({
+        json: {
+          manifest: {
+            id,
+            version: 1,
+            status: "DRAFT",
+            sourceKinds: ["BILL"],
+            createdBy: "user-b",
+            createdAt: date,
+            updatedAt: date,
+            lines: [{ source, revision }],
+            cancellation: null,
+          },
+          lines: [
+            {
+              source,
+              revision,
+              payee: "Synthetic Supplier",
+              documentRef: "SYN-121",
+              amountMinor: 12000,
+              scale: 0,
+              currency: "VND",
+              dueDate: null,
+              state: "READY",
+              holdReason: null,
+              spendReasons: [],
+            },
+          ],
+          subtotals: [{ amountMinor: 12000, scale: 0, currency: "VND" }],
+          availableSources: ["BILL"],
+        },
+      })
+  );
+  await context.route(
+    (url) => url.pathname === api,
+    (entry) => entry.fulfill({ json: view() })
+  );
+  await context.route(
+    (url) => url.pathname === `${api}/decision`,
+    (entry) => {
+      const input = entry.request().postDataJSON();
+      switch (input.action) {
+        case "RETURN":
+          review = {
+            ...review,
+            status: "RETURNED",
+            decisionBy: "user-a",
+            reason: input.reason,
+            decidedAt: date,
+          };
+          break;
+        case "SUBMIT":
+          review = {
+            ...review,
+            status: "PENDING",
+            decisionBy: null,
+            reason: null,
+            decidedAt: null,
+          };
+          break;
+        case "APPROVE":
+          review = { ...review, status: "APPROVED", decisionBy: "user-a", decidedAt: date };
+          break;
+      }
+      return entry.fulfill({ json: view() });
+    }
+  );
+  await context.route(
+    (url) => url.pathname === `${api}/preview`,
+    (entry) =>
+      entry.fulfill({
+        json: {
+          version: 1,
+          revision,
+          recipients: ["finance@example.invalid"],
+          subject: "Approved payment request",
+          body: "Approved payment request\nTotals by currency\nVND 12000",
+          canSend: true,
+          evidence: [
+            {
+              source,
+              authenticatedPath: `/purchasing/vendor-bills/${documentId}`,
+              available: true,
+            },
+          ],
+        },
+      })
+  );
+  let sends = 0;
+  await context.route(
+    (url) => url.pathname === `${api}/send`,
+    (entry) => {
+      expect(entry.request().headers()["x-workspace-id"]).toBe("workspace-a");
+      expect(entry.request().postDataJSON()).toEqual({
+        version: 1,
+        previewRevision: revision,
+        confirm: true,
+      });
+      sends += 1;
+      delivery = {
+        id,
+        version: 1,
+        status: sends === 1 ? "FAILED" : "DELIVERED",
+        previewRevision: revision,
+        requestedBy: "user-a",
+        deliveredAt: sends === 1 ? null : date,
+      };
+      return entry.fulfill({ json: delivery });
+    }
+  );
+  await page.goto(route);
+  await expect(page.getByRole("heading", { name: "Pending approval" })).toBeVisible();
+  await page.getByLabel("Reason").fill("Check the supporting document");
+  await page.getByRole("button", { name: "Return for correction" }).click();
+  await expect(page.getByRole("heading", { name: "Returned for correction" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("returned-desktop.png"), fullPage: true });
+  await page.getByRole("button", { name: "Request approval" }).click();
+  await page.getByRole("button", { name: "Approve request" }).click();
+  await expect(page.getByRole("heading", { name: "Approved", exact: true })).toBeVisible();
+  await expect(page.getByText("Payment request available in Corely.")).toBeVisible();
+  await page.getByRole("button", { name: "Preview handoff" }).click();
+  await expect(page.getByText("finance@example.invalid")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send approved request" })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath("preview-desktop.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("checkbox", { name: "I confirm the recipients and contents" }).check();
+  await page.getByRole("button", { name: "Send approved request" }).click();
+  await expect(page.getByText("Delivery failed", { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("failed-phone.png"), fullPage: true });
+  await page.getByRole("button", { name: "Preview handoff" }).click();
+  await page.getByRole("checkbox", { name: "I confirm the recipients and contents" }).check();
+  await page.getByRole("button", { name: "Send approved request" }).click();
+  await expect(page.getByText("Delivered", { exact: true })).toBeVisible();
+  expect(sends).toBe(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: info.outputPath("delivered-phone.png"), fullPage: true });
+});

@@ -555,34 +555,41 @@ function BatchDetail({ workspaceId, id }: { workspaceId: string; id: string }) {
         title={copy.title}
         back={{ label: copy.back, to: route }}
         actions={
-          active && (
+          data && (
             <div className="flex flex-wrap gap-2">
-              {edit ? (
-                <Button
-                  type="button"
-                  disabled={!editChanged || busy}
-                  onClick={() => save.mutate(edit)}
-                >
-                  {copy.save}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => reopen.mutate(data.manifest.version)}
-                >
-                  {copy.reopen}
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setAskCancel(true)}
-              >
-                {copy.cancel}
+              <Button asChild variant="outline">
+                <Link to={`${route}/${id}/handoff`}>Payment approval and handoff</Link>
               </Button>
+              {active && (
+                <>
+                  {edit ? (
+                    <Button
+                      type="button"
+                      disabled={!editChanged || busy}
+                      onClick={() => save.mutate(edit)}
+                    >
+                      {copy.save}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => reopen.mutate(data.manifest.version)}
+                    >
+                      {copy.reopen}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setAskCancel(true)}
+                  >
+                    {copy.cancel}
+                  </Button>
+                </>
+              )}
             </div>
           )
         }
