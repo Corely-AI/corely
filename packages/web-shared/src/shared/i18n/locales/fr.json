@@ -1,4 +1,48 @@
 {
+  "financeRegister": {
+    "title": "Registre financier",
+    "claimExports": "Exports comptables des remboursements",
+    "paymentStatus": "État du paiement",
+    "allStatuses": "Tous les états",
+    "dateField": "Champ de la période",
+    "received": "Reçu",
+    "invoiceDate": "Date du document",
+    "due": "Date d’échéance",
+    "order": "Ordre de réception",
+    "newest": "Les plus récents d’abord",
+    "oldest": "Les plus anciens d’abord",
+    "empty": "Aucun élément sur cette page",
+    "record": "Élément",
+    "amount": "Montant",
+    "outstanding": "Reste à payer",
+    "details": "Détails",
+    "category": "Catégorie",
+    "description": "Description",
+    "reference": "Référence du document",
+    "review": "Approbation",
+    "paymentMethod": "Mode de paiement",
+    "paymentDate": "Date de paiement",
+    "paymentReference": "Référence du paiement",
+    "submittedBy": "Soumis par",
+    "reviewer": "Responsable de la validation",
+    "nextAction": "Action suivante",
+    "documents": "Voir les documents source",
+    "paymentHistory": "Voir l’historique des paiements",
+    "pageTotals": "Totaux de la page par devise",
+    "restart": "Revenir à la première page",
+    "status": {
+      "OPEN": "À payer",
+      "SETTLED": "Réglé",
+      "NOT_DUE": "Non exigible",
+      "EXCEPTION": "Exception"
+    },
+    "method": {
+      "BANK_TRANSFER": "Virement bancaire",
+      "CARD": "Carte",
+      "CASH": "Espèces",
+      "OTHER": "Autre"
+    }
+  },
   "financeInbox": {
     "title": "Boîte de réception financière",
     "back": "Retour à la boîte de réception financière",

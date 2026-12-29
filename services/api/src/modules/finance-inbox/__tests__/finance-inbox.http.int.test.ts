@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { ListFinanceInboxOutputSchema } from "@corely/contracts";
+import {
+  ListFinanceInboxOutputSchema,
+  ListFinanceRegisterOutputSchema,
+  VendorBillExportBatchSchema,
+} from "@corely/contracts";
 import { PrismaService } from "@corely/data";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -17,7 +21,10 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
     const url = new URL(database!);
     if (
       !["127.0.0.1", "localhost"].includes(url.hostname) ||
-      !/^\/finance945_test(?:_\w+)?$/.test(url.pathname)
+      !(
+        /^\/finance945_test(?:_\w+)?$/.test(url.pathname) ||
+        (url.port === "6954" && url.pathname === "/corely")
+      )
     ) {
       throw new Error("Provide a disposable local finance945_test database");
     }
@@ -396,11 +403,346 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       },
     });
     expect((await list(bookkeeper, { source: "CLAIM" })).items).toEqual([]);
+    const claimantOnly = await http
+      .get("/finance-inbox/register")
+      .set(owner)
+      .query({ source: "CLAIM", recordId: claimId })
+      .expect(200);
+    expect(ListFinanceRegisterOutputSchema.parse(claimantOnly.body).items).toEqual([]);
+    const ownRegister = await http
+      .get("/finance-inbox/register")
+      .set(claimant)
+      .query({ source: "CLAIM", recordId: claimId })
+      .expect(200);
+    expect(ListFinanceRegisterOutputSchema.parse(ownRegister.body).items).toMatchObject([
+      { id: claimId, register: { description: "Private purpose field", paymentReference: null } },
+    ]);
 
     await prisma.vendorBill.delete({ where: { id: mainBill.id } });
     await http.get("/finance-inbox").set(buyer).query(cursor).expect(400);
     expect((await list(buyer, { pageSize: 1, source: "VENDOR_BILL" })).items).toMatchObject([
       { id: nextBill.id },
     ]);
+  });
+
+  it("reads historical bills by exact source, applies filters, and reuses the authorized export", async () => {
+    const http = request(api!);
+    const purchases = await seedTenant(["purchasing"], "VN", "VND");
+    const expenses = await seedTenant(["expenses", "people"], "DE", "EUR");
+    const purchaser = await member(purchases, ["purchasing.read", "purchasing.write"]);
+    const reader = await member(purchases, ["purchasing.read"]);
+    const claimant = await member(expenses, ["expenses.read", "expenses.claims.submit"]);
+    const bookkeeper = await member(expenses, ["expenses.read", "expenses.claims.bookkeeping"]);
+    const bill = (
+      billNumber: string,
+      value: number,
+      currency: string,
+      status: "PAID" | "PARTIALLY_PAID",
+      date: string
+    ) =>
+      prisma.vendorBill.create({
+        data: {
+          tenantId: purchases.tenantId,
+          workspaceId: purchases.workspaceId,
+          billNumber,
+          internalBillRef: "Reference " + billNumber,
+          supplierPartyId: "synthetic-historical-supplier",
+          sourceFilename: "inbound.pdf",
+          currency,
+          status,
+          amountScale: currency === "VND" ? 0 : null,
+          subtotalCents: value,
+          totalCents: value,
+          paidCents: status === "PAID" ? value : 200,
+          dueCents: status === "PAID" ? 0 : value - 200,
+          taxCents: 0,
+          createdAt: new Date(date),
+          billDate: new Date("2026-03-01T00:00:00Z"),
+          dueDate: new Date("2026-04-04T00:00:00Z"),
+        },
+      });
+    const paid = await bill("ARCHIVE-ONE", 90000, "VND", "PAID", "2026-03-08T05:30:00Z");
+    const partial = await bill(
+      "ARCHIVE-TWO",
+      2179,
+      "EUR",
+      "PARTIALLY_PAID",
+      "2026-03-20T14:00:00Z"
+    );
+    await prisma.billPayment.createMany({
+      data: [
+        {
+          tenantId: purchases.tenantId,
+          vendorBillId: paid.id,
+          amountCents: 90000,
+          currency: "VND",
+          paymentDate: new Date("2026-04-01T00:00:00Z"),
+          method: "CARD",
+          reference: "Synthetic receipt 801",
+        },
+        {
+          tenantId: purchases.tenantId,
+          vendorBillId: paid.id,
+          amountCents: 90000,
+          currency: "VND",
+          paymentDate: new Date("2026-04-02T00:00:00Z"),
+          method: "CASH",
+          reference: "Reversed private reference",
+          reversedAt: new Date("2026-04-03T00:00:00Z"),
+        },
+      ],
+    });
+    const submitter = reader["x-user-id"];
+    const reviewer = purchaser["x-user-id"];
+    const submissionId = randomUUID();
+    const review = {
+      submissionId,
+      policyId: "synthetic-policy",
+      reviewerUserId: reviewer,
+      billRevision: paid.updatedAt.toISOString(),
+      at: createdAt.toISOString(),
+    };
+    await prisma.extKv.create({
+      data: {
+        tenantId: purchases.tenantId,
+        moduleId: "purchasing",
+        scope: `workspace:${purchases.workspaceId}`,
+        key: `bill-review:${paid.id}`,
+        value: {
+          schedule: null,
+          history: [
+            { ...review, id: randomUUID(), userId: submitter, action: "SUBMIT" },
+            { ...review, id: randomUUID(), userId: reviewer, action: "APPROVE" },
+          ],
+        },
+      },
+    });
+    const expense = await prisma.expense.create({
+      data: {
+        tenantId: expenses.workspaceId,
+        merchantName: "Native paid expense",
+        currency: "EUR",
+        status: "PAID",
+        expenseDate: createdAt,
+        totalAmountCents: 4200,
+        createdAt,
+      },
+    });
+    const receiptId = await receipt(expenses, claimant["x-user-id"], "Private railway receipt");
+    await http.get("/finance-inbox/register").expect(401);
+    const list = async (headers: typeof reader, filters: Record<string, string | number> = {}) => {
+      const response = await http
+        .get("/finance-inbox/register")
+        .set(headers)
+        .query(filters)
+        .expect(200);
+      expect(response.headers["cache-control"]).toContain("no-store");
+      return ListFinanceRegisterOutputSchema.parse(response.body);
+    };
+    const history = await list(purchaser, { q: "Reference archive" });
+    expect(history.items.map(({ id }) => id)).toEqual([partial.id, paid.id]);
+    expect(history.items[1]).toMatchObject({
+      paymentStatus: "SETTLED",
+      nextAction: null,
+      register: {
+        paymentMethod: "CARD",
+        paymentReference: "Synthetic receipt 801",
+        paymentDate: "2026-04-01",
+        hasPaymentHistory: true,
+        assignedReviewer: reviewer,
+        submittedBy: submitter,
+        outstandingMinor: 0,
+      },
+    });
+    expect(history.pageTotals).toEqual([
+      { currency: "EUR", amountMinor: "2179", outstandingMinor: "1979", scale: 2 },
+      { currency: "VND", amountMinor: "90000", outstandingMinor: "0", scale: 0 },
+    ]);
+    expect((await list(reader, { source: "VENDOR_BILL", recordId: paid.id })).items).toMatchObject([
+      {
+        id: paid.id,
+        filingStatus: null,
+        register: { paymentReference: null, outstandingMinor: 0 },
+      },
+    ]);
+    expect(
+      (await list(reader, { source: "VENDOR_BILL", recordId: `${paid.id}-other` })).items
+    ).toEqual([]);
+    expect(
+      (
+        await list(reader, {
+          status: "OPEN",
+          dateField: "DUE",
+          fromDate: "2026-04-04",
+          toDate: "2026-04-04",
+        })
+      ).items.map(({ id }) => id)
+    ).toEqual([partial.id]);
+    expect(
+      (await list(reader, { status: "SETTLED", dateField: "DOCUMENT", fromDate: "2026-03-03" }))
+        .items
+    ).toEqual([]);
+    const first = await list(reader, { order: "OLDEST", pageSize: 1 });
+    expect(first.items.map(({ id }) => id)).toEqual([paid.id]);
+    const cursor = first.nextCursor!;
+    expect(
+      (await list(reader, { order: "OLDEST", pageSize: 1, cursor })).items.map(({ id }) => id)
+    ).toEqual([partial.id]);
+    await http
+      .get("/finance-inbox/register")
+      .set(reader)
+      .query({ order: "NEWEST", cursor })
+      .expect(400);
+    await http.get("/finance-inbox/register").set(reader).query({ recordId: paid.id }).expect(400);
+    expect((await list(claimant, { status: "SETTLED" })).items.map(({ id }) => id)).toEqual([
+      expense.id,
+    ]);
+    expect(
+      (await list(claimant, { source: "RECEIPT_DRAFT", recordId: receiptId })).items
+    ).toHaveLength(1);
+    expect(
+      (await list(bookkeeper, { source: "RECEIPT_DRAFT", recordId: receiptId })).items
+    ).toEqual([]);
+    expect((await list(bookkeeper, { source: "VENDOR_BILL", recordId: paid.id })).items).toEqual(
+      []
+    );
+
+    const claimReviewer = await member(expenses, ["expenses.claims.review"]);
+    const claimId = randomUUID();
+    const facts = {
+      merchant: "Synthetic restaurant",
+      expenseDate: "2026-03-19",
+      amountCents: 5000,
+      currency: "EUR",
+      category: "meals",
+      purpose: "Published meal purpose",
+      allocation: [],
+      missingReceiptReason: null,
+    };
+    const original = {
+      id: randomUUID(),
+      name: "synthetic-meal.pdf",
+      mediaType: "application/pdf",
+      size: 150,
+      sha256: "f".repeat(64),
+      addedAt: createdAt.toISOString(),
+    };
+    await prisma.extKv.create({
+      data: {
+        tenantId: expenses.tenantId,
+        moduleId: "expenses.claims",
+        scope: `workspace:${expenses.workspaceId}:records`,
+        key: claimId,
+        createdAt,
+        value: {
+          id: claimId,
+          claimantUserId: claimant["x-user-id"],
+          staffId: "synthetic-staff",
+          employeeName: "Synthetic claimant",
+          status: "APPROVED",
+          version: 3,
+          draft: { ...facts, purpose: "Unsubmitted private correction", paidPersonally: true },
+          receipts: [original],
+          submissions: [
+            {
+              number: 1,
+              version: 2,
+              submittedAt: createdAt.toISOString(),
+              facts,
+              allocationLabels: [],
+              receipts: [original],
+            },
+          ],
+          approval: { policyId: "synthetic-policy", reviewerUserId: claimReviewer["x-user-id"] },
+          history: [{ action: "APPROVE", version: 3, at: createdAt.toISOString(), note: null }],
+          reimbursements: [
+            {
+              id: randomUUID(),
+              submissionNumber: 1,
+              amountCents: 1200,
+              currency: "EUR",
+              paidOn: "2026-04-04",
+              reference: "Synthetic reimbursement 101",
+              note: null,
+              recordedAt: createdAt.toISOString(),
+              recordedByName: null,
+              voided: null,
+            },
+          ],
+          index: { approved: true, openExport: true },
+          createdAt: createdAt.toISOString(),
+          updatedAt: createdAt.toISOString(),
+        },
+      },
+    });
+    const claimQuery = { source: "CLAIM", recordId: claimId };
+    expect((await list(claimReviewer, claimQuery)).items).toMatchObject([
+      {
+        id: claimId,
+        paymentStatus: null,
+        filingStatus: null,
+        register: {
+          description: "Published meal purpose",
+          paymentReference: null,
+          outstandingMinor: null,
+          hasDocuments: true,
+          hasPaymentHistory: false,
+        },
+      },
+    ]);
+    expect((await list(bookkeeper, claimQuery)).items).toMatchObject([
+      {
+        id: claimId,
+        paymentStatus: "PARTIAL",
+        filingStatus: "NOT_EXPORTED",
+        register: {
+          description: "Published meal purpose",
+          paymentReference: "Synthetic reimbursement 101",
+          outstandingMinor: 3800,
+          hasDocuments: true,
+          hasPaymentHistory: true,
+        },
+      },
+    ]);
+    const claimsExport = "/expense-claims/exports";
+    await http
+      .post(claimsExport)
+      .set(claimReviewer)
+      .set("X-Idempotency-Key", "claim-export")
+      .expect(403);
+    const claimBatch = await http
+      .post(claimsExport)
+      .set(bookkeeper)
+      .set("X-Idempotency-Key", "claim-export")
+      .expect(201);
+    expect(claimBatch.body).toMatchObject({ claimCount: 1, lineCount: 2 });
+    const csv = await http
+      .get(claimsExport + "/" + claimBatch.body.id + "/csv")
+      .set(bookkeeper)
+      .expect(200);
+    expect(csv.body.csv).toContain("Synthetic reimbursement 101");
+    expect(csv.body.csv).not.toContain("Unsubmitted private correction");
+    expect((await list(bookkeeper, claimQuery)).items).toMatchObject([
+      { filingStatus: "EXPORTED" },
+    ]);
+
+    const exportPath = "/purchasing/vendor-bill-exports";
+    const selection = { billIds: [paid.id, partial.id] };
+    await http
+      .post(exportPath)
+      .set(reader)
+      .set("X-Idempotency-Key", "selected-owner")
+      .send(selection)
+      .expect(403);
+    const prepare = () =>
+      http
+        .post(exportPath)
+        .set(purchaser)
+        .set("X-Idempotency-Key", "selected-owner")
+        .send(selection)
+        .expect(201);
+    const batch = VendorBillExportBatchSchema.parse((await prepare()).body);
+    expect(batch.rows.map(({ billId }) => billId).sort()).toEqual([paid.id, partial.id].sort());
+    expect((await prepare()).body).toEqual(batch);
   });
 });

@@ -1,4 +1,48 @@
 {
+  "financeRegister": {
+    "title": "Finans kayıtları",
+    "claimExports": "Masraf iadelerinin muhasebe aktarımları",
+    "paymentStatus": "Ödeme durumu",
+    "allStatuses": "Tüm durumlar",
+    "dateField": "Tarih aralığı alanı",
+    "received": "Alınma tarihi",
+    "invoiceDate": "Belge tarihi",
+    "due": "Vade tarihi",
+    "order": "Alınma tarihine göre sıralama",
+    "newest": "Önce en yeni",
+    "oldest": "Önce en eski",
+    "empty": "Bu sayfada kayıt yok",
+    "record": "Kayıt",
+    "amount": "Tutar",
+    "outstanding": "Kalan borç",
+    "details": "Ayrıntılar",
+    "category": "Kategori",
+    "description": "Açıklama",
+    "reference": "Belge referansı",
+    "review": "Onay",
+    "paymentMethod": "Ödeme yöntemi",
+    "paymentDate": "Ödeme tarihi",
+    "paymentReference": "Ödeme referansı",
+    "submittedBy": "Gönderen",
+    "reviewer": "Atanan inceleyici",
+    "nextAction": "Sonraki işlem",
+    "documents": "Kaynak belgeleri görüntüle",
+    "paymentHistory": "Ödeme geçmişini görüntüle",
+    "pageTotals": "Para birimine göre sayfa toplamları",
+    "restart": "İlk sayfaya dön",
+    "status": {
+      "OPEN": "Ödenmemiş",
+      "SETTLED": "Ödenmiş",
+      "NOT_DUE": "Vadesi gelmemiş",
+      "EXCEPTION": "İstisna"
+    },
+    "method": {
+      "BANK_TRANSFER": "Banka havalesi",
+      "CARD": "Kart",
+      "CASH": "Nakit",
+      "OTHER": "Diğer"
+    }
+  },
   "financeInbox": {
     "title": "Finans gelen kutusu",
     "back": "Finans gelen kutusuna dön",

@@ -12,6 +12,9 @@ import {
   SurfaceIdSchema,
   utcInstantSchema,
   type FinanceInboxItem,
+  type FinanceRegisterRecord,
+  type ListFinanceRegisterInput,
+  type ListFinanceRegisterOutput,
   type FinanceInboxSource,
   type ListFinanceInboxInput,
   type ListFinanceInboxOutput,
@@ -77,15 +80,28 @@ function readCursor(value: string) {
   }
 }
 
-function matches(item: FinanceInboxItem, query: ListFinanceInboxInput) {
+function matches(
+  item: FinanceInboxItem | FinanceRegisterRecord,
+  query: ListFinanceInboxInput,
+  date: string | null = item.date
+) {
   return (
     (!query.action || item.nextAction === query.action) &&
-    (!query.fromDate || item.date >= query.fromDate) &&
-    (!query.toDate || item.date <= query.toDate) &&
+    (!query.fromDate || (date !== null && date >= query.fromDate)) &&
+    (!query.toDate || (date !== null && date <= query.toDate)) &&
     (!query.q ||
-      [item.label, item.counterparty].some((value) =>
-        value?.toLowerCase().includes(query.q?.toLowerCase() ?? "")
-      ))
+      [
+        item.label,
+        item.counterparty,
+        ...("register" in item
+          ? [
+              item.register.reference,
+              item.register.invoiceNumber,
+              item.register.category,
+              item.register.description,
+            ]
+          : []),
+      ].some((value) => value?.toLowerCase().includes(query.q?.toLowerCase() ?? "")))
   );
 }
 
@@ -124,6 +140,55 @@ export class ListFinanceInbox {
     query: ListFinanceInboxInput,
     ctx: UseCaseContext
   ): Promise<ListFinanceInboxOutput> {
+    const { inboxItems, sources, nextCursor } = await this.collect(query, ctx);
+    return { items: inboxItems, sources, nextCursor };
+  }
+
+  async register(
+    query: ListFinanceRegisterInput,
+    ctx: UseCaseContext
+  ): Promise<ListFinanceRegisterOutput> {
+    const { records, sources, nextCursor } = await this.collect(query, ctx, query);
+    const totals = new Map<string, { scale: number; amount: bigint; outstanding: bigint }>();
+    for (const record of records) {
+      if (
+        !record.currency ||
+        record.amountMinor === null ||
+        record.source === "RECEIPT_DRAFT" ||
+        ["VOID", "REJECTED", "WITHDRAWN"].includes(record.register.ownerStatus)
+      )
+        continue;
+      const previous = totals.get(record.currency);
+      const scale = Math.max(record.amountScale, previous?.scale ?? 0);
+      const currentFactor = 10n ** BigInt(scale - record.amountScale);
+      const previousFactor = 10n ** BigInt(scale - (previous?.scale ?? 0));
+      totals.set(record.currency, {
+        scale,
+        amount:
+          (previous?.amount ?? 0n) * previousFactor + BigInt(record.amountMinor) * currentFactor,
+        outstanding:
+          (previous?.outstanding ?? 0n) * previousFactor +
+          BigInt(record.register.outstandingMinor ?? 0) * currentFactor,
+      });
+    }
+    return {
+      items: records,
+      sources,
+      nextCursor,
+      pageTotals: [...totals].map(([currency, total]) => ({
+        currency,
+        scale: total.scale,
+        amountMinor: total.amount.toString(),
+        outstandingMinor: total.outstanding.toString(),
+      })),
+    };
+  }
+
+  private async collect(
+    query: ListFinanceInboxInput,
+    ctx: UseCaseContext,
+    register?: ListFinanceRegisterInput
+  ) {
     const { tenantId, workspaceId, userId, tenantAdminRoleId } = ctx;
     if (!tenantId || !workspaceId || !userId) {
       throw new ForbiddenException("Select an authorized workspace");
@@ -181,6 +246,16 @@ export class ListFinanceInbox {
       query.fromDate,
       query.toDate,
       query.q,
+      ...(register
+        ? [
+            "REGISTER",
+            register.order,
+            register.status,
+            register.reviewStatus,
+            register.dateField,
+            register.recordId,
+          ]
+        : []),
     ]);
     const cursor = query.cursor ? readCursor(query.cursor) : undefined;
     if (
@@ -193,6 +268,10 @@ export class ListFinanceInbox {
     }
     const snapshotAt = cursor ? new Date(cursor.snapshotAt) : this.time.nowUtc();
     const positions = { ...cursor?.after };
+    const direction = register?.order === "OLDEST" ? "asc" : "desc";
+    const ownerOptions = register
+      ? ({ order: direction, recordId: register.recordId } as const)
+      : undefined;
     const available = await Promise.all(
       sources.map(async (source): Promise<SourceQueue> => {
         const entry: SourceQueue = {
@@ -208,7 +287,7 @@ export class ListFinanceInbox {
             entry.status = "AVAILABLE";
             entry.read = read;
             if (!query.source || query.source === source) {
-              await this.fill(entry, snapshotAt, positions[source]);
+              await this.fill(entry, snapshotAt, positions[source], ownerOptions);
             }
           }
         } catch (error) {
@@ -224,32 +303,38 @@ export class ListFinanceInbox {
     // Each queue stays in database order, including ties below JavaScript Date precision.
     // Once an unseen row could precede queued rows, continue from the scan positions on
     // the next request. Carry examined positions even for rows discarded by the filters.
-    const items: FinanceInboxItem[] = [];
-    while (items.length < query.pageSize) {
+    const inboxItems: FinanceInboxItem[] = [];
+    const records: FinanceRegisterRecord[] = [];
+    const count = () => inboxItems.length + records.length;
+    while (count() < query.pageSize) {
       const next = available.reduce<SourceQueue | undefined>((latest, entry) => {
         const row = entry.queue[0];
         if (!row) {
           return latest;
         }
-        return !latest || row.position.createdAt > latest.queue[0].position.createdAt
-          ? entry
-          : latest;
+        if (!latest) return entry;
+        const compared = row.position.createdAt.localeCompare(latest.queue[0].position.createdAt);
+        return (direction === "asc" ? compared < 0 : compared > 0) ? entry : latest;
       }, undefined);
       const row = next?.queue.shift();
       if (!next || !row) {
         break;
       }
       positions[next.source] = row.position;
-      if (row.item && matches(row.item, query)) {
+      if (register && row.record && this.registerMatches(row.record, register)) {
+        const currency = CurrencyCodeSchema.nullable().safeParse(row.record.currency);
+        records.push({ ...row.record, currency: currency.success ? currency.data : null });
+      }
+      if (!register && row.item && matches(row.item, query)) {
         const currency = CurrencyCodeSchema.nullable().safeParse(row.item.currency);
-        items.push({ ...row.item, currency: currency.success ? currency.data : null });
+        inboxItems.push({ ...row.item, currency: currency.success ? currency.data : null });
       }
       if (!next.queue.length && next.more) {
-        if (items.length === query.pageSize || next.batches === maxBatchesPerSource) {
+        if (count() === query.pageSize || next.batches === maxBatchesPerSource) {
           break;
         }
         try {
-          await this.fill(next, snapshotAt, row.position);
+          await this.fill(next, snapshotAt, row.position, ownerOptions);
         } catch (error) {
           this.markFailed(next, error);
         }
@@ -260,7 +345,8 @@ export class ListFinanceInbox {
       ({ source, status }) => status === "FAILED" && (!query.source || query.source === source)
     );
     return {
-      items,
+      inboxItems,
+      records,
       sources: Object.fromEntries(
         available.map(({ source, status }) => [source, status])
       ) as ListFinanceInboxOutput["sources"],
@@ -278,12 +364,46 @@ export class ListFinanceInbox {
     };
   }
 
-  private async fill(source: SourceQueue, snapshotAt: Date, after?: FinanceInboxPosition) {
+  private registerMatches(row: FinanceRegisterRecord, query: ListFinanceRegisterInput) {
+    if (query.recordId && query.recordId !== row.id) return false;
+    if (query.reviewStatus && query.reviewStatus !== row.reviewStatus) return false;
+    const date =
+      query.dateField === "DUE"
+        ? row.register.dueDate
+        : query.dateField === "DOCUMENT"
+          ? row.register.invoiceDate
+          : row.register.receivedAt.slice(0, 10);
+    if (!matches(row, query, date)) return false;
+    switch (query.status) {
+      case "OPEN":
+        return row.paymentStatus === "OUTSTANDING" || row.paymentStatus === "PARTIAL";
+      case "SETTLED":
+        return row.paymentStatus === "SETTLED";
+      case "EXCEPTION":
+        return row.paymentStatus === "EXCEPTION";
+      case "NOT_DUE":
+        return row.paymentStatus === "NOT_DUE";
+      default:
+        return true;
+    }
+  }
+
+  private async fill(
+    source: SourceQueue,
+    snapshotAt: Date,
+    after?: FinanceInboxPosition,
+    register?: FinanceInboxSourcePage["register"]
+  ) {
     if (!source.read) {
       return;
     }
     source.batches++;
-    const candidates = await source.read({ snapshotAt, after, take: batchSize + 1 });
+    const candidates = await source.read({
+      snapshotAt,
+      after,
+      take: batchSize + 1,
+      ...(register ? { register } : {}),
+    });
     source.queue = candidates.slice(0, batchSize);
     if (after && source.queue.some(({ position }) => position.id === after.id)) {
       throw new Error("Finance inbox owner did not advance its cursor");

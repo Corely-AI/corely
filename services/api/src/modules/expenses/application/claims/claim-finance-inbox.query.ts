@@ -3,8 +3,11 @@ import { currencyMinorUnitDigits, type FinanceInboxItem } from "@corely/contract
 import type { UseCaseContext } from "@corely/kernel";
 import {
   inboxPosition,
+  registerDetails,
   type FinanceInboxSourcePage,
 } from "../../../../shared/finance-inbox/finance-inbox-source";
+import { reimbursementBalance, wasApproved } from "../../domain/claims/claim-bookkeeping";
+import { isEditable, lastSubmission } from "../../domain/claims/expense-claim";
 import { hasPendingExport } from "../../domain/claims/claim-export";
 import { EXPENSE_CLAIM_PERMISSIONS } from "../../expenses.permissions";
 import type { ClaimFinanceInboxReader } from "../../public/finance-inbox-readers";
@@ -67,10 +70,18 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
           paymentStatus,
           Boolean(summary.exportState && hasPendingExport(claim))
         );
-        if (!steps) {
+        if (!steps && !page.register) {
           return { position, item: null };
         }
-        const [nextAction, responsibleRole, reviewStatus] = steps;
+        const [nextAction, responsibleRole, reviewStatus] = steps ?? [
+          "REVIEW",
+          "FINANCE",
+          claim.status === "APPROVED"
+            ? "APPROVED"
+            : claim.status === "DRAFT"
+              ? "DRAFT"
+              : "CORRECTION_REQUIRED",
+        ];
         const item: FinanceInboxItem = {
           source: "CLAIM",
           id: claim.id,
@@ -87,7 +98,42 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
           paymentStatus,
           filingStatus: summary.exportState,
         };
-        return { position, item };
+        if (!page.register) return { position, item };
+        const submission = lastSubmission(claim);
+        const working = own && (isEditable(claim.status) || claim.status === "WITHDRAWN");
+        const facts = working ? claim.draft : submission?.facts;
+        const latestPayment = summary.reimbursementState
+          ? claim.reimbursements
+              .filter(({ voided }) => !voided)
+              .sort(
+                (left, right) =>
+                  right.paidOn.localeCompare(left.paidOn) ||
+                  right.recordedAt.localeCompare(left.recordedAt)
+              )[0]
+          : undefined;
+        return {
+          position,
+          item: null,
+          record: {
+            ...item,
+            nextAction: steps ? item.nextAction : null,
+            paymentStatus: paymentStatus ?? (wasApproved(claim) ? null : "NOT_DUE"),
+            register: registerDetails(createdAt, claim.status, {
+              category: facts?.category ?? null,
+              description: facts?.purpose || null,
+              invoiceDate: summary.expenseDate ?? null,
+              submittedBy: submission ? claim.employeeName : null,
+              assignedReviewer: claim.approval?.reviewerUserId ?? null,
+              paymentDate: latestPayment?.paidOn ?? null,
+              paymentReference: latestPayment?.reference ?? null,
+              outstandingMinor: summary.reimbursementState
+                ? Math.max(0, reimbursementBalance(claim).outstandingCents)
+                : null,
+              hasDocuments: Boolean((own ? claim.receipts : submission?.receipts)?.length),
+              hasPaymentHistory: Boolean(summary.reimbursementState && claim.reimbursements.length),
+            }),
+          },
+        };
       });
     };
   }

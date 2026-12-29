@@ -48,6 +48,21 @@ export class VendorBillReviewStoreAdapter implements VendorBillReviewStore {
     return { history, schedule };
   }
 
+  async histories(scope: WorkspaceScope, billIds: string[]) {
+    if (!billIds.length) return new Map<string, BillReviewRecord["history"]>();
+    const prefix = "bill-review:";
+    const { tenantId, moduleId, scope: workspaceScope } = key(scope, "");
+    const records = await this.kv.list({
+      tenantId,
+      moduleId,
+      scope: workspaceScope,
+      keys: billIds.map((id) => prefix + id),
+    });
+    return new Map(
+      records.map(({ key, value }) => [key.slice(prefix.length), recordSchema.parse(value).history])
+    );
+  }
+
   async save(
     scope: WorkspaceScope,
     billId: string,

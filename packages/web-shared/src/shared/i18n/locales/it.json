@@ -1,4 +1,48 @@
 {
+  "financeRegister": {
+    "title": "Registro finanziario",
+    "claimExports": "Esportazioni contabili dei rimborsi",
+    "paymentStatus": "Stato del pagamento",
+    "allStatuses": "Tutti gli stati",
+    "dateField": "Campo per l’intervallo di date",
+    "received": "Ricevuto",
+    "invoiceDate": "Data del documento",
+    "due": "Scadenza",
+    "order": "Ordine di ricezione",
+    "newest": "Più recenti prima",
+    "oldest": "Meno recenti prima",
+    "empty": "Nessun record in questa pagina",
+    "record": "Record",
+    "amount": "Importo",
+    "outstanding": "Da pagare",
+    "details": "Dettagli",
+    "category": "Categoria",
+    "description": "Descrizione",
+    "reference": "Riferimento del documento",
+    "review": "Approvazione",
+    "paymentMethod": "Metodo di pagamento",
+    "paymentDate": "Data di pagamento",
+    "paymentReference": "Riferimento del pagamento",
+    "submittedBy": "Inviato da",
+    "reviewer": "Revisore assegnato",
+    "nextAction": "Prossima azione",
+    "documents": "Visualizza documenti originali",
+    "paymentHistory": "Visualizza cronologia dei pagamenti",
+    "pageTotals": "Totali della pagina per valuta",
+    "restart": "Torna alla prima pagina",
+    "status": {
+      "OPEN": "Da pagare",
+      "SETTLED": "Saldato",
+      "NOT_DUE": "Non esigibile",
+      "EXCEPTION": "Eccezione"
+    },
+    "method": {
+      "BANK_TRANSFER": "Bonifico bancario",
+      "CARD": "Carta",
+      "CASH": "Contanti",
+      "OTHER": "Altro"
+    }
+  },
   "financeInbox": {
     "title": "Posta in arrivo finanziaria",
     "back": "Torna alla posta in arrivo finanziaria",

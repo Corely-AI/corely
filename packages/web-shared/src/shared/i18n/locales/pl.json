@@ -1,4 +1,48 @@
 {
+  "financeRegister": {
+    "title": "Rejestr finansowy",
+    "claimExports": "Eksport księgowy zwrotów",
+    "paymentStatus": "Stan płatności",
+    "allStatuses": "Wszystkie stany",
+    "dateField": "Pole zakresu dat",
+    "received": "Otrzymano",
+    "invoiceDate": "Data dokumentu",
+    "due": "Termin płatności",
+    "order": "Kolejność według daty otrzymania",
+    "newest": "Od najnowszych",
+    "oldest": "Od najstarszych",
+    "empty": "Brak pozycji na tej stronie",
+    "record": "Pozycja",
+    "amount": "Kwota",
+    "outstanding": "Pozostało do zapłaty",
+    "details": "Szczegóły",
+    "category": "Kategoria",
+    "description": "Opis",
+    "reference": "Numer referencyjny dokumentu",
+    "review": "Zatwierdzenie",
+    "paymentMethod": "Metoda płatności",
+    "paymentDate": "Data płatności",
+    "paymentReference": "Numer referencyjny płatności",
+    "submittedBy": "Przesłane przez",
+    "reviewer": "Przypisana osoba sprawdzająca",
+    "nextAction": "Następne działanie",
+    "documents": "Wyświetl dokumenty źródłowe",
+    "paymentHistory": "Wyświetl historię płatności",
+    "pageTotals": "Sumy na stronie według walut",
+    "restart": "Wróć do pierwszej strony",
+    "status": {
+      "OPEN": "Do zapłaty",
+      "SETTLED": "Rozliczone",
+      "NOT_DUE": "Niewymagalne",
+      "EXCEPTION": "Wyjątek"
+    },
+    "method": {
+      "BANK_TRANSFER": "Przelew bankowy",
+      "CARD": "Karta",
+      "CASH": "Gotówka",
+      "OTHER": "Inna"
+    }
+  },
   "financeInbox": {
     "title": "Skrzynka finansowa",
     "back": "Wróć do skrzynki finansowej",

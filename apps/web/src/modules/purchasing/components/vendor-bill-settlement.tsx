@@ -1,8 +1,9 @@
 import type { VendorBillDto } from "@corely/contracts";
 import { Badge, Button, Card, CardContent } from "@corely/ui";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { formatVendorBillMoney } from "../vendor-bill-money";
 
 const paymentMethodLabels = {
@@ -28,6 +29,11 @@ export function VendorBillSettlement({
   const paymentCopy = useUiCopy("ui.purchasing-recordbillpaymentpage");
   const journalId = canReadJournal ? bill.postedJournalEntryId : null;
   const payments = bill.payments ?? [];
+  const { hash } = useLocation();
+  const history = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hash === "#payment-history" && payments.length) history.current?.scrollIntoView();
+  }, [hash, payments.length]);
   const locale = t("common.locale");
   const dateFormatter = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
 
@@ -36,7 +42,7 @@ export function VendorBillSettlement({
   }
 
   return (
-    <Card className="order-2 lg:order-none">
+    <Card ref={history} id="payment-history" className="order-2 scroll-mt-24 lg:order-none">
       <CardContent className="space-y-4 p-6">
         <h2 className="text-lg font-semibold">{t("purchasing.vendorBills.settlement")}</h2>
         {journalId && (
