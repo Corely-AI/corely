@@ -10,10 +10,12 @@ Open **Finance inbox** in Purchasing or Expenses to find work you can see in the
 - Source availability reflects the workspace and role. A source outage preserves other results and offers a retry. The inbox has no combined total or cross-currency conversion. Each amount uses the scale stored by its owner.
 - Review, payment, and filing are independent. If the owner has no visible state for an indicator, the inbox leaves it blank. A bill becomes overdue after its due date in the tenant time zone. Claims show the existing accounting export status when the viewer may see it. Supplier bill filing reflects the last archived revision for roles allowed to read Purchasing exports.
 
+Route uploaded or forwarded originals by payer from the inbox. [Finance document routing](./finance-document-routing.md)
+
 ## Read API
 
 `GET /finance-inbox` reads from the active workspace authorized by the current session. It supports `source`, `action`, `fromDate`, `toDate`, `q`, `pageSize` (1–50), and an opaque `cursor`. Dates are calendar dates. Search is case-insensitive over the visible row label and counterparty.
 
 Responses report each source as `AVAILABLE`, `UNAVAILABLE`, or `FAILED`. The continuation is scoped to the active user, tenant, workspace, and filters. The service reauthorizes each request. It reads a bounded number of owner records per page, so a narrow filter can produce a page with no matches and a continuation. Restart from the first page after changing filters or if a source failed. Results are ordered by record creation, newest first, with stable database tie-breakers. Records can leave the queue when acted on in the owning app.
 
-The inbox has no database migration or copies of owner records. Only the two navigation entries and the read endpoint need removal to disable the inbox. Purchasing, Expenses, claims, and original attachments retain their existing entry points.
+The read-only inbox has no database migration or copies of owner records. Purchasing, Expenses, claims, and original attachments retain their own entry points.

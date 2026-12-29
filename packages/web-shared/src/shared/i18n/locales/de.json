@@ -459,6 +459,55 @@
     "applyFilters": "Filter anwenden",
     "noResults": "Keine Einträge gefunden."
   },
+  "financeRouting": {
+    "title": "Finanzbeleg zuordnen",
+    "classify": "Beleg zuordnen",
+    "upload": "Beleg hochladen",
+    "selectFile": "Foto oder Datei auswählen",
+    "uploadFormat": "PDF, PNG oder JPEG bis 2 MB.",
+    "invoiceUploadFormat": "PDF, PNG, JPEG oder unterstützte Rechnungs-XML bis 10 MB.",
+    "loadFailed": "Dieses Original ist im gewählten Arbeitsbereich nicht verfügbar.",
+    "saveFailed": "Die Zahlungsart konnte nicht gespeichert werden.",
+    "whoPaid": "Wer hat bezahlt?",
+    "suggestions": "Belegdetails",
+    "evidence": "Originalbeleg",
+    "getOriginal": "Link zum Original abrufen",
+    "openOriginal": "Original öffnen",
+    "originalFailed": "Das Original konnte nicht geöffnet werden.",
+    "missingFields": "Noch fehlende Angaben",
+    "reload": "Beleg neu laden",
+    "confirm": "Zahlungsart bestätigen und zuordnen",
+    "hold": "Zurückstellen",
+    "openDraft": "Datensatz öffnen",
+    "openCorrection": "Datensatz zur Korrektur öffnen",
+    "fieldsInvalid": "Prüfen Sie die Belegangaben und versuchen Sie es erneut.",
+    "companyFieldsRequired": "Geben Sie Händler, Datum, Betrag und Währung für die Firmentransaktion ein.",
+    "claimCurrencyRequired": "Wählen Sie eine Währung für den Erstattungsantrag.",
+    "selectLater": "In der Lieferantenrechnung auswählen",
+    "savedSupplier": "Aktueller Lieferant",
+    "payer": {
+      "SUPPLIER_UNPAID": "Lieferant muss noch bezahlt werden",
+      "PERSONAL_PAID": "Ich habe privat bezahlt",
+      "COMPANY_PAID": "Firma hat bereits bezahlt",
+      "UNKNOWN": "Unbekannt",
+      "DISPUTED": "Widersprüchliche Belege",
+      "MIXED": "Gemischte Zahlung"
+    },
+    "fields": {
+      "merchant": "Händler oder Lieferant",
+      "expenseDate": "Belegdatum",
+      "amountCents": "Betrag in kleinsten Währungseinheiten",
+      "currency": "Währungscode",
+      "category": "Kategorie",
+      "supplierPartyId": "Lieferant"
+    },
+    "state": {
+      "UNCLASSIFIED": "Die Zahlungsart muss noch bestätigt werden.",
+      "HELD": "Zurückgestellt, bis die Zahlungsbelege geklärt sind.",
+      "ROUTED": "Zahlungsart bestätigt. Im zugeordneten Datensatz fortfahren.",
+      "CORRECTION_REQUIRED": "Dieser Datensatz kann nur im vorhandenen Korrekturablauf geändert werden."
+    }
+  },
   "financeInbox": {
     "title": "Finanzposteingang",
     "back": "Zurück zum Finanzposteingang",

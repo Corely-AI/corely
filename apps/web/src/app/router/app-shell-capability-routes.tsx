@@ -1,6 +1,10 @@
 import React from "react";
 import { Route } from "react-router-dom";
 import { RequirePermission } from "@corely/web-shared/shared/permissions";
+import {
+  FinanceDocumentRoutingPage,
+  FinanceDocumentUploadPage,
+} from "../../modules/finance-inbox/finance-document-routing-page";
 import { FinanceInboxPage } from "../../modules/finance-inbox/finance-inbox-page";
 import { FinanceInboxRecordRoute } from "../../modules/finance-inbox/finance-inbox-links";
 import {
@@ -193,6 +197,22 @@ export const capabilityRoutes = (
       element={
         <RequireCapability capability="purchasing.purchaseOrders">
           <FinanceInboxPage />
+        </RequireCapability>
+      }
+    />
+    <Route
+      path="/purchasing/finance-inbox/documents/new"
+      element={
+        <RequireCapability capability="purchasing.purchaseOrders">
+          <FinanceDocumentUploadPage />
+        </RequireCapability>
+      }
+    />
+    <Route
+      path="/purchasing/finance-inbox/documents/:source/:id"
+      element={
+        <RequireCapability capability="purchasing.purchaseOrders">
+          <FinanceDocumentRoutingPage />
         </RequireCapability>
       }
     />

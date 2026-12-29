@@ -8,7 +8,7 @@ import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-pro
 
 export const financeInboxPaths = ["/purchasing/finance-inbox", "/expenses/finance-inbox"] as const;
 
-export function financeInboxRecordPath({ source, id }: FinanceInboxItem) {
+export function financeInboxRecordPath({ source, id }: Pick<FinanceInboxItem, "source" | "id">) {
   const encoded = encodeURIComponent(id);
   switch (source) {
     case "VENDOR_BILL":

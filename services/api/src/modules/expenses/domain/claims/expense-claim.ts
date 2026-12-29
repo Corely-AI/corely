@@ -27,6 +27,7 @@ export type ExportedClaimLine = {
 };
 
 export interface ExpenseClaimRecord {
+  routedDocument?: boolean;
   id: string;
   claimantUserId: string;
   staffId: string;

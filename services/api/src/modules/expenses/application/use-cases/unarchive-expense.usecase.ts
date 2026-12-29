@@ -1,3 +1,5 @@
+import { ConflictError } from "@corely/kernel";
+import { isFinanceRoutedExpense } from "../../domain/finance-routed-expense";
 import { Injectable } from "@nestjs/common";
 import { ForbiddenError, NotFoundError } from "@corely/domain";
 import type { UseCaseContext } from "@corely/kernel";
@@ -28,6 +30,9 @@ export class UnarchiveExpenseUseCase {
     }
     if (!expense.archivedAt) {
       return;
+    }
+    if (isFinanceRoutedExpense(expense.id)) {
+      throw new ConflictError("Reclassify the source document in the Finance Inbox");
     }
     expense.unarchive();
     await this.repo.update(expense);

@@ -463,6 +463,55 @@
     "applyFilters": "Apply filters",
     "noResults": "No items found."
   },
+  "financeRouting": {
+    "title": "Route finance document",
+    "classify": "Route document",
+    "upload": "Upload document",
+    "selectFile": "Choose a photo or file",
+    "uploadFormat": "PDF, PNG or JPEG up to 2 MB.",
+    "invoiceUploadFormat": "PDF, PNG, JPEG or supported invoice XML up to 10 MB.",
+    "loadFailed": "This original is unavailable in the selected workspace.",
+    "saveFailed": "The payer choice could not be saved.",
+    "whoPaid": "Who paid?",
+    "suggestions": "Document details",
+    "evidence": "Original document",
+    "getOriginal": "Get original link",
+    "openOriginal": "Open original",
+    "originalFailed": "Could not open this original.",
+    "missingFields": "Still missing",
+    "reload": "Reload document",
+    "confirm": "Confirm payer and route",
+    "hold": "Put on hold",
+    "openDraft": "Open owner record",
+    "openCorrection": "Open record to correct",
+    "fieldsInvalid": "Check the document details and try again.",
+    "companyFieldsRequired": "Enter merchant, date, amount and currency for a company-paid expense.",
+    "claimCurrencyRequired": "Choose a currency for the personal claim.",
+    "selectLater": "Choose in the supplier bill",
+    "savedSupplier": "Current supplier",
+    "payer": {
+      "SUPPLIER_UNPAID": "Supplier is still owed",
+      "PERSONAL_PAID": "I paid personally",
+      "COMPANY_PAID": "Company already paid",
+      "UNKNOWN": "Unknown",
+      "DISPUTED": "Disputed evidence",
+      "MIXED": "Mixed payment"
+    },
+    "fields": {
+      "merchant": "Merchant or supplier name",
+      "expenseDate": "Document date",
+      "amountCents": "Amount in minor units",
+      "currency": "Currency code",
+      "category": "Category",
+      "supplierPartyId": "Supplier"
+    },
+    "state": {
+      "UNCLASSIFIED": "Awaiting payer confirmation.",
+      "HELD": "On hold until the payment evidence is resolved.",
+      "ROUTED": "Payer confirmed. Continue in the owner record.",
+      "CORRECTION_REQUIRED": "This record can only be changed through its existing correction workflow."
+    }
+  },
   "financeInbox": {
     "title": "Finance inbox",
     "back": "Back to finance inbox",

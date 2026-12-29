@@ -5,6 +5,7 @@ import {
   type ExpenseReceiptDraftFields,
 } from "@corely/contracts";
 import {
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -26,6 +27,8 @@ import type {
   ReceiptWorkspace,
 } from "./expense-receipt-draft-store";
 import { EMAILED_EXPENSE_PREFIX } from "../domain/emailed-expense";
+
+import type { FinanceRoutingState } from "../../../shared/finance-inbox/finance-document-owner";
 
 const slugPattern = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const personalPattern = /^([a-z0-9-]{1,39})\+([0-9a-f]{24})$/;
@@ -65,6 +68,11 @@ type Deps = {
   workspaceForSlug: (slug: string) => Promise<ReceiptWorkspace | null>;
   canClaim: (scope: ReceiptWorkspace, userId: string) => Promise<boolean>;
   download: (emailId: string, attachmentId: string) => Promise<Buffer | null>;
+  routingState?: (
+    actor: ReceiptActor,
+    id: string,
+    tx: TransactionContext
+  ) => Promise<FinanceRoutingState | null>;
   submit: (actor: ReceiptActor, input: ReceiptSubmission, tx: TransactionContext) => Promise<void>;
 };
 
@@ -139,7 +147,8 @@ export class ExpenseReceiptEmail {
     }
     return this.deps.unitOfWork.withinTransaction(async (tx) => {
       const draft = this.requireVisible(actor, await this.deps.store.lock(actor, id, tx));
-      if (draft.submittedExpenseId || draft.claimantUserId) {
+      const route = await this.deps.routingState?.(actor, id, tx);
+      if (draft.submittedExpenseId || draft.claimantUserId || route?.target) {
         throw new ValidationError("This receipt is already assigned");
       }
       const assigned = { ...draft, claimantUserId: userId };
@@ -168,6 +177,9 @@ export class ExpenseReceiptEmail {
           return draft;
         }
         throw new ValidationError("This expense has already been submitted");
+      }
+      if (await this.deps.routingState?.(actor, id, tx)) {
+        throw new ConflictError("Continue with this document in the Finance Inbox");
       }
       const next = { ...draft, ...fields };
       if (submit) {

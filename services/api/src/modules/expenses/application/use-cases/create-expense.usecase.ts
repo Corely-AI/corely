@@ -225,6 +225,21 @@ export class CreateExpenseUseCase {
     return this.createScopedDraft(input, ctx, tx, "email-receipt");
   }
 
+  async createFromFinanceDocument(
+    input: {
+      id: string;
+      merchant: string;
+      issuedAt: Date;
+      amountCents: number;
+      currency: string;
+      category?: string;
+    },
+    ctx: { tenantId: string; workspaceId: string; userId: string },
+    tx: TransactionContext
+  ) {
+    return this.createScopedDraft(input, ctx, tx, "finance-document");
+  }
+
   private async createScopedDraft(
     input: {
       id: string;
@@ -236,7 +251,7 @@ export class CreateExpenseUseCase {
     },
     ctx: { tenantId: string; workspaceId: string; userId: string },
     tx: TransactionContext,
-    source: "email-receipt" | "mcp"
+    source: "email-receipt" | "mcp" | "finance-document"
   ) {
     const definitions = await this.customFieldDefinitions.listActiveByEntityType(
       ctx.workspaceId,
@@ -274,7 +289,7 @@ export class CreateExpenseUseCase {
     expense: Expense,
     tenantId: string,
     tx?: TransactionContext,
-    scope?: { workspaceId: string; source: "email-receipt" | "mcp" }
+    scope?: { workspaceId: string; source: "email-receipt" | "mcp" | "finance-document" }
   ) {
     const txArgs: [] | [TransactionContext] = tx ? [tx] : [];
     await this.expenseRepo.create(expense, ...txArgs);

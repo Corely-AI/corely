@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaExtKvAdapter, PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaExtKvAdapter, PrismaService } from "@corely/data";
 import {
   ExpenseClaimDraftSchema,
   ExpenseClaimEventSchema,
@@ -55,6 +55,7 @@ const exportedLineSchema = z.object({
   reversesLineId: z.string().nullable(),
 });
 const recordSchema = z.object({
+  routedDocument: z.boolean().optional(),
   id: z.string().uuid(),
   claimantUserId: z.string(),
   staffId: z.string(),
@@ -118,14 +119,20 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
   }
 
   transaction<T>(scope: ClaimScope, work: (tx: TransactionContext) => Promise<T>) {
-    const lock = JSON.stringify([moduleId, scope.tenantId, scope.workspaceId]);
     return this.prisma.$transaction(
       async (client) => {
-        await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
-        return work(client as unknown as TransactionContext);
+        const tx = client as unknown as TransactionContext;
+        await this.lock(scope, tx);
+        return work(tx);
       },
       { timeout: 15000 }
     );
+  }
+
+  async lock(scope: ClaimScope, tx: TransactionContext) {
+    const lock = JSON.stringify([moduleId, scope.tenantId, scope.workspaceId]);
+    await getPrismaClient(this.prisma, tx)
+      .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
   }
 
   async get(scope: ClaimScope, id: string, tx?: TransactionContext) {

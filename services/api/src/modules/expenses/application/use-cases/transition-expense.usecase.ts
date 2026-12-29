@@ -10,6 +10,7 @@ import type { OutboxPort, UseCaseContext, TransactionContext } from "@corely/ker
 import type { ExpenseRepositoryPort } from "../ports/expense-repository.port";
 import type { AuditPort } from "../../../../shared/ports/audit.port";
 import { assertCan } from "../../../../shared/policies/assert-can";
+import { isFinanceRoutedExpense } from "../../domain/finance-routed-expense";
 import { isEmailedExpense } from "../../domain/emailed-expense";
 import type { Expense, ExpenseStatus } from "../../domain/expense.entity";
 
@@ -94,7 +95,7 @@ export class TransitionExpenseUseCase {
       }
     }
 
-    if (isEmailedExpense(expense.id)) {
+    if (isEmailedExpense(expense.id) || isFinanceRoutedExpense(expense.id)) {
       const next: Record<ExpenseStatus, readonly ExpenseStatus[]> = {
         DRAFT: ["SUBMITTED"],
         SUBMITTED: ["APPROVED", "REJECTED"],

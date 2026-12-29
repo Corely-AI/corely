@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Inbox } from "lucide-react";
+import { ArrowRight, Inbox, Upload } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { HttpError } from "@corely/api-client";
@@ -23,6 +23,7 @@ import {
 import { apiClient } from "@corely/web-shared/lib/api-client";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { CrudListPageLayout } from "@corely/web-shared/shared/crud";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { formatMinorUnitMoney } from "@corely/web-shared/shared/lib/formatters";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { financeInboxRecordPath, type FinanceInboxLocationState } from "./finance-inbox-links";
@@ -84,6 +85,11 @@ export function FinanceInboxPage() {
   const userId = user?.userId;
   const location = useLocation();
   const [params, setParams] = useSearchParams();
+  const { data: effective } = useEffectivePermissions();
+  const canUpload = hasPermission(
+    effective?.permissions,
+    location.pathname.startsWith("/purchasing/") ? "purchasing.write" : "expenses.write"
+  );
   const history = (location.state as FinanceInboxLocationState | null)?.pagination;
   const cursors =
     history?.workspaceId === activeWorkspaceId && history.userId === userId ? history.cursors : [];
@@ -150,26 +156,48 @@ export function FinanceInboxPage() {
     setParams(updated);
   };
   const clear = () => setParams(new URLSearchParams());
-  const open = (row: FinanceInboxItem) => (
-    <Button asChild size="sm" variant="outline">
-      <Link
-        to={financeInboxRecordPath(row)}
-        aria-label={t("financeInbox.openRecord", {
-          record: row.label || row.counterparty || t(`financeInbox.source.${row.source}`),
-        })}
-        state={{
-          financeInbox: {
-            workspaceId: activeWorkspaceId,
-            pathname: location.pathname,
-            search: location.search,
-            pagination: history,
-          },
-        }}
-      >
-        {t("financeInbox.open")} <ArrowRight aria-hidden="true" className="size-4" />
-      </Link>
-    </Button>
-  );
+  const open = (row: FinanceInboxItem) => {
+    const state = {
+      financeInbox: {
+        workspaceId: activeWorkspaceId,
+        pathname: location.pathname,
+        search: location.search,
+        pagination: history,
+      },
+    };
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Button asChild size="sm" variant="outline">
+          <Link
+            to={financeInboxRecordPath(row)}
+            aria-label={t("financeInbox.openRecord", {
+              record: row.label || row.counterparty || t("financeInbox.source." + row.source),
+            })}
+            state={state}
+          >
+            {t("financeInbox.open")} <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        </Button>
+        {(row.source === "RECEIPT_DRAFT" || row.canRouteDocument) && (
+          <Button asChild size="sm" variant="ghost">
+            <Link
+              to={
+                location.pathname +
+                "/documents/" +
+                row.source +
+                "/" +
+                encodeURIComponent(row.id) +
+                (row.source === "RECEIPT_DRAFT" ? "" : "?target")
+              }
+              state={state}
+            >
+              {t("financeRouting.classify")}
+            </Link>
+          </Button>
+        )}
+      </div>
+    );
+  };
   const locale = t("common.locale");
   const date = (row: FinanceInboxItem) =>
     new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
@@ -183,6 +211,16 @@ export function FinanceInboxPage() {
   return (
     <CrudListPageLayout
       title={t("financeInbox.title")}
+      primaryAction={
+        canUpload && (
+          <Button asChild>
+            <Link to={location.pathname + "/documents/new"}>
+              <Upload aria-hidden="true" className="size-4" />
+              {t("financeRouting.upload")}
+            </Link>
+          </Button>
+        )
+      }
       filters={
         <form
           key={location.search}

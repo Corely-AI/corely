@@ -459,6 +459,55 @@
     "applyFilters": "Áp dụng bộ lọc",
     "noResults": "Không tìm thấy mục nào."
   },
+  "financeRouting": {
+    "title": "Phân loại chứng từ tài chính",
+    "classify": "Phân loại chứng từ",
+    "upload": "Tải chứng từ lên",
+    "selectFile": "Chọn ảnh hoặc tệp",
+    "uploadFormat": "PDF, PNG hoặc JPEG tối đa 2 MB.",
+    "invoiceUploadFormat": "PDF, PNG, JPEG hoặc XML hóa đơn được hỗ trợ tối đa 10 MB.",
+    "loadFailed": "Bản gốc không có trong không gian làm việc đã chọn.",
+    "saveFailed": "Không thể lưu lựa chọn người thanh toán.",
+    "whoPaid": "Ai đã thanh toán?",
+    "suggestions": "Chi tiết chứng từ",
+    "evidence": "Chứng từ gốc",
+    "getOriginal": "Lấy liên kết bản gốc",
+    "openOriginal": "Mở bản gốc",
+    "originalFailed": "Không thể mở bản gốc.",
+    "missingFields": "Thông tin còn thiếu",
+    "reload": "Tải lại chứng từ",
+    "confirm": "Xác nhận và phân loại",
+    "hold": "Tạm giữ",
+    "openDraft": "Mở hồ sơ liên quan",
+    "openCorrection": "Mở hồ sơ để chỉnh sửa",
+    "fieldsInvalid": "Kiểm tra thông tin chứng từ và thử lại.",
+    "companyFieldsRequired": "Nhập người bán, ngày, số tiền và đơn vị tiền tệ cho khoản công ty đã trả.",
+    "claimCurrencyRequired": "Chọn đơn vị tiền tệ cho yêu cầu hoàn tiền.",
+    "selectLater": "Chọn trong hóa đơn nhà cung cấp",
+    "savedSupplier": "Nhà cung cấp hiện tại",
+    "payer": {
+      "SUPPLIER_UNPAID": "Chưa thanh toán cho nhà cung cấp",
+      "PERSONAL_PAID": "Tôi đã tự thanh toán",
+      "COMPANY_PAID": "Công ty đã thanh toán",
+      "UNKNOWN": "Chưa rõ",
+      "DISPUTED": "Chứng từ đang tranh chấp",
+      "MIXED": "Thanh toán kết hợp"
+    },
+    "fields": {
+      "merchant": "Người bán hoặc nhà cung cấp",
+      "expenseDate": "Ngày chứng từ",
+      "amountCents": "Số tiền theo đơn vị nhỏ nhất",
+      "currency": "Mã tiền tệ",
+      "category": "Danh mục",
+      "supplierPartyId": "Nhà cung cấp"
+    },
+    "state": {
+      "UNCLASSIFIED": "Chờ xác nhận người thanh toán.",
+      "HELD": "Tạm giữ cho đến khi xác minh chứng từ thanh toán.",
+      "ROUTED": "Đã xác nhận người thanh toán. Tiếp tục trong hồ sơ liên quan.",
+      "CORRECTION_REQUIRED": "Chỉ có thể thay đổi hồ sơ này qua quy trình chỉnh sửa hiện có."
+    }
+  },
   "financeInbox": {
     "title": "Hộp thư tài chính",
     "back": "Quay lại hộp thư tài chính",

@@ -14,9 +14,14 @@ import { ExpenseReceiptEmailModule } from "../expenses/expense-receipt-email.mod
 import { ListFinanceInbox } from "./application/list-finance-inbox";
 import { FinanceInboxController } from "./http/finance-inbox.controller";
 
+import { DocumentsModule } from "../documents";
+import { RouteFinanceDocument } from "./application/route-finance-document";
+import { FinanceDocumentRoutingController } from "./http/finance-document-routing.controller";
+
 @Module({
   imports: [
     DataModule,
+    DocumentsModule,
     KernelModule,
     IdentityModule,
     PlatformModule,
@@ -26,9 +31,10 @@ import { FinanceInboxController } from "./http/finance-inbox.controller";
     ExpenseClaimsModule,
     ExpenseReceiptEmailModule,
   ],
-  controllers: [FinanceInboxController],
+  controllers: [FinanceInboxController, FinanceDocumentRoutingController],
   providers: [
     ListFinanceInbox,
+    RouteFinanceDocument,
     PrismaTenantTimeZoneAdapter,
     {
       provide: TimeService,

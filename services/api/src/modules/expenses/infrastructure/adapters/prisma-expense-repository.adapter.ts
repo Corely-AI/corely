@@ -3,7 +3,7 @@ import {
   type FinanceInboxCandidate,
   type FinanceInboxSourcePage,
 } from "../../../../shared/finance-inbox/finance-inbox-source";
-import { Injectable } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import type { TransactionContext } from "@corely/kernel";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { Prisma } from "@prisma/client";
@@ -14,6 +14,7 @@ import {
   type ExpenseRepositoryPort,
 } from "../../application/ports/expense-repository.port";
 import { EMAILED_EXPENSE_PREFIX } from "../../domain/emailed-expense";
+import { isFinanceRoutedExpense } from "../../domain/finance-routed-expense";
 import { Expense } from "../../domain/expense.entity";
 
 @Injectable()
@@ -48,26 +49,42 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
 
   async update(expense: Expense, tx?: TransactionContext): Promise<void> {
     const client = getPrismaClient(this.prisma, tx as any);
-    await client.expense.update({
-      where: { id: expense.id, tenantId: expense.tenantId },
-      data: {
-        status: expense.status,
-        merchantName: expense.merchant,
-        expenseDate: expense.issuedAt,
-        totalAmountCents: expense.totalCents,
-        taxAmountCents: expense.taxAmountCents ?? undefined,
-        currency: expense.currency,
-        category: expense.category ?? undefined,
-        archivedAt: expense.archivedAt ?? undefined,
-        archivedByUserId: expense.archivedByUserId ?? undefined,
-        custom: expense.custom as any,
-        deductiblePercent: expense.deductiblePercent ?? null,
-        deductibleAmountCents: expense.deductibleAmountCents ?? null,
-        nonDeductibleAmountCents: expense.nonDeductibleAmountCents ?? null,
-        deductibilityRuleKind: expense.deductibilityRuleKind ?? null,
-        deductibilityMeta: (expense.deductibilityMeta as any) ?? null,
-      } as any,
-    });
+    const routed = isFinanceRoutedExpense(expense.id);
+    await client.expense
+      .update({
+        where: {
+          id: expense.id,
+          tenantId: expense.tenantId,
+          ...(routed ? { status: expense.loadedStatus, archivedAt: expense.loadedArchivedAt } : {}),
+        },
+        data: {
+          status: expense.status,
+          merchantName: expense.merchant,
+          expenseDate: expense.issuedAt,
+          totalAmountCents: expense.totalCents,
+          taxAmountCents: expense.taxAmountCents ?? undefined,
+          currency: expense.currency,
+          category: expense.category ?? undefined,
+          archivedAt: expense.archivedAt ?? undefined,
+          archivedByUserId: expense.archivedByUserId ?? undefined,
+          custom: expense.custom as any,
+          deductiblePercent: expense.deductiblePercent ?? null,
+          deductibleAmountCents: expense.deductibleAmountCents ?? null,
+          nonDeductibleAmountCents: expense.nonDeductibleAmountCents ?? null,
+          deductibilityRuleKind: expense.deductibilityRuleKind ?? null,
+          deductibilityMeta: (expense.deductibilityMeta as any) ?? null,
+        } as any,
+      })
+      .catch((error: unknown) => {
+        if (
+          routed &&
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === "P2025"
+        ) {
+          throw new ConflictException("The routed expense changed. Reload this record");
+        }
+        throw error;
+      });
   }
 
   async findById(
@@ -149,6 +166,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
         item: {
           source: "EXPENSE",
           id: expense.id,
+          canRouteDocument: isFinanceRoutedExpense(expense.id),
           label: null,
           counterparty: expense.merchantName,
           date: expense.expenseDate.toISOString().slice(0, 10),
