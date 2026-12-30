@@ -431,3 +431,4 @@ export * from "./shared/payment-batch.schema";
 export * from "./shared/payment-reconciliation.schema";
 export * from "./finance-inbox/finance-inbox.schema";
 export * from "./finance-inbox/finance-document-routing.schema";
+export * from "./finance-inbox/finance-follow-up.schema";
