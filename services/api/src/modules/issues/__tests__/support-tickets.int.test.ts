@@ -874,9 +874,9 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       status: 403,
     });
     await service.updateSettings({ enabled: true }, admin);
-    const customer = { name: "Private Fixture Name", email: "customer@example.invalid" };
+    const customer = { name: "佐藤葵", email: "customer@example.invalid" };
 
-    async function approved(delivered: boolean) {
+    async function approved(delivered: boolean, language: "en" | "vi" = "en") {
       const emailId = randomUUID();
       const message = `<${emailId}@example.invalid>`;
       email.inbound.set(emailId, {
@@ -891,7 +891,9 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       });
       const ticketId = receipt.ticketId!;
       const body =
-        "Hi Private Fixture Name, open the booking schedule. Customer account reference QUOTED-RECORD-100.";
+        language === "vi"
+          ? "Vui lòng kiểm tra đặt chỗ trong lịch."
+          : `Hi ${customer.name}, open the booking schedule. Customer account reference QUOTED-RECORD-100.`;
       await h.uow.withinTransaction((tx) =>
         reviews.propose(
           {
@@ -900,7 +902,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
             idempotencyKey: randomUUID(),
             outcome: "DRAFT",
             body,
-            language: "en",
+            language,
             evidence: {
               summary: "Synthetic private source evidence",
               sourceRevision: "abcdef12",
@@ -946,7 +948,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     }
 
     const first = await approved(true);
-    const second = await approved(true);
+    const second = await approved(true, "vi");
     const pending = await approved(false);
     await expect(service.list(observer)).rejects.toMatchObject({ status: 403 });
     await expect(service.list(h.as(reviewer.userId, randomUUID()))).rejects.toMatchObject({
@@ -958,13 +960,11 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       expect.objectContaining({ ticketId: pending.ticketId })
     );
     expect(report.topics).toEqual([expect.objectContaining({ topic: "BOOKING", count: 2 })]);
-    expect(JSON.stringify(report)).not.toMatch(
-      /Private Fixture|private\/source|QUOTE|example\.invalid/i
-    );
+    expect(JSON.stringify(report)).not.toMatch(/佐藤葵|private\/source|QUOTE|example\.invalid/i);
     const engineering = await service.engineering("BOOKING", reviewer);
     expect(engineering.description).toContain("2 reviewed support conversations");
     expect(JSON.stringify(engineering)).not.toMatch(
-      /Private Fixture|private\/source|QUOTE|example\.invalid|HD-/i
+      /佐藤葵|private\/source|QUOTE|example\.invalid|HD-/i
     );
 
     const draft = await service.createKnowledge(first.ticketId, first.reviewRevision, reviewer);
@@ -975,9 +975,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       published: null,
       draft: { title: "Bookings and schedules" },
     });
-    expect(JSON.stringify(draft)).not.toMatch(
-      /Private Fixture|private\/source|QUOTE|example\.invalid/i
-    );
+    expect(JSON.stringify(draft)).not.toMatch(/佐藤葵|private\/source|QUOTE|example\.invalid/i);
     await expect(knowledge.detailPublished(draft.id, observer)).rejects.toMatchObject({
       status: 404,
     });
@@ -1003,7 +1001,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       {
         ...draft.draft,
         revision: draft.revision,
-        content: { kind: "page", text: "Private Fixture Name should open the schedule." },
+        content: { kind: "page", text: `予約は${customer.name}にご確認ください。` },
       },
       randomUUID(),
       reviewer
@@ -1014,7 +1012,11 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const revised = await knowledge.command(
       "edit",
       draft.id,
-      { ...draft.draft, revision: unsafe.revision },
+      {
+        ...draft.draft,
+        revision: unsafe.revision,
+        content: { kind: "page", text: "The schedule update applies from 2026-04-15." },
+      },
       randomUUID(),
       reviewer
     );

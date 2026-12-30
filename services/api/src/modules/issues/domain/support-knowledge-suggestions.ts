@@ -1,26 +1,37 @@
 import type { CustomerSupportTopic } from "@corely/contracts";
 
+const wholeWords = (pattern: RegExp) =>
+  new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${pattern.source})(?![\\p{L}\\p{M}\\p{N}])`, "iu");
+
 const topics = {
   BOOKING: {
-    pattern: /\b(?:bookings?|schedules?|appointments?|reservations?|calendar)\b/i,
+    pattern: wholeWords(
+      /bookings?|schedules?|appointments?|reservations?|calendars?|buchung(?:en)?|reservierung(?:en)?|kalender|termin(?:e|en)?|đặt (?:chỗ|lịch)|lịch (?:hẹn|biểu)/
+    ),
     label: "Bookings and schedules",
     steps:
       "Locate the booking in the schedule. Check the date, current status and any applicable change rules before suggesting the next step.",
   },
   PAYMENT: {
-    pattern: /\b(?:payments?|invoices?|receipts?|refunds?|charges?|billing)\b/i,
+    pattern: wholeWords(
+      /payments?|invoices?|receipts?|refunds?|charges?|billing|zahlung(?:en)?|rechnung(?:en)?|rückerstattung(?:en)?|thanh toán|hóa đơn|biên lai|hoàn tiền/
+    ),
     label: "Payments and billing",
     steps:
       "Check the payment status and related billing record. Explain what the status means and where to find the receipt. Ask an authorized operator to verify account-specific changes.",
   },
   ACCOUNT: {
-    pattern: /\b(?:log\s?in|sign\s?in|access|profiles?|accounts?|permissions?)\b/i,
+    pattern: wholeWords(
+      /log\s?in|sign\s?in|access|profiles?|accounts?|permissions?|anmelden|anmeldung|zugriff|benutzerkonto|konten|berechtigung(?:en)?|đăng nhập|tài khoản|quyền truy cập/
+    ),
     label: "Account access",
     steps:
       "Confirm which workspace or account the customer is trying to open. Ask the workspace owner to verify access if the correct account cannot open it.",
   },
   NOTIFICATIONS: {
-    pattern: /\b(?:notifications?|reminders?|alerts?|deliverability)\b/i,
+    pattern: wholeWords(
+      /notifications?|reminders?|alerts?|deliverability|benachrichtigung(?:en)?|erinnerung(?:en)?|zustellbarkeit|thông báo|nhắc nhở|cảnh báo/
+    ),
     label: "Notifications and reminders",
     steps:
       "Check the type of notification, the configured delivery channel and the expected time. Review the notification settings before escalating a repeated delay.",
@@ -70,14 +81,19 @@ export function supportArticleIncludesPrivateData(
       .normalize("NFKC")
       .replace(/\p{Cf}/gu, "")
       .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
       .trim();
-  const input = ` ${normalize(text)} `;
+  const input = normalize(text);
+  const compactScript =
+    /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Thai}|\p{Script=Lao}|\p{Script=Khmer}|\p{Script=Myanmar}/u;
   return knownIdentifiers.some((identifier) => {
     if (!identifier) {
       return false;
     }
     const value = normalize(identifier);
-    return value.length >= 2 && input.includes(` ${value} `);
+    if (compactScript.test(value)) {
+      return input.includes(value);
+    }
+    return value.length >= 2 && ` ${input} `.includes(` ${value} `);
   });
 }

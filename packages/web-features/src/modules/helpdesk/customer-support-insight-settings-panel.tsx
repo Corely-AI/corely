@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "@corely/ui";
 import { privateCustomerQuery } from "./customer-support-client";
 import { customerSupportCopy, customerSupportStatusCopy } from "./customer-support-copy";
 import type { CustomerSupportViewProps } from "./customer-support-page";
 import { supportInsightCopy } from "./support-insight-copy";
+import { isDenied } from "./ticket-list-shared";
 
 export function CustomerSupportInsightSettingsPanel({
   client,
@@ -20,6 +22,12 @@ export function CustomerSupportInsightSettingsPanel({
     queryKey: settingsKey,
     queryFn: ({ signal }) => client.insightSettings(signal),
   });
+  const loadError = isDenied(settings.error) ? t.denied : t.loadFailed;
+  useEffect(() => {
+    if (settings.isError) {
+      toast.error(loadError, { id: "support-insight-settings-load" });
+    }
+  }, [loadError, settings.errorUpdatedAt, settings.isError]);
   const [value, setValue] = useState<boolean>();
   const save = useMutation({
     mutationFn: client.saveInsightSettings,
@@ -36,8 +44,22 @@ export function CustomerSupportInsightSettingsPanel({
       </CardHeader>
       <CardContent>
         {settings.isPending && <p role="status">{t.loading}</p>}
-        {settings.isError && <p role="alert">{t.loadFailed}</p>}
-        {settings.data && (
+        {settings.isError && (
+          <div className="space-y-3" role="alert">
+            <p>{loadError}</p>
+            {!isDenied(settings.error) && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={settings.isFetching}
+                onClick={() => void settings.refetch()}
+              >
+                {t.retry}
+              </Button>
+            )}
+          </div>
+        )}
+        {!settings.isError && settings.data && (
           <form
             className="space-y-3"
             onSubmit={(event) => {

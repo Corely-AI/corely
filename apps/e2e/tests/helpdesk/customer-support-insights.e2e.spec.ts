@@ -196,7 +196,20 @@ test("review private recurring topics, publish safe workspace knowledge, and rej
   const pending = await seedReply(false);
 
   const admin = await openAs(browser, fixture.agent, { width: 1440, height: 980 });
+  const isSuggestionSettings = (url: URL) => url.pathname.endsWith(`${queue}/insights/settings`);
+  await admin.route(isSuggestionSettings, (route) =>
+    route.fulfill({ status: 503, json: { message: "Synthetic temporary failure" } })
+  );
   await admin.goto(`${queue}/settings`);
+  await expect(admin.getByRole("checkbox", { name: "Website chat", exact: true })).toBeVisible();
+  const retrySettings = admin.getByRole("button", { name: "Retry", exact: true });
+  await retrySettings.scrollIntoViewIfNeeded();
+  await admin.screenshot({
+    animations: "disabled",
+    path: testInfo.outputPath("settings-retry-desktop.png"),
+  });
+  await admin.unroute(isSuggestionSettings);
+  await retrySettings.click();
   await admin.getByLabel("Enable Knowledge and issue suggestions").check();
   await admin.getByRole("button", { name: "Save suggestion settings" }).click();
   await expect(admin.getByText("Settings saved.", { exact: true })).toBeVisible();
