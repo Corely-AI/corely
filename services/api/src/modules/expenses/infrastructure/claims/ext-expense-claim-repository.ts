@@ -231,7 +231,7 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
   async listFinanceInboxClaims(
     claimScope: ClaimScope,
     audiences: ClaimListFilter["audience"][],
-    { snapshotAt, after, take }: FinanceInboxSourcePage
+    { snapshotAt, after, take, register }: FinanceInboxSourcePage
   ) {
     const { tenantId, scope } = keyFor(claimScope, "records", "");
     const rows = await readFinanceInboxStoragePage(this.prisma, after, async (client) => {
@@ -251,10 +251,10 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
           moduleId,
           scope,
           createdAt: { lte: snapshotAt },
-          key: after ? { not: after.id } : undefined,
+          key: register?.recordId ?? (after ? { not: after.id } : undefined),
           OR: audiences.map((audience) => ({ AND: this.audienceConditions(audience) })),
         },
-        orderBy: [{ createdAt: "desc" }, { key: "desc" }],
+        orderBy: [{ createdAt: register?.order ?? "desc" }, { key: register?.order ?? "desc" }],
         ...(key ? { cursor: { tenantId_moduleId_scope_key: key } } : {}),
         take,
         select: { key: true, value: true, createdAt: true },

@@ -6,6 +6,7 @@ import {
   expenseReceiptAmountScale,
   ExpenseReceiptDraftSchema,
   type ExpenseReceiptDraft,
+  type FinanceInboxItem,
 } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import { Prisma } from "@prisma/client";
@@ -17,6 +18,7 @@ import type {
 
 import {
   inboxPosition,
+  registerDetails,
   type FinanceInboxCandidate,
   type FinanceInboxSourcePage,
 } from "../../../../shared/finance-inbox/finance-inbox-source";
@@ -96,7 +98,7 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
 
   async listFinanceInboxReceipts(
     actor: Omit<ReceiptActor, "canWrite">,
-    { snapshotAt, after, take }: FinanceInboxSourcePage
+    { snapshotAt, after, take, register }: FinanceInboxSourcePage
   ): Promise<FinanceInboxCandidate[]> {
     const { tenantId, scope } = draftKey(actor, "");
     const assigned: Prisma.ExtKvWhereInput = {
@@ -123,10 +125,10 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
           scope,
           createdAt: { lte: snapshotAt },
           value: { path: ["submittedExpenseId"], equals: Prisma.JsonNull },
-          key: after ? { not: after.id } : undefined,
+          key: register?.recordId ?? (after ? { not: after.id } : undefined),
           OR: actor.canReview ? [assigned, unassigned] : [assigned],
         },
-        orderBy: [{ createdAt: "desc" }, { key: "desc" }],
+        orderBy: [{ createdAt: register?.order ?? "desc" }, { key: register?.order ?? "desc" }],
         ...(key ? { cursor: { tenantId_moduleId_scope_key: key } } : {}),
         take,
         select: { key: true, value: true, createdAt: true },
@@ -134,23 +136,38 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
     });
     return rows.map(({ key, value, createdAt }) => {
       const draft = ExpenseReceiptDraftSchema.parse(value);
+      const position = inboxPosition(key, createdAt);
+      const item: FinanceInboxItem = {
+        source: "RECEIPT_DRAFT",
+        id: draft.id,
+        label: draft.filename,
+        counterparty: draft.merchant,
+        date: draft.expenseDate ?? draft.receivedAt.slice(0, 10),
+        amountMinor: draft.amountCents,
+        currency: draft.currency,
+        amountScale: expenseReceiptAmountScale(draft),
+        nextAction: "COMPLETE_DRAFT",
+        responsibleRole: draft.claimantUserId ? "SUBMITTER" : "REVIEWER",
+        overdue: null,
+        reviewStatus: "DRAFT",
+        paymentStatus: "NOT_DUE",
+        filingStatus: null,
+      };
+      if (!register) {
+        return { position, item };
+      }
       return {
-        position: inboxPosition(key, createdAt),
-        item: {
-          source: "RECEIPT_DRAFT",
-          id: draft.id,
-          label: draft.filename,
-          counterparty: draft.merchant,
-          date: draft.expenseDate ?? draft.receivedAt.slice(0, 10),
-          amountMinor: draft.amountCents,
-          currency: draft.currency,
-          amountScale: expenseReceiptAmountScale(draft),
-          nextAction: "COMPLETE_DRAFT",
-          responsibleRole: draft.claimantUserId ? "SUBMITTER" : "REVIEWER",
-          overdue: null,
-          reviewStatus: "DRAFT",
-          paymentStatus: "NOT_DUE",
-          filingStatus: null,
+        position,
+        item: null,
+        record: {
+          ...item,
+          register: registerDetails(createdAt, "DRAFT", {
+            reference: draft.filename,
+            submittedBy: draft.claimantUserId,
+            category: draft.category,
+            invoiceDate: draft.expenseDate,
+            hasDocuments: true,
+          }),
         },
       };
     });
