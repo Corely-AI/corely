@@ -41,7 +41,7 @@ import { AuthorizeWorkspaceUseCase } from "../../../workspaces/public";
 import {
   CLI_PAYMENT_HANDOFF_READER,
   type CliPaymentHandoffReader,
-} from "../../application/cli-payment-handoff-reader";
+} from "../../application/cli-payment-handoff-reader.token";
 import { PaymentBatchService } from "../../application/payment-batch.service";
 import { PaymentBatchChangedError } from "../../domain/payment-batch";
 import { PaymentReconciliationService } from "../../reconciliation/payment-reconciliation.service";

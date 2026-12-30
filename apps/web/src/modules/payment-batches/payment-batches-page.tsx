@@ -55,14 +55,46 @@ function useRequestKeys() {
   };
 }
 
-function Money({ amount, scale, currency }: { amount: number; scale: number; currency: string }) {
-  const { locale } = usePaymentBatchCopy();
+const currencyIntl = Intl as typeof Intl & {
+  supportedValuesOf?: (key: "currency") => string[];
+};
+const supportedCurrencies = currencyIntl.supportedValuesOf
+  ? new Set(currencyIntl.supportedValuesOf("currency"))
+  : undefined;
+
+function isSupportedCurrency(currency: string): boolean {
+  if (!/^[A-Z]{3}$/.test(currency)) return false;
+  if (supportedCurrencies) return supportedCurrencies.has(currency);
+  const currencyName = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency,
+    currencyDisplay: "name",
+  })
+    .formatToParts(2)
+    .find(({ type }) => type === "currency");
+  return Boolean(currencyName && currencyName.value !== currency);
+}
+
+export function PaymentBatchMoney({
+  amount,
+  scale,
+  currency,
+}: {
+  amount: number;
+  scale: number;
+  currency: string;
+}) {
+  const { copy, locale } = usePaymentBatchCopy();
+  if (!isSupportedCurrency(currency)) {
+    return <span>{copy.unsupportedCurrency}</span>;
+  }
   const decimal = formatMinorUnitDecimal(amount, scale);
   const decimalSeparator =
     new Intl.NumberFormat(locale).formatToParts(1.1).find(({ type }) => type === "decimal")
       ?.value ?? ".";
   const [whole, fraction] = decimal.split(".");
-  const thousands = new Intl.NumberFormat(locale).format(BigInt(whole));
+  const wholeValue = whole === "-0" ? -0 : BigInt(whole);
+  const thousands = new Intl.NumberFormat(locale).format(wholeValue);
   return (
     <span className="whitespace-nowrap tabular-nums">
       {thousands}
@@ -108,7 +140,11 @@ function Line({ line, action }: { line: PaymentBatchLine; action?: React.ReactNo
           <dt className="text-muted-foreground">{copy.amount}</dt>
           <dd>
             {line.amountMinor !== null && line.currency && line.scale !== null ? (
-              <Money amount={line.amountMinor} currency={line.currency} scale={line.scale} />
+              <PaymentBatchMoney
+                amount={line.amountMinor}
+                currency={line.currency}
+                scale={line.scale}
+              />
             ) : (
               "—"
             )}
@@ -284,7 +320,7 @@ function Totals({ preview }: { preview: PaymentBatchPreview }) {
       <ul className="space-y-1">
         {preview.subtotals.map(({ currency, amountMinor, scale }) => (
           <li key={currency}>
-            <Money currency={currency} amount={amountMinor} scale={scale} />
+            <PaymentBatchMoney currency={currency} amount={amountMinor} scale={scale} />
           </li>
         ))}
       </ul>
@@ -557,34 +593,44 @@ function BatchDetail({ workspaceId, id }: { workspaceId: string; id: string }) {
         title={copy.title}
         back={{ label: copy.back, to: route }}
         actions={
-          active && (
+          data && (
             <div className="flex flex-wrap gap-2">
-              {edit ? (
-                <Button
-                  type="button"
-                  disabled={!editChanged || busy}
-                  onClick={() => save.mutate(edit)}
-                >
-                  {copy.save}
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => reopen.mutate(data.manifest.version)}
-                >
-                  {copy.reopen}
-                </Button>
+              {data.lines.length > 0 &&
+                data.lines.every(({ holdReason }) => holdReason !== "SOURCE_UNAVAILABLE") && (
+                  <Button asChild variant="outline">
+                    <Link to={`${route}/${id}/handoff`}>{copy.handoff}</Link>
+                  </Button>
+                )}
+              {active && (
+                <>
+                  {edit ? (
+                    <Button
+                      type="button"
+                      disabled={!editChanged || busy}
+                      onClick={() => save.mutate(edit)}
+                    >
+                      {copy.save}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => reopen.mutate(data.manifest.version)}
+                    >
+                      {copy.reopen}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setAskCancel(true)}
+                  >
+                    {copy.cancel}
+                  </Button>
+                </>
               )}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setAskCancel(true)}
-              >
-                {copy.cancel}
-              </Button>
             </div>
           )
         }

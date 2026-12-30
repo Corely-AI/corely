@@ -54,7 +54,7 @@ import { CliPaymentBatchController } from "../adapters/http/cli-payment-batch.co
 import {
   CLI_PAYMENT_HANDOFF_READER,
   type CliPaymentHandoffReader,
-} from "../application/cli-payment-handoff-reader";
+} from "../application/cli-payment-handoff-reader.token";
 import { PaymentReconciliationController } from "../reconciliation/payment-reconciliation.controller";
 import { PaymentReconciliationService } from "../reconciliation/payment-reconciliation.service";
 import { PaymentBatchHandoffDeliveredHandler } from "../reconciliation/payment-batch-handoff-delivered.handler";
@@ -151,7 +151,9 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
       entitlement,
       experience
     );
-    const claimSource = new ClaimPaymentSource(f.repo, f.access);
+    const claimSource = new ClaimPaymentSource(f.repo, f.access, {
+      hasRegisteredOriginal: async () => false,
+    });
     const deps = Object.assign(mock<PaymentDeps>(), {
       logger: new NoopLogger(),
       billRepo: bills,

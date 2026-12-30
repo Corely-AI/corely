@@ -1,5 +1,6 @@
 import { DataModule } from "@corely/data";
 import { Module } from "@nestjs/common";
+import { DocumentsModule } from "../documents";
 import { IdentityModule } from "../identity";
 import { PlatformModule } from "../platform";
 import { ClaimAccessService } from "./application/claims/claim-access.service";
@@ -8,7 +9,7 @@ import { ClaimPaymentSource } from "./application/claims/claim-payment-source";
 import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-claim-repository";
 
 @Module({
-  imports: [DataModule, IdentityModule, PlatformModule],
+  imports: [DataModule, DocumentsModule, IdentityModule, PlatformModule],
   providers: [
     ClaimAccessService,
     { provide: ExpenseClaimRepository, useClass: ExtExpenseClaimRepository },
