@@ -89,7 +89,7 @@ test("returns a request and previews a corrected approval before confirming deli
                   source,
                   revision,
                   payee: "Synthetic Supplier",
-                  documentRef: "SYN-121",
+                  documentRef: currency === "VND" ? "SYN-121" : "SYN-122",
                   amountMinor,
                   scale,
                   currency,
@@ -193,7 +193,7 @@ test("returns a request and previews a corrected approval before confirming deli
           revision,
           recipients: ["finance@example.invalid"],
           subject: "Approved payment request",
-          body: "Approved payment request\nTotals by currency\nVND 12000",
+          body: "Approved payment request\nTotals by currency\nVND 120.25\nZZZ 2.00",
           canSend: true,
           evidence: [
             {
