@@ -15,6 +15,7 @@ import {
   nextCustomerAction,
 } from "./customer-support-copy";
 import type { CustomerSupportViewProps } from "./customer-support-page";
+import { customerEmailCopy } from "./customer-support-email-copy";
 import { formatInstant } from "./helpdesk-copy";
 import { ResponseTargetBadge } from "./response-target-badge";
 import {
@@ -78,6 +79,11 @@ export function CustomerSupportQueue({
       title={c.title}
       primaryAction={
         <>
+          <Button asChild variant="outline">
+            <Link to={`${customerSupportPath}/email-intake`}>
+              {customerEmailCopy(locale).title}
+            </Link>
+          </Button>
           {canConfigure && (
             <Button asChild variant="outline">
               <Link to={`${customerSupportPath}/settings`}>{c.settings}</Link>

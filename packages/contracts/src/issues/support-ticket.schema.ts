@@ -324,6 +324,7 @@ export const SupportAttachmentCleanupPayloadSchema = z
     workspaceId: z.string().min(1),
     ticketId: z.string().regex(/^[a-f0-9]{64}$/),
     attemptId: z.string().uuid(),
+    kind: z.literal("CUSTOMER").optional(),
   })
   .strict();
 

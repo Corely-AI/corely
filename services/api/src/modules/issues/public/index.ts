@@ -3,3 +3,4 @@ export { CustomerSupportAccessService } from "../application/support/customer-su
 export { CustomerSupportUseCase } from "../application/support/customer-support.usecase";
 export { SupportTicketsUseCase } from "../application/support/support-tickets.usecase";
 export { SupportAttachmentsUseCase } from "../application/support/support-attachments.usecase";
+export { SupportEmailInbox } from "../application/support-email/support-email-inbox";
