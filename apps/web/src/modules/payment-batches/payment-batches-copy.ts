@@ -2,6 +2,8 @@ import { useTranslation } from "react-i18next";
 
 const en = {
   title: "Payment batches",
+  handoff: "Payment approval and handoff",
+  unsupportedCurrency: "Unsupported currency",
   newDraft: "Prepare payment request",
   history: "Saved batches",
   noHistory: "No payment batches have been saved.",
@@ -61,6 +63,8 @@ const en = {
 
 const de: typeof en = {
   title: "Zahlungsstapel",
+  handoff: "Zahlungsfreigabe und Übergabe",
+  unsupportedCurrency: "Nicht unterstützte Währung",
   newDraft: "Zahlungsanfrage vorbereiten",
   history: "Gespeicherte Stapel",
   noHistory: "Es wurden noch keine Zahlungsstapel gespeichert.",
@@ -120,6 +124,8 @@ const de: typeof en = {
 
 const vi: typeof en = {
   title: "Lô thanh toán",
+  handoff: "Phê duyệt và bàn giao thanh toán",
+  unsupportedCurrency: "Đơn vị tiền tệ không được hỗ trợ",
   newDraft: "Chuẩn bị yêu cầu thanh toán",
   history: "Các lô đã lưu",
   noHistory: "Chưa có lô thanh toán được lưu.",

@@ -59,6 +59,7 @@ export const ApprovalPolicySuggestionCardSchema = z.object({
   provenance: z.record(z.unknown()).optional(),
 });
 
+export const PaymentBatchApprovalKeyPrefix = "approval.payment-batch.";
 export const ExpenseClaimApprovalKeyPrefix = "approval.expense-claim.";
 
 /**
@@ -66,9 +67,11 @@ export const ExpenseClaimApprovalKeyPrefix = "approval.expense-claim.";
  * so the generic approval and workflow APIs neither create nor return them.
  */
 export const isReviewerRoutingPolicyKey = (key: string) =>
-  [OperationalRequestApprovalKeyPrefix, ExpenseClaimApprovalKeyPrefix].some((prefix) =>
-    key.startsWith(prefix)
-  );
+  [
+    OperationalRequestApprovalKeyPrefix,
+    ExpenseClaimApprovalKeyPrefix,
+    PaymentBatchApprovalKeyPrefix,
+  ].some((prefix) => key.startsWith(prefix));
 
 export type ApprovalRuleOperator = z.infer<typeof ApprovalRuleOperatorSchema>;
 export type ApprovalRule = z.infer<typeof ApprovalRuleSchema>;

@@ -159,7 +159,7 @@ export class PrivateEmailOriginalsAdapter implements FinanceOriginalsPort {
         bucket: true,
         sizeBytes: true,
         documentId: true,
-        document: { select: { title: true } },
+        document: { select: { title: true, status: true } },
       },
     });
   }
@@ -245,6 +245,11 @@ export class PrivateEmailOriginalsAdapter implements FinanceOriginalsPort {
 
   private storageFor(file: { storageProvider: string; bucket: string }) {
     return this.fileStorage?.forFile(file) ?? this.storage;
+  }
+
+  async hasRegisteredOriginal(owner: OriginalOwner, documentId: string, tx: TransactionContext) {
+    const file = await this.findPrivateFile(owner, documentId, tx);
+    return file?.document.status === "READY";
   }
 
   async read(owner: OriginalOwner, documentId: string) {

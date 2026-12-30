@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import {
   CurrencyCodeSchema,
   ExpenseClaimCurrencySchema,
@@ -14,8 +14,13 @@ import {
   type PaymentSourceReader,
 } from "../../../../shared/payment-batches/payment-source";
 import { EXPENSE_CLAIM_PERMISSIONS } from "../../expenses.permissions";
+import {
+  EXPENSE_RECEIPT_DOCUMENTS,
+  type ExpenseReceiptDocumentsPort,
+} from "../../../documents/public";
+import { receiptOwner } from "./expense-claims.usecase";
 import { reimbursementBalance, wasApproved } from "../../domain/claims/claim-bookkeeping";
-import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
+import { lastSubmission, type ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 import { ExpenseClaimRepository } from "./claim-repository.port";
 import { ClaimAccessService } from "./claim-access.service";
 
@@ -25,7 +30,9 @@ const PAGE_SIZE = 25;
 export class ClaimPaymentSource implements PaymentSourceReader {
   constructor(
     private readonly claims: ExpenseClaimRepository,
-    private readonly access: ClaimAccessService
+    private readonly access: ClaimAccessService,
+    @Inject(EXPENSE_RECEIPT_DOCUMENTS)
+    private readonly documents: Pick<ExpenseReceiptDocumentsPort, "hasRegisteredOriginal">
   ) {}
 
   async canAccess(actor: PaymentBatchActor, tx?: TransactionContext) {
@@ -57,6 +64,20 @@ export class ClaimPaymentSource implements PaymentSourceReader {
     return claim && claim.claimantUserId !== actor.userId && wasApproved(claim)
       ? this.project(claim)
       : null;
+  }
+
+  async hasOriginal(actor: PaymentBatchActor, id: string, tx: TransactionContext) {
+    if (!(await this.canAccess(actor, tx))) return false;
+    const claim = await this.claims.get(actor, id, tx);
+    if (!claim || claim.status !== "APPROVED" || claim.claimantUserId === actor.userId) {
+      return false;
+    }
+    for (const { id: receiptId } of lastSubmission(claim)?.receipts ?? []) {
+      if (await this.documents.hasRegisteredOriginal(receiptOwner(actor, id, receiptId), tx)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   async reconciliation(
