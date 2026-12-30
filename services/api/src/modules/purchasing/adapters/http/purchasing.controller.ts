@@ -78,6 +78,7 @@ export class PurchasingController {
 
   // ===== Purchase Orders =====
   @Post("purchase-orders")
+  @RequirePermission("purchasing.write")
   async createPurchaseOrder(@Body() body: unknown, @Req() req: Request) {
     const input = CreatePurchaseOrderInputSchema.parse(body);
     const ctx = buildUseCaseContext(req);
@@ -86,6 +87,7 @@ export class PurchasingController {
   }
 
   @Patch("purchase-orders/:id")
+  @RequirePermission("purchasing.write")
   async updatePurchaseOrder(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
     const input = UpdatePurchaseOrderInputSchema.parse({
       ...(body as object),
@@ -97,6 +99,7 @@ export class PurchasingController {
   }
 
   @Post("purchase-orders/:id/approve")
+  @RequirePermission("purchasing.write")
   async approvePurchaseOrder(@Param("id") id: string, @Req() req: Request) {
     const input = ApprovePurchaseOrderInputSchema.parse({ purchaseOrderId: id });
     const ctx = buildUseCaseContext(req);
@@ -105,6 +108,7 @@ export class PurchasingController {
   }
 
   @Post("purchase-orders/:id/send")
+  @RequirePermission("purchasing.write")
   async sendPurchaseOrder(@Param("id") id: string, @Req() req: Request) {
     const input = SendPurchaseOrderInputSchema.parse({ purchaseOrderId: id });
     const ctx = buildUseCaseContext(req);
@@ -113,6 +117,7 @@ export class PurchasingController {
   }
 
   @Post("purchase-orders/:id/receive")
+  @RequirePermission("purchasing.write")
   async receivePurchaseOrder(@Param("id") id: string, @Req() req: Request) {
     const input = ReceivePurchaseOrderInputSchema.parse({ purchaseOrderId: id });
     const ctx = buildUseCaseContext(req);
@@ -121,6 +126,7 @@ export class PurchasingController {
   }
 
   @Post("purchase-orders/:id/close")
+  @RequirePermission("purchasing.write")
   async closePurchaseOrder(@Param("id") id: string, @Req() req: Request) {
     const input = ClosePurchaseOrderInputSchema.parse({ purchaseOrderId: id });
     const ctx = buildUseCaseContext(req);
@@ -129,6 +135,7 @@ export class PurchasingController {
   }
 
   @Post("purchase-orders/:id/cancel")
+  @RequirePermission("purchasing.write")
   async cancelPurchaseOrder(@Param("id") id: string, @Req() req: Request) {
     const input = CancelPurchaseOrderInputSchema.parse({ purchaseOrderId: id });
     const ctx = buildUseCaseContext(req);
@@ -137,6 +144,7 @@ export class PurchasingController {
   }
 
   @Get("purchase-orders/:id")
+  @RequirePermission("purchasing.read")
   async getPurchaseOrder(@Param("id") id: string, @Req() req: Request) {
     const input = GetPurchaseOrderInputSchema.parse({ purchaseOrderId: id });
     const ctx = buildUseCaseContext(req);
@@ -145,6 +153,7 @@ export class PurchasingController {
   }
 
   @Get("purchase-orders")
+  @RequirePermission("purchasing.read")
   async listPurchaseOrders(@Query() query: any, @Req() req: Request) {
     const input = ListPurchaseOrdersInputSchema.parse({
       status: query.status,

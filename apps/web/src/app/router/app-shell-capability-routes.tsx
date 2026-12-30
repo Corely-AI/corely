@@ -2,6 +2,12 @@ import React from "react";
 import { Route } from "react-router-dom";
 import { RequirePermission } from "@corely/web-shared/shared/permissions";
 import {
+  FinanceDocumentRoutingPage,
+  FinanceDocumentUploadPage,
+} from "../../modules/finance-inbox/finance-document-routing-page";
+import { FinanceInboxPage } from "../../modules/finance-inbox/finance-inbox-page";
+import { FinanceInboxRecordRoute } from "../../modules/finance-inbox/finance-inbox-links";
+import {
   QuotesPage as SalesQuotesPage,
   NewQuotePage,
   QuoteDetailPage,
@@ -13,6 +19,8 @@ import {
 } from "../../modules/sales";
 import {
   PurchaseOrdersPage,
+  PurchaseOrderSchedulesPage,
+  EditPurchaseOrderSchedulePage,
   PurchaseOrderDetailPage,
   NewPurchaseOrderPage,
   VendorBillsPage,
@@ -155,10 +163,46 @@ export const capabilityRoutes = (
       }
     />
     <Route
+      path="/purchasing/purchase-order-schedules"
+      element={
+        <RequireCapability capability="purchasing.purchaseOrders">
+          <RequirePermission permission="purchasing.read">
+            <PurchaseOrderSchedulesPage />
+          </RequirePermission>
+        </RequireCapability>
+      }
+    />
+    <Route
+      path="/purchasing/purchase-order-schedules/new"
+      element={
+        <RequireCapability capability="purchasing.purchaseOrders">
+          <RequirePermission permission="purchasing.write">
+            <RequirePermission permission="purchasing.read">
+              <EditPurchaseOrderSchedulePage />
+            </RequirePermission>
+          </RequirePermission>
+        </RequireCapability>
+      }
+    />
+    <Route
+      path="/purchasing/purchase-order-schedules/:scheduleId/edit"
+      element={
+        <RequireCapability capability="purchasing.purchaseOrders">
+          <RequirePermission permission="purchasing.write">
+            <RequirePermission permission="purchasing.read">
+              <EditPurchaseOrderSchedulePage />
+            </RequirePermission>
+          </RequirePermission>
+        </RequireCapability>
+      }
+    />
+    <Route
       path="/purchasing/purchase-orders"
       element={
         <RequireCapability capability="purchasing.purchaseOrders">
-          <PurchaseOrdersPage />
+          <RequirePermission permission="purchasing.read">
+            <PurchaseOrdersPage />
+          </RequirePermission>
         </RequireCapability>
       }
     />
@@ -166,7 +210,9 @@ export const capabilityRoutes = (
       path="/purchasing/purchase-orders/new"
       element={
         <RequireCapability capability="purchasing.purchaseOrders">
-          <NewPurchaseOrderPage />
+          <RequirePermission permission="purchasing.write">
+            <NewPurchaseOrderPage />
+          </RequirePermission>
         </RequireCapability>
       }
     />
@@ -174,7 +220,9 @@ export const capabilityRoutes = (
       path="/purchasing/purchase-orders/:id"
       element={
         <RequireCapability capability="purchasing.purchaseOrders">
-          <PurchaseOrderDetailPage />
+          <RequirePermission permission="purchasing.read">
+            <PurchaseOrderDetailPage />
+          </RequirePermission>
         </RequireCapability>
       }
     />
@@ -182,7 +230,35 @@ export const capabilityRoutes = (
       path="/purchasing/purchase-orders/:id/edit"
       element={
         <RequireCapability capability="purchasing.purchaseOrders">
-          <PurchaseOrderDetailPage />
+          <RequirePermission permission="purchasing.write">
+            <RequirePermission permission="purchasing.read">
+              <PurchaseOrderDetailPage />
+            </RequirePermission>
+          </RequirePermission>
+        </RequireCapability>
+      }
+    />
+    <Route
+      path="/purchasing/finance-inbox"
+      element={
+        <RequireCapability capability="purchasing.purchaseOrders">
+          <FinanceInboxPage />
+        </RequireCapability>
+      }
+    />
+    <Route
+      path="/purchasing/finance-inbox/documents/new"
+      element={
+        <RequireCapability capability="purchasing.purchaseOrders">
+          <FinanceDocumentUploadPage />
+        </RequireCapability>
+      }
+    />
+    <Route
+      path="/purchasing/finance-inbox/documents/:source/:id"
+      element={
+        <RequireCapability capability="purchasing.purchaseOrders">
+          <FinanceDocumentRoutingPage />
         </RequireCapability>
       }
     />
@@ -206,7 +282,9 @@ export const capabilityRoutes = (
       path="/purchasing/vendor-bills/:id"
       element={
         <RequireCapability capability="purchasing.purchaseOrders">
-          <VendorBillDetailPage />
+          <FinanceInboxRecordRoute>
+            <VendorBillDetailPage />
+          </FinanceInboxRecordRoute>
         </RequireCapability>
       }
     />
@@ -214,7 +292,9 @@ export const capabilityRoutes = (
       path="/purchasing/vendor-bills/:id/edit"
       element={
         <RequireCapability capability="purchasing.purchaseOrders">
-          <VendorBillDetailPage />
+          <FinanceInboxRecordRoute>
+            <VendorBillDetailPage />
+          </FinanceInboxRecordRoute>
         </RequireCapability>
       }
     />

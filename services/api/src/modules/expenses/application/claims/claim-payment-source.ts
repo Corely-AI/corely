@@ -1,5 +1,10 @@
 import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
-import { currencyMinorUnitDigits } from "@corely/contracts";
+import {
+  CurrencyCodeSchema,
+  ExpenseClaimCurrencySchema,
+  currencyMinorUnitDigits,
+} from "@corely/contracts";
+import { z } from "zod";
 import type { TransactionContext } from "@corely/kernel";
 import {
   paymentSourceRevision,
@@ -36,21 +41,14 @@ export class ClaimPaymentSource implements PaymentSourceReader {
   }
 
   async list(actor: PaymentBatchActor, cursor?: string) {
-    const page = cursor ? Number(cursor) : 1;
-    if (!Number.isSafeInteger(page) || page < 1 || page > 10000) {
-      throw new BadRequestException("Invalid claim page");
+    if (cursor && !z.string().uuid().safeParse(cursor).success) {
+      throw new BadRequestException("Invalid claim cursor");
     }
-    const { items, total } = await this.claims.list(actor, {
-      audience: { kind: "bookkeeper", userId: actor.userId },
-      excludeClaimant: actor.userId,
-      status: "APPROVED",
-      open: "reimbursement",
-      page,
-      pageSize: PAGE_SIZE,
-    });
+    const items = await this.claims.listPayableClaims(actor, actor.userId, PAGE_SIZE + 1, cursor);
+    const page = items.slice(0, PAGE_SIZE);
     return {
-      lines: items.map((item) => this.project(item)),
-      nextCursor: total > page * PAGE_SIZE ? String(page + 1) : null,
+      lines: page.map((item) => this.project(item)),
+      nextCursor: items.length > PAGE_SIZE ? (page.at(-1)?.id ?? null) : null,
     };
   }
 
@@ -70,20 +68,21 @@ export class ClaimPaymentSource implements PaymentSourceReader {
     if (!claim || claim.claimantUserId === actor.userId || !wasApproved(claim)) {
       return null;
     }
-    const { reimbursedCents, outstandingCents, currency } = reimbursementBalance(claim);
-    if (!currency) {
+    const balance = reimbursementBalance(claim);
+    const { payee, currency, scale } = this.project(claim, balance);
+    if (!currency || scale === null) {
       return null;
     }
     return {
       version: String(claim.version),
-      payee: claim.employeeName.trim() || null,
+      payee,
       documentRef: id,
       currency,
-      scale: currencyMinorUnitDigits(currency),
-      outstandingMinor: Math.max(0, outstandingCents),
-      settledMinor: reimbursedCents,
+      scale,
+      outstandingMinor: Math.max(0, balance.outstandingCents),
+      settledMinor: balance.reimbursedCents,
       reopened: claim.status === "RETURNED" || claim.status === "SUBMITTED",
-      canConfirm: claim.status === "APPROVED",
+      canConfirm: Boolean(payee) && claim.status === "APPROVED",
       evidence: claim.reimbursements.map((payment) => ({
         id: payment.id,
         amountMinor: payment.amountCents,
@@ -96,28 +95,39 @@ export class ClaimPaymentSource implements PaymentSourceReader {
   }
 
   async lock(actor: PaymentBatchActor, _ids: string[], tx: TransactionContext) {
-    await this.claims.lockScope(actor, tx);
+    await this.claims.lock(actor, tx);
   }
 
-  private project(claim: ExpenseClaimRecord): PaymentSourceLine {
-    const { outstandingCents, currency } = reimbursementBalance(claim);
+  private project(
+    claim: ExpenseClaimRecord,
+    balance = reimbursementBalance(claim)
+  ): PaymentSourceLine {
+    const { outstandingCents, currency: storedCurrency } = balance;
+    const candidateCurrency = CurrencyCodeSchema.safeParse(storedCurrency).data;
+    const currency = candidateCurrency
+      ? (ExpenseClaimCurrencySchema.safeParse(candidateCurrency).data ?? null)
+      : null;
     const amountMinor = Math.max(outstandingCents, 0);
     const payee = claim.employeeName.trim() || null;
     return {
       source: { kind: "CLAIM", id: claim.id },
-      ownerRevision: paymentSourceRevision([claim.version, amountMinor, currency]),
+      ownerRevision: paymentSourceRevision([claim.version, amountMinor, storedCurrency]),
       payee,
       documentRef: claim.id,
       amountMinor,
-      currency: currency || null,
+      currency,
       scale: currency ? currencyMinorUnitDigits(currency) : null,
       dueDate: null,
       issue:
         claim.status !== "APPROVED"
           ? "NOT_APPROVED"
-          : !amountMinor || !currency
+          : !amountMinor
             ? "NO_BALANCE"
-            : null,
+            : !currency
+              ? "INVALID_CURRENCY"
+              : !payee
+                ? "MISSING_PAYEE"
+                : null,
     };
   }
 }

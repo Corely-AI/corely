@@ -21,8 +21,10 @@ const requestHeaders = ["accept", "authorization", "content-type", "cookie", "or
 // CLI CRM traffic: plain path segments only (no dots or escapes), so it cannot leave /crm.
 // The API still requires a CLI session, workspace selection, permissions and app entitlement.
 // For expense receipts only the collection route is forwarded: upload and list.
-const cliResourcePath = /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6}|\/expense-receipts)$/;
+const cliResourcePath =
+  /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6}|\/expense-receipts|\/finance-inbox)$/;
 const cliReceiptsPath = "/expense-receipts";
+const cliFinanceInboxPath = "/finance-inbox";
 const cliFinanceRoot = "/sso/cli/finance/cli/payment-batches";
 const cliBatchId = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}";
 const cliFinanceDetail = new RegExp(`^${cliFinanceRoot}/${cliBatchId}$`);
@@ -90,6 +92,10 @@ export default async function middleware(request) {
     return new Response(null, { status: 404, headers });
   }
   const resourceRoute = financeRoute ?? cliResourcePath.exec(url.pathname)?.[1];
+  if (resourceRoute === cliFinanceInboxPath && request.method !== "GET") {
+    headers.set("allow", "GET");
+    return new Response(null, { status: 405, headers });
+  }
   const slowRoute =
     financeRoute?.endsWith("/reconciliation/confirm") ||
     (resourceRoute === cliReceiptsPath

@@ -26,6 +26,7 @@ export default defineConfig({
     "**/time/**",
     "**/shifts/**",
     "**/expense-claims/**",
+    "**/finance-inbox/**",
     "**/pilot-accessibility/**",
     "**/operations-today/**",
     "**/backoffice-webmcp/**",

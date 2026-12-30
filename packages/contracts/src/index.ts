@@ -430,3 +430,5 @@ export * from "./shared/spend-safety.schema";
 export * from "./shared/payment-batch.schema";
 export * from "./shared/payment-reconciliation.schema";
 export * from "./shared/cli-payment-batches.schema";
+export * from "./finance-inbox/finance-inbox.schema";
+export * from "./finance-inbox/finance-document-routing.schema";

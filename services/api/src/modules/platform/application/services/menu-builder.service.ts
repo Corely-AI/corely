@@ -211,6 +211,16 @@ export class MenuBuilderService {
       return false;
     }
 
+    if (
+      item.accessAnyOf &&
+      !item.accessAnyOf.some(
+        ({ permission, app }) =>
+          permissions.has(permission) && (!app || entitlement.isAppEnabled(app))
+      )
+    ) {
+      return false;
+    }
+
     if (item.requiresApps) {
       for (const requiredApp of item.requiresApps) {
         if (!entitlement.isAppEnabled(requiredApp)) {

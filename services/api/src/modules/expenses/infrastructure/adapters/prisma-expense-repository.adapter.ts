@@ -1,4 +1,13 @@
-import { Injectable } from "@nestjs/common";
+import { ExpiredFinanceInboxCursor } from "../../../../shared/finance-inbox/finance-inbox-source";
+import { readFinanceInboxStoragePage } from "../../../../shared/infrastructure/read-finance-inbox-storage-page";
+import {
+  inboxPosition,
+  registerDetails,
+  type FinanceInboxCandidate,
+  type FinanceInboxSourcePage,
+} from "../../../../shared/finance-inbox/finance-inbox-source";
+import { ConflictException, Injectable } from "@nestjs/common";
+import type { FinanceInboxItem } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { Prisma } from "@prisma/client";
@@ -9,6 +18,7 @@ import {
   type ExpenseRepositoryPort,
 } from "../../application/ports/expense-repository.port";
 import { EMAILED_EXPENSE_PREFIX } from "../../domain/emailed-expense";
+import { isFinanceRoutedExpense } from "../../domain/finance-routed-expense";
 import { Expense } from "../../domain/expense.entity";
 
 @Injectable()
@@ -43,26 +53,42 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
 
   async update(expense: Expense, tx?: TransactionContext): Promise<void> {
     const client = getPrismaClient(this.prisma, tx as any);
-    await client.expense.update({
-      where: { id: expense.id, tenantId: expense.tenantId },
-      data: {
-        status: expense.status,
-        merchantName: expense.merchant,
-        expenseDate: expense.issuedAt,
-        totalAmountCents: expense.totalCents,
-        taxAmountCents: expense.taxAmountCents ?? undefined,
-        currency: expense.currency,
-        category: expense.category ?? undefined,
-        archivedAt: expense.archivedAt ?? undefined,
-        archivedByUserId: expense.archivedByUserId ?? undefined,
-        custom: expense.custom as any,
-        deductiblePercent: expense.deductiblePercent ?? null,
-        deductibleAmountCents: expense.deductibleAmountCents ?? null,
-        nonDeductibleAmountCents: expense.nonDeductibleAmountCents ?? null,
-        deductibilityRuleKind: expense.deductibilityRuleKind ?? null,
-        deductibilityMeta: (expense.deductibilityMeta as any) ?? null,
-      } as any,
-    });
+    const routed = isFinanceRoutedExpense(expense.id);
+    await client.expense
+      .update({
+        where: {
+          id: expense.id,
+          tenantId: expense.tenantId,
+          ...(routed ? { status: expense.loadedStatus, archivedAt: expense.loadedArchivedAt } : {}),
+        },
+        data: {
+          status: expense.status,
+          merchantName: expense.merchant,
+          expenseDate: expense.issuedAt,
+          totalAmountCents: expense.totalCents,
+          taxAmountCents: expense.taxAmountCents ?? undefined,
+          currency: expense.currency,
+          category: expense.category ?? undefined,
+          archivedAt: expense.archivedAt ?? undefined,
+          archivedByUserId: expense.archivedByUserId ?? undefined,
+          custom: expense.custom as any,
+          deductiblePercent: expense.deductiblePercent ?? null,
+          deductibleAmountCents: expense.deductibleAmountCents ?? null,
+          nonDeductibleAmountCents: expense.nonDeductibleAmountCents ?? null,
+          deductibilityRuleKind: expense.deductibilityRuleKind ?? null,
+          deductibilityMeta: (expense.deductibilityMeta as any) ?? null,
+        } as any,
+      })
+      .catch((error: unknown) => {
+        if (
+          routed &&
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === "P2025"
+        ) {
+          throw new ConflictException("The routed expense changed. Reload this record");
+        }
+        throw error;
+      });
   }
 
   async findById(
@@ -90,6 +116,109 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
       `
     );
     return row ?? null;
+  }
+
+  async listFinanceInboxExpenses(
+    workspaceId: string,
+    { snapshotAt, after, take, recordId, register }: FinanceInboxSourcePage
+  ): Promise<FinanceInboxCandidate[]> {
+    const items = await readFinanceInboxStoragePage(this.prisma, after, async (client) => {
+      const anchor = after
+        ? await client.expense.findFirst({
+            where: { id: after.id, tenantId: workspaceId },
+            select: { id: true },
+          })
+        : null;
+      if (after && !anchor) {
+        throw new ExpiredFinanceInboxCursor();
+      }
+      return client.expense.findMany({
+        where: {
+          // Expense persistence uses the workspace ID as the owner key.
+          tenantId: workspaceId,
+          archivedAt: null,
+          status: register ? undefined : { in: ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"] },
+          createdAt: { lte: snapshotAt },
+          id: recordId ?? (anchor ? { not: anchor.id } : undefined),
+        },
+        orderBy: [{ createdAt: register?.order ?? "desc" }, { id: register?.order ?? "desc" }],
+        ...(anchor ? { cursor: anchor } : {}),
+        take,
+        select: {
+          id: true,
+          merchantName: true,
+          expenseDate: true,
+          createdAt: true,
+          updatedAt: true,
+          totalAmountCents: true,
+          category: true,
+          custom: register ? true : undefined,
+          createdByUserId: true,
+          currency: true,
+          status: true,
+        },
+      });
+    });
+    const steps = {
+      DRAFT: ["COMPLETE_DRAFT", "OPERATOR", "DRAFT"],
+      SUBMITTED: ["REVIEW", "REVIEWER", "PENDING"],
+      APPROVED: ["RECORD_PAYMENT", "FINANCE", "APPROVED"],
+      REJECTED: ["CORRECT", "OPERATOR", "CORRECTION_REQUIRED"],
+    } as const;
+    return items.map((expense) => {
+      const position = inboxPosition(expense.id, expense.createdAt);
+      if (!register && expense.status === "PAID") {
+        return { position, item: null };
+      }
+      const paid = expense.status === "PAID";
+      const companyPaid = isFinanceRoutedExpense(expense.id);
+      const approved = expense.status === "APPROVED";
+      const [nextAction, responsibleRole, reviewStatus] = steps[paid ? "APPROVED" : expense.status];
+      const item: FinanceInboxItem = {
+        source: "EXPENSE",
+        id: expense.id,
+        revision: expense.updatedAt.toISOString(),
+        canRouteDocument: companyPaid,
+        label: null,
+        counterparty: expense.merchantName,
+        date: expense.expenseDate.toISOString().slice(0, 10),
+        amountMinor: expense.totalAmountCents,
+        outstandingMinor: approved && !companyPaid ? expense.totalAmountCents : null,
+        currency: expense.currency,
+        amountScale: 2,
+        nextAction: approved && companyPaid ? "RECONCILE" : nextAction,
+        responsibleRole,
+        overdue: null,
+        reviewStatus,
+        paymentStatus: approved && !companyPaid ? "OUTSTANDING" : null,
+        filingStatus: null,
+      };
+      if (!register) {
+        return { position, item };
+      }
+      const custom = expense.custom;
+      const purpose =
+        custom && typeof custom === "object" && !Array.isArray(custom)
+          ? custom.financeDocumentPurpose
+          : null;
+      return {
+        position,
+        item: null,
+        record: {
+          ...item,
+          nextAction: paid ? null : item.nextAction,
+          paymentStatus: paid ? "SETTLED" : (item.paymentStatus ?? "NOT_DUE"),
+          register: registerDetails(expense.createdAt, expense.status, {
+            category: expense.category,
+            description: typeof purpose === "string" ? purpose : null,
+            invoiceDate: item.date,
+            submittedBy: expense.createdByUserId,
+            outstandingMinor: approved && !companyPaid ? expense.totalAmountCents : paid ? 0 : null,
+            hasDocuments: companyPaid || expense.id.startsWith(EMAILED_EXPENSE_PREFIX),
+          }),
+        },
+      };
+    });
   }
 
   async list(

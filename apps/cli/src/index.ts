@@ -32,6 +32,14 @@ import {
   runFinanceBatchCommand,
 } from "./finance-batch-commands";
 
+import {
+  financeInboxHelp,
+  financeInboxOnlyFlags,
+  financeInboxSharedFlags,
+  parseFinanceInboxCommand,
+  runFinanceInboxCommand,
+} from "./finance-inbox-commands";
+
 const crmImportHelp = `CRM import (each command requires --workspace <id-or-slug> and supports --json)
   corely crm imports upload <csv> [--destination <type>] [--delimiter <value>] [--upload-key <key>]
   corely crm imports list
@@ -64,6 +72,8 @@ CRM records (each command requires --workspace <id-or-slug> and supports --json)
   CSV imports use the dedicated corely crm imports commands above.
 
 ${expenseReceiptHelp}
+
+${financeInboxHelp}
 
 ${financeBatchHelp}
 
@@ -192,6 +202,7 @@ function selectWorkspace(workspaces: Account["workspaces"], target?: string) {
 const args = process.argv.slice(2);
 const json = args.includes("--json");
 let commandGroup: string | undefined;
+let commandResource: string | undefined;
 
 function emit(data: unknown, display: string) {
   process.stdout.write(`${json ? JSON.stringify({ ok: true, data }) : display}\n`);
@@ -237,6 +248,9 @@ async function run() {
       source: { type: "string" },
       sources: { type: "string" },
       selection: { type: "string" },
+      action: { type: "string" },
+      "from-date": { type: "string" },
+      "to-date": { type: "string" },
       reason: { type: "string" },
       "granted-at": { type: "string" },
       description: { type: "string" },
@@ -250,7 +264,7 @@ async function run() {
       contact: { type: "string" },
     },
   });
-  commandGroup = positionals[0];
+  [commandGroup, commandResource] = positionals;
   const command = positionals.join(" ");
   if (values.version) {
     emit({ version: metadata.version }, metadata.version);
@@ -266,15 +280,26 @@ async function run() {
     return;
   }
   if (positionals[0] === "finance" && (values.help || positionals.length === 1)) {
-    emit({ help: financeBatchHelp }, financeBatchHelp);
+    const text = `${financeInboxHelp}\n\n${financeBatchHelp}`;
+    emit({ help: text }, text);
     return;
   }
   if (values.help || !command) {
     emit({ help }, help);
     return;
   }
+  const financeInbox =
+    positionals[0] === "finance" && positionals[1] === "inbox"
+      ? parseFinanceInboxCommand(positionals, values)
+      : undefined;
+  if (!financeInbox && financeInboxOnlyFlags.some((flag) => values[flag] !== undefined)) {
+    throw new CliError(
+      "USAGE",
+      "Finance inbox filters are available with corely finance inbox list."
+    );
+  }
   if (
-    positionals[0] !== "finance" &&
+    (positionals[0] !== "finance" || positionals[1] !== "batches") &&
     (values.sources !== undefined || values.selection !== undefined)
   ) {
     throw new CliError(
@@ -305,11 +330,18 @@ async function run() {
     : undefined;
   const receipts =
     positionals[0] === "expenses" ? parseExpenseReceiptCommand(positionals, values) : undefined;
-  const finance =
-    positionals[0] === "finance" ? parseFinanceBatchCommand(positionals, values) : undefined;
+  const financeBatch =
+    positionals[0] === "finance" && positionals[1] !== "inbox"
+      ? parseFinanceBatchCommand(positionals, values)
+      : undefined;
+  const finance = financeBatch ?? financeInbox;
   if (!audience) {
     for (const key of crmAudienceOnlyFlags) {
-      if (values[key] !== undefined && !((receipts || finance) && key === "cursor")) {
+      if (
+        values[key] !== undefined &&
+        !((receipts || financeBatch) && key === "cursor") &&
+        !(financeInbox && financeInboxSharedFlags.has(key))
+      ) {
         throw new CliError(
           "USAGE",
           `--${key} is only for corely crm contacts, segments, suppressions and batches commands.`
@@ -427,9 +459,9 @@ async function run() {
     return;
   }
   const workspace = selectWorkspace(account.workspaces, values.workspace);
-  if (finance) {
+  if (financeBatch) {
     const result = await runFinanceBatchCommand(
-      finance,
+      financeBatch,
       (path, options) =>
         api(origin, path, {
           ...options,
@@ -446,6 +478,18 @@ async function run() {
         process.stderr.write("Some payment items require review.\n");
       }
     }
+    return;
+  }
+  if (financeInbox) {
+    const result = await runFinanceInboxCommand(financeInbox, (path, options) =>
+      api(origin, path, {
+        ...options,
+        accessToken: token,
+        tenantId: workspace.tenantId,
+        workspaceId: workspace.id,
+      })
+    );
+    emit({ workspace: { id: workspace.id, name: workspace.name }, ...result.data }, result.display);
     return;
   }
   if (crm) {
@@ -516,7 +560,7 @@ try {
   await run();
 } catch (error) {
   let failure = error;
-  if (error instanceof HttpError && commandGroup === "finance") {
+  if (error instanceof HttpError && commandGroup === "finance" && commandResource === "batches") {
     failure = financeApiProblem(error);
   } else if (error instanceof HttpError) {
     failure =
@@ -531,10 +575,13 @@ try {
           ? new CliError("ACCESS_DENIED", "Corely denied access to this account or workspace.")
           : (commandGroup === "crm" ||
                 commandGroup === "operations" ||
+                commandGroup === "finance" ||
                 commandGroup === "expenses") &&
               [400, 404, 409, 422].includes(error.status ?? 0)
             ? crmApiProblem(error.status ?? 0, error.body)
-            : (commandGroup === "crm" || commandGroup === "expenses") &&
+            : (commandGroup === "crm" ||
+                  commandGroup === "expenses" ||
+                  commandGroup === "finance") &&
                 [502, 503, 504].includes(error.status ?? 0)
               ? new CliError(
                   "UPSTREAM_UNAVAILABLE",

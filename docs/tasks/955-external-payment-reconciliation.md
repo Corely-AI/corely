@@ -3,7 +3,7 @@
 ## Tracking
 
 - [Issue #955](https://github.com/Corely-AI/corely/issues/955), part of [Finance Inbox #944](https://github.com/Corely-AI/corely/issues/944).
-- Branch `955-external-payment-reconciliation` builds on [payment batch preparation PR #969](https://github.com/Corely-AI/corely/pull/969), at `55a459dd7`. The integration target is `development` after #969 lands.
+- Branch `955-external-payment-reconciliation` targets `development` after [payment batch preparation PR #969](https://github.com/Corely-AI/corely/pull/969) merged at `1594ca090`.
 
 ## Implementation
 
@@ -18,6 +18,8 @@ The Docker API connected to isolated PostgreSQL and Redis and returned 200 for `
 Twenty-one tests passed across payment reconciliation, draft batch reservations, and Expense Claim bookkeeping. The API and Backoffice typechecks and architecture check passed.
 
 The rendered flow uses a synthetic workspace and finance API. The browser does not call email, accounting or bank providers. The PostgreSQL tests use real bill and claim adapters with mocked identity configuration, spend checks, and optional credit status. Live handoff mail and supplier credits await their respective integrations.
+
+After merging development, all 39 migrations applied to the three disposable test databases. Twenty-nine focused checks passed across reconciliation, payment reservations, claim candidate paging and bookkeeping, supplier-name projection, and spend matching. The reconciliation tests exercised the same owner path for scheduling, direct and batch payment races, partial and full settlement, reversal, and a replayed handoff delivery. The packaged Backoffice passed both desktop and phone reconciliation scenarios with synthetic responses.
 
 ## UI evidence
 

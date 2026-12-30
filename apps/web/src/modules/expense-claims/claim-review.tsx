@@ -113,11 +113,15 @@ export function ClaimDecision({
         note: note.trim() || null,
         acceptedExceptions: decision === "APPROVE" ? accepted : [],
       };
-      onChanged(
-        await commands.withKey(["decide", claim.id, input], (key) =>
-          client.decide(claim.id, input, key)
-        )
-      );
+      try {
+        onChanged(
+          await commands.withKey(["decide", claim.id, input], (key) =>
+            client.decide(claim.id, input, key)
+          )
+        );
+      } finally {
+        void spendSafety.query.refetch();
+      }
       return { APPROVE: copy.approved, RETURN: copy.returned, REJECT: copy.rejected }[decision];
     });
 

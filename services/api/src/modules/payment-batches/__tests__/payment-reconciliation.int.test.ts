@@ -32,7 +32,7 @@ import type { SsoRegistrationService } from "../../identity/application/services
 import type { SsoCryptoPort } from "../../identity/application/ports/sso-crypto.port";
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { TenantEntitlementService } from "../../platform/public";
-import { WorkspaceExperienceResolverService } from "../../platform/workspace-experience.public";
+import { WorkspaceExperienceResolverService } from "../../platform/public/workspace-experience";
 import {
   PurchasingApplication,
   VendorBillReviewService,
@@ -110,6 +110,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
         }) as Awaited<ReturnType<WorkspaceExperienceResolverService["resolve"]>>
     );
     const supplier = {
+      getSupplierNames: async () => new Map([[supplierId, "Example supplier"]]),
       getSupplierById: vi.fn(async () => ({
         id: supplierId,
         tenantId: f.tenantId,
@@ -156,6 +157,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
       idGenerator: { newId: randomUUID },
       audit: f.audit,
       clock: f.clock,
+      safety,
       accounting: mockDeep<PaymentDeps["accounting"]>(),
     });
     record = new RecordBillPaymentUseCase(deps);
@@ -175,6 +177,10 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
       outbox: f.outbox,
       clock: f.clock,
       safety,
+      topUps: {
+        assertForApproval: async () => {},
+        reserveApprovedBillNumber: async () => {},
+      },
     });
     batchService = new PaymentBatchService(
       new ExtPaymentBatchStore(f.kv, f.prisma),
@@ -329,9 +335,11 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
     expect((await get(other.workspaceId)).status).toBe(404);
     const view = await service.get(draft.id, actor);
     expect(view.lines.map(({ state }) => state)).toEqual(["OPEN", "OPEN"]);
-    expect(view.lines.find(({ source }) => source.kind === "BILL")?.creditVerification).toBe(
-      "MATCHED"
-    );
+    expect(view.lines.find(({ source }) => source.kind === "BILL")).toMatchObject({
+      payee: "Example supplier",
+      canConfirm: true,
+      creditVerification: "MATCHED",
+    });
     const actions = view.lines.map((line) => confirmation(line.source, line.revision, 1500, "JPY"));
     const send = () =>
       server
@@ -635,7 +643,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
       "schedule",
       actor
     );
-    expect(schedule.results[0].outcome).toBe("RECORDED");
+    expect(schedule.results[0]).toMatchObject({ outcome: "RECORDED", error: null });
     const [scheduled] = (await service.get(draft.id, actor)).lines;
     expect(scheduled).toMatchObject({ state: "SCHEDULED", outstandingMinor: 5000 });
     const initiate = await service.reconcile(
