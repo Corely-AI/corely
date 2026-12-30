@@ -19,6 +19,8 @@ Twenty-one tests passed across payment reconciliation, draft batch reservations,
 
 The rendered flow uses a synthetic workspace and finance API. The browser does not call email, accounting or bank providers. The PostgreSQL tests use real bill and claim adapters with mocked identity configuration, spend checks, and optional credit status. Live handoff mail and supplier credits await their respective integrations.
 
+After merging development, all 39 migrations applied to the three disposable test databases. Twenty-nine focused checks passed across reconciliation, payment reservations, claim candidate paging and bookkeeping, supplier-name projection, and spend matching. The reconciliation tests exercised the same owner path for scheduling, direct and batch payment races, partial and full settlement, reversal, and a replayed handoff delivery. The packaged Backoffice passed both desktop and phone reconciliation scenarios with synthetic responses.
+
 ## UI evidence
 
 - Desktop [open item](955-assets/desktop-open.png) and [mixed outcome](955-assets/desktop-mixed.png), and [reopened](955-assets/desktop-reopened.png)
