@@ -50,8 +50,15 @@ export class ExtSpendClearanceStore implements SpendClearanceStore {
     source: SpendSourceRef,
     revision: string,
     clearance: NonNullable<SpendSafetyReview["clearance"]>,
-    tx: TransactionContext
+    tx: TransactionContext,
+    beneficiaryEvidence?: string
   ) {
-    await this.kv.set({ ...owner(scope, source), value: { revision, clearance } }, tx);
+    await this.kv.set(
+      {
+        ...owner(scope, source),
+        value: { revision, clearance, ...(beneficiaryEvidence ? { beneficiaryEvidence } : {}) },
+      },
+      tx
+    );
   }
 }

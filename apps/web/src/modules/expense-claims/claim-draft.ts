@@ -61,6 +61,10 @@ export function toDraft({ amount, missingReceiptReason, overLimitReason, ...form
   }
   const draft = ExpenseClaimDraftSchema.safeParse({
     ...form,
+    mealDetails:
+      form.mealDetails?.participants || form.mealDetails?.customerPartyId
+        ? form.mealDetails
+        : undefined,
     allocation: form.allocation.filter(({ valueIds }) => valueIds.length > 0),
     amountCents,
     missingReceiptReason: missingReceiptReason.trim() || null,

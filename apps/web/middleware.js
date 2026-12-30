@@ -21,8 +21,10 @@ const requestHeaders = ["accept", "authorization", "content-type", "cookie", "or
 // CLI CRM traffic: plain path segments only (no dots or escapes), so it cannot leave /crm.
 // The API still requires a CLI session, workspace selection, permissions and app entitlement.
 // For expense receipts only the collection route is forwarded: upload and list.
-const cliResourcePath = /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6}|\/expense-receipts)$/;
+const cliResourcePath =
+  /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6}|\/expense-receipts|\/finance-inbox)$/;
 const cliReceiptsPath = "/expense-receipts";
+const cliFinanceInboxPath = "/finance-inbox";
 // CRM AI routes call the model synchronously, so they get a longer upstream timeout.
 const cliCrmAiPath =
   /^\/crm\/(?:deals\/[A-Za-z0-9_-]+\/ai\/|activities\/ai\/|comms\/ai\/|workspaces\/[A-Za-z0-9_-]+\/channel-templates\/ai\/)/;
@@ -69,6 +71,10 @@ export default async function middleware(request) {
     "x-corely-sso-proxy-key": proxyKey,
   });
   const resourceRoute = cliResourcePath.exec(url.pathname)?.[1];
+  if (resourceRoute === cliFinanceInboxPath && request.method !== "GET") {
+    headers.set("allow", "GET");
+    return new Response(null, { status: 405, headers });
+  }
   const slowRoute =
     resourceRoute === cliReceiptsPath
       ? request.method === "POST"

@@ -33,6 +33,7 @@ export default function VendorBillsPage() {
   const { activeWorkspaceId } = useWorkspace();
   const permissions = useEffectivePermissions().data?.permissions;
   const canWrite = hasPermission(permissions, "purchasing.write");
+  const canRead = hasPermission(permissions, "purchasing.read");
   const [payable, setPayable] = useState<ListVendorBillsInput["payable"]>();
   const [pagination, setPagination] = useState<{
     workspaceId: string | null | undefined;
@@ -75,7 +76,7 @@ export default function VendorBillsPage() {
       primaryAction={
         canWrite && (
           <div className="flex flex-wrap gap-2">
-            {activeWorkspaceId && (
+            {activeWorkspaceId && canRead && (
               <Button variant="outline" asChild>
                 <Link to="/finance/payment-batches?source=BILL">{batches.title}</Link>
               </Button>
@@ -101,11 +102,16 @@ export default function VendorBillsPage() {
         )
       }
       afterHeading={
-        actionError && (
-          <p className="text-sm text-destructive" role="alert">
-            {actionError.message}
-          </p>
-        )
+        <div className="space-y-2">
+          <Button variant="outline" asChild>
+            <Link to="/finance/documents?source=supplier">{t("financeDocuments.title")}</Link>
+          </Button>
+          {actionError && (
+            <p className="text-sm text-destructive" role="alert">
+              {actionError.message}
+            </p>
+          )}
+        </div>
       }
       filters={
         <label className="flex flex-wrap items-center gap-2 text-sm">

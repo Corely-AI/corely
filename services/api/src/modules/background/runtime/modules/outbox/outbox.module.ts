@@ -22,9 +22,13 @@ import {
 } from "../crm/crm-mail-batch.handlers";
 import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-import.handlers";
 import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
-import { SupplierInvoiceRequestModule } from "../../../../purchasing";
 import { PaymentBatchModule } from "../../../../payment-batches/public";
 import { PaymentBatchHandoffHandler } from "./payment-batch-handoff.handler";
+import { RecurringPurchaseOrderHandler } from "./recurring-purchase-order.handler";
+import {
+  RecurringPurchaseOrdersModule,
+  SupplierInvoiceRequestModule,
+} from "../../../../purchasing";
 import { SupplierInvoiceRequestedHandler } from "./supplier-invoice-requested.handler";
 import { IssuesModule } from "../../../../issues";
 import { IssueClientUpdateHandler } from "../issues/issue-client-update.handler";
@@ -56,6 +60,10 @@ import {
   PrismaInvoiceEmailDeliveryAdapter,
 } from "@corely/data";
 import { EnvService } from "@corely/config";
+import {
+  InvoicePdfStorage,
+  InvoicePdfStorageModule,
+} from "@/shared/infrastructure/invoice-pdf-storage.module";
 import { KernelModule } from "../../../../../shared/kernel/kernel.module";
 import { InvoiceEmailRequestedHandler } from "../invoices/invoice-email-requested.handler";
 import { InvoicePdfRenderRequestedHandler } from "../invoices/handlers/invoice-pdf-render-requested.handler";
@@ -63,10 +71,8 @@ import { PrismaInvoiceEmailRepository } from "../invoices/infrastructure/prisma-
 import {
   EMAIL_SENDER_PORT,
   ID_GENERATOR_TOKEN,
-  OBJECT_STORAGE_PORT,
   type EmailSenderPort,
   type IdGeneratorPort,
-  type ObjectStoragePort,
 } from "@corely/kernel";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { NotificationsModule as NotificationApplicationModule } from "../../../../notifications/public/appointment-delivery";
@@ -144,6 +150,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     IssuesWorkerModule,
     IssuesModule,
     InvoicesWorkerModule,
+    InvoicePdfStorageModule,
     TaxWorkerModule,
     FormsWorkerModule,
     ClassesWorkerModule,
@@ -162,6 +169,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SignModule,
     SupplierInvoiceRequestModule,
     PaymentBatchModule,
+    RecurringPurchaseOrdersModule,
     ShiftsModule,
     AssetsFollowUpModule,
   ],
@@ -183,6 +191,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SignInvitationHandler,
     SupplierInvoiceRequestedHandler,
     PaymentBatchHandoffHandler,
+    RecurringPurchaseOrderHandler,
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
     SupportAttachmentCleanupHandler,
@@ -216,7 +225,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         deliveryRepo: PrismaInvoiceEmailDeliveryAdapter,
         documentRepo: PrismaDocumentRepoAdapter,
         fileRepo: PrismaFileRepoAdapter,
-        objectStorage: ObjectStoragePort,
+        pdfStorage: InvoicePdfStorage,
         checkouts: CoachingBookingCheckoutStore,
         env: EnvService
       ) =>
@@ -226,7 +235,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           deliveryRepo,
           documentRepo,
           fileRepo,
-          objectStorage,
+          pdfStorage,
           checkouts,
           env
         ),
@@ -236,7 +245,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         PrismaInvoiceEmailDeliveryAdapter,
         PrismaDocumentRepoAdapter,
         PrismaFileRepoAdapter,
-        OBJECT_STORAGE_PORT,
+        InvoicePdfStorage,
         CoachingBookingCheckoutStore,
         EnvService,
       ],
@@ -283,6 +292,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         openBukBookingCreatedHandler: OpenBukBookingCreatedHandler,
         supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler,
         paymentBatchHandoffHandler: PaymentBatchHandoffHandler,
+        recurringPurchaseOrderHandler: RecurringPurchaseOrderHandler,
         crmImportBatch: CrmImportBatchHandler,
         crmImportExpiration: CrmImportExpirationHandler,
         crmExportRequested: CrmExportRequestedHandler,
@@ -306,6 +316,9 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           openBukBookingCreatedHandler,
           supplierInvoiceRequestedHandler,
           paymentBatchHandoffHandler,
+          recurringPurchaseOrderHandler,
+          recurringPurchaseOrderHandler.reminderHandler(),
+          recurringPurchaseOrderHandler.invitationHandler(),
           supplierInvoiceRequestedHandler.composedHandler(),
           supplierInvoiceRequestedHandler.uploadCleanupHandler(),
           supplierInvoiceRequestedHandler.receiptHandler(),
@@ -410,6 +423,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         OpenBukBookingCreatedHandler,
         SupplierInvoiceRequestedHandler,
         PaymentBatchHandoffHandler,
+        RecurringPurchaseOrderHandler,
         CrmImportBatchHandler,
         CrmImportExpirationHandler,
         CrmExportRequestedHandler,

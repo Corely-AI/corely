@@ -218,11 +218,27 @@ export class CreateExpenseUseCase {
       amountCents: number;
       currency: string;
       category: string;
+      companyCapture?: true;
     },
     ctx: { tenantId: string; workspaceId: string; userId: string },
     tx: TransactionContext
   ) {
     return this.createScopedDraft(input, ctx, tx, "email-receipt");
+  }
+
+  async createFromFinanceDocument(
+    input: {
+      id: string;
+      merchant: string;
+      issuedAt: Date;
+      amountCents: number;
+      currency: string;
+      category?: string;
+    },
+    ctx: { tenantId: string; workspaceId: string; userId: string },
+    tx: TransactionContext
+  ) {
+    return this.createScopedDraft(input, ctx, tx, "finance-document");
   }
 
   private async createScopedDraft(
@@ -233,10 +249,11 @@ export class CreateExpenseUseCase {
       amountCents: number;
       currency: string;
       category?: string;
+      companyCapture?: true;
     },
     ctx: { tenantId: string; workspaceId: string; userId: string },
     tx: TransactionContext,
-    source: "email-receipt" | "mcp"
+    source: "email-receipt" | "mcp" | "finance-document"
   ) {
     const definitions = await this.customFieldDefinitions.listActiveByEntityType(
       ctx.workspaceId,
@@ -259,13 +276,15 @@ export class CreateExpenseUseCase {
       null,
       Object.keys(custom).length ? custom : null
     );
-    expense.applyDeductibility(
-      computeDeDeductibility({
-        category: expense.category,
-        totalAmountCents: expense.totalCents,
-        meta: null,
-      })
-    );
+    if (!input.companyCapture) {
+      expense.applyDeductibility(
+        computeDeDeductibility({
+          category: expense.category,
+          totalAmountCents: expense.totalCents,
+          meta: null,
+        })
+      );
+    }
     await this.persistCreated(expense, ctx.tenantId, tx, { workspaceId: ctx.workspaceId, source });
     return expense;
   }
@@ -274,7 +293,7 @@ export class CreateExpenseUseCase {
     expense: Expense,
     tenantId: string,
     tx?: TransactionContext,
-    scope?: { workspaceId: string; source: "email-receipt" | "mcp" }
+    scope?: { workspaceId: string; source: "email-receipt" | "mcp" | "finance-document" }
   ) {
     const txArgs: [] | [TransactionContext] = tx ? [tx] : [];
     await this.expenseRepo.create(expense, ...txArgs);

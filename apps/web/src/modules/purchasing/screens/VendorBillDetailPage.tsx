@@ -6,7 +6,7 @@ import { normalizeError } from "@corely/api-client";
 import { VendorBillComparisonDraftSchema } from "@corely/contracts";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -34,7 +34,11 @@ import { VendorBillSettlement } from "../components/vendor-bill-settlement";
 import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
 import { VendorBillPrint } from "../components/vendor-bill-print";
-import { SubmittedSupplierInvoice } from "../components/submitted-supplier-invoice";
+import {
+  RecurringInvoiceExceptions,
+  SubmittedSupplierInvoice,
+} from "../components/submitted-supplier-invoice";
+import { SupplierTopUpCard } from "../components/supplier-top-up-card";
 import { VendorBillReviewCard } from "../components/vendor-bill-review-card";
 import { VendorBillSuggestionsCard } from "../components/vendor-bill-suggestions-card";
 import {
@@ -211,6 +215,7 @@ export default function VendorBillDetailPage() {
 
   const approve = useMutation({
     mutationFn: () => purchasingApi.approveVendorBill(id || ""),
+    onSettled: () => void spendSafety.query.refetch(),
     onSuccess: () =>
       void queryClient.invalidateQueries({ queryKey: ["vendorBills", activeWorkspaceId] }),
   });
@@ -298,6 +303,15 @@ export default function VendorBillDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {(data.sourceFilename || Boolean(data.payments?.length)) && (
+            <Button asChild variant="outline">
+              <Link
+                to={`/finance/documents?source=supplier&recordId=${encodeURIComponent(data.id)}`}
+              >
+                {t("financeDocuments.title")}
+              </Link>
+            </Button>
+          )}
           <Button variant="outline" type="button" onClick={() => window.print()}>
             <Printer className="h-4 w-4" />
             {t("purchasing.vendorBills.exportPdf")}
@@ -518,6 +532,7 @@ export default function VendorBillDetailPage() {
               bill={data}
             />
           )}
+          <RecurringInvoiceExceptions exceptions={data.scheduleExceptions} />
           {data.supplierInvoiceDetails && (
             <Card>
               <CardContent className="pt-6">
@@ -595,6 +610,19 @@ export default function VendorBillDetailPage() {
                 });
                 void queryClient.invalidateQueries({ queryKey: reviewQueryKey });
                 void spendSafety.query.refetch();
+              }}
+            />
+          )}
+          {activeWorkspaceId && data.workspaceId === activeWorkspaceId && (
+            <SupplierTopUpCard
+              key={`${activeWorkspaceId}:${data.id}`}
+              bill={data}
+              workspaceId={activeWorkspaceId}
+              canWrite={canWrite}
+              dirty={dirty || pending}
+              onChange={() => {
+                void queryClient.invalidateQueries({ queryKey: billQueryKey });
+                void queryClient.invalidateQueries({ queryKey: reviewQueryKey });
               }}
             />
           )}

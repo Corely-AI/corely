@@ -1,3 +1,4 @@
+import { CurrencyCodeSchema } from "@corely/contracts";
 import { Inject, Injectable } from "@nestjs/common";
 import type { TransactionContext } from "@corely/kernel";
 import {
@@ -8,13 +9,17 @@ import {
 } from "../../../shared/payment-batches/payment-source";
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { TenantEntitlementService } from "../../platform/public";
-import { WorkspaceExperienceResolverService } from "../../platform/workspace-experience.public";
+import { WorkspaceExperienceResolverService } from "../../platform/public/workspace-experience";
 import type { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import {
   VENDOR_BILL_REPO,
   type VendorBillRepositoryPort,
 } from "./ports/vendor-bill-repository.port";
-import { SUPPLIER_QUERY_PORT, type SupplierQueryPort } from "./ports/supplier-query.port";
+import {
+  SUPPLIER_QUERY_PORT,
+  type SupplierNameQuery,
+  type SupplierQueryPort,
+} from "./ports/supplier-query.port";
 
 const payable = new Set(["APPROVED", "POSTED", "PARTIALLY_PAID"]);
 const pageSize = 25;
@@ -28,7 +33,7 @@ export class VendorBillPaymentSource implements PaymentSourceReader {
       "list" | "findById" | "findByIdForUpdate"
     >,
     @Inject(SUPPLIER_QUERY_PORT)
-    private readonly suppliers: Pick<SupplierQueryPort, "getSupplierById">,
+    private readonly suppliers: Pick<SupplierQueryPort, "getSupplierById"> & SupplierNameQuery,
     private readonly permissions: GetWorkspacePermissionsUseCase,
     private readonly entitlements: TenantEntitlementService,
     private readonly experience: WorkspaceExperienceResolverService
@@ -66,15 +71,29 @@ export class VendorBillPaymentSource implements PaymentSourceReader {
       pageSize,
       cursor,
     });
+    const supplierIds = [
+      ...new Set(
+        items.flatMap(({ supplierPartyId }) => (supplierPartyId ? [supplierPartyId] : []))
+      ),
+    ];
+    const names = await this.suppliers.getSupplierNames(actor.tenantId, supplierIds);
     return {
-      lines: await Promise.all(items.map((item) => this.project(item))),
+      lines: items.map((item) =>
+        this.project(item, item.supplierPartyId ? names.get(item.supplierPartyId) : undefined)
+      ),
       nextCursor: nextCursor ?? null,
     };
   }
 
   async find(actor: PaymentBatchActor, id: string, tx?: TransactionContext) {
     const bill = await this.bills.findById(actor.tenantId, id, actor.workspaceId, tx);
-    return bill?.workspaceId === actor.workspaceId ? this.project(bill, tx) : null;
+    if (bill?.workspaceId !== actor.workspaceId) {
+      return null;
+    }
+    const supplier = bill.supplierPartyId
+      ? await this.suppliers.getSupplierById(actor.tenantId, bill.supplierPartyId, tx)
+      : null;
+    return this.project(bill, supplier?.displayName);
   }
 
   async lock(actor: PaymentBatchActor, ids: string[], tx: TransactionContext) {
@@ -83,23 +102,21 @@ export class VendorBillPaymentSource implements PaymentSourceReader {
     }
   }
 
-  private async project(
-    bill: VendorBillAggregate,
-    tx?: TransactionContext
-  ): Promise<PaymentSourceLine> {
-    const supplier = bill.supplierPartyId
-      ? await this.suppliers.getSupplierById(bill.tenantId, bill.supplierPartyId, tx)
-      : null;
-    const payee = supplier?.displayName ?? null;
+  private project(bill: VendorBillAggregate, supplierName?: string): PaymentSourceLine {
+    const payee = supplierName?.trim() || null;
     const amountMinor = Math.max(0, bill.totals.dueCents);
-    const scale = bill.amountScale ?? 2;
+    const canonicalCurrency = CurrencyCodeSchema.safeParse(bill.currency).data;
+    const currency = canonicalCurrency === bill.currency ? canonicalCurrency : null;
+    const scale = currency ? (bill.amountScale ?? 2) : null;
     const issue = !payable.has(bill.status)
       ? "NOT_APPROVED"
-      : !amountMinor || !bill.currency
+      : !amountMinor
         ? "NO_BALANCE"
-        : !payee
-          ? "MISSING_PAYEE"
-          : null;
+        : !currency
+          ? "INVALID_CURRENCY"
+          : !payee
+            ? "MISSING_PAYEE"
+            : null;
     return {
       source: { kind: "BILL", id: bill.id },
       ownerRevision: paymentSourceRevision([
@@ -114,7 +131,7 @@ export class VendorBillPaymentSource implements PaymentSourceReader {
       payee,
       documentRef: bill.billNumber ?? bill.internalBillRef ?? bill.id,
       amountMinor,
-      currency: bill.currency,
+      currency,
       scale,
       dueDate: bill.dueDate,
       issue,

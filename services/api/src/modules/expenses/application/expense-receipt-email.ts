@@ -2,10 +2,15 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import {
   EXPENSE_RECEIPT_UPLOAD_MAX_BYTES,
   type ClearSpendHold,
+  ExpenseClaimCurrencySchema,
+  ExpenseMealParticipantsRequiredCode,
+  currencyMinorUnitDigits,
+  isExpenseMealCategory,
   type ExpenseReceiptDraft,
   type ExpenseReceiptDraftFields,
 } from "@corely/contracts";
 import {
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
@@ -30,6 +35,8 @@ import type {
 } from "./expense-receipt-draft-store";
 import { EMAILED_EXPENSE_PREFIX } from "../domain/emailed-expense";
 
+import type { FinanceRoutingState } from "../../../shared/finance-inbox/finance-document-owner";
+
 const slugPattern = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const personalPattern = /^([a-z0-9-]{1,39})\+([0-9a-f]{24})$/;
 const blankFields: ExpenseReceiptDraftFields = {
@@ -47,10 +54,12 @@ export type ReceiptSubmission = {
   amountCents: number;
   currency: string;
   category: string;
+  companyCapture?: true;
 };
 type IncomingEmail = { id: string; to: string[]; attachments: InboundAttachment[] };
 export type ReceiptUpload = {
   fileName: string;
+  companyCapture?: true;
   contentType: string;
   bytes: Buffer;
   idempotencyKey: string;
@@ -69,7 +78,18 @@ type Deps = {
   tenantForWorkspace: (workspaceId: string) => Promise<string | null>;
   workspaceForSlug: (slug: string) => Promise<ReceiptWorkspace | null>;
   canClaim: (scope: ReceiptWorkspace, userId: string) => Promise<boolean>;
+  requireMealParticipants?: (scope: ReceiptWorkspace, tx?: TransactionContext) => Promise<boolean>;
+  validateMealCustomer?: (
+    actor: ReceiptActor,
+    customerId: string,
+    tx: TransactionContext
+  ) => Promise<void>;
   download: (emailId: string, attachmentId: string) => Promise<Buffer | null>;
+  routingState?: (
+    actor: ReceiptActor,
+    id: string,
+    tx: TransactionContext
+  ) => Promise<FinanceRoutingState | null>;
   submit: (actor: ReceiptActor, input: ReceiptSubmission, tx: TransactionContext) => Promise<void>;
 };
 
@@ -90,6 +110,8 @@ export class ExpenseReceiptEmail {
           : null,
       canManage: actor.canReview,
       canForward: actor.canWrite,
+      requireMealParticipants:
+        actor.canWrite && ((await this.deps.requireMealParticipants?.(actor)) ?? false),
     };
   }
 
@@ -120,17 +142,27 @@ export class ExpenseReceiptEmail {
     return this.settings(actor, slug);
   }
 
-  async list(actor: ReceiptActor, after?: string) {
-    return { ...(await this.deps.store.list(actor, after)), canReview: actor.canReview };
+  async list(actor: ReceiptActor, after?: string, pageSize?: number) {
+    const { items, nextCursor } = await this.deps.store.list(actor, after, pageSize);
+    return {
+      items: items.map(({ companyReceipt: _privateEvidence, ...draft }) => draft),
+      nextCursor,
+      canReview: actor.canReview,
+    };
   }
 
   async get(actor: ReceiptActor, id: string) {
     const draft = await this.deps.store.find(actor, id);
-    return this.requireVisible(actor, draft);
+    const visible = this.requireVisible(actor, draft);
+    if (visible.claimantUserId === actor.userId) {
+      return visible;
+    }
+    const { companyReceipt: _privateEvidence, ...shared } = visible;
+    return shared;
   }
 
   async safety(actor: ReceiptActor, id: string) {
-    await this.get(actor, id);
+    this.requireSafetyVisible(actor, await this.deps.store.find(actor, id));
     if (!this.deps.safety) {
       throw new NotFoundError("Receipt not found");
     }
@@ -149,8 +181,38 @@ export class ExpenseReceiptEmail {
       throw new ForbiddenError("Only an authorized receipt reviewer can clear a hold.");
     }
     return this.deps.unitOfWork.withinTransaction(async (tx) => {
-      this.requireVisible(actor, await this.deps.store.lock(actor, id, tx));
+      this.requireSafetyVisible(actor, await this.deps.store.lock(actor, id, tx));
       return safety.clear({ kind: "RECEIPT", id }, actor, input, tx);
+    });
+  }
+
+  async requestSafetyReview(actor: ReceiptActor, id: string) {
+    const { safety } = this.deps;
+    if (!actor.canWrite || !safety) {
+      throw new ForbiddenError("Expense write permission is required to request review");
+    }
+    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+      const draft = this.requireVisible(actor, await this.deps.store.lock(actor, id, tx));
+      if (draft.claimantUserId !== actor.userId) {
+        throw new ForbiddenError("Only the claimant can request review of this receipt");
+      }
+      if (draft.submittedExpenseId) {
+        throw new ConflictError("This expense has already been submitted");
+      }
+      const source = { kind: "RECEIPT" as const, id };
+      const review = await safety.inspectLocked(source, actor, tx);
+      if (!review.canClear) {
+        throw new ConflictError("This receipt has no hold that a reviewer can clear");
+      }
+      if (draft.spendReviewRequested) {
+        return draft;
+      }
+      const next = { ...draft, spendReviewRequested: true };
+      await this.deps.store.save(actor, next, tx);
+      await this.audit(actor, "expense.receipt-email.spend-review-requested", id, tx, {
+        revision: review.revision,
+      });
+      return next;
     });
   }
 
@@ -169,7 +231,8 @@ export class ExpenseReceiptEmail {
     }
     return this.deps.unitOfWork.withinTransaction(async (tx) => {
       const draft = this.requireVisible(actor, await this.deps.store.lock(actor, id, tx));
-      if (draft.submittedExpenseId || draft.claimantUserId) {
+      const route = await this.deps.routingState?.(actor, id, tx);
+      if (draft.submittedExpenseId || draft.claimantUserId || route?.target) {
         throw new ValidationError("This receipt is already assigned");
       }
       const assigned = { ...draft, claimantUserId: userId };
@@ -188,7 +251,7 @@ export class ExpenseReceiptEmail {
     if (!actor.canWrite) {
       throw new ForbiddenError("Expense write permission required");
     }
-    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+    const result = await this.deps.unitOfWork.withinTransaction(async (tx) => {
       const draft = this.requireVisible(actor, await this.deps.store.lock(actor, id, tx));
       if (draft.claimantUserId !== actor.userId) {
         throw new ForbiddenError("Only the claimant can edit and submit this receipt");
@@ -199,7 +262,51 @@ export class ExpenseReceiptEmail {
         }
         throw new ValidationError("This expense has already been submitted");
       }
-      const next = { ...draft, ...fields };
+      if (await this.deps.routingState?.(actor, id, tx)) {
+        throw new ConflictError("Continue with this document in the Finance Inbox");
+      }
+      if (
+        fields.amountScale !== undefined &&
+        (!fields.currency || fields.amountScale !== currencyMinorUnitDigits(fields.currency))
+      ) {
+        throw new ValidationError("The receipt amount scale must match its currency");
+      }
+      const { amountScale: _previousAmountScale, ...previous } = draft;
+      const next = { ...previous, ...fields, spendReviewRequested: false };
+      const companyReceipt = next.companyReceipt;
+      if (companyReceipt) {
+        const { paymentMethod, businessPurpose, mealDetails } = companyReceipt;
+        if (
+          (mealDetails && !isExpenseMealCategory(next.category)) ||
+          (mealDetails?.customerPartyId && next.category !== "MEALS_CLIENT_ENTERTAINMENT")
+        ) {
+          throw new ValidationError(
+            "Meal details are only available for the relevant meal category"
+          );
+        }
+        if (mealDetails?.customerPartyId) {
+          await this.deps.validateMealCustomer?.(actor, mealDetails.customerPartyId, tx);
+        }
+        if (submit) {
+          if (!paymentMethod || !businessPurpose) {
+            throw new ValidationError("Confirm who paid and enter a business purpose");
+          }
+          if (!ExpenseClaimCurrencySchema.safeParse(next.currency).success) {
+            throw new ValidationError("Choose a supported currency");
+          }
+          if (
+            isExpenseMealCategory(next.category) &&
+            !mealDetails?.participants &&
+            (await this.deps.requireMealParticipants?.(actor, tx))
+          ) {
+            throw new ValidationError(
+              "Add the meal participants required by this workspace",
+              undefined,
+              ExpenseMealParticipantsRequiredCode
+            );
+          }
+        }
+      }
       if (submit) {
         const { merchant, expenseDate, amountCents, currency, category } = next;
         if (!merchant || !expenseDate || !amountCents || !currency || !category) {
@@ -209,12 +316,31 @@ export class ExpenseReceiptEmail {
         }
         if (this.deps.safety && this.deps.spendReceipts) {
           const facts = await this.deps.spendReceipts.forSubmission(actor, next, tx);
-          await this.deps.safety.assertClear({ kind: "RECEIPT", id }, actor, tx, facts);
+          const source = { kind: "RECEIPT" as const, id };
+          try {
+            await this.deps.safety.assertClear(source, actor, tx, facts);
+          } catch (error) {
+            if (!(error instanceof ConflictError)) {
+              throw error;
+            }
+            const review = await this.deps.safety.inspect(source, actor, tx, facts);
+            next.spendReviewRequested = review.canClear;
+            await this.deps.store.save(actor, next, tx);
+            return error;
+          }
         }
         const issuedAt = new Date(`${parseLocalDate(expenseDate)}T00:00:00.000Z`);
         await this.deps.submit(
           actor,
-          { id, merchant, issuedAt, amountCents, currency, category },
+          {
+            id,
+            merchant,
+            issuedAt,
+            amountCents,
+            currency,
+            category,
+            ...(companyReceipt ? { companyCapture: true as const } : {}),
+          },
           tx
         );
         next.submittedExpenseId = id;
@@ -222,6 +348,10 @@ export class ExpenseReceiptEmail {
       await this.deps.store.save(actor, next, tx);
       return next;
     });
+    if (result instanceof ConflictError) {
+      throw result;
+    }
+    return result;
   }
 
   /** Adds a receipt the signed-in member supplies directly. It becomes their own draft. */
@@ -254,6 +384,7 @@ export class ExpenseReceiptEmail {
             actor.userId,
             input.idempotencyKey,
             contents,
+            ...(input.companyCapture ? ["company-capture"] : []),
           ])
         )
         .digest("hex");
@@ -284,6 +415,9 @@ export class ExpenseReceiptEmail {
           actor,
           {
             ...blankFields,
+            ...(input.companyCapture
+              ? { companyReceipt: { paymentMethod: null, businessPurpose: "" } }
+              : {}),
             id,
             filename: file.filename,
             receivedAt: new Date().toISOString(),
@@ -439,6 +573,13 @@ export class ExpenseReceiptEmail {
       .digest("hex")
       .slice(0, 24);
     return { token, address: `${scope.workspaceId}+${token}@${domain}` };
+  }
+
+  private requireSafetyVisible(actor: ReceiptActor, draft: ExpenseReceiptDraft | null) {
+    if (draft?.spendReviewRequested && actor.canReview && actor.canWrite) {
+      return draft;
+    }
+    return this.requireVisible(actor, draft);
   }
 
   private requireVisible(actor: ReceiptActor, draft: ExpenseReceiptDraft | null) {

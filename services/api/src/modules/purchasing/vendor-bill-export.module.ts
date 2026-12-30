@@ -72,5 +72,6 @@ import { VendorBillExportStoreAdapter } from "./infrastructure/adapters/vendor-b
       ],
     },
   ],
+  exports: [VendorBillExportService],
 })
 export class VendorBillExportModule {}

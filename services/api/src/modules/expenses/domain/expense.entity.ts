@@ -3,6 +3,8 @@ import type { ExpenseDeductibilityResult, ExpenseDeductibilityMeta } from "@core
 export type ExpenseStatus = "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED" | "PAID";
 
 export class Expense {
+  readonly loadedStatus: ExpenseStatus;
+  readonly loadedArchivedAt: Date | null;
   constructor(
     public readonly id: string,
     public readonly tenantId: string,
@@ -24,7 +26,10 @@ export class Expense {
     public nonDeductibleAmountCents: number | null = null,
     public deductibilityRuleKind: string | null = null,
     public deductibilityMeta: Record<string, unknown> | null = null
-  ) {}
+  ) {
+    this.loadedStatus = status;
+    this.loadedArchivedAt = archivedAt;
+  }
 
   archive(now: Date, userId: string) {
     if (this.archivedAt) {
