@@ -70,7 +70,7 @@ test("keeps the filters usable while loading and recovers from an error with red
     page.getByRole("alert").filter({ hasText: "Follow-ups could not be loaded." })
   ).toBeVisible({ timeout: 15_000 });
   fail = false;
-  await page.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(
     page.getByRole("heading", { name: "No follow-ups match these filters." })
   ).toBeVisible();
