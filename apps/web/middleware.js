@@ -25,22 +25,37 @@ const cliResourcePath =
   /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6}|\/expense-receipts|\/finance-inbox)$/;
 const cliReceiptsPath = "/expense-receipts";
 const cliFinanceInboxPath = "/finance-inbox";
-const cliFinanceRoot = "/sso/cli/finance/cli/payment-batches";
+const cliFinanceRoot = "/finance/cli/payment-batches";
 const cliBatchId = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}";
 const cliFinanceDetail = new RegExp(`^${cliFinanceRoot}/${cliBatchId}$`);
 const cliFinanceConfirm = new RegExp(`^${cliFinanceRoot}/${cliBatchId}/reconciliation/confirm$`);
 
-/** @param {string} path @param {string} method */
-function cliFinanceResource(path, method) {
-  if (
+const cliSupplierUpload = "/purchasing/vendor-bills/cli-upload";
+const cliSupplierRecovery = new RegExp("^/purchasing/vendor-bills/cli-upload/[a-f0-9]{64}$");
+const cliFinanceRouting = new RegExp(
+  "^/finance-inbox/documents/cli/(?:VENDOR_BILL|RECEIPT_DRAFT)/[A-Za-z0-9_-]{1,160}/(routing|submit)$"
+);
+
+function includeCliFinanceRoute(path, method) {
+  const isBatchRequest =
     (method === "GET" && (path === cliFinanceRoot || cliFinanceDetail.test(path))) ||
     (method === "POST" &&
       (path === cliFinanceRoot ||
         path === `${cliFinanceRoot}/preview` ||
-        cliFinanceConfirm.test(path)))
-  ) {
-    return path.slice("/sso/cli".length);
+        cliFinanceConfirm.test(path)));
+  if (isBatchRequest) {
+    return true;
   }
+  if (path === cliSupplierUpload) {
+    return method === "POST";
+  }
+  if (cliSupplierRecovery.test(path)) {
+    return method === "GET";
+  }
+  const action = cliFinanceRouting.exec(path)?.[1];
+  return action === "submit"
+    ? method === "POST"
+    : action === "routing" && ["GET", "POST"].includes(method);
 }
 // CRM AI routes call the model synchronously, so they get a longer upstream timeout.
 const cliCrmAiPath =
@@ -87,18 +102,27 @@ export default async function middleware(request) {
     "x-corely-sso-origin": CORELY_APP_ORIGIN,
     "x-corely-sso-proxy-key": proxyKey,
   });
-  const financeRoute = cliFinanceResource(url.pathname, request.method);
-  if (url.pathname.startsWith("/sso/cli/finance/") && !financeRoute) {
+  const cliPath = url.pathname.slice("/sso/cli".length);
+  const financePath =
+    url.pathname.startsWith("/sso/cli/") && includeCliFinanceRoute(cliPath, request.method)
+      ? cliPath
+      : undefined;
+  const isFinanceNamespace =
+    cliPath.startsWith("/finance/") ||
+    cliPath === cliSupplierUpload ||
+    cliPath.startsWith(cliSupplierUpload + "/") ||
+    cliPath.startsWith("/finance-inbox/documents/cli/");
+  if (isFinanceNamespace && !financePath) {
     return new Response(null, { status: 404, headers });
   }
-  const resourceRoute = financeRoute ?? cliResourcePath.exec(url.pathname)?.[1];
+  const resourceRoute = financePath ?? cliResourcePath.exec(url.pathname)?.[1];
   if (resourceRoute === cliFinanceInboxPath && request.method !== "GET") {
     headers.set("allow", "GET");
     return new Response(null, { status: 405, headers });
   }
   const slowRoute =
-    financeRoute?.endsWith("/reconciliation/confirm") ||
-    (resourceRoute === cliReceiptsPath
+    financePath?.endsWith("/reconciliation/confirm") ||
+    (resourceRoute === cliReceiptsPath || resourceRoute === cliSupplierUpload
       ? request.method === "POST"
       : resourceRoute !== undefined && cliCrmAiPath.test(resourceRoute));
   const forwardedHeaders = resourceRoute

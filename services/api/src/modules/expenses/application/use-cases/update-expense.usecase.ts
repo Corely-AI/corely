@@ -1,5 +1,6 @@
 import { NotFoundError, ValidationFailedError } from "@corely/domain";
 import { isEmailedExpense } from "../../domain/emailed-expense";
+import { isFinanceRoutedExpense } from "../../domain/finance-routed-expense";
 import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 import type { ExpenseRepositoryPort } from "../ports/expense-repository.port";
 import type { AuditPort } from "../../../../shared/ports/audit.port";
@@ -71,20 +72,33 @@ export class UpdateExpenseUseCase {
       throw new ValidationFailedError("Submitted receipt details are read-only", []);
     }
 
-    const incomingCustom = input.customFieldValues ?? input.custom ?? expense.custom ?? undefined;
+    const routed = isFinanceRoutedExpense(expense.id);
+    const incomingCustom = {
+      ...(input.customFieldValues ?? input.custom ?? expense.custom ?? undefined),
+    };
+    const routingMetadata: Record<string, unknown> = {};
+    if (routed) {
+      for (const key of ["financeDocumentPurpose", "deductibilityMeta"]) {
+        delete incomingCustom[key];
+        if (expense.custom?.[key] !== undefined) {
+          routingMetadata[key] = expense.custom[key];
+        }
+      }
+      if (input.deductibilityMeta) {
+        routingMetadata.deductibilityMeta = input.deductibilityMeta;
+      }
+    }
     const definitions = await this.customFieldDefinitions.listActiveByEntityType(
       tenantId,
       "expense"
     );
-    const normalizedCustom = validateAndNormalizeCustomValues(
-      definitions,
-      incomingCustom ?? undefined
-    );
+    const normalizedCustom = validateAndNormalizeCustomValues(definitions, incomingCustom);
+    const persistedCustom = { ...normalizedCustom, ...routingMetadata };
 
     await this.applyFields(
       expense,
       input,
-      Object.keys(normalizedCustom).length ? normalizedCustom : null
+      Object.keys(persistedCustom).length ? persistedCustom : null
     );
 
     await this.repo.update(expense);

@@ -6,8 +6,10 @@ import {
   FinanceDocumentFieldsSchema,
   FinanceDocumentRouteSchema,
   FinanceDocumentRoutingResultSchema,
+  FinanceDocumentSubmissionResultSchema,
   FinanceDocumentTargetSchema,
   type FinanceDocumentFields,
+  type FinanceDocumentRoutingDetails,
   type FinanceDocumentRoutingSource,
   type FinanceDocumentTarget,
 } from "@corely/contracts";
@@ -24,8 +26,13 @@ export type FinanceRoutingActor = {
   canWriteExpenses: boolean;
 };
 
+export type FinanceRoutingFields = FinanceDocumentFields & {
+  details?: FinanceDocumentRoutingDetails;
+};
+
 export type FinanceRoutingRecord = {
   revision: string;
+  ownerRevision?: string;
   editable: boolean;
   fields: FinanceDocumentFields;
   canConfirm: boolean;
@@ -49,6 +56,9 @@ const stateSchema = z.object({
 const replaySchema = z.object({
   fingerprint: z.string(),
   result: FinanceDocumentRoutingResultSchema,
+});
+const submissionReplaySchema = replaySchema.extend({
+  result: FinanceDocumentSubmissionResultSchema,
 });
 export type FinanceRoutingState = z.infer<typeof stateSchema>;
 type Replay = z.infer<typeof replaySchema>;
@@ -132,6 +142,23 @@ export class FinanceRoutingJournal {
     return row ? replaySchema.parse(row.value) : null;
   }
 
+  async submissionReplay(actor: FinanceRoutingActor, key: string, tx: TransactionContext) {
+    const row = await this.kv.get(financeRoutingKey(this.owner, actor, "submit:" + key), tx);
+    return row ? submissionReplaySchema.parse(row.value) : null;
+  }
+
+  async saveSubmissionReplay(
+    actor: FinanceRoutingActor,
+    key: string,
+    replay: z.infer<typeof submissionReplaySchema>,
+    tx: TransactionContext
+  ) {
+    await this.kv.set(
+      { ...financeRoutingKey(this.owner, actor, "submit:" + key), value: replay },
+      tx
+    );
+  }
+
   async save(
     actor: FinanceRoutingActor,
     id: string,
@@ -166,9 +193,22 @@ export interface FinanceRoutingTargetOwner {
   ): Promise<FinanceRoutingRecord | null>;
   create(
     actor: FinanceRoutingActor,
-    input: FinanceDocumentFields,
+    input: FinanceRoutingFields,
     evidence: FinanceRoutingEvidence,
     tx: TransactionContext
   ): Promise<FinanceDocumentTarget>;
   retire(actor: FinanceRoutingActor, id: string, tx: TransactionContext): Promise<void>;
+}
+
+export interface FinanceRoutingSubmitOwner {
+  submit(actor: FinanceRoutingActor, id: string, revision: string, key: string): Promise<void>;
+}
+
+export interface FinanceRoutingExpenseSubmitOwner {
+  submit(
+    actor: FinanceRoutingActor,
+    id: string,
+    revision: string,
+    tx: TransactionContext
+  ): Promise<void>;
 }

@@ -16,7 +16,10 @@ import { FinanceInboxController } from "./http/finance-inbox.controller";
 
 import { DocumentsModule } from "../documents";
 import { RouteFinanceDocument } from "./application/route-finance-document";
-import { FinanceDocumentRoutingController } from "./http/finance-document-routing.controller";
+import {
+  CliFinanceDocumentRoutingController,
+  FinanceDocumentRoutingController,
+} from "./http/finance-document-routing.controller";
 
 @Module({
   imports: [
@@ -31,7 +34,11 @@ import { FinanceDocumentRoutingController } from "./http/finance-document-routin
     ExpenseClaimsModule,
     ExpenseReceiptEmailModule,
   ],
-  controllers: [FinanceInboxController, FinanceDocumentRoutingController],
+  controllers: [
+    FinanceInboxController,
+    FinanceDocumentRoutingController,
+    CliFinanceDocumentRoutingController,
+  ],
   providers: [
     ListFinanceInbox,
     RouteFinanceDocument,
