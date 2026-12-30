@@ -17,8 +17,9 @@ To pause new submissions, clear the workspace switch. Existing proposals remain 
 ## Verification
 
 - Built the updated API and Backoffice images locally. API and gate checks used isolated Docker PostgreSQL 17 with the inherited migrations applied. The production Backoffice connected to the dedicated local API.
-- Sixteen PostgreSQL cases, nine fake-provider reply cases and six normalization cases cover a single review transition, private evidence, stale submissions, parallel edits, retained edits, lost authorization, exact approval, and replay.
+- Sixteen PostgreSQL cases, ten fake-provider reply cases and six normalization cases cover a single review transition, private evidence, stale submissions, parallel edits, retained edits, lost authorization, exact approval, and replay.
 - Chromium exercised the real reviewer HTTP endpoints against disposable data at 1440 × 900 and 390 × 844. It covered a saved edit, a cleared CC selection through regeneration and reload, exact To and CC confirmation and a Pending reply, read-only stale draft recovery, returning with instructions, insufficient evidence, and manual fallback with proposals switched off. Browser setup seeded the accepted mail and trusted proposal. PostgreSQL tests exercised their application entry points.
+- API and Backoffice TypeScript checks, targeted ESLint and Prettier, and the architecture check passed.
 - The API container used an internal network and disabled worker polling. The browser approval queued an outbox record with synthetic email details. No production service or provider was contacted.
 
 ## Synthetic screenshots
