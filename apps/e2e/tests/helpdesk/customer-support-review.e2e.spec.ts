@@ -274,26 +274,37 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   await unsavedManual.fill("Unsaved manual reply.");
   await page.getByLabel("Private note", { exact: true }).fill("Synthetic internal note.");
   await page.getByRole("button", { name: "Add note" }).click();
-  await expect(page.getByText("Synthetic internal note.", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Private notes" })
+      .getByRole("listitem")
+      .filter({ hasText: "Synthetic internal note." })
+  ).toBeVisible();
   await expect(draft).toHaveValue("My unsaved booking instructions.");
   await expect(unsavedManual).toHaveValue("Unsaved manual reply.");
   await expect(emailReplies.getByText(reviewerCc, { exact: true })).toBeVisible();
   await expect(proposal.getByRole("button", { name: "Save draft" })).toBeEnabled();
+  await expect
+    .poll(
+      async () =>
+        CustomerSupportReviewViewSchema.parse(
+          (await fixture.call(otherReviewer.auth, "GET", reviewPath)).body
+        ).ticketVersion
+    )
+    .toBe(booking.version + 1);
   const reviewed = CustomerSupportReviewViewSchema.parse(
     (await fixture.call(otherReviewer.auth, "GET", reviewPath)).body
   );
   if (!reviewed.review) throw new Error("Missing synthetic proposal for the concurrent edit");
   const otherBody = "The second reviewer saved updated booking instructions.";
-  expect(
-    (
-      await fixture.call(otherReviewer.auth, "POST", reviewPath, {
-        action: "edit",
-        reviewRevision: reviewed.review.revision,
-        ticketVersion: reviewed.ticketVersion,
-        body: otherBody,
-      })
-    ).status
-  ).toBeLessThan(300);
+  expect(reviewed).toMatchObject({ stale: false, ticketVersion: booking.version + 1 });
+  const competingEdit = await fixture.call(otherReviewer.auth, "POST", reviewPath, {
+    action: "edit",
+    reviewRevision: reviewed.review.revision,
+    ticketVersion: reviewed.ticketVersion,
+    body: otherBody,
+  });
+  expect(competingEdit.status, JSON.stringify(competingEdit.body)).toBeLessThan(300);
   await emailReplies.getByRole("button", { name: "Refresh delivery" }).click();
   await expect(proposal.getByLabel("Latest saved draft")).toHaveValue(otherBody);
   await expect(draft).toHaveValue("My unsaved booking instructions.");
