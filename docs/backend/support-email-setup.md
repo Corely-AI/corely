@@ -46,6 +46,10 @@ spam copy, ticket intake or Zoho delivery have passed the pilot acceptance check
 
 ## Roll back
 
+For replies, first set `SUPPORT_EMAIL_OUTBOUND_ENABLED=false`. The worker leaves undispatched
+approvals visible for a configured reviewer to recover after re-enabling. Events for attempts that
+already reached the provider can still reconcile.
+
 Pause the pilot workspace address and disable only the newly added pilot copy. Verify the normal
 destination still receives controlled mail. Follow the authorized release rollback to turn off the
 new webhook and remove only its newly added receiving records if necessary. Leave the root domain,
@@ -54,3 +58,54 @@ in place. Compare before and after results before resuming the pilot.
 
 [Resend inbound setup](https://resend.com/blog/inbound-emails) ·
 [Resend webhook setup](https://resend.com/features/webhooks)
+
+## Human-confirmed replies
+
+The customer conversation shows its original verified participant, the approved sender, the subject
+and the full plain-text reply. A designated reviewer with the customer support management and review
+grants must explicitly confirm. The worker verifies reviewer access and conversation version again
+before it claims dispatch. A new customer message can make an earlier confirmation stale.
+
+Workspace administrators can save up to ten default CC addresses in
+**Settings → Workspace → Customer support email**. Defaults begin empty. A reviewer
+can add, remove or clear copies for the current reply without editing the saved
+defaults. The confirmation shows the exact list, and everyone receiving the
+reply can see those addresses. The reply retains its original customer as To.
+The approved list is recorded with the reply and in its approval audit entry.
+Address settings and approved copies are private to the applicable staff views.
+
+For an authorized release only, pin `SUPPORT_EMAIL_OUTBOUND_TENANT_ID` and
+`SUPPORT_EMAIL_OUTBOUND_WORKSPACE_ID` to the pilot. Set `SUPPORT_EMAIL_OUTBOUND_FROM` to a sender
+already verified with the approved provider, and `SUPPORT_EMAIL_OUTBOUND_REPLY_TO` to the approved
+normal support recipient whose scoped copy reaches intake. Bind the dedicated
+`SUPPORT_EMAIL_OUTBOUND_RESEND_API_KEY` and `SUPPORT_EMAIL_OUTBOUND_WEBHOOK_SECRET` from secret
+management. Subscribe `POST /support-email/resend-delivery` to `email.sent`, `email.delivered`,
+`email.delivery_delayed`, `email.failed`, `email.bounced`, `email.complained` and `email.suppressed`.
+Only enable dispatch during an authorized rollout. Verify the approved sender and return path under
+[#996](https://github.com/Corely-AI/corely/issues/996) while preserving the existing Zoho settings.
+
+Use a sending-only Resend key restricted to the approved sending domain. Signed callbacks work
+without an account read key. Automatic status lookup is optional through
+`SUPPORT_EMAIL_OUTBOUND_LOOKUP_API_KEY`, and requires separate approval for read access to an
+isolated pilot Resend account. Otherwise the approved mail operator reconciles delivery in the
+provider dashboard. See [Resend API key permissions](https://resend.com/docs/dashboard/api-keys/permissions).
+
+Provider acceptance leaves a reply awaiting delivery confirmation. Delivery to the receiving mail
+server for the original customer stops the response clock at the provider event time. Copy-only
+delivery or failure leaves the customer's status and response clock alone.
+The customer may still have to open their inbox to read
+the message. After delivery, use the ticket status to wait for the customer or resolve the issue.
+The outbound Message-ID allows a later customer reply to reach the original conversation.
+
+If the provider acknowledgment is lost, the reviewer can recover the same approved payload with
+its original send key for up to 23 hours after the first attempt. If the provider ID is known,
+recovery checks its status for single-recipient replies. Resend's lookup reports
+an aggregate event, so replies with CC need the signed customer-specific callback.
+An approval still waiting to be claimed after 15 minutes can be requeued without
+changing the approved content or recipients.
+
+An unresolved attempt outside the retry window can be marked for manual follow-up.
+That action keeps delivery uncertain and preserves the block on additional replies.
+The authorized mail operator can replay the signed event after verifying the outcome
+in the approved provider account. See [Resend event semantics](https://resend.com/docs/webhooks/event-types)
+and [provider idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys).

@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { EnvService, envSchema } from "@corely/config";
 import { PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
-import { ConflictError, ForbiddenError, type AuditPort } from "@corely/kernel";
+import { ConflictError, ForbiddenError, ValidationError, type AuditPort } from "@corely/kernel";
 import type { RawBodyRequest } from "@nestjs/common";
 import type { Request } from "express";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -61,6 +61,7 @@ describe.skipIf(!database)("support email routing against disposable PostgreSQL"
       clock: { now: () => now },
       available: true,
       authorizeAdmin: admin,
+      excludedReplyAddresses: () => ["sender@example.test", "replies@example.test"],
       activeWorkspace: active,
       appEnabled,
     });
@@ -213,5 +214,53 @@ describe.skipIf(!database)("support email routing against disposable PostgreSQL"
     });
     await webhook.receive(signedEvent([address], newTest.pendingTest!.subject));
     expect(await routing.settings(otherInFirstTenant)).toEqual(rotated);
+  });
+
+  it("stores, isolates and clears exact workspace CC defaults with revision protection", async () => {
+    const initial = await routing.settings(first);
+    expect(initial.defaultCc).toEqual([]);
+    await expect(
+      routing.update(
+        { ...first, userId: second.userId },
+        {
+          action: "set-default-cc",
+          expectedRevision: initial.revision,
+          defaultCc: ["copy@example.test"],
+        }
+      )
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    for (const address of [initial.address!, "sender@example.test", "replies@example.test"]) {
+      await expect(
+        routing.update(first, {
+          action: "set-default-cc",
+          expectedRevision: initial.revision,
+          defaultCc: [address],
+        })
+      ).rejects.toBeInstanceOf(ValidationError);
+    }
+    const defaultCc = ["copy1@example.test", "copy2@example.test"];
+    const configured = await routing.update(first, {
+      action: "set-default-cc",
+      expectedRevision: initial.revision,
+      defaultCc,
+    });
+    expect(configured).toMatchObject({ defaultCc, address: initial.address });
+    await expect(routing.replyDefaults(first)).resolves.toEqual(defaultCc);
+    await expect(routing.replyDefaults(second)).resolves.toEqual([]);
+    await expect(routing.replyDefaults(otherInFirstTenant)).resolves.toEqual([]);
+    await expect(
+      routing.update(first, {
+        action: "set-default-cc",
+        expectedRevision: initial.revision,
+        defaultCc: [],
+      })
+    ).rejects.toBeInstanceOf(ConflictError);
+    await expect(
+      routing.update(first, {
+        action: "set-default-cc",
+        expectedRevision: configured.revision,
+        defaultCc: [],
+      })
+    ).resolves.toMatchObject({ defaultCc: [], address: initial.address });
   });
 });

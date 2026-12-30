@@ -83,6 +83,7 @@ import { CustomerSupportResponseDueHandler } from "../issues/customer-support-re
 import {
   CustomerSupportEmailReceivedHandler,
   SupportEmailIntakeHandler,
+  SupportEmailReplyHandler,
 } from "../issues/support-email-intake.handler";
 import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
 import { SupportAttachmentCleanupHandler } from "../issues/support-attachment-cleanup.handler";
@@ -189,6 +190,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SupportResponseDueHandler,
     CustomerSupportResponseDueHandler,
     SupportEmailIntakeHandler,
+    SupportEmailReplyHandler,
     CustomerSupportEmailReceivedHandler,
     SupportAttachmentCleanupHandler,
     {
@@ -297,6 +299,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         supportResponseDue: SupportResponseDueHandler,
         customerSupportResponseDue: CustomerSupportResponseDueHandler,
         supportEmailIntake: SupportEmailIntakeHandler,
+        supportEmailReply: SupportEmailReplyHandler,
         customerSupportEmailReceived: CustomerSupportEmailReceivedHandler,
         supportAttachmentCleanup: SupportAttachmentCleanupHandler,
         crmMailBatches: MailBatchService,
@@ -373,6 +376,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           supportResponseDue,
           customerSupportResponseDue,
           supportEmailIntake,
+          supportEmailReply,
           customerSupportEmailReceived,
           supportAttachmentCleanup,
           new CrmMailBatchDispatchHandler(crmMailBatches),
@@ -428,6 +432,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         SupportResponseDueHandler,
         CustomerSupportResponseDueHandler,
         SupportEmailIntakeHandler,
+        SupportEmailReplyHandler,
         CustomerSupportEmailReceivedHandler,
         SupportAttachmentCleanupHandler,
         MailBatchService,

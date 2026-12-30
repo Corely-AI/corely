@@ -13,3 +13,4 @@ export * from "./service-request.schema";
 export * from "./customer-support.schema";
 export * from "./support-ticket.schema";
 export * from "./support-email-intake.schema";
+export * from "./support-email-reply.schema";
