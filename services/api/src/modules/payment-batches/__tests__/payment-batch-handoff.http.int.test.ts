@@ -2,9 +2,15 @@ import { randomUUID } from "node:crypto";
 import { PrismaService } from "@corely/data";
 import { EXPENSE_RECEIPT_DOCUMENT_PREFIX } from "@corely/domain";
 import {
+  CreateVendorBillOutputSchema,
+  ListBillPaymentsOutputSchema,
+  ListFinanceRegisterOutputSchema,
   PaymentBatchDetailSchema,
   PaymentBatchHandoffViewSchema,
   PaymentBatchPreviewSchema,
+  RecordBillPaymentOutputSchema,
+  ReverseBillPaymentOutputSchema,
+  VendorBillReviewSchema,
 } from "@corely/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -34,7 +40,10 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
 
   afterAll(async () => prisma?.$disconnect());
 
-  it("creates a durable internal payment request and authorizes each role without mail or external storage", async () => {
+  it.each([
+    { name: "Synthetic maintenance", language: "en", reviewerIsOwner: true },
+    { name: "Synthetic cleaning", language: "de", reviewerIsOwner: false },
+  ])("settles a supplier bill without mail in $name", async (scenario) => {
     const http = request(api!);
     await http.get("/finance/payment-batch-handoff/settings").expect(401);
     const id = randomUUID();
@@ -53,7 +62,7 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
       data: {
         tenantId,
         legalEntityId: entity.id,
-        name: "Synthetic handoff",
+        name: scenario.name,
         onboardingStatus: "DONE",
       },
     });
@@ -112,11 +121,11 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
         .put(settings)
         .set(buyer.headers)
         .send({
-          reviewerId: buyer.userId,
-          alternateId: reviewer.userId,
+          reviewerId: scenario.reviewerIsOwner ? buyer.userId : reviewer.userId,
+          alternateId: scenario.reviewerIsOwner ? reviewer.userId : buyer.userId,
           senderIds,
           recipients: [],
-          language: "en",
+          language: scenario.language,
           template: "SUMMARY",
           sendingEnabled: false,
           requireOriginals: false,
@@ -127,24 +136,69 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
       data: {
         tenantId,
         kind: "ORGANIZATION",
-        displayName: "Synthetic supplier",
+        displayName: scenario.name + " supplier",
         roles: { create: { tenantId, role: "SUPPLIER" } },
       },
     });
-    const bill = await prisma.vendorBill.create({
-      data: {
-        tenantId,
-        workspaceId,
-        status: "APPROVED",
-        supplierPartyId: supplier.id,
-        currency: "EUR",
-        subtotalCents: 5000,
-        taxCents: 0,
-        totalCents: 5000,
-        dueCents: 5000,
-        paidCents: 0,
-      },
-    });
+    const { id: policyId } = (
+      await http
+        .post("/approvals/policies")
+        .set(buyer.headers)
+        .send({
+          key: "synthetic-bill-review-" + id,
+          name: scenario.name + " review",
+          steps: [{ name: "Review", assigneeUserId: reviewer.userId }],
+        })
+        .expect(201)
+    ).body;
+    await http
+      .patch("/purchasing/vendor-bill-review-route")
+      .set(buyer.headers)
+      .send({ policyId })
+      .expect(200);
+    const bill = CreateVendorBillOutputSchema.parse(
+      (
+        await http
+          .post("/purchasing/vendor-bills")
+          .set(buyer.headers)
+          .set("x-idempotency-key", randomUUID())
+          .send({
+            supplierPartyId: supplier.id,
+            billNumber: "SYN-HANDOFF",
+            billDate: "2026-03-19",
+            dueDate: "2026-03-31",
+            currency: "EUR",
+            lineItems: [{ description: scenario.name, quantity: 1, unitCostCents: 5000 }],
+          })
+          .expect(201)
+      ).body
+    ).vendorBill;
+    expect(bill.status).toBe("DRAFT");
+    const billPath = "/purchasing/vendor-bills/" + bill.id;
+    const reviewPath = billPath + "/review";
+    const billReview = VendorBillReviewSchema.parse(
+      (await http.get(reviewPath).set(buyer.headers).expect(200)).body
+    );
+    const submission = VendorBillReviewSchema.parse(
+      (
+        await http
+          .post(reviewPath)
+          .set(buyer.headers)
+          .set("x-idempotency-key", randomUUID())
+          .send({ action: "SUBMIT", billRevision: billReview.billRevision })
+          .expect(201)
+      ).body
+    );
+    await http
+      .post(reviewPath)
+      .set(reviewer.headers)
+      .set("x-idempotency-key", randomUUID())
+      .send({
+        action: "APPROVE",
+        billRevision: submission.billRevision,
+        submissionId: submission.history.at(-1)?.submissionId,
+      })
+      .expect(201);
     const claimId = randomUUID();
     const today = new Date("2026-03-19T13:00:00Z").toISOString();
     const originalReceipt = {
@@ -363,8 +417,57 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
     });
     const latest = await http.get(handoff).set(finance.headers).expect(200);
     expect(PaymentBatchHandoffViewSchema.parse(latest.body)).toMatchObject({ review: null });
-    expect((await prisma.vendorBill.findUniqueOrThrow({ where: { id: bill.id } })).dueCents).toBe(
-      5000
-    );
+    const balance = async () => {
+      const { items } = ListFinanceRegisterOutputSchema.parse(
+        (await http.get("/finance-inbox/register").set(finance.headers).expect(200)).body
+      );
+      return items.find((item) => item.source === "VENDOR_BILL" && item.id === bill.id)
+        ?.outstandingMinor;
+    };
+    expect(await balance()).toBe(5000);
+    const paymentPath = billPath + "/payments";
+    const record = (amountCents: number, reference: string, key: string) =>
+      http
+        .post(paymentPath)
+        .set(finance.headers)
+        .set("x-idempotency-key", key)
+        .send({
+          amountCents,
+          currency: "EUR",
+          paymentDate: "2026-03-31",
+          method: "OTHER",
+          reference,
+          confirmedExternally: true,
+        })
+        .expect(201);
+    const firstKey = randomUUID();
+    const partialPayment = await record(2000, "SYN-PARTIAL", firstKey);
+    expect(RecordBillPaymentOutputSchema.parse(partialPayment.body).vendorBill).toMatchObject({
+      status: "PARTIALLY_PAID",
+      totals: { dueCents: 3000, paidCents: 2000 },
+    });
+    await record(2000, "SYN-PARTIAL", firstKey);
+    expect(await balance()).toBe(3000);
+    const finalPayment = await record(3000, "SYN-FINAL", randomUUID());
+    expect(RecordBillPaymentOutputSchema.parse(finalPayment.body).vendorBill).toMatchObject({
+      status: "PAID",
+      totals: { dueCents: 0, paidCents: 5000 },
+    });
+    expect(await balance()).toBe(0);
+    const history = await http.get(paymentPath).set(finance.headers).expect(200);
+    const { payments } = ListBillPaymentsOutputSchema.parse(history.body);
+    expect(payments).toHaveLength(2);
+    const closing = payments.find(({ reference }) => reference === "SYN-FINAL");
+    expect(closing).toBeDefined();
+    const reversed = await http
+      .post(paymentPath + "/" + closing!.id + "/reverse")
+      .set(finance.headers)
+      .set("x-idempotency-key", randomUUID())
+      .send({ reason: "Synthetic correction" })
+      .expect(201);
+    expect(ReverseBillPaymentOutputSchema.parse(reversed.body).vendorBill).toMatchObject({
+      totals: { dueCents: 3000, paidCents: 2000 },
+    });
+    expect(await balance()).toBe(3000);
   });
 });

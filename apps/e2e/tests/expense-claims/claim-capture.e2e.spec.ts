@@ -47,11 +47,16 @@ test("employee captures, submits and corrects a claim", async ({ browser }, test
 
   // Attaching saves the typed draft first, so nothing is lost.
   await page.getByTestId("claim-receipt-file").setInputFiles(receipt);
+  const uploaded = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      /^\/api\/expense-claims\/[0-9a-f-]{36}\/receipts$/.test(new URL(response.url()).pathname)
+  );
   await page.getByRole("button", { name: "Upload receipt" }).click();
-  await expect(page.getByText("Receipt added.")).toBeVisible();
+  expect((await uploaded).ok()).toBe(true);
   await expect(page).toHaveURL(/\/expenses\/claims\/[0-9a-f-]{36}$/);
   await expect(page.getByLabel("Business purpose")).toHaveValue(/customer workshop/);
-  await expect(page.getByText("ticket.pdf")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open receipt: ticket.pdf" })).toBeVisible();
   await checkPage(page);
   await shot(page, testInfo, "claim-draft-desktop.png");
 

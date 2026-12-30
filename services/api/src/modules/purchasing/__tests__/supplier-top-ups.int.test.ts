@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { FinanceRuleOwnerEventType } from "@corely/contracts";
 import { PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
-import { parseLocalDate, type LoggerPort } from "@corely/kernel";
+import { parseLocalDate, type LoggerPort, type OutboxPort } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mock } from "vitest-mock-extended";
 import type { SpendSafetyService } from "../../spend-safety/public";
@@ -169,6 +170,7 @@ describe.skipIf(!database)("supplier top-ups against disposable PostgreSQL", () 
     const id = await draft(topUpSupplier, actor.workspaceId, printedNumber);
     await service.confirmPurpose(actor, id, purpose("Source PREPAY42"));
     const safety = mock<SpendSafetyService>();
+    const outbox = { enqueue: vi.fn<OutboxPort["enqueue"]>(async () => {}) };
     const review = new VendorBillReviewService(
       Object.assign(mock<ConstructorParameters<typeof VendorBillReviewService>[0]>(), {
         safety,
@@ -185,9 +187,21 @@ describe.skipIf(!database)("supplier top-ups against disposable PostgreSQL", () 
         clock: { now: () => now },
         logger: mock<LoggerPort>(),
         audit,
+        outbox,
       })
     );
     expect(await approve.execute({ vendorBillId: id }, actor)).toMatchObject({ ok: true });
+    const [ownerEvent, ownerTransaction] = outbox.enqueue.mock.calls[0] ?? [];
+    expect(ownerEvent).toMatchObject({
+      tenantId,
+      eventType: FinanceRuleOwnerEventType,
+      payload: {
+        workspaceId: actor.workspaceId,
+        source: { kind: "BILL", id },
+        event: "APPROVED",
+      },
+    });
+    expect(Boolean(ownerTransaction)).toBe(true);
     expect(safety.assertClear).toHaveBeenCalledWith(
       { kind: "BILL", id },
       { tenantId, workspaceId: actor.workspaceId },

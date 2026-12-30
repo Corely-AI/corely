@@ -5,6 +5,7 @@ import {
   FinanceStatementPreviewSchema,
   PaymentBatchDetailSchema,
   PaymentBatchPreviewSchema,
+  RecordBillPaymentOutputSchema,
   VendorBillTopUpViewSchema,
   type FinanceStatementMapping,
 } from "@corely/contracts";
@@ -177,6 +178,19 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
           totalCents: 5000,
           dueCents: 5000,
           paidCents: 0,
+          ...(status === "DRAFT"
+            ? {
+                billDate: new Date(date),
+                dueDate: new Date(date),
+                lines: {
+                  create: {
+                    description: "Synthetic supplier line",
+                    quantity: 1,
+                    unitCostCents: 5000,
+                  },
+                },
+              }
+            : {}),
         },
       });
     const a = await bill(bankWorkspace, "SYN-A");
@@ -295,6 +309,7 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
     );
 
     const topUp = await bill(supplierWorkspace, "SYN-CREDIT", "DRAFT");
+    const topUpPath = "/purchasing/vendor-bills/" + topUp.id;
     await http
       .put(`/purchasing/vendor-bills/${topUp.id}/purpose`)
       .set(supplierHeaders)
@@ -306,9 +321,35 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
         commandId: randomUUID(),
       })
       .expect(200);
-    await prisma.vendorBill.update({
-      where: { id: topUp.id },
-      data: { status: "PAID", paidCents: 5000, dueCents: 0 },
+    await http
+      .post(topUpPath + "/approve")
+      .set(supplierHeaders)
+      .expect(201);
+    const topUpPayment = await http
+      .post(topUpPath + "/payments")
+      .set(supplierHeaders)
+      .set("x-idempotency-key", randomUUID())
+      .send({
+        amountCents: 5000,
+        currency: "EUR",
+        paymentDate: date,
+        method: "OTHER",
+        reference: "SYN-TOP-UP-PAYMENT",
+        confirmedExternally: true,
+      })
+      .expect(201);
+    expect(RecordBillPaymentOutputSchema.parse(topUpPayment.body).vendorBill).toMatchObject({
+      status: "PAID",
+      totals: { dueCents: 0, paidCents: 5000 },
+    });
+    const paidWithoutCredit = await http
+      .get(topUpPath + "/top-up")
+      .set(supplierHeaders)
+      .expect(200);
+    expect(VendorBillTopUpViewSchema.parse(paidWithoutCredit.body)).toMatchObject({
+      paidMinor: 5000,
+      creditStatus: "UNRECORDED",
+      matchingCreditMinor: 0,
     });
     const creditFile = {
       source: "SUPPLIER",
@@ -360,7 +401,7 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
         evidenceId: recordedTopUp.credits[0].id,
       }),
     ]);
-    expect(await prisma.billPayment.count({ where: { tenantId } })).toBe(1);
+    expect(await prisma.billPayment.count({ where: { tenantId } })).toBe(2);
     expect(
       await prisma.auditLog.count({
         where: { tenantId, action: "finance.statement-import.confirmed" },
