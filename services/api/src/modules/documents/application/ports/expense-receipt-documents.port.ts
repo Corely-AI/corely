@@ -24,6 +24,10 @@ export interface ExpenseReceiptDocumentsPort {
   discardUnregistered(owner: ExpenseReceiptDocumentOwner): Promise<void>;
   /** Removes only what this attempt staged, and only if no document registered it. */
   discardUnregisteredAttempt(owner: ExpenseReceiptDocumentOwner, attemptId: string): Promise<void>;
+  hasRegisteredOriginal(
+    owner: ExpenseReceiptDocumentOwner,
+    tx: TransactionContext
+  ): Promise<boolean>;
   downloadUrl(owner: ExpenseReceiptDocumentOwner): Promise<{ url: string } | null>;
 }
 
