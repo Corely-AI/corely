@@ -23,3 +23,17 @@ If the link expires or the email fails to send, the buyer can send a new link. T
 - Set `WEB_BASE_URL` to the Backoffice origin. The email opens `/supplier/invoice-request` on that origin.
 - Delivery uses the existing API-hosted outbox and Resend configuration.
 - Links use the API's configured `JWT_SECRET` with a separate signing context. Rotating that secret invalidates existing links.
+
+## Recurring purchase orders
+
+Open **Purchasing → Purchase Orders → Recurring purchase orders** to set a workspace's supplier, recurrence, time zone, active dates, invoice due offset, currency, and expected lines. Weekly schedules repeat on the original weekday. Monthly, quarterly, and yearly schedules use the original day of the month and use the last valid date in shorter months. The schedule runs at local noon. Blank unit prices represent variable-price items, while zero is a confirmed price.
+
+A schedule produces one draft purchase order per period. An authorized buyer approves it and uses the existing invoice request form to confirm and send the first invitation. The recurring schedule never approves an order automatically. If reminders are authorized for the previewed supplier email, they begin after the invitation was delivered and the invoice is due. They stop when the request is submitted or canceled, the link expires, the recipient changes, or the schedule or its author's access no longer permits sending. The configured count is a maximum within the current link's validity period.
+
+Use **Pause** to stop future generation and reminders. **Resume** authorizes future execution again. When you pause or change reminder settings, previous reminder jobs are retired. **Skip next period** skips one scheduled draft while preserving reminders on already-invited orders. **End schedule** permanently stops generation and reminders. It remains available when the last period is generated or skipped and existing orders could still send reminders. These controls preserve historical orders and submissions.
+
+When you change the recurrence dates, frequency, or time zone, Corely recalculates the next period using the new settings and keeps previously generated periods intact.
+
+Scheduled orders appear only in their owning workspace. On supplier submission the vendor bill details flag unexpected lines, missing lines, quantity changes, and prices beyond the configured tolerance. Variable-price lines still flag missing or changed quantities. A buyer continues reviewing the bill through Purchasing.
+
+Apply the compatible database migration before enabling the code. Schedules are opt-in. To disable a schedule, pause or end it in Purchasing and retain the generated order and document history.

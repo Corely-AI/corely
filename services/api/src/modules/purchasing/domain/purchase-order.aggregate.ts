@@ -9,6 +9,8 @@ import type {
 export class PurchaseOrderAggregate {
   id: string;
   tenantId: string;
+  readonly workspaceId: string | null;
+  readonly schedulePriceToleranceMinor: number | null;
   poNumber: string | null;
   status: PurchaseOrderStatus;
   supplierPartyId: string;
@@ -30,6 +32,8 @@ export class PurchaseOrderAggregate {
   constructor(props: PurchaseOrderProps) {
     this.id = props.id;
     this.tenantId = props.tenantId;
+    this.workspaceId = props.workspaceId ?? null;
+    this.schedulePriceToleranceMinor = props.schedulePriceToleranceMinor ?? null;
     this.poNumber = props.poNumber;
     this.status = props.status;
     this.supplierPartyId = props.supplierPartyId;
@@ -52,6 +56,8 @@ export class PurchaseOrderAggregate {
   static createDraft(params: {
     id: string;
     tenantId: string;
+    workspaceId?: string;
+    schedulePriceToleranceMinor?: number;
     supplierPartyId: string;
     supplierContactPartyId?: string | null;
     orderDate?: LocalDate | null;
@@ -65,6 +71,8 @@ export class PurchaseOrderAggregate {
     return new PurchaseOrderAggregate({
       id: params.id,
       tenantId: params.tenantId,
+      workspaceId: params.workspaceId,
+      schedulePriceToleranceMinor: params.schedulePriceToleranceMinor,
       poNumber: null,
       status: "DRAFT",
       supplierPartyId: params.supplierPartyId,

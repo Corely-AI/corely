@@ -1,5 +1,8 @@
 import type {
   CreatePurchaseOrderInput,
+  PurchaseOrderSchedule,
+  SavePurchaseOrderScheduleInput,
+  ChangePurchaseOrderScheduleInput,
   CreatePurchaseOrderOutput,
   PurchaseOrderDto,
   UpdatePurchaseOrderInput,
@@ -55,6 +58,66 @@ import { apiClient } from "./api-client";
 import { VendorBillReviewSchema } from "@corely/contracts";
 
 export class PurchasingApi {
+  listOrderSchedules(workspaceId: string): Promise<{ schedules: PurchaseOrderSchedule[] }> {
+    return apiClient.request(
+      "/purchasing/purchase-order-schedules",
+      {},
+      {
+        workspaceId,
+      }
+    );
+  }
+
+  previewOrderScheduleRecipient(
+    workspaceId: string,
+    supplierId: string
+  ): Promise<{ recipient: string | null }> {
+    return apiClient.request(
+      `/purchasing/purchase-order-schedules/recipient?supplierId=${encodeURIComponent(supplierId)}`,
+      {},
+      {
+        workspaceId,
+      }
+    );
+  }
+
+  saveOrderSchedule(
+    workspaceId: string,
+    scheduleId: string | undefined,
+    input: SavePurchaseOrderScheduleInput
+  ): Promise<PurchaseOrderSchedule> {
+    const headers = { "X-Workspace-Id": workspaceId };
+    if (scheduleId) {
+      return apiClient.request(
+        `/purchasing/purchase-order-schedules/${encodeURIComponent(scheduleId)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        },
+        {
+          workspaceId,
+        }
+      );
+    }
+    return apiClient.post("/purchasing/purchase-order-schedules", input, {
+      headers,
+      workspaceScope: "none",
+    });
+  }
+
+  changeOrderSchedule(
+    workspaceId: string,
+    scheduleId: string,
+    input: ChangePurchaseOrderScheduleInput
+  ): Promise<PurchaseOrderSchedule> {
+    return apiClient.request(
+      `/purchasing/purchase-order-schedules/${encodeURIComponent(scheduleId)}/actions`,
+      { method: "POST", body: JSON.stringify(input) },
+      { workspaceId }
+    );
+  }
+
   getVietnameseVatReview(billId: string): Promise<GetVendorBillVatReviewOutput> {
     return apiClient.get(
       `/purchasing/vendor-bills/${encodeURIComponent(billId)}/vietnam-vat-review`
