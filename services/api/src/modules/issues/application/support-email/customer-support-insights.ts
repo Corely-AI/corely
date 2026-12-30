@@ -5,10 +5,12 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  type OnModuleInit,
 } from "@nestjs/common";
 import {
   CustomerSupportTopicSchema,
   SupportInsightSettingsSchema,
+  type ProcedureFields,
   type CustomerSupportInsights,
   type CustomerSupportTopic,
 } from "@corely/contracts";
@@ -52,7 +54,7 @@ const settingsKey = ({ tenantId, workspaceId }: SupportScope) => ({
 });
 
 @Injectable()
-export class CustomerSupportInsightsService {
+export class CustomerSupportInsightsService implements OnModuleInit {
   constructor(
     private readonly access: CustomerSupportAccessService,
     private readonly reviews: CustomerSupportReviews,
@@ -64,6 +66,27 @@ export class CustomerSupportInsightsService {
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort
   ) {}
+
+  onModuleInit() {
+    this.knowledge.registerDraftPolicy({
+      canManage: (ctx, tx) =>
+        ctx.tenantId && ctx.workspaceId && ctx.userId
+          ? this.access.canReview(
+              { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId },
+              ctx.userId,
+              tx
+            )
+          : Promise.resolve(false),
+      validateEdit: async (source, draft, ctx, tx) => {
+        const { scope } = await this.reviewer(ctx, tx);
+        const ticket = await this.tickets.findForUpdate(scope, source.ticketId, tx);
+        if (!ticket?.customer) {
+          throw new ConflictException("The support source is no longer available");
+        }
+        this.validateArticlePrivacy(draft, ticket);
+      },
+    });
+  }
 
   async settings(ctx: UseCaseContext) {
     return this.readSettings(await this.access.requireSettingsAdmin(ctx));
@@ -177,23 +200,24 @@ export class CustomerSupportInsightsService {
             "The approved support source has changed or is no longer available"
           );
         }
-        if (!draft) {
-          return;
-        }
-        if (
-          draft.content.kind !== "page" ||
-          supportArticleIncludesPrivateData(`${draft.title}\n${draft.content.text}`, [
-            ticket.customer?.contact.name,
-            ticket.customer?.contact.email,
-            supportTicketReference(ticket.id),
-          ])
-        ) {
-          throw new BadRequestException(
-            "Remove private details and links before sharing this article"
-          );
+        if (draft) {
+          this.validateArticlePrivacy(draft, ticket);
         }
       },
     });
+  }
+
+  private validateArticlePrivacy(draft: ProcedureFields, ticket: SupportTicket) {
+    if (
+      draft.content.kind !== "page" ||
+      supportArticleIncludesPrivateData(`${draft.title}\n${draft.content.text}`, [
+        ticket.customer?.contact.name,
+        ticket.customer?.contact.email,
+        supportTicketReference(ticket.id),
+      ])
+    ) {
+      throw new BadRequestException("Remove private details and links from this article");
+    }
   }
 
   private async reviewer(ctx: UseCaseContext, tx?: TransactionContext) {

@@ -15,7 +15,7 @@ const approvedBody =
 const privateCopy =
   /Private Synthetic Customer|PRIVATE-BOOKING-999|customer@example.invalid|private\/schedule/i;
 
-test.skip(!process.env.SUPPORT_INSIGHTS_E2E, "Use only the dedicated local #999 synthetic stack");
+test.skip(!process.env.SUPPORT_INSIGHTS_E2E, "Use an isolated local support knowledge stack");
 
 test("review private recurring topics, publish safe workspace knowledge, and reject a withdrawn source", async ({
   browser,
@@ -23,20 +23,42 @@ test("review private recurring topics, publish safe workspace knowledge, and rej
   baseURL,
 }, testInfo) => {
   const database = process.env.DATABASE_URL;
+  const stacks = [
+    { api: 3999, web: 7999, pg: 6999, database: "helpdesk_test_999" },
+    { api: 4016, web: 8016, pg: 61016, database: "helpdesk_test_1016" },
+  ];
   if (
-    process.env.API_URL !== "http://127.0.0.1:3999" ||
-    baseURL !== "http://127.0.0.1:7999" ||
     !database ||
-    new URL(database).host !== "127.0.0.1:6999" ||
-    new URL(database).pathname !== "/helpdesk_test_999"
+    !stacks.some(
+      (stack) =>
+        process.env.API_URL === `http://127.0.0.1:${stack.api}` &&
+        baseURL === `http://127.0.0.1:${stack.web}` &&
+        new URL(database).host === `127.0.0.1:${stack.pg}` &&
+        new URL(database).pathname === `/${stack.database}`
+    )
   ) {
-    throw new Error("Customer support report evidence requires the dedicated local #999 stack");
+    throw new Error("Customer support report evidence requires an isolated local stack");
   }
   const fixture = await helpdeskFixture(request);
   const reviewer = await fixture.addEmployee("Synthetic Reviewer");
   const outsider = await fixture.addEmployee("Synthetic Non-reviewer");
   const prisma = getPrisma();
   const { tenantId, workspaceId } = reviewer.auth;
+  const knowledgeOnlyRole = await prisma.role.create({
+    data: { tenantId, name: "Synthetic Knowledge manager" },
+  });
+  await prisma.rolePermissionGrant.createMany({
+    data: ["knowledge.read", "knowledge.manage"].map((permissionKey) => ({
+      tenantId,
+      roleId: knowledgeOnlyRole.id,
+      permissionKey,
+      effect: "ALLOW" as const,
+    })),
+  });
+  await prisma.membership.updateMany({
+    where: { userId: outsider.userId, tenantId },
+    data: { roleId: knowledgeOnlyRole.id },
+  });
   const { roleId } = await prisma.membership.findFirstOrThrow({
     where: { userId: reviewer.userId, tenantId },
   });
@@ -238,6 +260,31 @@ test("review private recurring topics, publish safe workspace knowledge, and rej
   };
   await draftFor(first.ticket.reference);
   const firstProcedureId = new URL(phone.url()).pathname.split("/").at(-1);
+  const draftPath = new URL(phone.url()).pathname;
+  expect((await fixture.call(outsider.auth, "GET", `/knowledge/${firstProcedureId}`)).status).toBe(
+    404
+  );
+  const knowledgeManager = await openAs(browser, outsider, { width: 1440, height: 980 });
+  await knowledgeManager.goto(draftPath);
+  await expect(knowledgeManager.getByRole("alert")).toHaveText(
+    "You do not have access to this procedure."
+  );
+  await knowledgeManager.screenshot({
+    path: testInfo.outputPath("knowledge-draft-denied-desktop.png"),
+  });
+  await phone.getByRole("link", { name: "Edit draft", exact: true }).click();
+  await phone
+    .getByLabel("Instructions", { exact: true })
+    .fill(`Ask ${customer.name} to check the booking.`);
+  await phone.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(phone.getByRole("alert")).toHaveText(
+    "Remove private details and links from the article, then try again."
+  );
+  await phone.getByLabel("Instructions", { exact: true }).fill("Check the booking in Schedule.");
+  await phone.screenshot({
+    path: testInfo.outputPath("knowledge-private-edit-recovery-phone.png"),
+  });
+  await phone.getByRole("button", { name: "Save draft", exact: true }).click();
   expect(
     (await fixture.call(reviewer.auth, "GET", `/knowledge/published/${firstProcedureId}`)).status
   ).toBe(404);
@@ -253,8 +300,11 @@ test("review private recurring topics, publish safe workspace knowledge, and rej
   await publication.getByRole("button", { name: "Publish draft", exact: true }).click();
   await expect(publication).toBeHidden();
   expect(
-    (await fixture.call(reviewer.auth, "GET", `/knowledge/published/${firstProcedureId}`)).status
+    (await fixture.call(outsider.auth, "GET", `/knowledge/published/${firstProcedureId}`)).status
   ).toBe(200);
+  await knowledgeManager.goto(draftPath);
+  await expect(knowledgeManager.getByText("Check the booking in Schedule.")).toBeVisible();
+  await knowledgeManager.context().close();
 
   await phone.goto(`${queue}/reports`);
   await draftFor(second.ticket.reference);

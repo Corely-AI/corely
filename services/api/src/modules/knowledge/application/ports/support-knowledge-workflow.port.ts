@@ -4,6 +4,15 @@ import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 export const SUPPORT_KNOWLEDGE_WORKFLOW = Symbol("knowledge/support-review-workflow");
 
 export type SupportKnowledgeSource = { ticketId: string; reviewRevision: number; replyId: string };
+export interface SupportDraftPolicy {
+  canManage(ctx: UseCaseContext, tx?: TransactionContext): Promise<boolean>;
+  validateEdit(
+    source: SupportKnowledgeSource,
+    draft: ProcedureFields,
+    ctx: UseCaseContext,
+    tx: TransactionContext
+  ): Promise<void>;
+}
 export type SupportPublicationPolicy = {
   authorizeReplay(tx: TransactionContext): Promise<void>;
   validate(
@@ -14,6 +23,7 @@ export type SupportPublicationPolicy = {
 };
 
 export interface SupportKnowledgeWorkflow {
+  registerDraftPolicy(policy: SupportDraftPolicy): void;
   createSupportDraft(
     ctx: UseCaseContext,
     prepare: (
