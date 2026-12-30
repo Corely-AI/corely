@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { FINANCE_MANUAL_EXPENSE_PREFIX } from "@corely/contracts";
+import { FINANCE_MANUAL_EXPENSE_PREFIX, type BillPaymentDto } from "@corely/contracts";
 import { EnvService, validateEnv } from "@corely/config";
 import { mock } from "vitest-mock-extended";
 import { PrismaService } from "@corely/data";
@@ -91,7 +91,9 @@ const payment = {
   amountCents: 16099,
   currency: "EUR",
   reference: "SYNTHETIC-TRANSFER",
-};
+  method: "BANK_TRANSFER",
+  recordedAt: stamp,
+} satisfies BillPaymentDto;
 const paymentOnlyBill = {
   ...bill,
   id: `payment-only-bill-${runId}`,
@@ -653,6 +655,7 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
           ok: true,
           data: { items: [expect.objectContaining({ id: bill.id, overdue: true })] },
         });
+        await api().get(`${base}/supplier/${bill.id}/history`).set(owner).expect(200);
         expect(
           await cli.run(
             "finance",
@@ -666,7 +669,11 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
           ok: true,
           data: {
             record: { id: bill.id },
-            history: { source: "supplier", review: { history: [] } },
+            history: {
+              source: "supplier",
+              review: { history: [] },
+              payments: [expect.objectContaining({ method: "BANK_TRANSFER" })],
+            },
           },
         });
 
