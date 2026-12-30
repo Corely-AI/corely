@@ -1,5 +1,6 @@
-import { Resend } from "resend";
+import { Resend, type ErrorResponse } from "resend";
 import {
+  EmailSendRejectedError,
   type EmailSenderPort,
   type SendEmailRequest,
   type SendEmailResponse,
@@ -12,6 +13,20 @@ export type ResendConfig = {
 };
 
 const displayNameControlCharacters = new RegExp("[\\p{Cc}\\p{Cf}]+", "gu");
+const explicitRejection = new Set<ErrorResponse["name"]>([
+  "invalid_idempotency_key",
+  "validation_error",
+  "missing_api_key",
+  "restricted_api_key",
+  "invalid_api_key",
+  "invalid_attachment",
+  "invalid_from_address",
+  "invalid_parameter",
+  "missing_required_field",
+  "daily_quota_exceeded",
+  "monthly_quota_exceeded",
+  "rate_limit_exceeded",
+]);
 
 export class ResendEmailSenderAdapter implements EmailSenderPort {
   private readonly resend: Resend;
@@ -68,6 +83,14 @@ export class ResendEmailSenderAdapter implements EmailSenderPort {
     const { data, error } = await this.resend.emails.send(emailOptions, sendOptions);
 
     if (error) {
+      if (
+        error.statusCode !== null &&
+        error.statusCode >= 400 &&
+        error.statusCode < 500 &&
+        explicitRejection.has(error.name)
+      ) {
+        throw new EmailSendRejectedError(`Resend API error: ${error.message}`);
+      }
       throw new Error(`Resend API error: ${error.message}`);
     }
     if (!data?.id) {

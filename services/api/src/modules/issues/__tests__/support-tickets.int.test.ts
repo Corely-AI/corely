@@ -1741,6 +1741,62 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     });
   });
 
+  it("targets a delayed receipt that was applied after a more recently received message", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const reviewer = h.as(h.users.customerOperator);
+    await h.customers.updateSettings(
+      { enabled: true, reviewerUserIds: [reviewer.userId], responseTargetHours: 8 },
+      admin
+    );
+    const fixture = await emailFixture(h, admin);
+    const initial = randomUUID();
+    const initialReference = "<initial@example.invalid>";
+    fixture.inbound.set(initial, testEmail(initialReference));
+    await fixture.deliver(initial);
+    await fixture.process(initial);
+    const first = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: initial },
+    });
+
+    const delayed = randomUUID();
+    const later = randomUUID();
+    await fixture.deliver(delayed);
+    await fixture.process(delayed);
+    const failed = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: delayed },
+    });
+    expect(failed.status).toBe("FAILED");
+    const followUp = (messageId: string, subject: string) => ({
+      ...testEmail(messageId),
+      subject,
+      referenced: true,
+      references: [initialReference],
+    });
+    fixture.inbound.set(later, followUp("<later@example.invalid>", "Later arrival"));
+    await fixture.deliver(later);
+    await fixture.process(later);
+    fixture.inbound.set(delayed, followUp("<delayed@example.invalid>", "Recovered message"));
+    await fixture.inbox.reviewAction(
+      failed.id,
+      { action: "retry", revision: failed.revision },
+      reviewer
+    );
+    await fixture.process(delayed);
+
+    const ticketId = first.ticketId!;
+    const scope = { tenantId: h.tenantId, workspaceId: h.workspaceId };
+    const conversation = await fixture.inbox.conversation(ticketId, reviewer);
+    expect(conversation.messages.map(({ subject }) => subject).slice(-2)).toEqual([
+      "Recovered message",
+      "Later arrival",
+    ]);
+    expect(await fixture.inbox.getReplyContext(scope, ticketId)).toMatchObject({
+      subject: "Recovered message",
+      messageId: "<delayed@example.invalid>",
+    });
+  });
+
   it("requires a fresh reviewer decision to process text and available screenshots after attachment failure", async () => {
     const h = build();
     const admin = h.as(h.users.agentA);

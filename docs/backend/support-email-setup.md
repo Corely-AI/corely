@@ -138,6 +138,15 @@ an aggregate event, so replies with CC need the signed customer-specific callbac
 An approval still waiting to be claimed after 15 minutes can be requeued without
 changing the approved content or recipients.
 
+An explicit provider rejection on the first attempt ends that approval as
+failed. Correct the reported condition, then review and confirm a fresh reply.
+Rejection of a retry leaves any earlier unconfirmed attempt uncertain. If
+dispatch was paused before any attempt and the original reviewer loses access,
+a current reviewer can confirm a fresh reply after dispatch resumes. That
+confirmation retires the earlier unsent approval.
+See [Resend API errors](https://resend.com/docs/api-reference/errors) for
+provider rejection details.
+
 An unresolved attempt outside the retry window can be marked for manual follow-up.
 That action keeps delivery uncertain and preserves the block on additional replies.
 The authorized mail operator can replay the signed event after verifying the outcome

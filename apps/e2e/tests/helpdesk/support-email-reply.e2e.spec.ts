@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   CustomerSupportDetailSchema,
   CustomerSupportPermissions,
+  CustomerSupportReviewViewSchema,
   type SupportEmailReply,
 } from "@corely/contracts";
 import { expect, test } from "@playwright/test";
@@ -131,7 +132,51 @@ for (const viewport of [
         },
       })
     );
-    let delivery: SupportEmailReply | undefined;
+    let delivery: SupportEmailReply | undefined = {
+      id: "e".repeat(64),
+      from,
+      to,
+      subject,
+      body: "An earlier approval that was never attempted.",
+      version,
+      approvedBy: fixture.agent.userId,
+      approvedAt,
+      deliveredAt: null,
+      status: "PENDING",
+      reason: "PAUSED",
+      canRecover: false,
+    };
+    const approvedProposal = CustomerSupportReviewViewSchema.parse({
+      canReview: true,
+      submissionsEnabled: true,
+      ticketVersion: version,
+      stale: false,
+      review: {
+        state: "APPROVED",
+        ticketVersion: version,
+        revision: 1,
+        updatedAt: approvedAt,
+        proposal: {
+          agentId: "synthetic-agent",
+          language: "en",
+          originalBody: delivery.body,
+          editedBody: null,
+          reason: null,
+          evidence: {
+            summary: "Check the synthetic booking detail.",
+            confidence: "HIGH",
+            missingFacts: [],
+            sourceRevision: "aaaaaaa",
+            investigatedAt: approvedAt,
+            sources: [{ path: "docs/example.md", line: 12 }],
+          },
+        },
+        replyId: delivery.id,
+        instructions: null,
+        disposition: "USED",
+      },
+    });
+    await page.route(`**/api${path}/review`, (route) => route.fulfill({ json: approvedProposal }));
     let received = 0;
     const cc = viewport.width > 500 ? [defaults[1], extra] : [];
     await page.route(
@@ -202,6 +247,26 @@ for (const viewport of [
     await page.goto(`${queue}/${id}`);
     const card = page.getByRole("region", { name: "Email replies" });
     await expect(card.getByText(defaults[0], { exact: true })).toBeVisible();
+    await card.getByLabel("Reply text").fill(body);
+    await expect(card.getByRole("button", { name: "Review reply" })).toBeDisabled();
+    expect(received).toBe(0);
+    delivery = { ...delivery, canReplace: true };
+    await expect(card.getByRole("button", { name: "Review reply" })).toBeEnabled();
+    await expect(
+      card.getByText("The original reviewer no longer has access.", { exact: false })
+    ).toBeVisible();
+    await card.getByRole("button", { name: "Review reply" }).scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: testInfo.outputPath("reply-replacement.png"),
+      animations: "disabled",
+    });
+    if (viewport.width > 500) {
+      delivery = { ...delivery, status: "FAILED", reason: "PROVIDER_REJECTED", canReplace: false };
+      await card.getByRole("button", { name: "Refresh delivery" }).click();
+      await expect(card.getByText("Delivery failed", { exact: true })).toBeVisible();
+      await expect(card.getByRole("button", { name: "Review reply" })).toBeEnabled();
+      expect(received).toBe(0);
+    }
     if (viewport.width > 500) {
       await card.getByRole("button", { name: "Remove " + defaults[0] }).click();
       await card.getByRole("textbox", { name: "CC", exact: true }).fill(extra);
@@ -209,7 +274,6 @@ for (const viewport of [
     } else {
       await card.getByRole("button", { name: "Clear CC" }).click();
     }
-    await card.getByLabel("Reply text").fill(body);
     await card.getByRole("button", { name: "Review reply" }).press("Enter");
     const dialog = page.getByRole("alertdialog");
     await expect(dialog.getByText(from)).toBeVisible();

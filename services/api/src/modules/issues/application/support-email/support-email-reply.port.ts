@@ -5,6 +5,7 @@ import type { SupportEmailScope } from "./support-email-store.port";
 
 export const supportEmailReplyRecordSchema = SupportEmailReplySchema.omit({
   canRecover: true,
+  canReplace: true,
   canAcknowledgeUncertainty: true,
 }).extend({
   replyTo: z.string().email(),
