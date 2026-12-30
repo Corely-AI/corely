@@ -31,5 +31,6 @@ import { PaymentReconciliationStore } from "../infrastructure/payment-reconcilia
   ],
   controllers: [PaymentReconciliationController, CliPaymentBatchController],
   providers: [PaymentReconciliationService, PaymentReconciliationStore],
+  exports: [PaymentReconciliationService],
 })
 export class PaymentReconciliationModule {}

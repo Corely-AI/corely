@@ -17,6 +17,7 @@ import {
   type UnitOfWorkPort,
 } from "@corely/kernel";
 import type { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
+import { activeBillPayments } from "../domain/purchasing.types";
 import type { SupplierQueryPort } from "./ports/supplier-query.port";
 import type { VendorBillRepositoryPort } from "./ports/vendor-bill-repository.port";
 import type {
@@ -77,6 +78,37 @@ export class SupplierTopUps {
     );
     const record = (await this.deps.store.getBill(scope, billId)) ?? emptyRecord();
     return this.present(scope, bill, record);
+  }
+
+  /** Caller authorizes the bill through the owning Purchasing read before using this projection. */
+  async financeCreditFollowUp(scope: SupplierTopUpScope, billId: string) {
+    const bill = await this.deps.bills.findById(scope.tenantId, billId, scope.workspaceId);
+    if (!bill || bill.workspaceId !== scope.workspaceId) {
+      return null;
+    }
+    const record = await this.deps.store.getBill(scope, billId);
+    if (!record) {
+      return null;
+    }
+    const payments = activeBillPayments(bill.payments);
+    const anchor = payments.reduce<string | null>(
+      (latest, { paymentDate }) => (!latest || paymentDate > latest ? paymentDate : latest),
+      null
+    );
+    if (!anchor) {
+      return null;
+    }
+    const { followUpCredit, confirmationCurrent } = await this.present(scope, bill, record);
+    return {
+      anchor,
+      active: bill.status !== "VOID" && confirmationCurrent && followUpCredit,
+      revision: fingerprint([
+        record.version,
+        billBasis(bill),
+        bill.status,
+        payments.map(({ id }) => id).sort(),
+      ]),
+    };
   }
 
   async setDefault(

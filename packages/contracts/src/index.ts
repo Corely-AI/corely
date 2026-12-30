@@ -435,3 +435,4 @@ export * from "./shared/cli-payment-batches.schema";
 export * from "./finance-inbox/finance-inbox.schema";
 export * from "./finance-inbox/finance-document-routing.schema";
 export * from "./finance-inbox/finance-cli-bill-upload.schema";
+export * from "./finance-inbox/finance-follow-up.schema";

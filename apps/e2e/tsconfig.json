@@ -24,6 +24,7 @@
     "playwright.payment-reconciliation.config.ts",
     "playwright.finance-documents.config.ts",
     "playwright.finance-inbox.config.ts",
+    "playwright.finance-follow-ups.config.ts",
     "playwright.pilot-accessibility.config.ts",
     "playwright.operations-today.config.ts",
     "playwright.focused-ux.config.ts",
