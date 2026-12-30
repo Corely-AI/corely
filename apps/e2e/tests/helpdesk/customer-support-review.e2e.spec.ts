@@ -161,7 +161,7 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   const page = await openAs(browser, reviewer, { width: 1440, height: 900 });
   await page.goto(`${queue}/${booking.id}`);
   const proposal = page.getByRole("region", { name: "Reply proposal" });
-  const draft = proposal.getByLabel("Editable reply draft");
+  const draft = proposal.getByLabel("Reply draft");
   await expect(draft).toHaveValue(original);
   await draft.fill(edited);
   await expect(proposal.getByRole("button", { name: "Review proposal and send" })).toBeDisabled();
@@ -218,7 +218,7 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   await proposal.getByRole("button", { name: "Request investigation" }).click();
   await expect(proposal.getByText("Returned for investigation")).toBeVisible();
   await expect(proposal.getByText("Check the latest booking details.")).toBeVisible();
-  await expect(proposal.getByLabel("Editable reply draft")).toHaveValue(edited);
+  await expect(proposal.getByLabel("Reply draft")).toHaveValue(edited);
 
   await page.goto(`${queue}/${investigation.id}`);
   await expect(proposal.getByText("Needs investigation", { exact: true })).toBeVisible();
