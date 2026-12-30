@@ -156,7 +156,10 @@ export class PaymentReconciliationService {
       revision: paymentSourceRevision([owner, progress, bill?.externalSchedule?.revision]),
       state: reconciliationState(owner, progress, scheduledOn, deliveredAt),
       canConfirm,
-      canSchedule: owner.outstandingMinor > 0 && (bill ? bill.mayRecordSchedule : canConfirm),
+      canSchedule:
+        Boolean(owner.payee) &&
+        owner.outstandingMinor > 0 &&
+        (bill ? bill.mayRecordSchedule : canConfirm),
       scheduledOn,
       initiatedOn: progress.initiatedOn,
       failureReason: progress.failureReason,

@@ -68,20 +68,21 @@ export class ClaimPaymentSource implements PaymentSourceReader {
     if (!claim || claim.claimantUserId === actor.userId || !wasApproved(claim)) {
       return null;
     }
-    const { reimbursedCents, outstandingCents, currency } = reimbursementBalance(claim);
-    if (!currency) {
+    const balance = reimbursementBalance(claim);
+    const { payee, currency, scale } = this.project(claim, balance);
+    if (!currency || scale === null) {
       return null;
     }
     return {
       version: String(claim.version),
-      payee: claim.employeeName.trim() || null,
+      payee,
       documentRef: id,
       currency,
-      scale: currencyMinorUnitDigits(currency),
-      outstandingMinor: Math.max(0, outstandingCents),
-      settledMinor: reimbursedCents,
+      scale,
+      outstandingMinor: Math.max(0, balance.outstandingCents),
+      settledMinor: balance.reimbursedCents,
       reopened: claim.status === "RETURNED" || claim.status === "SUBMITTED",
-      canConfirm: claim.status === "APPROVED",
+      canConfirm: Boolean(payee) && claim.status === "APPROVED",
       evidence: claim.reimbursements.map((payment) => ({
         id: payment.id,
         amountMinor: payment.amountCents,
@@ -97,8 +98,11 @@ export class ClaimPaymentSource implements PaymentSourceReader {
     await this.claims.lock(actor, tx);
   }
 
-  private project(claim: ExpenseClaimRecord): PaymentSourceLine {
-    const { outstandingCents, currency: storedCurrency } = reimbursementBalance(claim);
+  private project(
+    claim: ExpenseClaimRecord,
+    balance = reimbursementBalance(claim)
+  ): PaymentSourceLine {
+    const { outstandingCents, currency: storedCurrency } = balance;
     const candidateCurrency = CurrencyCodeSchema.safeParse(storedCurrency).data;
     const currency = candidateCurrency
       ? (ExpenseClaimCurrencySchema.safeParse(candidateCurrency).data ?? null)
