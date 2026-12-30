@@ -7,6 +7,7 @@ import {
 } from "@corely/contracts";
 import { expect, test } from "@playwright/test";
 import { getPrisma } from "../directory/helpers/db";
+import { buildAuthHeaders } from "../helpers/auth";
 import { helpdeskFixture, openAs } from "./helpdesk-fixture";
 
 const queue = "/support/customers";
@@ -65,6 +66,20 @@ test("review, recover a stale draft, return for investigation and confirm the ex
     ).toBe(200);
   }
   await settings(true);
+  const defaultCc = "default-copy@example.invalid";
+  const reviewerCc = "reviewer-copy@example.invalid";
+  const emailSettings = "/support-email/settings";
+  const currentSettings = await fixture.call(fixture.agent.auth, "GET", emailSettings);
+  expect(currentSettings.status).toBe(200);
+  const configured = await request.patch(`${process.env.API_URL}${emailSettings}`, {
+    headers: buildAuthHeaders(fixture.agent.auth),
+    data: {
+      action: "set-default-cc",
+      expectedRevision: currentSettings.body.revision,
+      defaultCc: [defaultCc],
+    },
+  });
+  expect(configured.status()).toBe(200);
 
   // Model the accepted mail and trusted CLI submission here. Their supported entry points have
   // separate PostgreSQL tests. Every browser review and approval below uses the real API.
@@ -163,6 +178,69 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   const proposal = page.getByRole("region", { name: "Reply proposal" });
   const draft = proposal.getByLabel("Reply draft");
   await expect(draft).toHaveValue(original);
+  const emailReplies = page.getByRole("region", { name: "Email replies" });
+  const cc = emailReplies.getByRole("textbox", { name: "CC", exact: true });
+  const sendProposal = proposal.getByRole("button", { name: "Review proposal and send" });
+  const dialog = page.getByRole("alertdialog");
+  await expect(emailReplies.getByText(defaultCc, { exact: true })).toBeVisible();
+  await cc.fill(reviewerCc);
+  await expect(sendProposal).toBeDisabled();
+  await cc.press("Enter");
+  await sendProposal.click();
+  await expect(dialog.getByText(`${defaultCc}, ${reviewerCc}`, { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Back to editing" }).click();
+  await emailReplies.getByRole("button", { name: "Clear CC" }).click();
+  await proposal
+    .getByLabel("Instructions for another investigation")
+    .fill("Check the current booking activity.");
+  await proposal.getByRole("button", { name: "Request investigation" }).click();
+  await expect(proposal.getByText("Returned for investigation")).toBeVisible();
+
+  const revisionScope = `workspace:${workspaceId}:helpdesk:review:${booking.id}`;
+  const returned = await prisma.extKv.findFirstOrThrow({
+    where: { tenantId, moduleId: "issues", scope: revisionScope, key: "revision:2" },
+  });
+  const prior = CustomerSupportReviewRevisionSchema.parse(returned.value);
+  const nextPointer = {
+    revision: 3,
+    ticketVersion: booking.version,
+    state: "AWAITING_REVIEW" as const,
+    updatedAt: new Date().toISOString(),
+  };
+  const regenerated = "Open the booking details to see its current activity.";
+  await prisma.$transaction([
+    prisma.extKv.create({
+      data: {
+        tenantId,
+        moduleId: "issues",
+        scope: revisionScope,
+        key: "revision:3",
+        value: {
+          ...prior,
+          ...nextPointer,
+          proposal: { ...prior.proposal, originalBody: regenerated },
+        },
+      },
+    }),
+    prisma.extKv.updateMany({
+      where: {
+        tenantId,
+        moduleId: "issues",
+        scope: `workspace:${workspaceId}:helpdesk:review-current`,
+        key: booking.id,
+      },
+      data: { value: nextPointer },
+    }),
+  ]);
+  await emailReplies.getByRole("button", { name: "Refresh delivery" }).click();
+  await expect(draft).toHaveValue(regenerated);
+  await sendProposal.click();
+  await expect(dialog.getByText("None", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(defaultCc, { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText(reviewerCc, { exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Back to editing" }).click();
+  await cc.fill(reviewerCc);
+  await cc.press("Enter");
   await draft.fill(edited);
   await expect(proposal.getByRole("button", { name: "Review proposal and send" })).toBeDisabled();
   await proposal.getByRole("button", { name: "Save draft" }).click();
@@ -179,7 +257,8 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   await proposal.getByText("Private investigation", { exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await proposal.getByRole("button", { name: "Review proposal and send" }).click();
-  const dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByText(reviewerCc, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(defaultCc, { exact: true })).toHaveCount(0);
   await expect(dialog.getByText(edited, { exact: true })).toBeVisible();
   await expect(dialog.getByText(customer, { exact: true })).toBeVisible();
   await expect(dialog.getByText(evidence)).toHaveCount(0);
@@ -192,6 +271,14 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   await dialog.getByRole("button", { name: "Confirm and send" }).click();
   await expect(proposal.getByText("Edited suggestion sent for delivery")).toBeVisible();
   await expect(page.getByText("Pending", { exact: true })).toBeVisible();
+  const approved = await fixture.call(
+    reviewer.auth,
+    "GET",
+    `${queue}/tickets/${booking.id}/email-replies?details=1`
+  );
+  expect(approved.body.replies).toEqual([
+    expect.objectContaining({ to: customer, cc: [reviewerCc], body: edited, status: "PENDING" }),
+  ]);
 
   await page.goto(`${queue}/${followup.id}`);
   await draft.fill(edited);

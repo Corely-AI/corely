@@ -772,7 +772,8 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       h.audit,
       h.clock,
       h.customers,
-      fixture.inbox
+      fixture.inbox,
+      fixture.routing
     );
     const reviews = new CustomerSupportReviews(
       h.customers,
@@ -812,6 +813,14 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         evidence: { ...submission.evidence, summary: "Bearer fakecredentialthatshouldberejected" },
       })
     ).rejects.toMatchObject({ status: 400 });
+    for (const recipientFields of [
+      { to: "extra@example.invalid" },
+      { cc: ["extra@example.invalid"] },
+    ]) {
+      await expect(submit({ ...submission, ...recipientFields })).rejects.toMatchObject({
+        status: 400,
+      });
+    }
     const repeated = await Promise.all([submit(submission), submit(submission)]);
     expect(repeated[0]).toEqual(repeated[1]);
     expect(repeated[0]).toMatchObject({ revision: 1, state: "AWAITING_REVIEW" });
@@ -893,6 +902,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const confirmation = {
       ...addressing,
       body: edit.body,
+      cc: ["reviewer-copy@example.invalid"],
       version: 1,
       idempotencyKey: randomUUID(),
     };
@@ -904,13 +914,22 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         reviewer
       )
     ).rejects.toMatchObject({ status: 409 });
+    await expect(reviews.command(ticketId, approve, colleague)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      reviews.command(ticketId, { ...approve, reviewRevision: 6 }, reviewer)
+    ).rejects.toMatchObject({ status: 409 });
     const approved = await reviews.command(ticketId, approve, reviewer);
     expect(await reviews.command(ticketId, approve, reviewer)).toEqual(approved);
+    await expect(
+      reviews.command(ticketId, { ...approve, confirmation: { ...confirmation, cc: [] } }, reviewer)
+    ).rejects.toMatchObject({ status: 409 });
     expect(await reviews.view(ticketId, reviewer)).toMatchObject({
       review: { disposition: "EDITED" },
     });
     expect(await store.list({ ...reviewer, ticketId })).toEqual([
-      expect.objectContaining({ body: edit.body, status: "PENDING" }),
+      expect.objectContaining({ body: edit.body, cc: confirmation.cc, status: "PENDING" }),
     ]);
     expect(provider.sendEmail).not.toHaveBeenCalled();
     const events = await prisma.outboxEvent.findMany({
