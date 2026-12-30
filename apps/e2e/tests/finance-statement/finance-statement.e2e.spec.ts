@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
 
 const batch = "00000000-0000-4000-8000-000000000101";
+const olderBatch = "11111111-0000-4000-8000-000000000101";
 const root = "/api/finance/statement-import";
 const date = "2026-03-19";
 const mapping = {
@@ -64,12 +65,13 @@ test("reviews competing matches and confirms only the selected evidence", async 
   );
   await context.route(
     (url) => url.pathname === "/api/finance/payment-batches",
-    (route) =>
-      route.fulfill({
+    (route) => {
+      const older = new URL(route.request().url()).searchParams.get("cursor") === batch;
+      return route.fulfill({
         json: {
           items: [
             {
-              id: batch,
+              id: older ? olderBatch : batch,
               version: 1,
               status: "DRAFT",
               lineCount: 2,
@@ -80,10 +82,11 @@ test("reviews competing matches and confirms only the selected evidence", async 
               sourceKinds: ["BILL"],
             },
           ],
-          nextCursor: null,
+          nextCursor: older ? null : batch,
           availableSources: ["BILL"],
         },
-      })
+      });
+    }
   );
   await context.route(
     (url) => url.pathname === `${root}/preview`,
@@ -130,6 +133,13 @@ test("reviews competing matches and confirms only the selected evidence", async 
     }
   );
   await page.goto(`/finance/statement-import?batch=${batch}`);
+  const batchPicker = page.getByLabel("Payment batch to compare");
+  await page.getByRole("button", { name: "Next batches" }).click();
+  await batchPicker.selectOption(olderBatch);
+  await expect(batchPicker).toHaveValue(olderBatch);
+  await page.getByRole("button", { name: "Previous batches" }).click();
+  await expect(batchPicker).toHaveValue(olderBatch);
+  await batchPicker.selectOption(batch);
   await page.getByRole("button", { name: "Workspace mappings" }).click();
   await expect(page.getByLabel("External ID column")).toHaveValue("ID");
   await page.screenshot({ path: info.outputPath("desktop-workspace-mapping.png"), fullPage: true });

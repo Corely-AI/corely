@@ -1,7 +1,7 @@
 # Statement matching verification
 
 [Issue #958](https://github.com/Corely-AI/corely/issues/958) adds optional file matching to [Finance Inbox #944](https://github.com/Corely-AI/corely/issues/944).
-The [operator guide](../backend/finance-statement-import.md) describes the two mappings, scoped preview, owner commands and rollback by disabling a source.
+The [operator guide](../backend/finance-statement-import.md) describes mappings, scoped preview, owner commands, and disabling future imports. Use the existing owner reversal to correct recorded evidence.
 
 The browser scenario uses synthetic statement and owner responses. It verifies the workspace mapping, compares two equally priced records, keeps a currency mismatch ineligible, checks the explicit confirmation, refreshes the recorded state and opens an editable expense with the fee amount and date filled in. It submits neither an expense nor a payment to a live provider.
 

@@ -34,6 +34,7 @@ import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-pro
 import { paymentBatchesClient } from "./payment-batches-api";
 
 const endpoint = "/finance/statement-import";
+const privateQuery = { persist: false };
 const selectClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
 const columnFields = {
   externalId: "External ID",
@@ -62,7 +63,7 @@ const labels: Record<FinanceStatementMatch["status"], string> = {
   MALFORMED_ROW: "Malformed row",
   UNSUPPORTED_CURRENCY: "Unsupported currency",
   DUPLICATE_ID: "Duplicate external ID",
-  EXACT: "Exact match",
+  EXACT: "Exact amount",
   PARTIAL: "Partial amount",
   AMBIGUOUS: "Multiple matches",
   MISMATCH: "Amount, currency or record mismatch",
@@ -395,6 +396,7 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
   const initialBill = params.get("bill");
   const [source, setSource] = useState<FinanceStatementSource>(initialBill ? "SUPPLIER" : "BANK");
   const [batchId, setBatchId] = useState(initialBatch);
+  const [batchCursors, setBatchCursors] = useState<string[]>([]);
   const [billIds, setBillIds] = useState<string[]>(initialBill ? [initialBill] : []);
   const [file, setFile] = useState<File>();
   const [editing, setEditing] = useState(false);
@@ -408,6 +410,7 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
   const settingsKey = ["finance-statement-settings", workspaceId];
   const settings = useQuery({
     queryKey: settingsKey,
+    meta: privateQuery,
     queryFn: async () => {
       const response = (await statementRequest(workspaceId, "GET", "settings")) as {
         settings: unknown;
@@ -422,13 +425,15 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
   const activeMapping =
     source === "BANK" ? settings.data?.settings.bank : settings.data?.settings.supplier;
   const batches = useQuery({
-    queryKey: ["finance-statement-batches", workspaceId],
-    queryFn: () => client.history(),
+    queryKey: ["finance-statement-batches", workspaceId, batchCursors.at(-1)],
+    queryFn: ({ signal }) => client.history(batchCursors.at(-1), signal),
+    meta: privateQuery,
     enabled: source === "BANK" && Boolean(activeMapping),
   });
   const bills = useQuery({
     queryKey: ["finance-statement-bills", workspaceId, query],
     queryFn: () => purchasingApi.listVendorBills({ search: query || undefined, pageSize: 25 }),
+    meta: privateQuery,
     enabled: source === "SUPPLIER" && Boolean(activeMapping),
   });
   const save = useMutation({
@@ -441,6 +446,8 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
     },
   });
   const preview = useMutation({
+    networkMode: "always",
+    retry: false,
     mutationFn: async (input: FinanceStatementFile) => ({
       input,
       detail: FinanceStatementPreviewSchema.parse(
@@ -449,6 +456,8 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
     }),
   });
   const confirmation = useMutation({
+    networkMode: "always",
+    retry: false,
     mutationFn: (input: ConfirmFinanceStatement) =>
       statementRequest(workspaceId, "POST", "confirm", input),
     onSuccess: async (_result, { source, batchId }) => {
@@ -480,7 +489,7 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
       return;
     }
     try {
-      const content = await file.text();
+      const content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       preview.mutate({
         source,
         fileName: file.name,
@@ -488,11 +497,13 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
         ...(source === "BANK" ? { batchId: batchId || undefined } : { billIds }),
       });
     } catch {
-      setNotice("The selected file could not be read.");
+      setNotice("The selected file could not be read as UTF-8.");
     }
   }
   const previewData = preview.data;
   const busy = preview.isPending || confirmation.isPending;
+  const batchOptions = batches.data?.items.filter(({ status }) => status !== "CANCELLED");
+  const nextBatchPage = batches.data?.nextCursor;
   return (
     <PageLayout>
       <PageHeader
@@ -566,18 +577,41 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
                             ? "Review bank fees without a batch"
                             : "Choose a payment batch"}
                         </option>
-                        {initialBatch &&
-                          !batches.data?.items.some(({ id }) => id === initialBatch) && (
-                            <option value={initialBatch}>Current batch</option>
-                          )}
-                        {batches.data?.items
-                          .filter(({ status }) => status !== "CANCELLED")
-                          .map(({ id, lineCount, updatedAt }) => (
-                            <option key={id} value={id}>
-                              {updatedAt.slice(0, 10)} · {lineCount} records · {id.slice(0, 8)}
-                            </option>
-                          ))}
+                        {batchId && !batchOptions?.some(({ id }) => id === batchId) && (
+                          <option value={batchId}>Selected batch · {batchId.slice(0, 8)}</option>
+                        )}
+                        {batchOptions?.map(({ id, lineCount, updatedAt }) => (
+                          <option key={id} value={id}>
+                            {updatedAt.slice(0, 10)} · {lineCount} records · {id.slice(0, 8)}
+                          </option>
+                        ))}
                       </select>
+                      {(batchCursors.length > 0 || nextBatchPage) && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy || batches.isPending || batchCursors.length === 0}
+                            onClick={() => setBatchCursors((pages) => pages.slice(0, -1))}
+                          >
+                            Previous batches
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy || batches.isPending || !nextBatchPage}
+                            onClick={() => {
+                              if (nextBatchPage) {
+                                setBatchCursors((pages) => [...pages, nextBatchPage]);
+                              }
+                            }}
+                          >
+                            Next batches
+                          </Button>
+                        </div>
+                      )}
                       {batches.isError && (
                         <p className="text-sm text-muted-foreground">
                           Payment batches could not be loaded.

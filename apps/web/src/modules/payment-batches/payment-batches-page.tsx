@@ -459,7 +459,7 @@ function BatchesIndex({ workspaceId }: { workspaceId: string }) {
       primaryAction={
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
-            <Link to="/finance/statement-import">Import statement evidence</Link>
+            <Link to="/finance/statement-import">{copy.statementImport}</Link>
           </Button>
           <Button
             type="button"

@@ -5377,6 +5377,7 @@
     },
     "topUps": {
       "title": "Purchase purpose",
+      "importCredit": "Import supplier credit",
       "retry": "Retry",
       "INVOICE": "Ordinary invoice",
       "BALANCE_TOP_UP": "Supplier balance top-up",

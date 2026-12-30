@@ -10,7 +10,8 @@ export type StatementTarget = FinanceStatementCandidate & {
   recorded: Array<{ date: string; amountMinor: number }>;
 };
 type Result = Pick<FinanceStatementMatch, "status" | "candidates">;
-const normalized = (value: string) => value.normalize("NFKC").trim().toUpperCase();
+const normalized = (value: string) =>
+  value.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
 
 export function statementAmountAtScale(
   row: Pick<FinanceStatementRow, "amountMinor" | "scale">,

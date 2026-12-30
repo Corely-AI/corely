@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 const database = process.env.FINANCE_STATEMENT_TEST_DATABASE_URL;
 const api = process.env.FINANCE_STATEMENT_TEST_API_URL;
 const root = "/finance/statement-import";
-const date = "2026-03-19";
+const date = "2020-03-19";
 vi.setConfig({ testTimeout: 120_000 });
 
 const bank: FinanceStatementMapping = {
@@ -313,7 +313,7 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
       billIds: [topUp.id],
       fileName: "supplier.tsv",
       content:
-        "Entry\tDay\tCurrency\tDirection\tValue\tMemo\ncredit-1\t19/03/2026\tEUR\tIN\t+12,50\tcredit-order",
+        "Entry\tDay\tCurrency\tDirection\tValue\tMemo\ncredit-1\t19/03/2020\tEUR\tIN\t+12,50\tcredit-order",
     };
     const result = FinanceStatementPreviewSchema.parse(
       (await preview(supplierHeaders, creditFile)).body

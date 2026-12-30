@@ -633,7 +633,7 @@ function Reconciliation({ workspaceId, id }: { workspaceId: string; id: string }
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="outline">
                 <Link to={`/finance/statement-import?batch=${encodeURIComponent(id)}`}>
-                  Import statement evidence
+                  {copy.importStatementEvidence}
                 </Link>
               </Button>
               {queued.length > 0 && (

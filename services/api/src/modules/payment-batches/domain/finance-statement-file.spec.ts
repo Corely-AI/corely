@@ -61,7 +61,7 @@ const bill: StatementTarget = {
 describe("workspace statement files", () => {
   it("reads only mapped bank fields, including a quoted column and debit with a negative sign", () => {
     const text =
-      '\uFEFFID,Date,CCY,Dir,Amount,Ref,Ignored\r\ncharge-a,2026-02-28,eur,D,-12.50,SYN-123,"unrelated, private"\r\n';
+      '\uFEFFID,Date,CCY,Dir,Amount,Ref,Ignored\r\ncharge-a,2026-02-28,eur,D,-12.50,SYN-123,"unrelated, private �"\r\n';
     expect(parseFinanceStatement(text, bank)).toEqual({ rows: [{ line: 2, row }] });
   });
 
@@ -75,6 +75,13 @@ describe("workspace statement files", () => {
       "PARTIAL"
     );
     expect(matchFinanceStatement(row, "SUPPLIER", [bill]).status).toBe("UNSUPPORTED_DIRECTION");
+    expect(
+      matchFinanceStatement(
+        { ...row, direction: "CREDIT", reference: "   credit    order   " },
+        "SUPPLIER",
+        [{ ...bill, aliases: ["Credit order"] }]
+      ).status
+    ).toBe("PARTIAL");
   });
 
   it("reports all duplicated IDs, malformed dates and unsupported currencies", () => {

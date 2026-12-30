@@ -106,7 +106,7 @@ export function parseFinanceStatement(
   if (Buffer.byteLength(content, "utf8") > MAX_FINANCE_STATEMENT_BYTES) {
     return { error: "FILE_TOO_LARGE" };
   }
-  if (content.includes("\u0000") || content.includes("\uFFFD")) {
+  if (content.includes("\u0000")) {
     return { error: "INVALID_FILE" };
   }
   const records = splitRows(content.replace(/^\uFEFF/, ""), delimiters[mapping.delimiter]);

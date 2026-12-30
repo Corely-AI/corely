@@ -5335,6 +5335,7 @@
     },
     "topUps": {
       "title": "Mục đích mua hàng",
+      "importCredit": "Nhập khoản ghi có của nhà cung cấp",
       "retry": "Thử lại",
       "INVOICE": "Hóa đơn thông thường",
       "BALANCE_TOP_UP": "Nạp số dư nhà cung cấp",

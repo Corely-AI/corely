@@ -219,7 +219,7 @@ function TopUpDetails({
           {canWrite && record.purpose === "BALANCE_TOP_UP" && (
             <Button asChild size="sm" variant="outline">
               <Link to={`/finance/statement-import?bill=${encodeURIComponent(bill.id)}`}>
-                Import supplier credit
+                {label("importCredit")}
               </Link>
             </Button>
           )}
