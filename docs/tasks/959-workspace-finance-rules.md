@@ -4,7 +4,7 @@
 
 - [Issue #959](https://github.com/Corely-AI/corely/issues/959), [epic #944](https://github.com/Corely-AI/corely/issues/944), [routing #946](https://github.com/Corely-AI/corely/issues/946) and [spend safeguards #948](https://github.com/Corely-AI/corely/issues/948).
 - Branch `959-workspace-finance-rules`. Base `development` includes the native handoff from [PR #976](https://github.com/Corely-AI/corely/pull/976) at `d98ae65d`.
-- [Draft PR #985](https://github.com/Corely-AI/corely/pull/985) stacks on [Finance follow-ups #984](https://github.com/Corely-AI/corely/pull/984) at `c469e3d` for the existing reminder schedule and delivery.
+- [PR #985](https://github.com/Corely-AI/corely/pull/985) stacks on [Finance follow-ups #984](https://github.com/Corely-AI/corely/pull/984) at `a2bf1d0` for the existing reminder schedule and delivery.
 - [Operator workflow and rollback](../backend/finance-workspace-rules.md).
 
 ## Reuse and plan
