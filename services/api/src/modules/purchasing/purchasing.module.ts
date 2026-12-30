@@ -44,6 +44,7 @@ import { SUPPLIER_QUERY_PORT } from "./application/ports/supplier-query.port";
 import {
   PURCHASING_FINANCE_INBOX_READER,
   VENDOR_BILL_DOCUMENT_ROUTING,
+  VENDOR_BILL_DOCUMENT_REVIEW,
   type PurchasingFinanceInboxReader,
 } from "./public/finance-inbox-reader";
 import { CreatePurchaseOrderUseCase } from "./application/use-cases/create-purchase-order.usecase";
@@ -91,6 +92,7 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
   ],
   controllers: [PurchasingController, VendorBillReviewController, SupplierTopUpController],
   providers: [
+    { provide: VENDOR_BILL_DOCUMENT_REVIEW, useExisting: VendorBillReviewService },
     {
       provide: VENDOR_BILL_DOCUMENT_ROUTING,
       useFactory: (
@@ -678,6 +680,7 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
     PurchasingApplication,
     PURCHASING_FINANCE_INBOX_READER,
     VENDOR_BILL_DOCUMENT_ROUTING,
+    VENDOR_BILL_DOCUMENT_REVIEW,
     SupplierTopUps,
     VendorBillReviewService,
   ],

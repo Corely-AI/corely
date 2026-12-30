@@ -1,4 +1,5 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { RawBodyRequest } from "@nestjs/common";
 import type { Request } from "express";
 import type { PartyDto } from "@corely/contracts";
@@ -300,6 +301,11 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       intake.uploadOriginal(actor, file),
     ]);
     expect(replay.vendorBill.id).toBe(vendorBill.id);
+    const recoveryKey = createHash("sha256").update(file.bytes).digest("hex");
+    await expect(intake.recoverUpload(scope, recoveryKey)).resolves.toEqual({ id: vendorBill.id });
+    await expect(intake.recoverUpload(otherScope, recoveryKey)).rejects.toThrow(
+      "Supplier upload not found"
+    );
     expect(vendorBill).toMatchObject({ status: "DRAFT", sourceFilename: file.filename });
     await expect(intake.original(otherScope, vendorBill.id)).rejects.toThrow(
       "Original invoice not found"
@@ -313,6 +319,18 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
     expect(
       audit.log.mock.calls.filter(([entry]) => entry.action === "purchasing.bill.original-uploaded")
     ).toHaveLength(1);
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    const pdfBytes = Buffer.from(await pdf.save());
+    const pdfSource = await intake.uploadOriginal(actor, {
+      filename: "synthetic.pdf",
+      contentType: "application/pdf",
+      bytes: pdfBytes,
+    });
+    const pdfKey = createHash("sha256").update(pdfBytes).digest("hex");
+    await expect(intake.recoverUpload(scope, pdfKey)).resolves.toEqual({
+      id: pdfSource.vendorBill.id,
+    });
   });
 
   it("routes the current bill revision, preserves returns, and serializes decisions and settlement evidence", async () => {
@@ -519,6 +537,7 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
   it("reconciles and corrects confirmed payments on an unposted workspace bill", async () => {
     const actor = { ...scope, userId };
     const accounting = mockDeep<PaymentDeps["accounting"]>();
+    const safety = mock<NonNullable<PaymentDeps["safety"]>>();
     const deps = Object.assign(mock<PaymentDeps>(), {
       logger: new NoopLogger(),
       billRepo: bills,
@@ -527,6 +546,7 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       unitOfWork: new PrismaUnitOfWork(prisma),
       idGenerator: { newId: randomUUID },
       accounting,
+      safety,
       audit,
       clock,
     });
@@ -557,6 +577,11 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       reference: "Payment 777",
     } as const;
     const partial = unwrap(await record.execute(input, actor)).vendorBill;
+    expect(safety.assertClear).toHaveBeenCalledWith(
+      { kind: "BILL", id: bill.id },
+      scope,
+      expect.anything()
+    );
     expect(unwrap(await record.execute(input, actor)).vendorBill).toEqual(partial);
     expect(partial).toMatchObject({
       status: "PARTIALLY_PAID",

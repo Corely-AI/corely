@@ -3,10 +3,11 @@ import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nest
 import {
   MAX_EXPENSE_CLAIM_RECEIPT_BYTES,
   SurfaceIdSchema,
+  type FinanceCliDocumentRoutingRequest,
   type FinanceDocumentRoute,
   type FinanceDocumentRoutingPreview,
-  type FinanceDocumentRoutingRequest,
   type FinanceDocumentRoutingResult,
+  type FinanceDocumentSubmission,
   type FinanceDocumentTarget,
 } from "@corely/contracts";
 import {
@@ -14,6 +15,7 @@ import {
   UNIT_OF_WORK,
   ConflictError,
   ForbiddenError,
+  ValidationError,
   type AuditPort,
   type TransactionContext,
   type UnitOfWorkPort,
@@ -34,12 +36,16 @@ import {
 } from "../../expenses/public/finance-inbox-readers";
 import {
   VENDOR_BILL_DOCUMENT_ROUTING,
+  VENDOR_BILL_DOCUMENT_REVIEW,
+  type VendorBillDocumentReviewPort,
   type VendorBillDocumentRoutingPort,
 } from "../../purchasing/public/finance-inbox-reader";
 import type {
   FinanceRoutingActor,
+  FinanceRoutingExpenseSubmitOwner,
   FinanceRoutingSourceOwner,
   FinanceRoutingTargetOwner,
+  FinanceRoutingSubmitOwner,
 } from "../../../shared/finance-inbox/finance-document-owner";
 import {
   computeEffectivePermissionSet,
@@ -65,8 +71,12 @@ export class RouteFinanceDocument {
     private readonly experience: WorkspaceExperienceResolverService,
     @Inject(VENDOR_BILL_DOCUMENT_ROUTING) private readonly bills: VendorBillDocumentRoutingPort,
     @Inject(RECEIPT_DOCUMENT_ROUTING) private readonly receipts: FinanceRoutingSourceOwner,
-    @Inject(CLAIM_DOCUMENT_ROUTING) private readonly claims: FinanceRoutingTargetOwner,
-    @Inject(COMPANY_EXPENSE_DOCUMENT_ROUTING) private readonly expenses: FinanceRoutingTargetOwner,
+    @Inject(CLAIM_DOCUMENT_ROUTING)
+    private readonly claims: FinanceRoutingTargetOwner & FinanceRoutingSubmitOwner,
+    @Inject(COMPANY_EXPENSE_DOCUMENT_ROUTING)
+    private readonly expenses: FinanceRoutingTargetOwner & FinanceRoutingExpenseSubmitOwner,
+    @Inject(VENDOR_BILL_DOCUMENT_REVIEW)
+    private readonly purchasingReview: VendorBillDocumentReviewPort,
     @Inject(FINANCE_ORIGINALS) private readonly originals: FinanceOriginalsPort,
     @Inject(UNIT_OF_WORK) private readonly work: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort
@@ -112,7 +122,7 @@ export class RouteFinanceDocument {
 
   async confirm(
     source: FinanceOriginalSource,
-    input: FinanceDocumentRoutingRequest,
+    input: FinanceCliDocumentRoutingRequest,
     ctx: UseCaseContext
   ): Promise<FinanceDocumentRoutingResult> {
     const actor = await this.authorize(ctx);
@@ -163,8 +173,28 @@ export class RouteFinanceDocument {
         throw new ForbiddenException("This payer choice is unavailable in this workspace");
       }
 
+      const details =
+        input.details && Object.keys(input.details).length ? input.details : undefined;
+      if (
+        details?.claimantUserId &&
+        (input.payer !== "PERSONAL_PAID" || details.claimantUserId !== actor.userId)
+      ) {
+        throw new ForbiddenException("The selected claimant must confirm their own claim");
+      }
+      if (
+        details?.meal &&
+        (input.payer !== "COMPANY_PAID" || input.fields.category !== "MEALS_CLIENT_ENTERTAINMENT")
+      ) {
+        throw new ValidationError(
+          "Participant and occasion details require company-paid client meals"
+        );
+      }
+      const fields = { ...input.fields, details };
       const kind =
         input.payer in targetKind ? targetKind[input.payer as keyof typeof targetKind] : null;
+      if (!kind && details?.businessPurpose) {
+        throw new ValidationError("Choose a payment route before adding a business purpose");
+      }
       const keepSourceBill = source.kind === "VENDOR_BILL" && !state?.retiredSource;
       const nativeBill = keepSourceBill ? source.id : null;
       const sameKind = Boolean(current && current.kind === kind);
@@ -172,7 +202,7 @@ export class RouteFinanceDocument {
         sameKind &&
         current &&
         current.id !== nativeBill &&
-        digest(input.fields) !== digest(target?.fields)
+        (details || digest(input.fields) !== digest(target?.fields))
       ) {
         throw new ConflictError(
           "Edit details in the existing owner draft, or select a different payer"
@@ -181,15 +211,10 @@ export class RouteFinanceDocument {
       let next = sameKind ? current : null;
       let retiredSource = state?.retiredSource ?? false;
       if (kind === "VENDOR_BILL" && nativeBill) {
-        await this.bills.confirmExisting(currentActor, nativeBill, input.fields, tx);
+        await this.bills.confirmExisting(currentActor, nativeBill, fields, tx);
         next = { kind, id: nativeBill };
       } else if (kind && !sameKind) {
-        next = await this.targetOwner(kind).create(
-          currentActor,
-          input.fields,
-          { source, file },
-          tx
-        );
+        next = await this.targetOwner(kind).create(currentActor, fields, { source, file }, tx);
       }
 
       // An original supplier draft can remain held in its owner without creating any other draft.
@@ -234,6 +259,80 @@ export class RouteFinanceDocument {
         },
         tx
       );
+      return result;
+    });
+  }
+
+  async submit(
+    source: FinanceOriginalSource,
+    input: FinanceDocumentSubmission,
+    ctx: UseCaseContext
+  ) {
+    const actor = await this.authorize(ctx);
+    const { state, target, record, locked, revision } = await this.inspect(actor, source);
+    if (state?.target?.kind === "EXPENSE") {
+      return this.submitCompanyExpense(source, input, ctx);
+    }
+    if (!record.canConfirm || (target && !target.canConfirm)) {
+      throw new ForbiddenException("Write permission is required for the source and owning draft");
+    }
+    if (!state?.target || !target || locked || revision !== input.revision) {
+      throw new ConflictError("Preview the active routed draft before submitting it for review");
+    }
+    const selected = state.target;
+    if (selected.kind === "VENDOR_BILL") {
+      if (!target.ownerRevision) {
+        throw new ConflictError("Preview the supplier bill before submitting it for review");
+      }
+      await this.purchasingReview.decide(
+        actor,
+        selected.id,
+        {
+          action: "SUBMIT",
+          billRevision: target.ownerRevision,
+        },
+        input.idempotencyKey
+      );
+    } else {
+      await this.claims.submit(actor, selected.id, target.revision, input.idempotencyKey);
+    }
+    return { state: "SUBMITTED" as const, payer: state.payer, target: selected };
+  }
+
+  private async submitCompanyExpense(
+    source: FinanceOriginalSource,
+    input: FinanceDocumentSubmission,
+    ctx: UseCaseContext
+  ) {
+    return this.work.withinTransaction(async (tx) => {
+      const actor = await this.authorize(ctx, tx);
+      const { record, state, target, locked, revision } = await this.inspect(actor, source, tx);
+      if (!record.canConfirm || !(await this.expenses.canCreate(actor, tx))) {
+        throw new ForbiddenException(
+          "Write permission is required for the source and owning draft"
+        );
+      }
+      if (state?.target?.kind !== "EXPENSE") {
+        throw new ConflictError("Preview the active routed draft before submitting it for review");
+      }
+      const journal = this.sourceOwner(source).journal;
+      const key = digest([source.kind, source.id, actor.userId, input.idempotencyKey]);
+      const fingerprint = digest(input.revision);
+      const replay = await journal.submissionReplay(actor, key, tx);
+      if (replay) {
+        if (replay.fingerprint !== fingerprint || !sameTarget(state.target, replay.result.target)) {
+          throw new ConflictError(
+            "This submission key was used with a different revision or draft"
+          );
+        }
+        return replay.result;
+      }
+      if (!target?.canConfirm || locked || revision !== input.revision) {
+        throw new ConflictError("Preview the active routed draft before submitting it for review");
+      }
+      await this.expenses.submit(actor, state.target.id, target.revision, tx);
+      const result = { state: "SUBMITTED" as const, payer: state.payer, target: state.target };
+      await journal.saveSubmissionReplay(actor, key, { fingerprint, result }, tx);
       return result;
     });
   }

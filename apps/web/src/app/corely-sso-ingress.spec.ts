@@ -397,3 +397,72 @@ describe("Corely production CLI sign-in ingress", () => {
     expect(fetchUpstream).not.toHaveBeenCalled();
   });
 });
+
+describe("finance document CLI ingress", () => {
+  it("forwards the exact methods for finance commands and strips browser cookies", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", "synthetic-finance-proxy-key-only-used-for-tests");
+    const upstream = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", upstream);
+    const origin = CORELY_APP_ORIGIN;
+    const upload = "/purchasing/vendor-bills/cli-upload";
+    const receipt = "/finance-inbox/documents/cli/RECEIPT_DRAFT/receipt-1";
+    const bill = "/finance-inbox/documents/cli/VENDOR_BILL/bill-1";
+    const keyed = upload + "/" + "f".repeat(64);
+    const allowed = [
+      ["POST", upload],
+      ["GET", keyed],
+      ["GET", receipt + "/routing"],
+      ["POST", receipt + "/routing"],
+      ["POST", receipt + "/submit"],
+      ["GET", bill + "/routing"],
+      ["POST", bill + "/routing"],
+      ["POST", bill + "/submit"],
+    ];
+    const headers = {
+      authorization: "Bearer " + "a".repeat(43),
+      "x-workspace-id": "workspace-1",
+      "x-tenant-id": "tenant-1",
+      "x-idempotency-key": "test-key",
+      cookie: "browser-private=value",
+    };
+    const original = "%PDF-1.7\nSynthetic invoice";
+    const form = new FormData();
+    form.set("file", new Blob([original], { type: "application/pdf" }), "invoice.pdf");
+    for (const [method, path] of allowed) {
+      const body = path === upload ? form : undefined;
+      expect(
+        (await middleware(new Request(origin + "/sso/cli" + path, { method, headers, body })))
+          ?.status
+      ).toBe(200);
+    }
+    const calls = upstream.mock.calls as unknown as Array<[URL, RequestInit]>;
+    expect(calls.map(([url, options]) => [options.method, url.pathname])).toEqual(allowed);
+    for (const [, options] of calls) {
+      const sent = new Headers(options.headers);
+      expect(sent.get("cookie")).toBeNull();
+      expect(sent.get("authorization")).toBe(headers.authorization);
+      expect(sent.get("x-workspace-id")).toBe("workspace-1");
+      expect(sent.get("x-tenant-id")).toBe("tenant-1");
+      expect(sent.get("x-idempotency-key")).toBe("test-key");
+    }
+    const uploadOptions = calls.find(([url]) => url.pathname === upload)?.[1];
+    const uploadResponse = new Response(uploadOptions?.body, { headers: uploadOptions?.headers });
+    const forwarded = (await uploadResponse.formData()).get("file") as File;
+    expect(forwarded.name).toBe("invoice.pdf");
+    expect(forwarded.type).toBe("application/pdf");
+    expect(await forwarded.text()).toBe(original);
+    const denied = [
+      ["GET", upload],
+      ["POST", keyed],
+      ["DELETE", receipt + "/routing"],
+      ["GET", receipt + "/submit"],
+      ["GET", receipt + "/original"],
+    ];
+    for (const [method, path] of denied) {
+      expect(
+        (await middleware(new Request(origin + "/sso/cli" + path, { method, headers })))?.status
+      ).toBe(404);
+    }
+    expect(upstream).toHaveBeenCalledTimes(allowed.length);
+  });
+});
