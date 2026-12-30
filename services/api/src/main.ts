@@ -12,6 +12,7 @@ import { configureSsoHttpTransport } from "./modules/identity/adapters/http/sso-
 import { configureRemoteMcpOAuthTransport } from "./modules/identity/adapters/http/remote-mcp-oauth-transport";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
+import { configureMobileSupportTransport } from "./modules/issues/http/mobile-support-transport";
 import { ProblemDetailsExceptionFilter } from "./shared/exceptions/problem-details.filter";
 import { setupTracing, shutdownTracing } from "./shared/observability/setup-tracing";
 
@@ -49,6 +50,7 @@ async function bootstrap() {
     json({ limit: "300kb", inflate: false, type: () => true }),
     supportChatBodyError
   );
+  configureMobileSupportTransport(app);
 
   app.use(
     json({

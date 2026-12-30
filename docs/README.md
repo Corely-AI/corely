@@ -141,6 +141,7 @@ Backend specific documentation.
 - [Assets equipment register, custody and follow-up](./backend/assets.md) — equipment identity, identifiers, condition, location, warranty dates, private documents and change history (disabled by default; demand not validated)
 - [Helpdesk](./backend/helpdesk.md) — internal IT support and a separate [opt-in customer queue](./backend/helpdesk.md#customer-support-queue) in Issues.
 - [Asynchronous website support chat](./tasks/997-async-customer-support-chat.md) — published-site intake, anonymous history, private screenshots, and confirmed replies.
+- [Authenticated mobile support](./backend/mobile-support.md) — trusted product registration, session lifecycle, offline delivery, and the synthetic device journey.
 - [Helpdesk function decision and intake](./tasks/349-helpdesk-support-function-intake.md), [queue and notes](./tasks/350-helpdesk-queue-replies.md), [response target](./tasks/351-helpdesk-response-targets.md), [Knowledge drafts](./tasks/352-helpdesk-knowledge-drafts.md)
 - [Focused app launch catalog](./backend/app-launch-catalog.md) — additive descriptors, scoped product contexts and validated deployment origins
 - [Auth and tenant admin sessions](./backend/AUTH.md)

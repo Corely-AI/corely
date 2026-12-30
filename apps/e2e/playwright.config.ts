@@ -32,6 +32,7 @@ export default defineConfig({
     "**/focused-ux/**",
     "**/observability/**",
     "**/multi-origin/**",
+    "**/mobile-support-reference/**",
   ],
   fullyParallel: true,
   forbidOnly: isCI,
