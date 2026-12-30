@@ -14,12 +14,14 @@ import {
   type AuditPort,
   type ClockPort,
   type IdGeneratorPort,
+  type OutboxPort,
   type TransactionContext,
   type UseCaseContext,
 } from "@corely/kernel";
 import type { AccountingApplication, AccountingLedgerQueries } from "../../accounting/public";
 import type { SpendSafetyService } from "../../spend-safety/public";
 import type { IdempotencyStoragePort } from "../../../shared/ports/idempotency-storage.port";
+import { publishFinanceRuleOwnerEvent } from "../../../shared/finance-inbox/finance-rule-owner";
 import type { BillPayment } from "../domain/purchasing.types";
 import type { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import { toVendorBillDto } from "./mappers/purchasing-dto.mapper";
@@ -56,6 +58,7 @@ type Dependencies = VietnameseSupplierLedgerDependencies & {
   >;
   ledger: Pick<AccountingLedgerQueries, "findAccountByCode">;
   audit: AuditPort;
+  outbox?: OutboxPort;
   clock: ClockPort;
   ids: IdGeneratorPort;
   idempotency: IdempotencyStoragePort;
@@ -268,6 +271,21 @@ export class VietnameseVendorBillPosting {
       bill.addPayment(payment, now);
       await this.deps.payments.create(tenantId, payment, tx);
       await this.deps.bills.save(tenantId, bill, tx);
+      if (tx && this.deps.outbox && bill.totals.dueCents === 0) {
+        await publishFinanceRuleOwnerEvent(
+          this.deps.outbox,
+          tenantId,
+          {
+            workspaceId,
+            actorUserId: userId,
+            source: { kind: "BILL", id: bill.id },
+            revision: bill.updatedAt.toISOString(),
+            occurredAt: now.toISOString(),
+            event: "SETTLEMENT_RECORDED",
+          },
+          tx
+        );
+      }
       await this.deps.audit.log(
         {
           tenantId,

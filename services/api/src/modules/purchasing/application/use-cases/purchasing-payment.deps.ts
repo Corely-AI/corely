@@ -3,6 +3,7 @@ import {
   type IdGeneratorPort,
   type LoggerPort,
   type AuditPort,
+  type OutboxPort,
   type UnitOfWorkPort,
 } from "@corely/kernel";
 import type { VendorBillRepositoryPort } from "../ports/vendor-bill-repository.port";
@@ -24,6 +25,7 @@ export type PaymentDeps = {
   idempotency: IdempotencyStoragePort;
   accounting: AccountingApplication;
   audit: AuditPort;
+  outbox?: OutboxPort;
   vietnamesePosting?: VietnameseVendorBillPosting;
   safety?: Pick<SpendSafetyService, "assertClear">;
   unitOfWork?: UnitOfWorkPort;

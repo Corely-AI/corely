@@ -489,7 +489,13 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         .expect(401);
       await http.get("/finance-inbox").set(cli).expect(400);
       await http.post("/finance-inbox").set(cli).set(scope).expect(404);
-      await http.get("/finance-inbox/register").set(cli).set(scope).expect(401);
+      await http
+        .get("/finance-inbox/register")
+        .set("Authorization", cli.Authorization)
+        .set(scope)
+        .expect(401);
+      await http.get("/finance-inbox/register").set(cli).expect(400);
+      await http.post("/finance-inbox/register").set(cli).set(scope).expect(404);
       const response = await http
         .get("/finance-inbox")
         .query({ source: "RECEIPT_DRAFT", recordId: receiptId })
@@ -512,6 +518,25 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         .set(scope)
         .expect(200);
       expect(hidden.body.items).toEqual([]);
+      for (const [recordId, visible] of [
+        [receiptId, true],
+        [hiddenId, false],
+      ] as const) {
+        const register = await http
+          .get("/finance-inbox/register")
+          .query({ source: "RECEIPT_DRAFT", recordId })
+          .set(cli)
+          .set(scope)
+          .expect(200);
+        expect(
+          ListFinanceRegisterOutputSchema.parse(register.body).items.map(({ id }) => id)
+        ).toEqual(visible ? [recordId] : []);
+      }
+      await http
+        .get("/finance-inbox/register")
+        .set(cli)
+        .set({ "X-Tenant-Id": buying.tenantId, "X-Workspace-Id": buying.workspaceId })
+        .expect(403);
       const approvedExpense = await prisma.expense.create({
         data: {
           tenantId: receipts.workspaceId,

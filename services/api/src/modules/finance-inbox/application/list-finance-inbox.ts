@@ -256,6 +256,7 @@ export class ListFinanceInbox {
             register.reviewStatus,
             register.dateField,
             register.recordId,
+            ...(register.overdueOnly ? ["OVERDUE"] : []),
           ]
         : []),
     ]);
@@ -370,6 +371,9 @@ export class ListFinanceInbox {
   }
 
   private registerMatches(row: FinanceRegisterRecord, query: ListFinanceRegisterInput) {
+    if (query.overdueOnly && !row.overdue) {
+      return false;
+    }
     if (query.recordId && query.recordId !== row.id) {
       return false;
     }

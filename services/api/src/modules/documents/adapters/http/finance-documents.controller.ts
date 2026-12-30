@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   ForbiddenException,
   Get,
@@ -11,9 +12,14 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { z } from "zod";
-import { FinanceDocumentListQuerySchema, FinanceDocumentSourceSchema } from "@corely/contracts";
+import {
+  FinanceDocumentListQuerySchema,
+  FinanceDocumentSourceSchema,
+  FinanceSupportingDocumentUploadSchema,
+} from "@corely/contracts";
 import { UseCaseError } from "@corely/kernel";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity/adapters/http/cli-session.guard";
 import {
   toAuthenticatedWorkspaceContext,
   type ContextAwareRequest,
@@ -45,17 +51,18 @@ async function mapped<T>(result: Promise<T>) {
 }
 
 @Controller("finance/documents")
-@UseGuards(AuthGuard)
 export class FinanceDocumentsController {
   constructor(private readonly catalog: FinanceDocumentsCatalog) {}
 
   @Get()
+  @UseGuards(CliSessionGuard, AuthGuard)
   @Header("Cache-Control", "no-store")
   list(@Req() req: ContextAwareRequest, @Query() query: unknown) {
     return mapped(this.catalog.list(actor(req), FinanceDocumentListQuerySchema.parse(query)));
   }
 
   @Get(":source/:id")
+  @UseGuards(CliSessionGuard, AuthGuard)
   @Header("Cache-Control", "no-store")
   detail(@Req() req: ContextAwareRequest, @Param("source") kind: string, @Param("id") id: string) {
     return mapped(
@@ -64,6 +71,7 @@ export class FinanceDocumentsController {
   }
 
   @Get(":source/:id/files/:fileId")
+  @UseGuards(CliSessionGuard, AuthGuard)
   @Header("Cache-Control", "no-store")
   download(
     @Req() req: ContextAwareRequest,
@@ -81,7 +89,40 @@ export class FinanceDocumentsController {
     );
   }
 
+  @Post(":source/:id/supporting-files")
+  @UseGuards(CliSessionGuard, AuthGuard)
+  @Header("Cache-Control", "no-store")
+  attachSupportingFile(
+    @Req() req: ContextAwareRequest,
+    @Param("source") kind: string,
+    @Param("id") id: string,
+    @Body() input: unknown
+  ) {
+    return mapped(
+      this.catalog.attachSupportingFile(
+        actor(req),
+        z.enum(["supplier", "expense"]).parse(kind),
+        idSchema.parse(id),
+        FinanceSupportingDocumentUploadSchema.parse(input)
+      )
+    );
+  }
+
+  @Get(":source/:id/history")
+  @UseGuards(CliSessionGuard, AuthGuard)
+  @Header("Cache-Control", "no-store")
+  history(@Req() req: ContextAwareRequest, @Param("source") kind: string, @Param("id") id: string) {
+    return mapped(
+      this.catalog.recordHistory(
+        actor(req),
+        z.enum(["supplier", "claim"]).parse(kind),
+        idSchema.parse(id)
+      )
+    );
+  }
+
   @Post(":source/:id/payments/:paymentId/pdf")
+  @UseGuards(AuthGuard)
   @Header("Cache-Control", "no-store")
   async paymentPdf(
     @Req() req: ContextAwareRequest,

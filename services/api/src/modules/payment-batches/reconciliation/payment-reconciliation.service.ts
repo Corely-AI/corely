@@ -100,6 +100,21 @@ export class PaymentReconciliationService {
   ) {}
 
   async get(id: string, ctx: UseCaseContext): Promise<PaymentBatchReconciliation> {
+    return this.read(id, ctx, true);
+  }
+
+  async getForFinanceFollowUp(
+    id: string,
+    ctx: UseCaseContext
+  ): Promise<PaymentBatchReconciliation> {
+    return this.read(id, ctx, false);
+  }
+
+  private async read(
+    id: string,
+    ctx: UseCaseContext,
+    includeEvidenceDocuments: boolean
+  ): Promise<PaymentBatchReconciliation> {
     const actor = this.actor(ctx);
     const batch = await this.batches.reconciliationManifest(id, actor);
     const deliveredAt =
@@ -125,16 +140,17 @@ export class PaymentReconciliationService {
       version: batch.version,
       cancelled,
       cancellationReason: batch.cancellation?.reason ?? null,
-      evidenceDocumentsAvailable: Boolean(this.documents),
+      evidenceDocumentsAvailable: includeEvidenceDocuments && Boolean(this.documents),
       deliveredAt,
-      lines: this.documents
-        ? await Promise.all(
-            lines.map(async (line) => ({
-              ...line,
-              evidence: await this.listEvidenceDocuments(actor, line.source.kind, line.evidence),
-            }))
-          )
-        : lines,
+      lines:
+        includeEvidenceDocuments && this.documents
+          ? await Promise.all(
+              lines.map(async (line) => ({
+                ...line,
+                evidence: await this.listEvidenceDocuments(actor, line.source.kind, line.evidence),
+              }))
+            )
+          : lines,
     };
   }
 

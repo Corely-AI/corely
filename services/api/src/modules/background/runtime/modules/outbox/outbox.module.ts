@@ -85,6 +85,7 @@ import { BookingMeetings } from "../../../../booking/public";
 import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created.handler";
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
+import { FinanceFollowUpHandler } from "./finance-follow-up.handler";
 import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
 import { EquipmentReminderHandler } from "./equipment-reminder.handler";
 import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
@@ -141,6 +142,11 @@ import {
   PaymentBatchHandoffDeliveredHandler,
   PaymentReconciliationStore,
 } from "../../../../payment-batches/public/handoff-delivered";
+import { FinanceInboxModule } from "../../../../finance-inbox/public";
+import {
+  FinanceWorkspaceRuleHandler,
+  acknowledgeFinanceDraftCreation,
+} from "./finance-workspace-rule.handler";
 
 // ... imports
 
@@ -162,6 +168,7 @@ import {
     NotificationsModule,
     NotificationApplicationModule,
     OperationalRequestsModule,
+    FinanceInboxModule,
     CoachingEngagementsModule,
     BookingModule,
     PartyModule,
@@ -180,12 +187,14 @@ import {
   providers: [
     PaymentReconciliationStore,
     PaymentBatchHandoffDeliveredHandler,
+    FinanceWorkspaceRuleHandler,
     CrmImportBatchHandler,
     CrmImportExpirationHandler,
     CrmExportRequestedHandler,
     CrmExportExpirationHandler,
     CrmExportCleanupHandler,
     OperationalRequestReminderHandler,
+    FinanceFollowUpHandler,
     EquipmentReminderHandler,
     IssueClientUpdateHandler,
     AppointmentDeliveryHandler,
@@ -275,6 +284,7 @@ import {
         directoryLeadCreatedHandler: DirectoryLeadCreatedHandler,
         notificationIntentHandler: NotificationIntentHandler,
         requestReminderHandler: OperationalRequestReminderHandler,
+        financeFollowUpHandler: FinanceFollowUpHandler,
         equipmentReminderHandler: EquipmentReminderHandler,
         coachingBookingRequestedHandler: CoachingBookingRequestedHandler,
         coachingPaymentCapturedHandler: CoachingPaymentCapturedHandler,
@@ -314,7 +324,8 @@ import {
         crmMailboxSync: SyncCrmMailboxUseCase,
         bookingMeetings: BookingMeetings,
         coachingMeetingReady: CoachingMeetingReadyHandler,
-        paymentHandoffDelivered: PaymentBatchHandoffDeliveredHandler
+        paymentHandoffDelivered: PaymentBatchHandoffDeliveredHandler,
+        financeWorkspaceRule: FinanceWorkspaceRuleHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -367,6 +378,7 @@ import {
           directoryLeadCreatedHandler,
           notificationIntentHandler,
           requestReminderHandler,
+          financeFollowUpHandler,
           equipmentReminderHandler,
           coachingBookingRequestedHandler,
           coachingPaymentCapturedHandler,
@@ -380,6 +392,8 @@ import {
           coachingPrepFormSubmittedHandler,
           coachingMeetingReady,
           paymentHandoffDelivered,
+          financeWorkspaceRule,
+          acknowledgeFinanceDraftCreation,
           ...createBookingMeetingScheduleHandlers(bookingMeetings),
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
@@ -408,6 +422,7 @@ import {
         DirectoryLeadCreatedHandler,
         NotificationIntentHandler,
         OperationalRequestReminderHandler,
+        FinanceFollowUpHandler,
         EquipmentReminderHandler,
         CoachingBookingRequestedHandler,
         CoachingPaymentCapturedHandler,
@@ -448,6 +463,7 @@ import {
         BookingMeetings,
         CoachingMeetingReadyHandler,
         PaymentBatchHandoffDeliveredHandler,
+        FinanceWorkspaceRuleHandler,
       ],
     },
   ],

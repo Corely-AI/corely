@@ -20,6 +20,7 @@ import {
   toAuthenticatedWorkspaceContext,
 } from "../../../../shared/request-context";
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "../../../identity/adapters/http/cli-session.guard";
 import { RbacGuard, RequirePermission } from "../../../identity/public";
 import { RequireWorkspaceCapability, WorkspaceCapabilityGuard } from "../../../platform";
 import { AuthorizeWorkspaceUseCase } from "../../../workspaces/public";
@@ -28,7 +29,6 @@ import { VendorBillExportService } from "../../application/vendor-bill-export";
 const commandKey = z.string().trim().min(1).max(128);
 
 @Controller("purchasing/vendor-bill-exports")
-@UseGuards(AuthGuard, WorkspaceCapabilityGuard, RbacGuard)
 @RequireWorkspaceCapability("purchasing.purchaseOrders")
 @RequirePermission("purchasing.read", "purchasing.write")
 export class VendorBillExportController {
@@ -38,12 +38,14 @@ export class VendorBillExportController {
   ) {}
 
   @Get()
+  @UseGuards(AuthGuard, WorkspaceCapabilityGuard, RbacGuard)
   @Header("Cache-Control", "private, no-store")
   async recent(@Req() req: ContextAwareRequest) {
     return this.service.recent(await this.authorize(req));
   }
 
   @Post()
+  @UseGuards(CliSessionGuard, AuthGuard, WorkspaceCapabilityGuard, RbacGuard)
   @Header("Cache-Control", "private, no-store")
   async prepare(
     @Req() req: ContextAwareRequest,
@@ -60,6 +62,7 @@ export class VendorBillExportController {
   }
 
   @Post(":batchId/archive")
+  @UseGuards(CliSessionGuard, AuthGuard, WorkspaceCapabilityGuard, RbacGuard)
   @Header("Cache-Control", "private, no-store")
   async download(@Req() req: ContextAwareRequest, @Param("batchId") batchId: string) {
     const scope = await this.authorize(req);

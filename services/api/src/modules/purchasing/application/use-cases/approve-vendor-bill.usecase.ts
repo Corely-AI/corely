@@ -13,6 +13,7 @@ import {
 import type { ApproveVendorBillInput, ApproveVendorBillOutput } from "@corely/contracts";
 import { toVendorBillDto } from "../mappers/purchasing-dto.mapper";
 import type { VendorBillDeps } from "./purchasing-bill.deps";
+import { publishFinanceRuleOwnerEvent } from "../../../../shared/finance-inbox/finance-rule-owner";
 
 @RequireTenant()
 export class ApproveVendorBillUseCase extends BaseUseCase<
@@ -74,6 +75,21 @@ export class ApproveVendorBillUseCase extends BaseUseCase<
     }
     await this.services.review?.reserveApprovedBillNumber(vendorBill, tx);
     await this.services.repo.save(tenantId, vendorBill, tx);
+    if (tx && this.services.outbox && vendorBill.workspaceId) {
+      await publishFinanceRuleOwnerEvent(
+        this.services.outbox,
+        tenantId,
+        {
+          workspaceId: vendorBill.workspaceId,
+          actorUserId: ctx.userId,
+          source: { kind: "BILL", id: vendorBill.id },
+          revision: vendorBill.updatedAt.toISOString(),
+          occurredAt: now.toISOString(),
+          event: "APPROVED",
+        },
+        tx
+      );
+    }
 
     await this.services.audit.log(
       {

@@ -6,6 +6,7 @@ import {
 } from "@corely/contracts";
 import { z } from "zod";
 import type { TransactionContext } from "@corely/kernel";
+import type { FinanceRuleOwnerFacts } from "../../../../shared/finance-inbox/finance-rule-owner";
 import {
   paymentSourceRevision,
   type PaymentBatchActor,
@@ -23,6 +24,7 @@ import { reimbursementBalance, wasApproved } from "../../domain/claims/claim-boo
 import { lastSubmission, type ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 import { ExpenseClaimRepository } from "./claim-repository.port";
 import { ClaimAccessService } from "./claim-access.service";
+import { isBookkept, isReviewable } from "./claim-views";
 
 const PAGE_SIZE = 25;
 
@@ -64,6 +66,44 @@ export class ClaimPaymentSource implements PaymentSourceReader {
     return claim && claim.claimantUserId !== actor.userId && wasApproved(claim)
       ? this.project(claim)
       : null;
+  }
+
+  async financeRuleFacts(
+    actor: PaymentBatchActor,
+    id: string,
+    tx: TransactionContext
+  ): Promise<FinanceRuleOwnerFacts | null> {
+    const claim = await this.claims.get(actor, id, tx);
+    if (!claim || claim.claimantUserId === actor.userId) return null;
+    const balance = reimbursementBalance(claim);
+    return {
+      sample: {
+        documentKind: "CLAIM",
+        payer: "PERSONAL_PAID",
+        category: lastSubmission(claim)?.facts.category ?? undefined,
+      },
+      revision: String(claim.version),
+      settled:
+        claim.status === "APPROVED" &&
+        balance.outstandingCents === 0 &&
+        balance.reimbursedCents > 0,
+      hasPendingReview: claim.status === "SUBMITTED",
+    };
+  }
+
+  async canReadFinanceRuleOutcome(actor: PaymentBatchActor, id: string) {
+    try {
+      const auth = await this.access.authorize(actor);
+      const claim = await this.claims.get(auth.scope, id);
+      return Boolean(
+        claim &&
+        claim.claimantUserId !== actor.userId &&
+        (isReviewable(claim, auth) || isBookkept(claim, auth))
+      );
+    } catch (error) {
+      if (error instanceof ForbiddenException) return false;
+      throw error;
+    }
   }
 
   async hasOriginal(actor: PaymentBatchActor, id: string, tx: TransactionContext) {

@@ -28,6 +28,12 @@ describe("OpenBuk workspace access policy", () => {
       getMembershipByUserAndWorkspace: async () => member,
     });
     expect(await app.execute(command)).toEqual({ name: "Studio", slug: "studio", canManage: true });
+    expect(await app.execute({ ...command, includeRole: true })).toEqual({
+      name: "Studio",
+      slug: "studio",
+      canManage: true,
+      role: "OWNER",
+    });
     expect(getWorkspaceById).toHaveBeenCalledWith("t", "w", undefined);
   });
   it.each(["MEMBER", "VIEWER", "ACCOUNTANT"] as const)(

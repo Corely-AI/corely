@@ -102,6 +102,7 @@ Backend specific documentation.
 
 - [Incoming supplier invoices](./backend/incoming-invoice-email.md) — upload, workspace forwarding, draft review, and Resend setup
 - [Duplicate spend and payment holds](./backend/spend-safety.md)
+- [Workspace finance rules](./backend/finance-workspace-rules.md)
 - [Payment batches, approval, and Finance handoff](./backend/payment-batches.md)
 - [External payment reconciliation](./backend/payment-reconciliation.md)
 - [Bank statement and supplier activity import](./backend/finance-statement-import.md)
@@ -120,6 +121,7 @@ Backend specific documentation.
 - [Working-time period review and export verification](./tasks/341-time-period-export.md)
 - [Appointment invoice drafts](./backend/appointment-invoice-drafts.md) — reviewed billing from OpenBuk appointments
 - [Finance inbox](./backend/finance-inbox.md) — a shared queue in Purchasing and Expenses with per-source access and owner record links
+- [Finance follow-ups](./backend/finance-follow-ups.md) — overdue owner items and scoped in-app reminders. [Verification and screenshots](./tasks/957-finance-follow-up.md)
 - [Finance document routing](./backend/finance-document-routing.md) — payer confirmation, owner draft handoff and restricted originals
 - [Finance register](./backend/finance-register.md) — historical and outstanding owner records, currency totals, payment history and accounting exports
 - [Expense claims](./backend/expense-claims.md) — employee claims, original receipts, immutable submissions, access and storage
@@ -271,7 +273,7 @@ General developer guides and references.
 - [Operational access and private-data policy](./platform/operational-access.md) — shared foundation acceptance, current membership, conversation/file access, workspace caches and linked People owner requirements.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
-- [Corely CLI](backend/corely-cli.md) — browser sign-in, workspace selection, CRM, receipt and supplier document intake, finance routing, and agent grants.
+- [Corely CLI](backend/corely-cli.md) — installation, sign-in, workspaces, CRM, receipt and supplier document intake, finance routing, the native finance register and documents, and agent grants.
 - [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.
 - [Platform Menu API](./platform/menu.md)

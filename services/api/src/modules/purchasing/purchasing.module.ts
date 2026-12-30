@@ -142,8 +142,9 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
         store: SupplierTopUpStoreAdapter,
         unitOfWork: UnitOfWorkPort,
         audit: AuditPort,
-        clock: ClockPort
-      ) => new SupplierTopUps({ bills, suppliers, store, unitOfWork, audit, clock }),
+        clock: ClockPort,
+        outbox: OutboxPort
+      ) => new SupplierTopUps({ bills, suppliers, store, unitOfWork, audit, clock, outbox }),
       inject: [
         PrismaVendorBillRepository,
         PrismaSupplierQueryAdapter,
@@ -151,6 +152,7 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
         UNIT_OF_WORK,
         AUDIT_PORT,
         CLOCK_PORT_TOKEN,
+        OUTBOX_PORT,
       ],
     },
     {
@@ -278,6 +280,7 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
                     register: {
                       ...record.register,
                       submittedBy: lastSubmission?.userId ?? record.register.submittedBy,
+                      reviewSubmittedAt: lastSubmission?.at,
                       assignedReviewer:
                         latest?.action === "WITHDRAW"
                           ? null
@@ -683,6 +686,7 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
     VENDOR_BILL_DOCUMENT_REVIEW,
     SupplierTopUps,
     VendorBillReviewService,
+    SUPPLIER_QUERY_PORT,
   ],
 })
 export class PurchasingModule {}

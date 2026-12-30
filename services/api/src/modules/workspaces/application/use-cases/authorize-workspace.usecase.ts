@@ -1,4 +1,5 @@
 import type { TransactionContext } from "@corely/kernel";
+import type { WorkspaceMembershipRole } from "@corely/contracts";
 import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import {
   WORKSPACE_REPOSITORY_PORT,
@@ -21,10 +22,11 @@ export class AuthorizeWorkspaceUseCase {
       workspaceId: string;
       userId: string;
       manage?: boolean;
+      includeRole?: boolean;
       tenantAdminRoleId?: string;
     },
     tx?: TransactionContext
-  ): Promise<{ slug?: string; name: string; canManage?: boolean }> {
+  ): Promise<{ slug?: string; name: string; canManage?: boolean; role?: WorkspaceMembershipRole }> {
     const workspace = await this.repo.getWorkspaceById(input.tenantId, input.workspaceId, tx);
     if (workspace && input.tenantAdminRoleId) {
       return { slug: workspace.slug, name: workspace.name, canManage: true };
@@ -44,6 +46,7 @@ export class AuthorizeWorkspaceUseCase {
       slug: workspace.slug,
       name: workspace.name,
       canManage: ["OWNER", "ADMIN"].includes(membership.role),
+      ...(input.includeRole ? { role: membership.role } : {}),
     };
   }
 }

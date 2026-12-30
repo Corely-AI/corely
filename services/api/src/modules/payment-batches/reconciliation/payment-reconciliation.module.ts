@@ -45,5 +45,6 @@ import { FinanceStatementImportService } from "./finance-statement-import.servic
     FinanceStatementImportService,
     FinanceStatementSettingsStore,
   ],
+  exports: [PaymentReconciliationService],
 })
 export class PaymentReconciliationModule {}

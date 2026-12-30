@@ -1,4 +1,5 @@
 import { FinanceRegisterPage } from "./finance-register-page";
+import { FinanceFollowUpsPage } from "./finance-follow-ups-page";
 import type { FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Inbox, Upload } from "lucide-react";
@@ -85,7 +86,9 @@ function Indicators({ row }: { row: FinanceInboxItem }) {
 
 export function FinanceInboxPage() {
   const [params] = useSearchParams();
-  return params.get("view") === "register" ? <FinanceRegisterPage /> : <ExistingFinanceInbox />;
+  if (params.get("view") === "register") return <FinanceRegisterPage />;
+  if (params.get("view") === "follow-ups") return <FinanceFollowUpsPage />;
+  return <ExistingFinanceInbox />;
 }
 
 function ExistingFinanceInbox() {
@@ -222,6 +225,14 @@ function ExistingFinanceInbox() {
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
             <Link to="?view=register">{t("financeRegister.title", "Finance register")}</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/finance/workspace-rules" state={{ inboxPath: location.pathname }}>
+              {t("financeRules.title")}
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="?view=follow-ups">{t("financeFollowUps.title", "Finance follow-ups")}</Link>
           </Button>
           {canUpload && (
             <Button asChild>

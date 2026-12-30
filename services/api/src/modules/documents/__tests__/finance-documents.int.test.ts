@@ -1,7 +1,10 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { FINANCE_MANUAL_EXPENSE_PREFIX } from "@corely/contracts";
+import { FINANCE_MANUAL_EXPENSE_PREFIX, type BillPaymentDto } from "@corely/contracts";
+import { EnvService, validateEnv } from "@corely/config";
 import { mock } from "vitest-mock-extended";
 import { PrismaService } from "@corely/data";
 import { EXPENSE_RECEIPT_DOCUMENT_PREFIX, VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
@@ -23,6 +26,10 @@ import {
 import { SignUpUseCase } from "../../identity/application/use-cases/sign-up.usecase";
 import { buildSignUpInput } from "../../identity/testkit/builders/build-signup-input";
 import { ExpenseClaimsUseCase } from "../../expenses/public";
+import { FinanceInboxModule } from "../../finance-inbox/finance-inbox.module";
+import { SSO_CRYPTO, type SsoCryptoPort } from "../../identity/application/ports/sso-crypto.port";
+import { SSO_EMAIL, type SsoEmailPort } from "../../identity/application/ports/sso-email.port";
+import { SsoRegistrationService } from "../../identity/application/services/sso-registration.service";
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { InvoicesApplication } from "../../invoices/public";
 import { TenantEntitlementService } from "../../platform/public";
@@ -52,6 +59,7 @@ import { FinancePaymentPdf } from "../application/finance-payment-pdf";
 import { PrivateEmailOriginalsAdapter } from "../infrastructure/prisma/private-email-originals.adapter";
 import { FinanceDocumentsModule } from "../finance-documents.module";
 import { FakeObjectStoragePort } from "../testkit/fakes/fake-object-storage";
+import { packedFinanceCli } from "./packed-finance-cli-fixture";
 
 vi.setConfig({ hookTimeout: 240_000, testTimeout: 60_000 });
 const base = "/finance/documents";
@@ -59,6 +67,9 @@ const bytes = Buffer.from("%PDF-1.7\nSynthetic invoice\n%%EOF");
 const stamp = "2026-12-19T10:00:00.000Z";
 const runId = randomUUID();
 const email = `finance-docs-${runId}@example.invalid`;
+const packedBin = process.env.FINANCE_CLI_TEST_PACKED_BIN;
+const cliOrigin = `https://cli-${runId}.example.invalid`;
+const cliProxyKey = "synthetic-finance-963-ingress-key-only";
 const bill = {
   id: `synthetic-bill-${runId}`,
   tenantId: "unused-test-field",
@@ -80,12 +91,20 @@ const payment = {
   amountCents: 16099,
   currency: "EUR",
   reference: "SYNTHETIC-TRANSFER",
-};
+  method: "BANK_TRANSFER",
+  recordedAt: stamp,
+} satisfies BillPaymentDto;
 const paymentOnlyBill = {
   ...bill,
   id: `payment-only-bill-${runId}`,
   sourceFilename: null,
   billNumber: "PAYMENT-ONLY-2026",
+};
+const supportingOnlyBill = {
+  ...bill,
+  id: `supporting-only-bill-${runId}`,
+  sourceFilename: null,
+  billNumber: "SUPPORTING-ONLY-2026",
 };
 const invoice = {
   id: `synthetic-invoice-${runId}`,
@@ -145,7 +164,10 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
           if (ctx.workspaceId !== primary) return ok({ items: [], nextCursor: null });
           if (!query.cursor) return ok({ items: [], nextCursor: "older-bill-page" });
           const numberMatches = !query.search || bill.billNumber.includes(query.search);
-          return ok({ items: numberMatches ? [bill, paymentOnlyBill] : [], nextCursor: null });
+          return ok({
+            items: numberMatches ? [bill, paymentOnlyBill, supportingOnlyBill] : [],
+            nextCursor: null,
+          });
         },
       },
       getVendorBill: {
@@ -154,12 +176,16 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
             vendorBill:
               vendorBillId === paymentOnlyBill.id
                 ? { ...paymentOnlyBill, payments: [{ ...payment, vendorBillId }] }
-                : bill,
+                : vendorBillId === supportingOnlyBill.id
+                  ? supportingOnlyBill
+                  : bill,
           }),
       },
       listBillPayments: { execute: async () => ok({ payments: [payment] }) },
     };
-    module = await Test.createTestingModule({ imports: [FinanceDocumentsModule] })
+    const testing = Test.createTestingModule({
+      imports: [FinanceDocumentsModule, ...(packedBin ? [FinanceInboxModule] : [])],
+    })
       .overrideProvider(PrismaService)
       .useValue(prisma)
       .overrideProvider(GcsObjectStorageAdapter)
@@ -191,11 +217,28 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       .overrideProvider(VendorBillLinkAccess)
       .useValue({
         find: async (id: string, ctx: { workspaceId: string }) =>
-          (id === bill.id || id === paymentOnlyBill.id) && ctx.workspaceId === primary
+          [bill.id, paymentOnlyBill.id, supportingOnlyBill.id].includes(id) &&
+          ctx.workspaceId === primary
             ? { vendorBillId: id }
             : null,
-      })
-      .compile();
+      });
+    if (packedBin) {
+      const config = validateEnv({
+        ...process.env,
+        CORELY_SSO_ENABLED: "true",
+        CORELY_CLI_AUTH_ENABLED: "true",
+        CORELY_SSO_SECRET: "ab".repeat(32),
+        CORELY_SSO_PROXY_KEY: cliProxyKey,
+        CORELY_SSO_REGISTRATIONS: JSON.stringify({ loginOrigin: cliOrigin, apps: [] }),
+      });
+      testing.overrideProvider(EnvService).useValue(new EnvService(config));
+      testing.overrideProvider(SSO_EMAIL).useValue({
+        sendCode: async () => {
+          throw new Error("The packed CLI test must not send email");
+        },
+      } satisfies SsoEmailPort);
+    }
+    module = await testing.compile();
 
     app = module.createNestApplication();
     app.useGlobalFilters(new ProblemDetailsExceptionFilter());
@@ -454,6 +497,401 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       permissions.mockRestore();
     }
   });
+
+  it("binds a confirmed supporting upload and its replay to the selected expense workspace", async () => {
+    const owner = headers(ownerId, primary);
+    const otherWorkspace = headers(ownerId, secondary);
+    const expense = await api()
+      .post("/expenses")
+      .set(owner)
+      .send({
+        merchant: "CLI supporting documents",
+        totalAmountCents: 500,
+        currency: "EUR",
+        expenseDate: "2026-12-19",
+        idempotencyKey: "supporting-expense-" + runId,
+      })
+      .expect(201);
+    const expenseId: string = expense.body.expense.id;
+    const route = `${base}/expense/${FINANCE_MANUAL_EXPENSE_PREFIX}${expenseId}`;
+    const input = {
+      fileName: "supporting.pdf",
+      contentType: "application/pdf",
+      base64: bytes.toString("base64"),
+      idempotencyKey: "finance-support-" + runId,
+      confirmed: true,
+    };
+    await api()
+      .post(`${route}/supporting-files`)
+      .set(owner)
+      .send({
+        ...input,
+        confirmed: false,
+      })
+      .expect(400);
+    await api().post(`${route}/supporting-files`).set(otherWorkspace).send(input).expect(404);
+    const [first, replay] = await Promise.all([
+      api().post(`${route}/supporting-files`).set(owner).send(input).expect(201),
+      api().post(`${route}/supporting-files`).set(owner).send(input).expect(201),
+    ]);
+    expect(replay.body).toEqual(first.body);
+    expect(first.body).toMatchObject({ title: "supporting.pdf", kind: "evidence" });
+    expect(first.body).not.toHaveProperty("url");
+    const detail = await api().get(route).set(owner).expect(200);
+    expect(detail.body.files).toEqual([first.body]);
+    await api().get(`${route}/files/${first.body.id}`).set(owner).expect(200);
+    await api().get(`${route}/files/${first.body.id}`).set(otherWorkspace).expect(404);
+    const query = {
+      source: "expense",
+      search: "SUPPORTING.PDF",
+      from: "2026-12-19",
+      to: "2026-12-19",
+    };
+    const found = await api().get(base).set(owner).query(query).expect(200);
+    expect(found.body.items).toMatchObject([
+      {
+        id: FINANCE_MANUAL_EXPENSE_PREFIX + expenseId,
+        recordId: expenseId,
+        title: "supporting.pdf",
+      },
+    ]);
+    const outside = await api().get(base).set(otherWorkspace).query(query).expect(200);
+    expect(outside.body.items).toEqual([]);
+    const permissions = vi.spyOn(module.get(GetWorkspacePermissionsUseCase), "execute");
+    permissions.mockResolvedValue({
+      permissions: { allowAll: false, allowed: ["expenses.read"], denied: ["documents.read"] },
+    });
+    try {
+      const denied = await api().get(base).set(owner).query(query).expect(200);
+      expect(denied.body.items).toEqual([]);
+      await api()
+        .get(base)
+        .set(owner)
+        .query({ ...query, cursor: "manual:1" })
+        .expect(403);
+    } finally {
+      permissions.mockRestore();
+    }
+
+    await api()
+      .post(`${route}/supporting-files`)
+      .set(owner)
+      .send({ ...input, fileName: "different.pdf" })
+      .expect(409);
+  });
+
+  it("lists a supplier bill with only native supporting evidence for authorized document readers", async () => {
+    const owner = headers(ownerId, primary);
+    await api()
+      .post(`${base}/supplier/${supportingOnlyBill.id}/supporting-files`)
+      .set(owner)
+      .send({
+        fileName: "supplement_963.pdf",
+        contentType: "application/pdf",
+        base64: bytes.toString("base64"),
+        idempotencyKey: "supporting-only-bill-" + runId,
+        confirmed: true,
+      })
+      .expect(201);
+    const query = { source: "supplier", search: "SUPPLEMENT_963" };
+    const found = await api().get(base).set(owner).query(query).expect(200);
+    expect(found.body.items).toMatchObject([
+      { recordId: supportingOnlyBill.id, title: "supplement_963.pdf" },
+    ]);
+    const literal = await api()
+      .get(base)
+      .set(owner)
+      .query({ ...query, search: "SUPPLEMENT%963" })
+      .expect(200);
+    expect(literal.body.items).toEqual([]);
+    const permissions = vi.spyOn(module.get(GetWorkspacePermissionsUseCase), "execute");
+    permissions.mockResolvedValue({
+      permissions: { allowAll: false, allowed: ["purchasing.read"], denied: ["documents.read"] },
+    });
+    try {
+      const denied = await api().get(base).set(owner).query(query).expect(200);
+      expect(denied.body.items).toEqual([]);
+    } finally {
+      permissions.mockRestore();
+    }
+  });
+
+  it.skipIf(!packedBin)(
+    "uses the locally packed finance CLI against two PostgreSQL workspaces",
+    async () => {
+      const crypto = module.get<SsoCryptoPort>(SSO_CRYPTO, { strict: false });
+      const registration = module.get(SsoRegistrationService, { strict: false });
+      const token = crypto.secret();
+      const familyId = randomUUID();
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 15 * 60_000);
+      const user = await prisma.user.findUniqueOrThrow({
+        where: { id: ownerId },
+        select: { passwordHash: true },
+      });
+      await prisma.ssoCentralSession.create({
+        data: {
+          id: familyId,
+          userId: ownerId,
+          environment: registration.environment,
+          handleHash: crypto.hash(crypto.secret()),
+          credentialHash: createHash("sha256").update(user.passwordHash).digest("hex"),
+          createdAt: now,
+          idleExpiresAt: expiresAt,
+          expiresAt,
+          appSessions: {
+            create: {
+              id: randomUUID(),
+              appKey: "cli",
+              userId: ownerId,
+              environment: registration.environment,
+              handleHash: crypto.hash(token),
+              idleExpiresAt: expiresAt,
+              expiresAt,
+            },
+          },
+        },
+      });
+      const cli = await packedFinanceCli({
+        bin: packedBin!,
+        origin: cliOrigin,
+        api: await app.getUrl(),
+        token,
+        proxyKey: cliProxyKey,
+        bytes,
+      });
+      try {
+        const owner = headers(ownerId, primary);
+        const expenseResponse = await api()
+          .post("/expenses")
+          .set(owner)
+          .send({
+            merchant: "Packed CLI expense",
+            totalAmountCents: 500,
+            currency: "EUR",
+            expenseDate: "2026-12-19",
+            idempotencyKey: "packed-expense-" + runId,
+          })
+          .expect(201);
+        const expenseId: string = expenseResponse.body.expense.id;
+        const expenseTarget = `expense:${FINANCE_MANUAL_EXPENSE_PREFIX}${expenseId}`;
+        await prisma.vendorBill.create({
+          data: {
+            id: bill.id,
+            tenantId,
+            workspaceId: primary,
+            billNumber: bill.billNumber,
+            supplierPartyId: bill.supplierPartyId,
+            sourceFilename: bill.sourceFilename,
+            currency: "EUR",
+            status: "APPROVED",
+            subtotalCents: 16099,
+            taxCents: 0,
+            totalCents: 16099,
+            dueCents: 16099,
+            paidCents: 0,
+            billDate: new Date("2026-12-19"),
+            dueDate: new Date(now.getTime() - 3 * 24 * 60 * 60_000),
+          },
+        });
+
+        expect(
+          await cli.run(
+            "finance",
+            "register",
+            "list",
+            "--source",
+            "expense",
+            "--workspace",
+            primary
+          )
+        ).toMatchObject({
+          ok: true,
+          data: { items: expect.arrayContaining([expect.objectContaining({ id: expenseId })]) },
+        });
+        expect(
+          await cli.run(
+            "finance",
+            "register",
+            "list",
+            "--source",
+            "expense",
+            "--workspace",
+            secondary
+          )
+        ).toMatchObject({ ok: true, data: { items: [] } });
+        expect(
+          await cli.run(
+            "finance",
+            "register",
+            "list",
+            "--source",
+            "vendor-bill",
+            "--overdue",
+            "--workspace",
+            primary
+          )
+        ).toMatchObject({
+          ok: true,
+          data: { items: [expect.objectContaining({ id: bill.id, overdue: true })] },
+        });
+        await api().get(`${base}/supplier/${bill.id}/history`).set(owner).expect(200);
+        expect(
+          await cli.run(
+            "finance",
+            "register",
+            "get",
+            `vendor-bill:${bill.id}`,
+            "--workspace",
+            primary
+          )
+        ).toMatchObject({
+          ok: true,
+          data: {
+            record: { id: bill.id },
+            history: {
+              source: "supplier",
+              review: { history: [] },
+              payments: [expect.objectContaining({ method: "BANK_TRANSFER" })],
+            },
+          },
+        });
+
+        expect(
+          await cli.run("finance", "inbox", "list", "--source", "expense", "--workspace", primary)
+        ).toMatchObject({
+          ok: true,
+          data: {
+            items: expect.arrayContaining([
+              expect.objectContaining({ ref: `expense:${expenseId}` }),
+            ]),
+          },
+        });
+
+        const supplierTarget = `supplier:${bill.id}`;
+        const source = (await cli.run(
+          "finance",
+          "documents",
+          "show",
+          supplierTarget,
+          "--workspace",
+          primary
+        )) as { data: { files: Array<{ id: string }> } };
+        expect(source).toMatchObject({
+          ok: true,
+          data: {
+            files: [expect.objectContaining({ title: bill.sourceFilename, kind: "original" })],
+          },
+        });
+        const sourcePath = join(cli.directory, "supplier-original.pdf");
+        const originalDownload = [
+          "finance",
+          "documents",
+          "download",
+          supplierTarget,
+          source.data.files[0].id,
+          "--output",
+          sourcePath,
+          "--workspace",
+        ];
+        expect(await cli.run(...originalDownload, secondary)).toMatchObject({ ok: false });
+        expect(await cli.run(...originalDownload, primary)).toMatchObject({
+          ok: true,
+          data: { bytes: bytes.length },
+        });
+        expect(await readFile(sourcePath)).toEqual(bytes);
+        console.info(
+          "Packed CLI: primary register, secondary isolation, overdue bill, owner history, Inbox and original PDF verified."
+        );
+
+        const inputPath = join(cli.directory, "support.pdf");
+        await writeFile(inputPath, bytes, { flag: "wx" });
+        const upload = [
+          "finance",
+          "documents",
+          "upload",
+          expenseTarget,
+          inputPath,
+          "--upload-key",
+          "packed-support",
+        ];
+        expect(await cli.run(...upload, "--workspace", primary)).toMatchObject({
+          ok: false,
+          error: { code: "CONFIRMATION_REQUIRED" },
+        });
+        expect(await cli.run(...upload, "--workspace", secondary, "--yes")).toMatchObject({
+          ok: false,
+        });
+        const stored = (await cli.run(...upload, "--workspace", primary, "--yes")) as {
+          ok: boolean;
+          data: { file: { id: string } };
+        };
+        expect(stored).toMatchObject({
+          ok: true,
+          data: { file: { title: "support.pdf", kind: "evidence" } },
+        });
+        expect(await cli.run(...upload, "--workspace", primary, "--yes")).toEqual(stored);
+        expect(
+          await cli.run(
+            "finance",
+            "documents",
+            "list",
+            "--source",
+            "expense",
+            "--q",
+            "support.pdf",
+            "--workspace",
+            primary
+          )
+        ).toMatchObject({
+          ok: true,
+          data: { items: [{ recordId: expenseId, title: "support.pdf" }] },
+        });
+
+        const output = join(cli.directory, "retrieved.pdf");
+        const download = [
+          "finance",
+          "documents",
+          "download",
+          expenseTarget,
+          stored.data.file.id,
+          "--output",
+          output,
+        ];
+        expect(await cli.run(...download, "--workspace", secondary)).toMatchObject({ ok: false });
+        expect(await cli.run(...download, "--workspace", primary)).toMatchObject({
+          ok: true,
+          data: { bytes: bytes.length },
+        });
+        expect(await readFile(output)).toEqual(bytes);
+
+        const archive = join(cli.directory, "accounting.zip");
+        expect(
+          await cli.run(
+            "finance",
+            "register",
+            "export",
+            bill.id,
+            "--workspace",
+            primary,
+            "--output",
+            archive,
+            "--idempotency-key",
+            "packed-export",
+            "--yes"
+          )
+        ).toMatchObject({ ok: true, data: { skipped: [], file: archive } });
+        expect((await readFile(archive)).subarray(0, 2).toString()).toBe("PK");
+        console.info(
+          "Packed CLI: upload confirmation, exact replay, foreign workspace denial, supporting PDF and accounting ZIP verified."
+        );
+      } finally {
+        await cli.close();
+        await prisma.ssoCentralSession.delete({ where: { id: familyId } });
+      }
+    },
+    180_000
+  );
 
   it("uses the reimbursement currency scale for the recorded payment PDF", async () => {
     const claimId = "synthetic-vnd-claim";

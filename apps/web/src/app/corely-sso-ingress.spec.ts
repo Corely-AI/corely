@@ -42,6 +42,54 @@ describe("Backoffice document headers", () => {
 });
 
 describe("Corely production CLI sign-in ingress", () => {
+  it("forwards only the opted-in finance register, document, and accounting export methods", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const fetchUpstream = vi.fn(async (_url: URL, _options: RequestInit) => new Response(null));
+    vi.stubGlobal("fetch", fetchUpstream);
+    const positive = [
+      ["GET", "/finance-inbox/register?overdueOnly=true"],
+      ["GET", "/finance/documents/expense/manual:expense-a/files/file-a"],
+      ["GET", "/finance/documents/claim/claim-a/history"],
+      ["POST", "/finance/documents/expense/manual:expense-a/supporting-files"],
+      ["POST", "/purchasing/vendor-bill-exports"],
+      ["POST", `/purchasing/vendor-bill-exports/${"a".repeat(64)}/archive`],
+    ] as const;
+    for (const [method, suffix] of positive) {
+      await middleware(
+        new Request(`${origin}/sso/cli${suffix}`, {
+          method,
+          headers: {
+            authorization: "Bearer cli-fixture",
+            "x-tenant-id": "tenant-a",
+            "x-workspace-id": "workspace-a",
+            "x-idempotency-key": "repeat-finance",
+          },
+        })
+      );
+      const call = fetchUpstream.mock.calls.at(-1)!;
+      expect(call[0].toString()).toBe(`https://api.corely.one${suffix}`);
+      expect(call[1].method).toBe(method);
+      expect(new Headers(call[1].headers).get("x-workspace-id")).toBe("workspace-a");
+    }
+
+    for (const [method, suffix] of [
+      ["POST", "/finance-inbox/register"],
+      ["POST", "/finance/documents/claim/claim-a/supporting-files"],
+      ["POST", "/finance/documents/expense/expense-a/payments/payment-a/pdf"],
+      ["GET", "/purchasing/vendor-bill-exports"],
+      ["GET", "/finance/documents/expense/expense-a/files/encoded%2Fsegment"],
+    ]) {
+      const response = await middleware(
+        new Request(`${origin}/sso/cli${suffix}`, {
+          method,
+          headers: { authorization: "Bearer cli-fixture" },
+        })
+      );
+      expect(response?.status).toBe(404);
+    }
+    expect(fetchUpstream).toHaveBeenCalledTimes(positive.length);
+  });
+
   it("forwards the CLI start request and sets trusted ingress headers server-side", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
     const fetchUpstream = vi.fn(async (url: URL, options: RequestInit) => {

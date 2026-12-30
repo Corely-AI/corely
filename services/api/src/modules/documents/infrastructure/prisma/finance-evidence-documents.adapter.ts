@@ -58,7 +58,7 @@ export class FinanceEvidenceDocumentsAdapter implements FinanceEvidenceDocuments
       input.bytes.length > MAX_INBOUND_ATTACHMENT_BYTES ||
       !matchesReceiptAttachment(media.data, input.bytes)
     ) {
-      throw new ValidationError("Choose a supported PDF, PNG or JPEG as payment evidence");
+      throw new ValidationError("Choose a supported PDF, PNG or JPEG as evidence");
     }
     return this.originals.stage(
       this.uploadOwner(scope, uploadId),
@@ -197,6 +197,53 @@ export class FinanceEvidenceDocumentsAdapter implements FinanceEvidenceDocuments
       current: file.kind !== "GENERATED" || generated[0]?.id === file.id,
       recordedAt: file.createdAt.toISOString(),
     }));
+  }
+
+  async previewTitles(
+    scope: FinanceEvidenceScope,
+    kind: "VENDOR_BILL" | "EXPENSE",
+    ownerIds: readonly string[],
+    search?: string
+  ) {
+    const titles = new Map<string, string>();
+    if (!ownerIds.length) {
+      return titles;
+    }
+    const owners = new Map(ownerIds.map((id) => [this.binding({ ...scope, kind, id }), id]));
+    const escapedSearch = search?.replace(/[\\%_]/g, "\\$&");
+    const fileScope = this.scopedFiles(scope);
+    const groups = await this.prisma.documentLink.groupBy({
+      by: ["entityId"],
+      where: {
+        tenantId: scope.tenantId,
+        entityType: "OTHER",
+        entityId: { in: [...owners.keys()] },
+        document: {
+          ...fileScope.document,
+          files: { some: fileScope },
+          ...(escapedSearch && { title: { contains: escapedSearch, mode: "insensitive" } }),
+        },
+      },
+      _max: { documentId: true },
+    });
+    if (!groups.length) {
+      return titles;
+    }
+    const documents = await this.prisma.document.findMany({
+      where: {
+        ...fileScope.document,
+        id: { in: groups.flatMap(({ _max }) => (_max.documentId ? [_max.documentId] : [])) },
+      },
+      select: { id: true, title: true },
+    });
+    const documentsById = new Map(documents.map(({ id, title }) => [id, title]));
+    for (const { entityId, _max } of groups) {
+      const ownerId = owners.get(entityId);
+      if (ownerId && _max.documentId && documentsById.has(_max.documentId)) {
+        titles.set(ownerId, documentsById.get(_max.documentId) ?? "Supporting document");
+      }
+    }
+    return titles;
   }
 
   async downloadUrl(owner: FinanceEvidenceOwner, fileId: string) {

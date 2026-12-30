@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import { currencyMinorUnitDigits, type FinanceInboxItem } from "@corely/contracts";
-import type { UseCaseContext } from "@corely/kernel";
+import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 import {
   inboxPosition,
   registerDetails,
@@ -15,7 +15,7 @@ import type { ClaimFinanceInboxReader } from "../../public/finance-inbox-readers
 import { StaffOperationsLookup } from "../../../people/public";
 import { ClaimAccessService } from "./claim-access.service";
 import { ExpenseClaimRepository, type ClaimListFilter } from "./claim-repository.port";
-import { isVisible, summarizeClaim } from "./claim-views";
+import { isBookkept, isReviewable, isVisible, summarizeClaim } from "./claim-views";
 
 const paymentStates = {
   OPEN: "OUTSTANDING",
@@ -31,6 +31,22 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
     private readonly claims: ExpenseClaimRepository,
     private readonly staff: StaffOperationsLookup
   ) {}
+
+  async canReceiveFinanceFollowUp(
+    ctx: UseCaseContext,
+    id: string,
+    purpose: "REVIEW" | "PAYMENT",
+    tx?: TransactionContext
+  ) {
+    const auth = await this.access.authorize(ctx, tx);
+    const claim = await this.claims.get(auth.scope, id, tx);
+    if (!claim || claim.claimantUserId === auth.userId) {
+      return false;
+    }
+    return purpose === "REVIEW"
+      ? claim.status === "SUBMITTED" && isReviewable(claim, auth)
+      : isBookkept(claim, auth);
+  }
 
   async openFinanceInboxClaims(ctx: UseCaseContext) {
     const auth = await this.access.authorize(ctx).catch((error: unknown) => {
@@ -161,6 +177,7 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
               description: facts?.purpose || null,
               invoiceDate: summary.expenseDate ?? null,
               submittedBy: submission ? claim.employeeName : null,
+              reviewSubmittedAt: submission?.submittedAt,
               assignedReviewer: reviewer,
               paymentDate: latestPayment?.paidOn ?? null,
               paymentReference: latestPayment?.reference ?? null,
