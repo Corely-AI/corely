@@ -1,0 +1,59 @@
+{
+  "en": {
+    "title": "Reviewer notifications",
+    "summary": "Customer support daily summary",
+    "groups": {
+      "newWork": "New or reopened",
+      "ready": "Ready drafts",
+      "investigation": "Further investigation",
+      "overdue": "Overdue responses"
+    },
+    "enable": "Notify designated reviewers",
+    "digestTime": "Daily summary time",
+    "timeZone": "Time zone",
+    "timeZoneHint": "Use an IANA time zone such as Europe/Berlin or UTC.",
+    "missing": "No eligible reviewer can receive alerts. Add a reviewer with both customer support grants.",
+    "revoked": "Some selected reviewers no longer have access. Replace or remove them.",
+    "loading": "Checking support notification access",
+    "healthError": "Reviewer eligibility could not be checked.",
+    "unavailable": "This support notice is no longer available to you."
+  },
+  "de": {
+    "title": "Benachrichtigungen für Prüfer",
+    "summary": "Tägliche Kundensupport-Übersicht",
+    "groups": {
+      "newWork": "Neu oder erneut geöffnet",
+      "ready": "Prüfbereite Entwürfe",
+      "investigation": "Weiterer Prüfbedarf",
+      "overdue": "Überfällige Antworten"
+    },
+    "enable": "Ausgewählte Prüfer benachrichtigen",
+    "digestTime": "Uhrzeit der täglichen Übersicht",
+    "timeZone": "Zeitzone",
+    "timeZoneHint": "Verwenden Sie eine IANA-Zeitzone wie Europe/Berlin oder UTC.",
+    "missing": "Es gibt keine berechtigten Prüfer für Benachrichtigungen. Fügen Sie einen Prüfer mit beiden Kundensupport-Berechtigungen hinzu.",
+    "revoked": "Einige ausgewählte Prüfer haben keinen Zugriff mehr. Ersetzen oder entfernen Sie sie.",
+    "loading": "Zugriff auf Support-Benachrichtigungen wird geprüft",
+    "healthError": "Die Berechtigungen der Prüfer konnten nicht überprüft werden.",
+    "unavailable": "Diese Support-Benachrichtigung ist für Sie nicht mehr verfügbar."
+  },
+  "vi": {
+    "title": "Thông báo cho người duyệt",
+    "summary": "Tổng hợp hỗ trợ khách hàng hằng ngày",
+    "groups": {
+      "newWork": "Mới hoặc mở lại",
+      "ready": "Bản nháp chờ duyệt",
+      "investigation": "Cần tìm hiểu thêm",
+      "overdue": "Phản hồi quá hạn"
+    },
+    "enable": "Thông báo cho người duyệt được chỉ định",
+    "digestTime": "Giờ gửi bản tổng hợp hằng ngày",
+    "timeZone": "Múi giờ",
+    "timeZoneHint": "Dùng múi giờ IANA, chẳng hạn Europe/Berlin hoặc UTC.",
+    "missing": "Không có người duyệt đủ điều kiện nhận thông báo. Hãy thêm người duyệt có cả hai quyền hỗ trợ khách hàng.",
+    "revoked": "Một số người duyệt đã mất quyền truy cập. Hãy thay thế hoặc loại bỏ họ.",
+    "loading": "Đang kiểm tra quyền truy cập thông báo hỗ trợ",
+    "healthError": "Không thể kiểm tra quyền của người duyệt.",
+    "unavailable": "Bạn không còn truy cập được thông báo hỗ trợ này."
+  }
+}

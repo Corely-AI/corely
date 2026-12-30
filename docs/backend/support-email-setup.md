@@ -1,5 +1,39 @@
 # Customer support email setup
 
+## Reviewer notifications
+
+The Customer Support settings screen lets a workspace administrator select eligible reviewers,
+turn on notifications, and set the daily summary's local time and IANA time zone. Reviewers
+need both customer support grants. The settings screen flags missing reviewers or selected
+reviewers who have lost access. Unassigned conversations remain in the customer queue.
+
+A current reply draft or insufficient-evidence outcome alerts designated reviewers. Urgent and
+overdue unanswered conversations surface without waiting for the summary, including manual work
+and overdue questions without a proposal. A summary reports new or reopened conversations, ready
+drafts, further investigation and overdue responses. Its link opens current counts and grouped
+ticket links after checking the reviewer's access. Notification previews contain only generic
+labels and counts. Message bodies, contact details, titles and private evidence stay in the ticket.
+
+The existing API outbox schedules the next summary. Replays and overlapping workers share a
+workspace schedule and notification keys. A skipped clock hour uses the next valid minute, and
+each local date can have one summary. A late summary still allows the next date's summary at its
+usual time. When the time zone changes, the last delivery is evaluated in the new zone's calendar.
+Saving edits keeps the original proposal notice active. A regenerated proposal has a new notice
+and supersedes the older link. Pausing reviewer notifications marks outstanding notices read and
+preserves conversations, assignments and response clocks. Resuming notifications or adding a
+reviewer checks open, unanswered urgent and overdue conversations through the outbox. The queue
+stays usable independently of the notification schedule. Removing a reviewer takes effect on
+opening existing notices, even if the person still has ordinary queue access. Re-adding that
+reviewer restores their current response alerts without changing other reviewers' read state.
+
+If the daily digest job is terminally `FAILED`, record its event ID and failure code using the
+[background recovery procedure](../devops/operational-recovery.md#diagnose-an-interrupted-action).
+After fixing the underlying failure, a workspace administrator can turn reviewer notifications off,
+save, then turn them on and save again. Verify the replacement digest due at the next configured
+time and the response alert reconciliation. The worker ignores any obsolete schedule identity.
+
+## Receiving addresses
+
 In **Settings → Workspace → Email forwarding**, a workspace administrator with Helpdesk enabled
 can generate, copy, test, pause and rotate a customer support receiving address. The workspace
 keeps its address when paused and resumed. Rotation stops the old address immediately, clears the

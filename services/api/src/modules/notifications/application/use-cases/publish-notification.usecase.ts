@@ -13,4 +13,18 @@ export class PublishNotificationUseCase {
   execute(payload: unknown, tx?: TransactionContext): Promise<void> {
     return this.repo.publish(NotificationIntentPayloadSchema.parse(payload), tx);
   }
+
+  restoreRecipients(
+    input: Parameters<NotificationRepositoryPort["restoreRecipients"]>[0],
+    tx: TransactionContext
+  ) {
+    return this.repo.restoreRecipients(input, tx);
+  }
+
+  retireSuperseded(
+    input: Parameters<NotificationRepositoryPort["retireSuperseded"]>[0],
+    tx?: TransactionContext
+  ) {
+    return this.repo.retireSuperseded(input, tx);
+  }
 }
