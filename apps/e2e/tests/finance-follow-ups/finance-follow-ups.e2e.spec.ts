@@ -20,6 +20,62 @@ const settings: FinanceFollowUpSettings = {
   repeatAfterHours: 24,
 };
 
+test("keeps the filters usable while loading and recovers from an error with reduced motion", async ({
+  context,
+  page,
+}) => {
+  await legacyInvoiceTransport(context);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let fail = false;
+  await context.route(
+    (url) => url.pathname === path,
+    async (route) => {
+      await delayed;
+      if (fail) {
+        await route.fulfill({ status: 503, json: { message: "Synthetic temporary outage" } });
+        return;
+      }
+      await route.fulfill({
+        json: {
+          items: [],
+          nextCursor: null,
+          canManage: false,
+          settings: null,
+          remindersActive: false,
+          externalDraftsAvailable: false,
+        },
+      });
+    }
+  );
+  await page.goto("/finance/follow-ups");
+  await expect(page.getByRole("heading", { name: "Finance follow-ups" })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Loading finance follow-ups" })
+  ).toHaveCount(1);
+  const skeleton = page.locator('.animate-pulse[aria-hidden="true"]').first();
+  await expect(skeleton).toHaveCSS("animation-name", "none");
+  await page.getByLabel("Follow-up status").focus();
+  await expect(page.getByLabel("Follow-up status")).toBeFocused();
+  release();
+  await expect(
+    page.getByRole("heading", { name: "No follow-ups match these filters." })
+  ).toBeVisible();
+  fail = true;
+  await page.getByLabel("Follow-up status").selectOption("RESOLVED");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Follow-ups could not be loaded." })
+  ).toBeVisible({ timeout: 15_000 });
+  fail = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    page.getByRole("heading", { name: "No follow-ups match these filters." })
+  ).toBeVisible();
+});
+
 test("snoozes an overdue item, confirms a draft, and shows the resolved filter", async ({
   context,
   page,

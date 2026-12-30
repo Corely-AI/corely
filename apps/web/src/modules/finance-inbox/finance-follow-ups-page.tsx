@@ -14,7 +14,17 @@ import {
   type FinanceFollowUpSettings,
   type WorkspaceMemberDto,
 } from "@corely/contracts";
-import { Badge, Button, Card, CardContent, Input, LoadingSkeleton, Textarea } from "@corely/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  EmptyState,
+  Input,
+  LoadingSkeleton,
+  Skeleton,
+  Textarea,
+} from "@corely/ui";
 import { apiClient } from "@corely/web-shared/lib/api-client";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { CrudListPageLayout } from "@corely/web-shared/shared/crud";
@@ -166,12 +176,33 @@ function FinanceFollowUps({ workspaceId, userId }: { workspaceId: string; userId
             error={save.error?.message}
           />
         )}
-        {result.isLoading && <LoadingSkeleton variant="list" label={title} />}
+        {result.isLoading && (
+          <LoadingSkeleton label={t("financeFollowUps.loading", "Loading finance follow-ups")}>
+            <div className="space-y-3 rounded-xl border bg-card p-4">
+              <Skeleton className="h-5 w-48 max-w-full" />
+              <Skeleton className="h-4 w-56 max-w-full" />
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-8 w-40" />
+            </div>
+          </LoadingSkeleton>
+        )}
         {result.error && (
-          <p role="alert">{t("financeFollowUps.unavailable", "Follow-ups could not be loaded.")}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="alert">
+              {t("financeFollowUps.unavailable", "Follow-ups could not be loaded.")}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={result.isFetching}
+              onClick={() => void result.refetch()}
+            >
+              {t("common.retry", "Retry")}
+            </Button>
+          </div>
         )}
         {result.data && !result.data.items.length && (
-          <p role="status">{t("financeFollowUps.empty", "No follow-ups match these filters.")}</p>
+          <EmptyState title={t("financeFollowUps.empty", "No follow-ups match these filters.")} />
         )}
         {result.data?.items.length ? (
           <ul className="space-y-3">
