@@ -71,6 +71,8 @@ const hour = 3_600_000;
 const externalDraft =
   "Hello, could you share an update on the open finance item via our usual channel? Thank you.";
 const initialRule = { offsetDays: 0, recipientRole: null, recipientUserId: null };
+const maxRegisterPages = 4;
+const minimumFollowUps = 20;
 const defaultSettings: FinanceFollowUpSettings = {
   version: 0,
   active: false,
@@ -102,21 +104,35 @@ export class FinanceFollowUps {
     const actor = this.actor(ctx);
     const { canManage } = await this.workspaces.execute(actor);
     const settings = await this.settings(actor);
-    const page = await this.facts.page(actor, settings, query.cursor, query.batchId);
     const today = localFollowUpDate(this.clock.now(), settings.timeZone);
-    const items = await Promise.all(
-      page.facts.map(async (fact) => {
-        const current = await this.store.get(actor, followUpId(fact.reference));
-        if (!current && (!fact.active || fact.dueOn > today)) {
-          return null;
-        }
-        const item = this.item(fact, current, settings, actor, Boolean(canManage));
-        return query.state && item.state !== query.state ? null : item;
-      })
-    );
+    const items: FinanceFollowUpItem[] = [];
+    let cursor = query.cursor ?? null;
+    for (let scanned = 0; scanned < maxRegisterPages; scanned++) {
+      const page = await this.facts.page(actor, settings, cursor ?? undefined, query.batchId);
+      const visible = await Promise.all(
+        page.facts.map(async (fact) => {
+          const current = await this.store.get(actor, followUpId(fact.reference));
+          if (!current && (!fact.active || fact.dueOn > today)) {
+            return null;
+          }
+          const item = this.item(fact, current, settings, actor, Boolean(canManage), false);
+          if (query.state && item.state !== query.state) {
+            return null;
+          }
+          return fact.active && (canManage || (await this.canReceive(actor, fact.reference)))
+            ? this.item(fact, current, settings, actor, Boolean(canManage), true)
+            : item;
+        })
+      );
+      items.push(...visible.filter((item): item is FinanceFollowUpItem => item !== null));
+      cursor = page.nextCursor;
+      if (!cursor || items.length >= minimumFollowUps) {
+        break;
+      }
+    }
     return {
-      items: items.filter((item): item is FinanceFollowUpItem => item !== null),
-      nextCursor: page.nextCursor,
+      items,
+      nextCursor: cursor,
       canManage: Boolean(canManage),
       settings: canManage ? settings : null,
       remindersActive: settings.active && settings.channels.includes("IN_APP"),
@@ -136,7 +152,10 @@ export class FinanceFollowUps {
       for (const rule of Object.values(input.rules)) {
         if (rule.recipientUserId) {
           const membership = await this.workspaces.execute(
-            this.recipient(actor, rule.recipientUserId),
+            {
+              ...this.recipient(actor, rule.recipientUserId),
+              includeRole: Boolean(rule.recipientRole),
+            },
             tx
           );
           if (rule.recipientRole && rule.recipientRole !== membership.role) {
@@ -166,7 +185,7 @@ export class FinanceFollowUps {
       if (!fact) {
         throw new NotFoundException("The finance item is no longer available.");
       }
-      if (!(await this.canReceive(actor, input.reference, tx)) && !membership.canManage) {
+      if (!membership.canManage && !(await this.canReceive(actor, input.reference, tx))) {
         throw new ForbiddenException("The owning finance role is required.");
       }
       const current = await this.store.get(actor, id, tx);
@@ -176,7 +195,7 @@ export class FinanceFollowUps {
           throw new ConflictException("This request key is in use.");
         }
         return {
-          item: this.item(fact, current, settings, actor, Boolean(membership.canManage)),
+          item: this.item(fact, current, settings, actor, Boolean(membership.canManage), true),
           draft:
             input.action === "DRAFT_EXTERNAL" && settings.channels.includes("EXTERNAL_DRAFT")
               ? externalDraft
@@ -215,7 +234,7 @@ export class FinanceFollowUps {
       );
       await this.replays.store(replayScope, actor.tenantId, key, { body: { fingerprint } }, tx);
       return {
-        item: this.item(fact, next, settings, actor, Boolean(membership.canManage)),
+        item: this.item(fact, next, settings, actor, Boolean(membership.canManage), true),
         draft: input.action === "DRAFT_EXTERNAL" ? externalDraft : null,
       };
     });
@@ -393,8 +412,11 @@ export class FinanceFollowUps {
     tx: TransactionContext
   ) {
     try {
-      const membership = await this.workspaces.execute(actor, tx);
       const { recipientRole } = settings.rules[reference.purpose];
+      const membership = await this.workspaces.execute(
+        { ...actor, includeRole: Boolean(recipientRole) },
+        tx
+      );
       if (recipientRole && recipientRole !== membership.role) {
         return null;
       }
@@ -418,7 +440,7 @@ export class FinanceFollowUps {
   private async canReceive(
     actor: Actor,
     reference: FinanceFollowUpReference,
-    tx: TransactionContext
+    tx?: TransactionContext
   ) {
     const claimId =
       reference.kind === "RECORD"
@@ -453,7 +475,8 @@ export class FinanceFollowUps {
     current: StoredFinanceFollowUp | null,
     settings: FinanceFollowUpSettings,
     actor: Actor,
-    canManage: boolean
+    canManage: boolean,
+    canAct: boolean
   ): FinanceFollowUpItem {
     const same = current?.sourceRevision === fact.revision ? current : null;
     const scheduled = fact.active && same?.settingsVersion === settings.version ? same : null;
@@ -467,7 +490,9 @@ export class FinanceFollowUps {
       nextReminderAt: scheduled?.nextReminderAt ?? null,
       snoozedUntil: same?.snoozedUntil ?? null,
       attempts: same?.attempts ?? 0,
+      canAct: canAct && fact.active,
       canTrack:
+        canAct &&
         fact.active &&
         settings.active &&
         settings.channels.includes("IN_APP") &&

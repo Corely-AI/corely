@@ -61,10 +61,15 @@ function FinanceFollowUps({ workspaceId, userId }: { workspaceId: string; userId
   const { t } = useTranslation();
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const [cursorHistory, setCursorHistory] = useState<string[]>([]);
+  const [pagination, setPagination] = useState<{ filters: string; cursors: string[] }>({
+    filters: "",
+    cursors: [],
+  });
   const request = useRef<{ input: string; key: string } | null>(null);
   const batchId = params.get("batchId") ?? undefined;
   const state = FinanceFollowUpStateSchema.safeParse(params.get("state")).data;
+  const filters = JSON.stringify([batchId, state]);
+  const cursorHistory = pagination.filters === filters ? pagination.cursors : [];
   const cursor = cursorHistory.at(-1);
   const prefix = ["finance-follow-ups", userId, workspaceId];
   const result = useQuery({
@@ -151,7 +156,7 @@ function FinanceFollowUps({ workspaceId, userId }: { workspaceId: string; userId
               const next = new URLSearchParams(params);
               if (event.target.value) next.set("state", event.target.value);
               else next.delete("state");
-              setCursorHistory([]);
+              setPagination({ filters: "", cursors: [] });
               setParams(next);
             }}
           >
@@ -202,7 +207,13 @@ function FinanceFollowUps({ workspaceId, userId }: { workspaceId: string; userId
           </div>
         )}
         {result.data && !result.data.items.length && (
-          <EmptyState title={t("financeFollowUps.empty", "No follow-ups match these filters.")} />
+          <EmptyState
+            title={
+              result.data.nextCursor
+                ? t("financeFollowUps.emptyPage", "No follow-ups on this page.")
+                : t("financeFollowUps.empty", "No follow-ups match these filters.")
+            }
+          />
         )}
         {result.data?.items.length ? (
           <ul className="space-y-3">
@@ -226,7 +237,7 @@ function FinanceFollowUps({ workspaceId, userId }: { workspaceId: string; userId
             {cursor && (
               <Button
                 variant="outline"
-                onClick={() => setCursorHistory(cursorHistory.slice(0, -1))}
+                onClick={() => setPagination({ filters, cursors: cursorHistory.slice(0, -1) })}
               >
                 {t("financeFollowUps.previous", "Previous")}
               </Button>
@@ -236,7 +247,7 @@ function FinanceFollowUps({ workspaceId, userId }: { workspaceId: string; userId
                 variant="outline"
                 onClick={() => {
                   if (result.data.nextCursor)
-                    setCursorHistory([...cursorHistory, result.data.nextCursor]);
+                    setPagination({ filters, cursors: [...cursorHistory, result.data.nextCursor] });
                 }}
               >
                 {t("financeFollowUps.next", "Next")}
@@ -539,7 +550,7 @@ function FollowUpCard({
             })}
           </p>
         )}
-        {item.state !== "RESOLVED" && (
+        {item.canAct && item.state !== "RESOLVED" && (
           <div className="flex flex-wrap gap-2">
             {item.canTrack && (
               <Button
@@ -567,7 +578,7 @@ function FollowUpCard({
               ))}
           </div>
         )}
-        {decision && (
+        {item.canAct && item.state !== "RESOLVED" && decision && (
           <form onSubmit={submit} className="max-w-xl space-y-3 rounded-md border p-3">
             {decision === "SNOOZE" && (
               <label className="text-sm">

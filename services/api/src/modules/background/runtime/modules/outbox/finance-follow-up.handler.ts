@@ -15,7 +15,7 @@ export class FinanceFollowUpHandler implements EventHandler {
 
   async handle(event: OutboxEvent): Promise<void> {
     if (!event.tenantId) {
-      return;
+      throw new Error("Missing tenant for finance follow-up");
     }
     await this.followUps.deliver(event.tenantId, event.payload, async (reminder, tx) => {
       await this.notifications.execute(

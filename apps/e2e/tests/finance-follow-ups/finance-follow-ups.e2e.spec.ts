@@ -92,6 +92,7 @@ test("snoozes an overdue item, confirms a draft, and shows the resolved filter",
     nextReminderAt: now,
     snoozedUntil: null,
     attempts: 0,
+    canAct: true,
     canTrack: false,
     recipientUserId: "user-b",
     history: [],
@@ -123,6 +124,7 @@ test("snoozes an overdue item, confirms a draft, and shows the resolved filter",
         label: "Sample invoice B-0020",
         reference: { ...item.reference, id: "resolved-bill" },
         state: "RESOLVED",
+      canAct: false,
         snoozedUntil: null,
         nextReminderAt: null,
       };
@@ -204,4 +206,69 @@ test("snoozes an overdue item, confirms a draft, and shows the resolved filter",
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()?.width ?? 0
   );
+});
+
+test("keeps actions off read-only rows and scopes cursors to URL filters", async ({
+  context,
+  page,
+}) => {
+  await legacyInvoiceTransport(context);
+  const reads: { state: string | null; cursor: string | null }[] = [];
+  await context.route(
+    (url) => url.pathname === path,
+    (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      const state = query.get("state");
+      const cursor = query.get("cursor");
+      reads.push({ state, cursor });
+      const label = cursor
+        ? "Later resolved item"
+        : state === "RESOLVED"
+          ? "First resolved item"
+          : "Read-only bill";
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              reference: {
+                kind: "RECORD",
+                source: "VENDOR_BILL",
+                id: "read-only",
+                purpose: "PAYMENT",
+              },
+              label,
+              sourceRevision: "synthetic",
+              version: 1,
+              state,
+              dueOn: "2026-03-07",
+              nextReminderAt: null,
+              snoozedUntil: null,
+              attempts: 0,
+              canAct: false,
+              canTrack: false,
+              recipientUserId: null,
+              history: [],
+            },
+          ],
+          nextCursor: state === "RESOLVED" && !cursor ? "resolved-continuation" : null,
+          canManage: false,
+          settings: null,
+          remindersActive: true,
+          externalDraftsAvailable: true,
+        },
+      });
+    }
+  );
+  await page.goto("/finance/follow-ups?state=DUE");
+  await expect(page.getByRole("link", { name: "Read-only bill" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Snooze" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create external draft" })).toHaveCount(0);
+  await page.getByLabel("Follow-up status").selectOption("RESOLVED");
+  await expect(page.getByRole("link", { name: "First resolved item" })).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Later resolved item" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("link", { name: "Read-only bill" })).toBeVisible();
+  expect(reads).toContainEqual({ state: "RESOLVED", cursor: "resolved-continuation" });
+  expect(reads).not.toContainEqual({ state: "DUE", cursor: "resolved-continuation" });
 });

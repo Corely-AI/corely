@@ -352,5 +352,10 @@ describe.skipIf(!database)("supplier top-ups against disposable PostgreSQL", () 
     const after = await service.financeCreditFollowUp(actor, id);
     expect(after).toMatchObject({ anchor: "2026-04-06", active: false });
     expect(after?.revision).not.toBe(before?.revision);
+    await prisma.billPayment.updateMany({
+      where: { vendorBillId: id, reversedAt: null },
+      data: { reversedAt: new Date("2026-04-10T12:00:00Z") },
+    });
+    expect(await service.financeCreditFollowUp(actor, id)).toBeNull();
   });
 });
