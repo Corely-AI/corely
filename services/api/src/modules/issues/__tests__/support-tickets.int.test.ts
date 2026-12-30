@@ -578,7 +578,13 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
           .auth(integrationCredential, { type: "bearer" })
           .type("form")
           .send(ownerIdentity)
-          .expect(415);
+          .expect(415, "");
+        await http
+          .post(root + "/session")
+          .auth(integrationCredential, { type: "bearer" })
+          .type("json")
+          .send('{"synthetic":')
+          .expect(400, "");
         await issue(ownerIdentity, randomBytes(32).toString("base64url")).expect(401);
         await issue({
           ...ownerIdentity,

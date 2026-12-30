@@ -12,6 +12,13 @@ export function configureMobileSupportTransport(app: INestApplication): void {
       response.status(415).end();
       return;
     }
-    parseJson(request, response, next);
+    parseJson(request, response, (error?: unknown) => {
+      const status = (error as { status?: unknown } | undefined)?.status;
+      if (status === 400 || status === 413 || status === 415) {
+        response.status(status).end();
+      } else {
+        next(error);
+      }
+    });
   });
 }
