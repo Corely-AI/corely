@@ -16,11 +16,21 @@ labels and counts. Message bodies, contact details, titles and private evidence 
 
 The existing API outbox schedules the next summary. Replays and overlapping workers share a
 workspace schedule and notification keys. A skipped clock hour uses the next valid minute, and
-shifting a time zone cannot produce another summary within 20 hours of the last one. Pausing
-reviewer notifications marks outstanding notices read and preserves conversations, assignments,
-and response clocks. The queue stays usable independently of the notification schedule. A
-superseded review or response notice stops linking to obsolete work. Replacing a reviewer takes
-effect on opening an existing notice, even if the person still has ordinary queue access.
+each local date can have one summary. A late summary still allows the next date's summary at its
+usual time. When the time zone changes, the last delivery is evaluated in the new zone's calendar.
+Saving edits keeps the original proposal notice active. A regenerated proposal has a new notice
+and supersedes the older link. Pausing reviewer notifications marks outstanding notices read and
+preserves conversations, assignments and response clocks. Resuming notifications or adding a
+reviewer checks open, unanswered urgent and overdue conversations through the outbox. The queue
+stays usable independently of the notification schedule. Removing a reviewer takes effect on
+opening existing notices, even if the person still has ordinary queue access. Re-adding that
+reviewer restores their current response alerts without changing other reviewers' read state.
+
+If the daily digest job is terminally `FAILED`, record its event ID and failure code using the
+[background recovery procedure](../devops/operational-recovery.md#diagnose-an-interrupted-action).
+After fixing the underlying failure, a workspace administrator can turn reviewer notifications off,
+save, then turn them on and save again. Verify the replacement digest due at the next configured
+time and the response alert reconciliation. The worker ignores any obsolete schedule identity.
 
 ## Receiving addresses
 

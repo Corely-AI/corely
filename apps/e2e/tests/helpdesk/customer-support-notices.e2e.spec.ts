@@ -16,7 +16,7 @@ const token = process.env.SUPPORT_NOTICES_E2E_WORKER_TOKEN;
 test.skip(!token, "Requires the isolated local customer notification stack");
 test.use({ actionTimeout: 30_000 });
 
-test("schedule summaries, follow an urgent notice, and deny a former reviewer", async ({
+test("schedule summaries, restore an urgent notice, and deny a former reviewer", async ({
   browser,
   request,
   baseURL,
@@ -45,19 +45,6 @@ test("schedule summaries, follow an urgent notice, and deny a former reviewer", 
   });
   const settings = { enabled: true, reviewerUserIds: [reviewer.userId], responseTargetHours: 8 };
   expect((await h.call(h.agent.auth, "PUT", `${queue}/settings`, settings)).status).toBe(200);
-  const admin = await openAs(browser, h.agent, { width: 1440, height: 980 });
-  await admin.goto(`${queue}/settings`);
-  await admin.getByLabel("Notify designated reviewers").check();
-  await admin.getByLabel("Daily summary time").fill("08:30");
-  await admin.getByLabel("Time zone").fill("Europe/Berlin");
-  await admin.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(admin.getByText("Settings saved.")).toBeVisible();
-  const schedule = admin.getByRole("group", { name: "Reviewer notifications" });
-  await schedule.screenshot({
-    path: testInfo.outputPath("review-notification-settings-desktop.png"),
-  });
-  await admin.context().close();
-
   const logged = await h.call(reviewer.auth, "POST", `${queue}/tickets`, {
     title: "Synthetic booking question",
     description: "Synthetic message excluded from notices.",
@@ -74,18 +61,49 @@ test("schedule summaries, follow an urgent notice, and deny a former reviewer", 
       })
     ).status
   ).toBe(200);
-  const tick = await request.post(`${api}/internal/background/outbox/run`, {
-    headers: { "x-service-token": token! },
-    data: { limit: 30 },
-  });
-  expect(tick.ok()).toBe(true);
-  expect(
-    await prisma.outboxEvent.findFirstOrThrow({
-      where: { tenantId: reviewer.auth.tenantId, eventType: CustomerSupportNoticeRefreshEvent },
+  const notices = { tenantId: reviewer.auth.tenantId, type: "helpdesk.customer.response" };
+  const refreshEvents = {
+    tenantId: reviewer.auth.tenantId,
+    eventType: CustomerSupportNoticeRefreshEvent,
+  };
+  const pausedRefreshCount = await prisma.outboxEvent.count({ where: refreshEvents });
+  expect(pausedRefreshCount).toBeGreaterThan(0);
+  const drain = async () => {
+    const tick = await request.post(`${api}/internal/background/outbox/run`, {
+      headers: { "x-service-token": token! },
+      data: { limit: 30 },
+    });
+    expect(tick.ok()).toBe(true);
+  };
+  await expect
+    .poll(async () => {
+      await drain();
+      return prisma.outboxEvent.count({
+        where: { ...refreshEvents, status: "SENT" },
+      });
     })
-  ).toMatchObject({ status: "SENT", lastError: null });
+    .toBe(pausedRefreshCount);
+  expect(await prisma.notification.count({ where: notices })).toBe(0);
+  const admin = await openAs(browser, h.agent, { width: 1440, height: 980 });
+  await admin.goto(`${queue}/settings`);
+  await admin.getByLabel("Notify designated reviewers").check();
+  await admin.getByLabel("Daily summary time").fill("08:30");
+  await admin.getByLabel("Time zone").fill("Europe/Berlin");
+  await admin.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(admin.getByText("Settings saved.")).toBeVisible();
+  const schedule = admin.getByRole("group", { name: "Reviewer notifications" });
+  await schedule.screenshot({
+    path: testInfo.outputPath("review-notification-settings-desktop.png"),
+  });
+  await admin.context().close();
+  await expect
+    .poll(async () => {
+      await drain();
+      return prisma.notification.count({ where: notices });
+    })
+    .toBe(1);
   const notice = await prisma.notification.findFirstOrThrow({
-    where: { tenantId: reviewer.auth.tenantId, type: "helpdesk.customer.response" },
+    where: notices,
     include: { recipients: true },
   });
   expect(notice.title).toBe("An urgent support conversation needs attention");

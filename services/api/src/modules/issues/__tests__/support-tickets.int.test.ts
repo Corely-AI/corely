@@ -499,8 +499,12 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       const refresh = (await jobs(CustomerSupportNoticeRefreshEvent)).filter(
         ({ id }) => !before.has(id)
       );
-      expect(refresh.map(({ payloadJson }) => JSON.parse(payloadJson))).toEqual([target]);
-      await notices.refreshTicket(h.tenantId, JSON.parse(refresh[0].payloadJson));
+      expect(refresh.map(({ payloadJson }) => JSON.parse(payloadJson))).toEqual([
+        { ...target, restoreReviewers: true },
+      ]);
+      const replay = JSON.parse(refresh[0].payloadJson);
+      await notices.refreshTicket(h.tenantId, replay);
+      return replay;
     };
     await h.customers.updateSettings(settings, admin);
     await runBackfill();
@@ -512,7 +516,29 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     expect((await recipients()).map(({ userId }) => userId)).toEqual([reviewer.userId]);
     await h.customers.updateSettings({ ...settings, reviewerUserIds: [replacement.userId] }, admin);
     await runBackfill();
-    expect((await recipients()).map(({ userId }) => userId)).toEqual([replacement.userId]);
+    const [remaining] = await recipients();
+    expect(remaining.userId).toBe(replacement.userId);
+    await prisma.notificationRecipient.update({
+      where: { id: remaining.id },
+      data: { readAt: time },
+    });
+    time = new Date("2026-03-30T09:10:00Z");
+    await h.customers.updateSettings(
+      { ...settings, reviewerUserIds: [reviewer.userId, replacement.userId] },
+      admin
+    );
+    const replay = await runBackfill();
+    const [restored] = await recipients();
+    expect(restored).toMatchObject({
+      userId: reviewer.userId,
+      notificationId: remaining.notificationId,
+    });
+    await prisma.notificationRecipient.update({
+      where: { id: restored.id },
+      data: { readAt: time },
+    });
+    await notices.refreshTicket(h.tenantId, replay);
+    expect(await recipients()).toHaveLength(0);
   });
 
   it("deduplicates private proposal notices and clock-driven summaries, marks obsolete alerts, and denies a revoked link", async () => {

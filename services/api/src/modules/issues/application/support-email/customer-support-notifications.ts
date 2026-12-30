@@ -36,6 +36,7 @@ const scheduleInput = z.object({
 const noticeInput = z.object({
   workspaceId: z.string().min(1),
   ticketId: z.string().min(1).max(160),
+  restoreReviewers: z.literal(true).optional(),
 });
 const syntheticSeverity = { review: "info", response: "warning", digest: "info" } as const;
 const supportScope = (tenantId: string, workspaceId: string) => ({
@@ -63,7 +64,7 @@ export class CustomerSupportNotifications {
   }
 
   async refreshTicket(tenantId: string, raw: unknown, reviewRevision?: number) {
-    const { workspaceId, ticketId } = noticeInput.parse(raw);
+    const { workspaceId, ticketId, restoreReviewers } = noticeInput.parse(raw);
     const scope = supportScope(tenantId, workspaceId);
     await this.uow.withinTransaction(async (tx) => {
       await this.schedule.lock(scope, tx);
@@ -121,6 +122,20 @@ export class CustomerSupportNotifications {
           now,
           tx
         );
+        if (restoreReviewers) {
+          const reviewers = await this.schedule.claimReviewerRestores(
+            scope,
+            ticketId,
+            eligible,
+            tx
+          );
+          if (reviewers.length) {
+            await this.notifications.restoreRecipients(
+              { ...scope, dedupeKey: responseKey, reviewers },
+              tx
+            );
+          }
+        }
       }
     });
   }

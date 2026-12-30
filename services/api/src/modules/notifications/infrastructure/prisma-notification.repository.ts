@@ -15,6 +15,27 @@ import { NotificationSeveritySchema, type NotificationIntentPayload } from "@cor
 export class PrismaNotificationRepository implements NotificationRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  async restoreRecipients(
+    {
+      tenantId,
+      workspaceId,
+      dedupeKey,
+      reviewers,
+    }: Parameters<NotificationRepositoryPort["restoreRecipients"]>[0],
+    tx: TransactionContext
+  ): Promise<void> {
+    await getPrismaClient(this.prisma, tx).notificationRecipient.updateMany({
+      where: {
+        tenantId,
+        workspaceId,
+        notification: { tenantId, workspaceId, dedupeKey },
+        readAt: { not: null },
+        OR: reviewers.map(({ userId, assignedAt }) => ({ userId, createdAt: { lt: assignedAt } })),
+      },
+      data: { readAt: null },
+    });
+  }
+
   async publish(payload: NotificationIntentPayload, tx?: TransactionContext): Promise<void> {
     const { tenantId, workspaceId, dedupeKey, recipientUserIds, ...data } = payload;
     const write = async (client: Prisma.TransactionClient) => {

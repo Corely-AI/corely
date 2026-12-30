@@ -18,6 +18,15 @@ export interface ListNotificationsResult {
 
 export interface NotificationRepositoryPort {
   publish(payload: NotificationIntentPayload, tx?: TransactionContext): Promise<void>;
+  restoreRecipients(
+    input: {
+      tenantId: string;
+      workspaceId: string;
+      dedupeKey: string;
+      reviewers: { userId: string; assignedAt: Date }[];
+    },
+    tx: TransactionContext
+  ): Promise<void>;
   retireSuperseded(
     input: {
       tenantId: string;

@@ -28,6 +28,7 @@ export const customerNoticeBackfillPayload = backfillSchema.extend({
   workspaceId: z.string().min(1),
 });
 const backfillBatchSize = 25;
+const assignmentSchema = z.object({ id: z.string().uuid(), assignedAt: z.string().datetime() });
 export type CustomerDigestSchedule = z.infer<typeof schema>;
 export const CUSTOMER_NOTICE_STATE = Symbol("CUSTOMER_NOTICE_STATE");
 export interface CustomerNoticeState {
@@ -52,10 +53,8 @@ export interface CustomerNoticeState {
     }>
   >;
 }
-const scheduleKey = ({ tenantId, workspaceId }: SupportScope) => ({
-  tenantId,
-  moduleId: "issues",
-  scope: `workspace:${workspaceId}:helpdesk`,
+const scheduleKey = (scope: SupportScope) => ({
+  ...currentNoticeScope(scope),
   key: "customer-digest-schedule",
 });
 const lastDigestKey = (scope: SupportScope) => ({
@@ -70,6 +69,14 @@ const responseEpochKey = (scope: SupportScope) => ({
   ...scheduleKey(scope),
   key: "customer-response-epoch",
 });
+const reviewerAssignments = (scope: SupportScope) => ({
+  ...currentNoticeScope(scope),
+  scope: `workspace:${scope.workspaceId}:helpdesk:response-reviewers`,
+});
+
+function currentNoticeScope({ tenantId, workspaceId }: SupportScope) {
+  return { tenantId, moduleId: "issues", scope: `workspace:${workspaceId}:helpdesk` };
+}
 export const digestDay = (instant: Date, timeZone: string) =>
   formatInTimeZone(instant, timeZone, "yyyy-MM-dd");
 
@@ -145,12 +152,49 @@ export class CustomerSupportNoticeSchedule {
     return z.string().uuid().optional().parse(row?.value);
   }
 
-  async beginBackfill(scope: SupportScope, resumed: boolean, tx: TransactionContext) {
+  async beginBackfill(
+    scope: SupportScope,
+    resumed: boolean,
+    addedReviewers: string[],
+    tx: TransactionContext
+  ) {
     const id = randomUUID();
     if (resumed) {
       await this.kv.set({ ...responseEpochKey(scope), value: id }, tx);
     }
+    const assignedAt = this.clock.now().toISOString();
+    for (const key of addedReviewers) {
+      await this.kv.set({ ...reviewerAssignments(scope), key, value: { id, assignedAt } }, tx);
+    }
     await this.queueBackfill(scope, { id, after: null }, tx);
+  }
+
+  async claimReviewerRestores(
+    scope: SupportScope,
+    ticketId: string,
+    userIds: string[],
+    tx: TransactionContext
+  ) {
+    const assignments = await this.kv.list({ ...reviewerAssignments(scope), keys: userIds }, tx);
+    if (!assignments.length) {
+      return [];
+    }
+    const key = { ...currentNoticeScope(scope), key: `response-restored:${ticketId}` };
+    const row = await this.kv.get(key, tx);
+    const previous = z.record(z.string(), z.string().uuid()).parse(row?.value ?? {});
+    const restored: Record<string, string> = {};
+    const changed: { userId: string; assignedAt: Date }[] = [];
+    for (const { key: userId, value } of assignments) {
+      const { id, assignedAt } = assignmentSchema.parse(value);
+      restored[userId] = id;
+      if (previous[userId] !== id) {
+        changed.push({ userId, assignedAt: new Date(assignedAt) });
+      }
+    }
+    if (changed.length) {
+      await this.kv.set({ ...key, value: restored }, tx);
+    }
+    return changed;
   }
 
   async backfill(scope: SupportScope, job: z.infer<typeof backfillSchema>, tx: TransactionContext) {
@@ -172,7 +216,7 @@ export class CustomerSupportNoticeSchedule {
         {
           tenantId: scope.tenantId,
           eventType: CustomerSupportNoticeRefreshEvent,
-          payload: { workspaceId: scope.workspaceId, ticketId },
+          payload: { workspaceId: scope.workspaceId, ticketId, restoreReviewers: true },
           dispatch: "outbox-only",
         },
         tx

@@ -196,7 +196,7 @@ export class CustomerSupportAccessService {
       await this.kv.set({ ...keyFor(principal), value: saved }, tx);
       if (notifications?.enabled && settings.enabled) {
         const resumed = !current.enabled || !current.notifications?.enabled;
-        const reviewerAdded = settings.reviewerUserIds.some(
+        const addedReviewers = settings.reviewerUserIds.filter(
           (id) => !current.reviewerUserIds.includes(id)
         );
         await this.noticeSchedule?.retireRevoked(
@@ -204,8 +204,8 @@ export class CustomerSupportAccessService {
           await this.eligibleIds(principal, settings.reviewerUserIds, tx),
           tx
         );
-        if (resumed || reviewerAdded) {
-          await this.noticeSchedule?.beginBackfill(principal, resumed, tx);
+        if (resumed || addedReviewers.length) {
+          await this.noticeSchedule?.beginBackfill(principal, resumed, addedReviewers, tx);
         }
       }
       if (
