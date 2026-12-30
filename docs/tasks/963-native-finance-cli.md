@@ -6,3 +6,23 @@
 - Preserves existing receipt and Inbox commands. CLI access is enabled per API method and the browser ingress forwards only the corresponding methods and paths. Uploads require explicit confirmation and both document and owner write permissions.
 
 The [CLI guide](../backend/corely-cli.md#finance-register-and-supporting-documents) describes commands, filters, and replay keys. This ticket changes the terminal surface. Verification uses a locally packed CLI with synthetic workspaces and captures only sanitized outputs.
+
+## Local verification
+
+Use Node.js 22.19 or newer. Build the contracts and CLI, then create and unpack a private local tarball. Point `FINANCE_CLI_TEST_PACKED_BIN` to its `package/dist/index.mjs` with the CLI runtime dependencies installed. Set `FINANCE_DOCUMENTS_TEST_DATABASE_URL` to a disposable migrated local PostgreSQL database.
+
+```sh
+pnpm --filter @corely/contracts build
+pnpm --filter corely-cli build
+pnpm --filter corely-cli pack --pack-destination <local-directory>
+pnpm exec vitest run --workspace ./vitest.workspace.int.ts --maxWorkers 1 --minWorkers 1 finance-documents.int.test.ts
+```
+
+The fixture used native Nest owner services, the OS keyring, and two synthetic workspaces in Docker PostgreSQL. A local transport sent the packed CLI requests to the fixture and supplied synthetic bytes for signed storage requests. The storage boundary asserted that no Corely authorization or cookie header arrived.
+
+```text
+Packed CLI: primary register, secondary isolation, overdue bill, owner history, Inbox and original PDF verified.
+Packed CLI: upload confirmation, exact replay, foreign workspace denial, supporting PDF and accounting ZIP verified.
+Test Files  1 passed (1)
+Tests  14 passed (14)
+```
