@@ -789,6 +789,8 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const admin = h.as(h.users.agentA);
     const reviewer = h.as(h.users.customerOperator);
     const observer = h.as(h.users.agentB);
+    const knowledgeManager = h.as(h.users.employee);
+    h.grants.set(knowledgeManager.userId, []);
     h.grants.set(observer.userId, [CustomerSupportPermissions.manage]);
     const customerSettings = {
       enabled: true,
@@ -833,14 +835,15 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       h.outbox,
       h.clock
     );
+    const procedureRepo = new ExtProcedureRepository(prisma, kv);
     const knowledge = new ProceduresUseCase(
-      new ExtProcedureRepository(prisma, kv),
+      procedureRepo,
       {} as ProcedureDocuments,
       {
         execute: async ({ userId }) => ({
           permissions: {
             allowed:
-              userId === reviewer.userId
+              userId === reviewer.userId || userId === knowledgeManager.userId
                 ? ["knowledge.read", "knowledge.manage"]
                 : ["knowledge.read"],
             denied: [],
@@ -864,6 +867,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       h.uow,
       h.audit
     );
+    service.onModuleInit();
     expect(await service.list(reviewer)).toEqual({
       enabled: false,
       limited: false,
@@ -995,26 +999,67 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         reviewer
       )
     ).rejects.toMatchObject({ status: 400 });
-    const unsafe = await knowledge.command(
-      "edit",
-      draft.id,
-      {
-        ...draft.draft,
-        revision: draft.revision,
-        content: { kind: "page", text: `予約は${customer.name}にご確認ください。` },
-      },
-      randomUUID(),
-      reviewer
+    const unsafeFields = {
+      title: `Booking help for ${customer.name}`,
+      reviewDate: draft.draft!.reviewDate,
+      content: { kind: "page" as const, text: `予約は${customer.name}にご確認ください。` },
+    };
+    for (const fields of [
+      { ...unsafeFields, title: "Booking help" },
+      { ...unsafeFields, content: { kind: "page", text: "Check the schedule." } },
+    ]) {
+      await expect(
+        knowledge.command(
+          "edit",
+          draft.id,
+          { ...fields, revision: draft.revision },
+          randomUUID(),
+          reviewer
+        )
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    expect(await knowledge.detail(draft.id, reviewer)).toEqual(draft);
+
+    // Older builds stored names in ordinary draft fields. Preserve them for authorized cleanup.
+    await procedureRepo.transaction(reviewer, async (tx) => {
+      const current = await procedureRepo.get(reviewer, draft.id, tx);
+      if (!current) throw new Error("Missing knowledge fixture");
+      await procedureRepo.save(reviewer, { ...current, draft: unsafeFields }, tx);
+    });
+    expect((await knowledge.list(knowledgeManager)).items).not.toContainEqual(
+      expect.objectContaining({ id: draft.id })
     );
+    await expect(knowledge.detail(draft.id, knowledgeManager)).rejects.toMatchObject({
+      status: 404,
+    });
     await expect(
-      service.publishKnowledge(draft.id, unsafe.revision, randomUUID(), reviewer)
+      knowledge.command(
+        "archive",
+        draft.id,
+        { revision: draft.revision },
+        randomUUID(),
+        knowledgeManager
+      )
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      knowledge.command(
+        "edit",
+        draft.id,
+        { ...draft.draft, revision: draft.revision },
+        randomUUID(),
+        knowledgeManager
+      )
+    ).rejects.toMatchObject({ status: 403 });
+    expect((await knowledge.detail(draft.id, reviewer)).draft).toEqual(unsafeFields);
+    await expect(
+      service.publishKnowledge(draft.id, draft.revision, randomUUID(), reviewer)
     ).rejects.toMatchObject({ status: 400 });
     const revised = await knowledge.command(
       "edit",
       draft.id,
       {
         ...draft.draft,
-        revision: unsafe.revision,
+        revision: draft.revision,
         content: { kind: "page", text: "The schedule update applies from 2026-04-15." },
       },
       randomUUID(),
@@ -1028,6 +1073,10 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       reviewer
     );
     expect(publication.published).toBeTruthy();
+    expect(await knowledge.detail(draft.id, knowledgeManager)).toMatchObject({
+      draft: null,
+      published: publication.published,
+    });
     expect(await knowledge.detailPublished(draft.id, observer)).not.toHaveProperty(
       "requiresSupportApproval"
     );

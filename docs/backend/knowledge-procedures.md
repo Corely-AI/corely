@@ -72,6 +72,10 @@ customers' message text, names, email addresses, private evidence or case refere
 article. The same approved source opens the same draft. Knowledge stores its provenance separately
 from both the article and its readers.
 
+Only current designated support reviewers with Knowledge management permission can view or edit
+an unpublished support draft. Draft edits reject known private contact details and ticket references.
+A published version remains visible to workspace Knowledge readers while any new draft stays private.
+
 Review the draft and explicitly confirm publication for Knowledge readers in the current workspace.
 Publication rechecks the approved reply and conversation as well as both apps' permissions. If a
 new customer message, source withdrawal, changed approval or access loss invalidates the source,
