@@ -13,14 +13,49 @@ snapshots independently of record order. It reports changed record labels and
 rejects incomplete snapshots. DNS results cover the captured records. Separate
 provider routing and delivery observations are required for acceptance.
 
-## Verification
+## Local verification
 
-| Check                                                               | Result and limits                                                                                                    |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `node --test scripts/support-email/check-support-mail-dns.test.mjs` | Synthetic coverage for DNS record selection and normalization, drift and incomplete snapshots, and resolver failures |
-| Live root DNS snapshots, ordinary Zoho and pilot delivery           | Pending authorized target, controlled addresses, owner evidence and pilot release                                    |
-| Pilot mail, reviewer, agent and rollback acceptance                 | Pending the integrated prerequisites, release authorization and pilot sign-off                                       |
+The [local preflight](../devops/support-email-pilot.md#local-preflight) was exercised
+against disposable PostgreSQL 16. The verification checkout joined #991
+`b8ae7e117` (including #990 `f5f8eb3d2`), #994 `c04460887`, #993 `505a8a64d`
+and #995 `27b702a9`. The local join preserved transaction-scoped review reads
+and bounded email text normalization with the declared content language. Repeat
+the preflight on the final integrated release candidate.
 
-This preparation changes no interface. The live pilot still requires synthetic
-desktop and phone review evidence for approval, stale draft handling and recovery.
-Keep the issue open until the release owner records operational acceptance.
+| Check                                              | Observation                                                                                                                                                                                                                                                                                                  |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| DNS helper                                         | Three fixture tests passed for record sets, drift, incomplete snapshots and resolver failures.                                                                                                                                                                                                               |
+| PostgreSQL migration and routing                   | All 42 migrations applied to fresh disposable databases. Two receiving-address tests passed for signed setup, workspace routing and rotation.                                                                                                                                                                |
+| Helpdesk and review                                | Seventeen PostgreSQL cases passed. Duplicate receipt, attachment retry, quarantine, stale draft, reviewer revocation, provider acknowledgment loss, and follow-up to the approved outbound reference are covered. An actual proposal notice led to an edited approval and a single fake-provider submission. |
+| Scheduled CLI                                      | Three PostgreSQL cases passed through the scheduled grant transport, using a local test keyring. They cover redaction, ineligible scope, stale and repeated requests, and revoked or expired grants.                                                                                                         |
+| Reply adapter, normalization, timing and redaction | Fifteen tests passed with a fake provider or synthetic data, including acknowledgment loss, signed callback reconciliation, bounce and daylight-saving transitions.                                                                                                                                          |
+| External investigation                             | The [runner drill](../backend/scheduled-support-investigation.md#offline-synthetic-drill) passed with an isolated Docker investigator and a synthetic CLI fixture for the same contract. It covers language, checked source references, revoked access, and replay after a lost response.                    |
+
+The runner drill uses its fixture for the CLI response boundary. The Helpdesk
+and scoped CLI suites test the Corely implementations independently. The final
+release still requires a controlled journey through the selected provider,
+pilot routing, operator review and the authorized source checkout.
+
+## Browser evidence
+
+These are synthetic reviewer screenshots from the prerequisite validation.
+
+- [Stalled intake retry, phone](989-assets/phone-stalled-email.jpg) and [quarantine review, phone](989-assets/phone-email-release.jpg). The intake flow uses a signed synthetic webhook and the local worker with fixture provider responses.
+- [Saved edit and private evidence, desktop](991-versioned-support-proposals-assets/desktop-proposal.jpg) and [stale draft recovery, phone](991-versioned-support-proposals-assets/phone-stale-recovery.jpg). The reviewer browser flow used the real local API after seeding the receipt and proposal.
+- [Exact confirmation, phone](991-versioned-support-proposals-assets/phone-confirmation.jpg) and [uncertain delivery recovery, phone](990-assets/reply-recovery-phone.png). The recovery screenshot uses a route fixture in the browser. The acknowledgment-loss and retry assertions use persisted state with a fake provider.
+- [Reviewer schedule, desktop](994-assets/review-notification-settings-desktop.png) and [denied access after reviewer removal, phone](994-assets/review-notification-revoked-phone.png). Chromium passed again during this preflight on #994's verified local stack with its actual API and outbox worker.
+
+Use the [Helpdesk Playwright config](../../apps/e2e/playwright.helpdesk.config.ts)
+and the local stack prerequisites in the ticket records for
+[#989](989-inbound-support-mail.md), [#990](990-confirmed-support-replies.md),
+[#991](991-versioned-support-proposals.md) and [#994](994-support-review-notifications.md). Use only their guarded loopback
+fixtures and record the actual UI and provider test boundary.
+
+## Operational acceptance
+
+The approved CC case requires controlled observations of each recipient and a
+loop check, plus a local empty-CC test. Record previous workspace defaults
+before changing them and verify that they were restored after the drill.
+The release owner records authenticated root DNS and Zoho baselines, pilot
+mail and scheduler results, controlled external delivery, rollback and sign-off
+privately. Keep #996 open until the owner records that operational acceptance.
