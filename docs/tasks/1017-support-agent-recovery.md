@@ -8,4 +8,4 @@
 
 ## Verification
 
-The offline Docker runner drill exercises an older checkpoint, a definitive rejection followed by later work, and recovery after an ambiguous response. Disposable PostgreSQL tests exercise the scheduled CLI projection and a digest due while the tenant app is disabled. The architecture check passed. The changes affect the CLI and worker. There is no interface change.
+The offline Docker runner drill exercises an older checkpoint, a definitive rejection followed by later work, and recovery after an ambiguous response. All 27 disposable PostgreSQL tests passed. They exercise the scheduled CLI projection and a digest due while the tenant app is disabled. Six focused unit tests and the architecture check also passed. The changes affect the CLI and worker. There is no interface change.
