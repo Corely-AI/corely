@@ -143,7 +143,7 @@ export function CustomerSupportEmailReplies({
       (to === addressing?.to && (reason === "BOUNCED" || reason === "COMPLAINED"))
   );
   const fresh = version === actualVersion;
-  const canSend = fresh && addressing && !paused && !blocked && !proposalQuery.isPending;
+  const canSend = fresh && addressing && !paused && !blocked;
   const displayedStatus = replies.some((reply) => reply.status === "SENT") ? t.nextAction : null;
 
   function openConfirmation(replyBody: string, revision?: number) {

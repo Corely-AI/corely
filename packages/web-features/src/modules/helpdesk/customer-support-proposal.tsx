@@ -75,7 +75,7 @@ export function CustomerSupportProposal({
   const savedBody = proposal.editedBody ?? proposal.originalBody;
   const body = draft?.body ?? savedBody ?? "";
   const current = version === ticketVersion;
-  const needsRebase = draft !== undefined && draft.revision !== revision;
+  const hasNewerEdit = draft !== undefined && draft.revision !== revision;
   const editable = current && !stale && state === "AWAITING_REVIEW";
   const reviewable = current && (stale || state !== "APPROVED");
   const base = { ticketVersion, reviewRevision: revision };
@@ -152,24 +152,49 @@ export function CustomerSupportProposal({
           <Textarea
             id="support-proposal-body"
             value={body}
-            readOnly={!editable}
+            readOnly={!editable || update.isPending}
             maxLength={20_000}
-            onChange={(event) => setDraft({ body: event.currentTarget.value, revision })}
+            onChange={(event) => {
+              const body = event.currentTarget.value;
+              setDraft((previous) => ({ body, revision: previous?.revision ?? revision }));
+            }}
           />
-          {needsRebase && editable && <p role="status">{t.newerEdit}</p>}
+          {hasNewerEdit && editable && (
+            <div className="grid min-w-0 gap-2 rounded-md border p-3">
+              <p role="status">{t.newerEdit}</p>
+              <Label htmlFor="support-proposal-current-body">{t.latestDraft}</Label>
+              <Textarea id="support-proposal-current-body" value={savedBody} readOnly />
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" onClick={() => setDraft(undefined)}>
+                  {t.loadLatest}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDraft({ body, revision })}
+                >
+                  {t.reapply}
+                </Button>
+              </div>
+            </div>
+          )}
           {editable && (
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
-                disabled={!body.trim() || body === savedBody || needsRebase || update.isPending}
-                onClick={() => submit({ ...base, action: "edit", body })}
+                disabled={!body.trim() || body === savedBody || hasNewerEdit || update.isPending}
+                onClick={() => {
+                  if (draft && draft.revision === revision) {
+                    submit({ ...base, reviewRevision: draft.revision, action: "edit", body });
+                  }
+                }}
               >
                 {t.save}
               </Button>
               <Button
                 type="button"
-                disabled={!canSend || body !== savedBody || needsRebase || update.isPending}
+                disabled={!canSend || body !== savedBody || hasNewerEdit || update.isPending}
                 onClick={() => onConfirm(body, revision)}
               >
                 {t.approve}

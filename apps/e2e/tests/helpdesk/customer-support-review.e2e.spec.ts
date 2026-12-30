@@ -4,6 +4,7 @@ import {
   CustomerSupportDetailSchema,
   CustomerSupportPermissions,
   CustomerSupportReviewRevisionSchema,
+  CustomerSupportReviewViewSchema,
 } from "@corely/contracts";
 import { expect, test } from "@playwright/test";
 import { getPrisma } from "../directory/helpers/db";
@@ -40,6 +41,7 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   if (!seeded) throw new Error("Missing synthetic reviewer workspace");
   const fixture = await helpdeskFixture(request, seeded);
   const reviewer = await fixture.addEmployee("Synthetic Reviewer");
+  const otherReviewer = await fixture.addEmployee("Synthetic Second Reviewer");
   const prisma = getPrisma();
   const { tenantId, roleId } = await prisma.membership.findFirstOrThrow({
     where: { userId: reviewer.userId, tenantId: seeded.tenant.id },
@@ -58,7 +60,7 @@ test("review, recover a stale draft, return for investigation and confirm the ex
       (
         await fixture.call(fixture.agent.auth, "PUT", `${queue}/settings`, {
           enabled: true,
-          reviewerUserIds: [reviewer.userId],
+          reviewerUserIds: [reviewer.userId, otherReviewer.userId],
           responseTargetHours: 8,
           replyProposalsEnabled,
         })
@@ -248,9 +250,41 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   await dialog.getByRole("button", { name: "Back to editing" }).click();
   await cc.fill(reviewerCc);
   await cc.press("Enter");
+  await draft.fill("My unsaved booking instructions.");
+  const reviewPath = `${queue}/tickets/${booking.id}/review`;
+  const reviewed = CustomerSupportReviewViewSchema.parse(
+    (await fixture.call(otherReviewer.auth, "GET", reviewPath)).body
+  );
+  if (!reviewed.review) throw new Error("Missing synthetic proposal for the concurrent edit");
+  const otherBody = "The second reviewer saved updated booking instructions.";
+  expect(
+    (
+      await fixture.call(otherReviewer.auth, "POST", reviewPath, {
+        action: "edit",
+        reviewRevision: reviewed.review.revision,
+        ticketVersion: reviewed.ticketVersion,
+        body: otherBody,
+      })
+    ).status
+  ).toBeLessThan(300);
+  await emailReplies.getByRole("button", { name: "Refresh delivery" }).click();
+  await expect(proposal.getByLabel("Latest saved draft")).toHaveValue(otherBody);
+  await expect(draft).toHaveValue("My unsaved booking instructions.");
   await draft.fill(edited);
-  await expect(proposal.getByRole("button", { name: "Review proposal and send" })).toBeDisabled();
-  await proposal.getByRole("button", { name: "Save draft" }).click();
+  const saveDraft = proposal.getByRole("button", { name: "Save draft" });
+  await expect(saveDraft).toBeDisabled();
+  await expect(sendProposal).toBeDisabled();
+  await proposal.getByLabel("Latest saved draft").scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: testInfo.outputPath("desktop-concurrent-edit.jpg"),
+    type: "jpeg",
+    quality: 82,
+    animations: "disabled",
+  });
+  await proposal.getByRole("button", { name: "Keep my draft" }).click();
+  await expect(saveDraft).toBeEnabled();
+  await expect(sendProposal).toBeDisabled();
+  await saveDraft.click();
   await expect(proposal.getByText("Review updated.")).toBeVisible();
   await proposal.getByText("Private investigation", { exact: true }).click();
   await expect(proposal.getByText(evidence)).toBeVisible();
@@ -320,8 +354,30 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   await proposal.getByRole("button", { name: "Take over manually" }).click();
   await expect(proposal.getByText("Manual handling")).toBeVisible();
   await settings(false);
-  await page.reload();
-  const manual = page.getByRole("region", { name: "Email replies" }).getByLabel("Reply text");
-  await manual.fill("Could you tell us which role you use to access the booking?");
-  await expect(page.getByRole("button", { name: "Review reply", exact: true })).toBeEnabled();
+  let releaseReview: () => void = () => {};
+  const heldReview = new Promise<void>((resolve) => {
+    releaseReview = resolve;
+  });
+  let reviewRequested = false;
+  await page.route(`**${queue}/tickets/${investigation.id}/review`, async (route) => {
+    reviewRequested = true;
+    await heldReview;
+    await route.continue();
+  });
+  try {
+    await page.reload();
+    await expect.poll(() => reviewRequested).toBe(true);
+    const manual = page.getByRole("region", { name: "Email replies" }).getByLabel("Reply text");
+    const manualBody = "Could you tell us which role you use to access the booking?";
+    await manual.fill(manualBody);
+    await page.getByRole("button", { name: "Review reply", exact: true }).click();
+    await expect(dialog.getByText(manualBody, { exact: true })).toBeVisible();
+    await expect(dialog.getByText(customer, { exact: true })).toBeVisible();
+    await expect(dialog.getByText(defaultCc, { exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: "Confirm and send" }).click();
+    await expect(page.getByText("Pending", { exact: true })).toBeVisible();
+  } finally {
+    releaseReview();
+    await page.unrouteAll({ behavior: "wait" });
+  }
 });
