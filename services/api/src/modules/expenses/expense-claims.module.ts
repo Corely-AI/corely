@@ -45,7 +45,6 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     ApprovalPoliciesModule,
     PlatformCustomAttributesModule,
   ],
-  exports: [ExpenseClaimRepository],
   controllers: [
     ExpenseClaimBookkeepingController,
     ExpenseClaimSuggestionsController,
@@ -68,6 +67,6 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     { provide: ReceiptReaderPort, useClass: AiSdkReceiptReader },
     { provide: ExpenseClaimRepository, useClass: ExtExpenseClaimRepository },
   ],
-  exports: [CLAIM_FINANCE_INBOX_READER],
+  exports: [ExpenseClaimRepository, CLAIM_FINANCE_INBOX_READER],
 })
 export class ExpenseClaimsModule {}
