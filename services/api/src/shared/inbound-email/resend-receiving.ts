@@ -7,6 +7,7 @@ const verifier = new Resend("inbound-webhook-verifier");
 const schema = z.object({
   email_id: z.string().min(1),
   to: z.array(z.string()),
+  subject: z.string().nullish().catch(undefined),
   attachments: z.array(
     z.object({
       id: z.string().min(1),
@@ -42,10 +43,11 @@ export const verifyResendReceivingEvent = (req: RawBodyRequest<Request>, secret:
   if (!parsed.success) {
     throw new BadRequestException("Invalid inbound email delivery");
   }
-  const { email_id, to, attachments } = parsed.data;
+  const { email_id, to, subject, attachments } = parsed.data;
   return {
     id: email_id,
     to,
+    subject: subject ?? undefined,
     attachments: attachments.map(({ id, content_type, ...rest }) => ({
       id,
       content_type,
