@@ -92,6 +92,7 @@ import { CustomerSupportResponseDueHandler } from "../issues/customer-support-re
 import {
   CustomerSupportEmailReceivedHandler,
   SupportEmailIntakeHandler,
+  SupportEmailReplyHandler,
 } from "../issues/support-email-intake.handler";
 import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
 import { SupportAttachmentCleanupHandler } from "../issues/support-attachment-cleanup.handler";
@@ -217,6 +218,7 @@ import {
     SupportResponseDueHandler,
     CustomerSupportResponseDueHandler,
     SupportEmailIntakeHandler,
+    SupportEmailReplyHandler,
     CustomerSupportEmailReceivedHandler,
     SupportAttachmentCleanupHandler,
     {
@@ -328,6 +330,7 @@ import {
         supportResponseDue: SupportResponseDueHandler,
         customerSupportResponseDue: CustomerSupportResponseDueHandler,
         supportEmailIntake: SupportEmailIntakeHandler,
+        supportEmailReply: SupportEmailReplyHandler,
         customerSupportEmailReceived: CustomerSupportEmailReceivedHandler,
         supportAttachmentCleanup: SupportAttachmentCleanupHandler,
         crmMailBatches: MailBatchService,
@@ -414,6 +417,7 @@ import {
           supportResponseDue,
           customerSupportResponseDue,
           supportEmailIntake,
+          supportEmailReply,
           customerSupportEmailReceived,
           supportAttachmentCleanup,
           new CrmMailBatchDispatchHandler(crmMailBatches),
@@ -472,6 +476,7 @@ import {
         SupportResponseDueHandler,
         CustomerSupportResponseDueHandler,
         SupportEmailIntakeHandler,
+        SupportEmailReplyHandler,
         CustomerSupportEmailReceivedHandler,
         SupportAttachmentCleanupHandler,
         MailBatchService,

@@ -410,6 +410,7 @@ import {
     },
   ],
   exports: [
+    SUPPORT_TICKET_REPOSITORY,
     CreateIssueUseCase,
     DeliverClientUpdateUseCase,
     CustomerSupportAccessService,

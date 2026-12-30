@@ -21,6 +21,7 @@ import {
 } from "./customer-support-copy";
 import type { CustomerSupportViewProps } from "./customer-support-page";
 import { customerEmailCopy } from "./customer-support-email-copy";
+import { CustomerSupportEmailReplies } from "./customer-support-email-replies";
 import {
   fill,
   formatInstant,
@@ -233,6 +234,16 @@ export function CustomerSupportDetailView({
                   </li>
                 ))}
               </ul>
+            )}
+            {ticket.channel === "EMAIL" && email.isSuccess && (
+              <CustomerSupportEmailReplies
+                key={`${scope}:${id}`}
+                client={client}
+                scope={scope}
+                id={id}
+                locale={locale}
+                version={ticket.version}
+              />
             )}
           </section>
           <section

@@ -28,6 +28,7 @@ import {
   Textarea,
   useToast,
 } from "@corely/ui";
+import { SupportEmailCcField } from "@corely/web-features";
 import { apiClient } from "@/lib/api-client";
 import messages from "./support-email-settings-copy.json";
 
@@ -42,8 +43,12 @@ export function SupportEmailSettingsCard({ workspaceId }: { workspaceId: string 
   const queryClient = useQueryClient();
   const queryKey = ["support-email-settings", workspaceId];
   const [rotateRevision, setRotateRevision] = useState<number>();
+  const [ccDraft, setCcDraft] = useState<{ addresses: string[]; revision: number }>();
+  const [ccPending, setCcPending] = useState(false);
   const settings = useQuery({
     queryKey,
+    meta: { persist: false },
+    gcTime: 0,
     queryFn: async ({ signal }) =>
       SupportEmailSettingsSchema.parse(
         await apiClient.request(endpoint, { method: "GET" }, { workspaceId, signal })
@@ -59,12 +64,18 @@ export function SupportEmailSettingsCard({ workspaceId }: { workspaceId: string 
           { workspaceId }
         )
       ),
-    onSuccess: (result) => {
+    onSuccess: (result, input) => {
+      if (input.action === "set-default-cc") {
+        setCcDraft(undefined);
+      }
       queryClient.setQueryData<SupportEmailSettings>(queryKey, (current) =>
         current && current.revision > result.revision ? current : result
       );
     },
-    onError: () => {
+    onError: (error, input) => {
+      if (input.action === "set-default-cc" && normalizeError(error).status === 409) {
+        setCcDraft(undefined);
+      }
       void settings.refetch();
     },
   });
@@ -119,7 +130,7 @@ export function SupportEmailSettingsCard({ workspaceId }: { workspaceId: string 
                   ? t.unavailable
                   : data.enabled
                     ? t.active
-                    : data.revision
+                    : (data.hasAddress ?? Boolean(data.revision))
                       ? t.paused
                       : t.disabled}
               </p>
@@ -142,7 +153,11 @@ export function SupportEmailSettingsCard({ workspaceId }: { workspaceId: string 
                 role="alert"
                 className="border-l-2 border-destructive pl-3 text-sm text-foreground"
               >
-                {updateStatus === 409 ? t.stale : t.updateFailed}
+                {updateStatus === 409
+                  ? t.stale
+                  : updateStatus === 400 && update.variables?.action === "set-default-cc"
+                    ? t.invalidCc
+                    : t.updateFailed}
               </p>
             )}
             {data.enabled && data.address && (
@@ -254,6 +269,38 @@ export function SupportEmailSettingsCard({ workspaceId }: { workspaceId: string 
                 )}
               </>
             )}
+            <div className="grid gap-3 border-t pt-4">
+              <SupportEmailCcField
+                label={t.defaultCc}
+                help={t.defaultCcHelp}
+                addLabel={t.addCc}
+                removeLabel={t.removeCc}
+                clearLabel={t.clearCc}
+                invalidLabel={t.invalidCc}
+                value={ccDraft?.addresses ?? data.defaultCc ?? []}
+                onChange={(addresses) =>
+                  setCcDraft({ addresses, revision: ccDraft?.revision ?? data.revision })
+                }
+                onPendingChange={setCcPending}
+                disabled={update.isPending}
+              />
+              <Button
+                type="button"
+                className="w-fit"
+                variant="outline"
+                disabled={update.isPending || ccPending || !ccDraft}
+                onClick={() =>
+                  ccDraft &&
+                  update.mutate({
+                    action: "set-default-cc",
+                    defaultCc: ccDraft.addresses,
+                    expectedRevision: ccDraft.revision,
+                  })
+                }
+              >
+                {t.saveDefaultCc}
+              </Button>
+            </div>
             <p className="text-sm" role="status">
               {data.lastSuccessfulTestAt ? (
                 <>

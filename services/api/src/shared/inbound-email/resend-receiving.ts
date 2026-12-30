@@ -19,16 +19,15 @@ const schema = z.object({
   ),
 });
 
-export const verifyResendReceivingEvent = (req: RawBodyRequest<Request>, secret: string) => {
+export const verifyResendWebhookEvent = (req: RawBodyRequest<Request>, secret: string) => {
   const id = req.header("svix-id");
   const timestamp = req.header("svix-timestamp");
   const signature = req.header("svix-signature");
   if (!req.rawBody || !id || !timestamp || !signature) {
     throw new UnauthorizedException("Missing inbound email signature");
   }
-  let event;
   try {
-    event = verifier.webhooks.verify({
+    return verifier.webhooks.verify({
       payload: req.rawBody.toString("utf8"),
       webhookSecret: secret,
       headers: { id, timestamp, signature },
@@ -36,10 +35,16 @@ export const verifyResendReceivingEvent = (req: RawBodyRequest<Request>, secret:
   } catch {
     throw new UnauthorizedException("Invalid inbound email signature");
   }
-  if (event.type !== "email.received") {
+};
+
+export const verifyResendReceivingEvent = (req: RawBodyRequest<Request>, secret: string) => {
+  const event = z
+    .object({ type: z.string(), data: z.unknown() })
+    .safeParse(verifyResendWebhookEvent(req, secret));
+  if (!event.success || event.data.type !== "email.received") {
     return null;
   }
-  const parsed = schema.safeParse(event.data);
+  const parsed = schema.safeParse(event.data.data);
   if (!parsed.success) {
     throw new BadRequestException("Invalid inbound email delivery");
   }

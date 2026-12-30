@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EnvService, envSchema } from "@corely/config";
 import {
   PrismaAuditAdapter,
@@ -13,6 +13,7 @@ import {
   CustomerSupportPermissions,
   CustomerSupportResponseDueEvent,
   SupportEmailIntakeRequestedEvent,
+  SUPPORT_EMAIL_REPLY_REQUESTED,
   SupportAttachmentCleanupEvent,
   SupportResponseDueEvent,
 } from "@corely/contracts";
@@ -40,6 +41,9 @@ import type { SupportEmailPayload } from "../application/support-email/support-e
 import { SupportEmailWebhookController } from "../http/support-email-webhook.controller";
 import { PrismaSupportEmailInbox } from "../infrastructure/support-email/prisma-support-email-inbox";
 import { PrismaSupportEmailStore } from "../infrastructure/support-email/prisma-support-email-store";
+import { PrismaSupportEmailReplyStore } from "../infrastructure/support-email/prisma-support-email-reply-store";
+import { SupportEmailReplies } from "../application/support-email/support-email-replies";
+import type { SupportEmailReplyProvider } from "../application/support-email/support-email-reply.port";
 
 const databaseUrl = process.env.HELPDESK_TEST_DATABASE_URL;
 const OWN = ["helpdesk.own.read", "helpdesk.own.submit"];
@@ -629,6 +633,102 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         where: { tenantId: h.tenantId, eventType: SupportEmailIntakeRequestedEvent },
       })
     ).toBe(2);
+  });
+
+  it("serializes approvals on PostgreSQL and routes a customer reply to the delivered outbound reference", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const reviewer = h.as(h.users.customerOperator);
+    const scope = { tenantId: h.tenantId, workspaceId: h.workspaceId };
+    await h.customers.updateSettings(
+      { enabled: true, reviewerUserIds: [reviewer.userId], responseTargetHours: 8 },
+      admin
+    );
+    const fixture = await emailFixture(h, admin);
+    const id = randomUUID();
+    fixture.inbound.set(id, testEmail(`<${id}@example.invalid>`));
+    await fixture.deliver(id);
+    await fixture.process(id);
+    const inbound = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: id },
+    });
+    const ticketId = inbound.ticketId!;
+    const from = "support@example.invalid";
+    const provider = {
+      identity: { ...scope, from, replyTo: from },
+      dispatchEnabled: true,
+      sendEmail: vi.fn<SupportEmailReplyProvider["sendEmail"]>(async () => ({
+        provider: "resend",
+        providerMessageId: "synthetic-send",
+      })),
+      lookup: async () => null,
+    };
+    const store = new PrismaSupportEmailReplyStore(prisma);
+    const replies = new SupportEmailReplies(
+      store,
+      provider,
+      h.repo,
+      h.uow,
+      h.outbox,
+      h.audit,
+      h.clock,
+      h.customers,
+      fixture.inbox,
+      fixture.routing
+    );
+    const view = await replies.list(ticketId, reviewer);
+    const input = {
+      ...view.addressing,
+      version: view.version,
+      body: "Synthetic reply",
+      idempotencyKey: randomUUID(),
+    };
+    await expect(replies.approve(ticketId, input, h.as(h.users.employee))).rejects.toMatchObject({
+      status: 403,
+    });
+    const concurrent = await Promise.allSettled([
+      replies.approve(ticketId, input, reviewer),
+      replies.approve(ticketId, { ...input, idempotencyKey: randomUUID() }, reviewer),
+    ]);
+    expect(concurrent.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+    expect(concurrent).toContainEqual({
+      status: "rejected",
+      reason: expect.objectContaining({ status: 409 }),
+    });
+    const [reply] = await store.list({ ...scope, ticketId });
+    expect(await store.get({ ...scope, workspaceId: randomUUID(), ticketId }, reply.id)).toBeNull();
+    const event = await prisma.outboxEvent.findFirstOrThrow({
+      where: { tenantId: h.tenantId, eventType: SUPPORT_EMAIL_REPLY_REQUESTED },
+    });
+    const command: unknown = JSON.parse(event.payloadJson);
+    await Promise.all([
+      replies.dispatch(h.tenantId, command),
+      replies.dispatch(h.tenantId, command),
+    ]);
+    expect(provider.sendEmail).toHaveBeenCalledTimes(1);
+    const outgoingReference = `<${randomUUID()}@example.invalid>`;
+    await replies.recordProviderEvent(reply.id, {
+      providerId: "synthetic-send",
+      messageId: outgoingReference,
+      from,
+      to: [reply.to],
+      status: "delivered",
+    });
+    expect((await replies.list(ticketId, reviewer)).replies[0]).toMatchObject({
+      status: "SENT",
+      body: input.body,
+    });
+    const second = randomUUID();
+    fixture.inbound.set(second, {
+      ...testEmail(`<${second}@example.invalid>`),
+      references: [outgoingReference],
+      referenced: true,
+    });
+    await fixture.deliver(second);
+    await fixture.process(second);
+    expect(
+      await prisma.supportEmailReceipt.findUniqueOrThrow({ where: { providerEmailId: second } })
+    ).toMatchObject({ ticketId, status: "APPLIED" });
   });
 
   async function emailFixture(

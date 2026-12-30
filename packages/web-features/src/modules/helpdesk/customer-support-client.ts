@@ -7,6 +7,8 @@ import {
   SupportAttachmentDownloadSchema,
   SupportEmailConversationSchema,
   SupportEmailReviewListSchema,
+  SupportEmailRepliesSchema,
+  type ConfirmSupportEmailReply,
   type AddCustomerSupportNote,
   type CustomerSupportSettings,
   type LogCustomerSupportQuestion,
@@ -55,6 +57,18 @@ export function createCustomerSupportClient(api: Pick<ApiClient, "request">, wor
       ).url,
     emailConversation: async (id: string, signal?: AbortSignal) =>
       SupportEmailConversationSchema.parse(await read(`${ticket(id)}/email`, signal)),
+    emailReplies: async (id: string, signal?: AbortSignal) =>
+      SupportEmailRepliesSchema.parse(await read(`${ticket(id)}/email-replies?details=1`, signal)),
+    approveEmailReply: (id: string, body: ConfirmSupportEmailReply) =>
+      send("POST", `${ticket(id)}/email-replies`, body),
+    recoverEmailReply: (id: string, replyId: string) =>
+      send("POST", `${ticket(id)}/email-replies/${encodeURIComponent(replyId)}/recover`, {}),
+    acknowledgeEmailReplyUncertainty: (id: string, replyId: string) =>
+      send(
+        "POST",
+        ticket(id) + "/email-replies/" + encodeURIComponent(replyId) + "/acknowledge-uncertainty",
+        {}
+      ),
     emailIntake: async (page: number, signal?: AbortSignal) =>
       SupportEmailReviewListSchema.parse(await read(`email-intake?page=${page}`, signal)),
     reviewEmail: (id: string, body: SupportEmailReviewCommand) =>
@@ -74,4 +88,6 @@ export const customerSupportKeys = {
   emailIntake: (scope: string) => [...customerSupportKeys.scope(scope), "email-intake"] as const,
   emailConversation: (scope: string, id: string) =>
     [...customerSupportKeys.scope(scope), "email", id] as const,
+  emailReplies: (scope: string, id: string) =>
+    [...customerSupportKeys.scope(scope), "email-replies", id] as const,
 };

@@ -30,7 +30,14 @@
     "passed": "Last successful test",
     "untested": "No successful test for this address.",
     "copied": "Copied to clipboard",
-    "copyFailed": "Copy failed. Select the text to copy it manually."
+    "copyFailed": "Copy failed. Select the text to copy it manually.",
+    "defaultCc": "Default reply CC",
+    "defaultCcHelp": "Add up to 10 addresses. Reviewers can change or clear them for each reply.",
+    "addCc": "Add CC",
+    "removeCc": "Remove",
+    "clearCc": "Clear CC",
+    "invalidCc": "Use valid, unique email addresses. You can add up to 10.",
+    "saveDefaultCc": "Save default CC"
   },
   "de": {
     "title": "E-Mail für den Kundensupport",
@@ -63,7 +70,14 @@
     "passed": "Letzter erfolgreicher Test",
     "untested": "Für diese Adresse gibt es noch keinen erfolgreichen Test.",
     "copied": "In die Zwischenablage kopiert",
-    "copyFailed": "Kopieren fehlgeschlagen. Markieren Sie den Text, um ihn manuell zu kopieren."
+    "copyFailed": "Kopieren fehlgeschlagen. Markieren Sie den Text, um ihn manuell zu kopieren.",
+    "defaultCc": "Standard-CC für Antworten",
+    "defaultCcHelp": "Fügen Sie bis zu 10 Adressen hinzu. Prüfende können sie für jede Antwort ändern oder entfernen.",
+    "addCc": "CC hinzufügen",
+    "removeCc": "Entfernen",
+    "clearCc": "CC leeren",
+    "invalidCc": "Geben Sie bis zu 10 gültige, eindeutige E-Mail-Adressen ein.",
+    "saveDefaultCc": "Standard-CC speichern"
   },
   "vi": {
     "title": "Email hỗ trợ khách hàng",
@@ -96,6 +110,13 @@
     "passed": "Lần kiểm tra thành công gần nhất",
     "untested": "Địa chỉ này chưa có lượt kiểm tra thành công.",
     "copied": "Đã sao chép vào bộ nhớ tạm",
-    "copyFailed": "Không sao chép được. Hãy chọn văn bản để sao chép thủ công."
+    "copyFailed": "Không sao chép được. Hãy chọn văn bản để sao chép thủ công.",
+    "defaultCc": "CC mặc định cho thư trả lời",
+    "defaultCcHelp": "Thêm tối đa 10 địa chỉ. Người duyệt có thể thay đổi hoặc xóa chúng cho từng thư trả lời.",
+    "addCc": "Thêm CC",
+    "removeCc": "Xóa",
+    "clearCc": "Xóa tất cả CC",
+    "invalidCc": "Nhập tối đa 10 địa chỉ email hợp lệ và không trùng lặp.",
+    "saveDefaultCc": "Lưu CC mặc định"
   }
 }
