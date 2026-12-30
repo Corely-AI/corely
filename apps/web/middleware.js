@@ -36,6 +36,7 @@ const cliFinanceRouting = new RegExp(
   "^/finance-inbox/documents/cli/(?:VENDOR_BILL|RECEIPT_DRAFT)/[A-Za-z0-9_-]{1,160}/(routing|submit)$"
 );
 
+/** @param {string} path @param {string} method */
 function includeCliFinanceRoute(path, method) {
   const isBatchRequest =
     (method === "GET" && (path === cliFinanceRoot || cliFinanceDetail.test(path))) ||
