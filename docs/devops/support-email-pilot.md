@@ -77,7 +77,9 @@ DATABASE_URL="$HELPDESK_TEST_DATABASE_URL" pnpm prisma:migrate
 DATABASE_URL="$SSO_TEST_DATABASE_URL" pnpm prisma:migrate
 DATABASE_URL="$SUPPORT_EMAIL_TEST_DATABASE_URL" pnpm prisma:migrate
 node --test scripts/support-email/check-support-mail-dns.test.mjs
-pnpm exec vitest run --workspace vitest.workspace.int.ts support-tickets.int.test.ts cli-scheduled-support.int.test.ts support-email-routing.int.test.ts
+pnpm exec vitest run --workspace vitest.workspace.int.ts \
+  --maxWorkers=1 --minWorkers=1 --testTimeout=20000 \
+  support-tickets.int.test.ts cli-scheduled-support.int.test.ts support-email-routing.int.test.ts
 pnpm exec vitest run --workspace vitest.workspace.ts support-email-replies support-email-normalization customer-support-notice-schedule support-agent-redaction
 node --test scripts/scheduled-support/runner.test.mjs
 ```
