@@ -436,7 +436,12 @@ export class FinanceDocumentsCatalog {
       const receiptActor = await this.receiptActor(actor);
       const result = await this.receipts.list(receiptActor, query.cursor, query.pageSize);
       return {
-        items: result.items.map(itemForReceipt).filter((item) => matches(item, query)),
+        items: result.items
+          .filter(
+            (receipt) => !receipt.spendReviewRequested || receipt.claimantUserId === actor.userId
+          )
+          .map(itemForReceipt)
+          .filter((item) => matches(item, query)),
         nextCursor:
           result.nextCursor ?? (canReadDocuments ? FINANCE_MANUAL_EXPENSE_PREFIX + "1" : null),
       };

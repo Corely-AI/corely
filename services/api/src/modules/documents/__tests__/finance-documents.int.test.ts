@@ -264,6 +264,58 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
     ]);
   });
 
+  it("keeps receipts visible to their claimant while excluding redacted spend review rows", async () => {
+    const ownReceiptId = `claimant-receipt-${runId}`;
+    const reviewedReceiptId = `other-review-receipt-${runId}`;
+    const receipt = {
+      receivedAt: "2026-12-19T10:00:00.000Z",
+      submittedExpenseId: null,
+      spendReviewRequested: true,
+      merchant: null,
+      expenseDate: null,
+      amountCents: null,
+      currency: null,
+      category: null,
+    };
+    await prisma.extKv.createMany({
+      data: [
+        { id: ownReceiptId, claimantUserId: ownerId, filename: "my-receipt.pdf" },
+        {
+          id: reviewedReceiptId,
+          claimantUserId: `other-claimant-${runId}`,
+          filename: "private.pdf",
+        },
+      ].map((draft) => ({
+        tenantId,
+        moduleId: "expenses.receipt-email",
+        scope: `drafts:${primary}`,
+        key: draft.id,
+        value: { ...receipt, ...draft },
+      })),
+    });
+    try {
+      const owner = headers(ownerId, primary);
+      const reviewQueue = await api().get("/expense-receipts").set(owner).expect(200);
+      expect(reviewQueue.body.items).toContainEqual(
+        expect.objectContaining({ id: reviewedReceiptId, filename: "", spendReviewRequested: true })
+      );
+      const list = await api().get(base).set(owner).query({ source: "expense" }).expect(200);
+      expect(list.body.items).toContainEqual(expect.objectContaining({ id: ownReceiptId }));
+      expect(list.body.items).not.toContainEqual(
+        expect.objectContaining({ id: reviewedReceiptId })
+      );
+    } finally {
+      await prisma.extKv.deleteMany({
+        where: {
+          tenantId,
+          moduleId: "expenses.receipt-email",
+          scope: `drafts:${primary}`,
+          key: { in: [ownReceiptId, reviewedReceiptId] },
+        },
+      });
+    }
+  });
+
   it("keeps the existing storage backend for attachments outside the finance owners", async () => {
     const originals = module.get(PrivateEmailOriginalsAdapter);
     const owner = { tenantId, workspaceId: primary, id: "synthetic-task-attachment" };
