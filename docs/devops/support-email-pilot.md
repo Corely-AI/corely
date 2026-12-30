@@ -127,13 +127,23 @@ the upstream delivery, provider event, receipt, ticket and outbound records.
 | Reviewer or agent revocation               | The former reviewer loses queue and attachment access. Revoked agent runs fail. An authorized operator can still handle the ticket manually.                                                                                                           |
 
 Use controlled recipients for the approved To and CC fields and keep real
-customer sending gated on pilot sign-off. In the private record, capture the
-prior CC defaults, the final confirmed recipients and the receipt counts for
-each controlled address. Review the intended reply-thread and copy-rule paths
-before sending the controlled message, and verify afterward that no
-notification or routing loop created another ticket. Capture synthetic desktop and phone review
-evidence covering the approved text, stale draft handling and delivery recovery.
-Never post raw headers or private ticket or source content.
+customer sending gated on pilot sign-off. Save the prior workspace CC defaults.
+Use separate controlled mailboxes for the customer, the retained CC and the
+removed CC. Inspect the final confirmation, compare the body and receipt count
+across the customer and retained CC mailboxes, and check the removed mailbox
+and sender event record. Compare the ticket and receipt counts before sending,
+after sending and after the customer's controlled follow-up. Restore the prior
+defaults and verify them after reloading workspace settings.
+
+Assign an operator to compare the controlled upstream deliveries and spam or
+rejection events with webhook receipts, including quarantine. Record the
+expected receipt window beforehand. Notify the assigned operator if an expected
+copy is missing after that window and pause activation while reconciling the two
+paths. Record each upstream rejection or copy-rule limitation privately.
+
+Capture synthetic desktop and phone review evidence covering the approved text,
+stale draft handling and delivery recovery. Never post raw headers or private
+ticket or source content.
 
 ## Compare and roll back
 

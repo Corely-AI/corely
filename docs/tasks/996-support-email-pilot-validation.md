@@ -19,22 +19,31 @@ The [local preflight](../devops/support-email-pilot.md#local-preflight) was exer
 against disposable PostgreSQL 16. The verification checkout joined #991
 `b8ae7e117` (including #990 `f5f8eb3d2`), #994 `c04460887`, #993 `505a8a64d`
 and #995 `27b702a9`. The local join preserved transaction-scoped review reads
-and bounded email text normalization with the declared content language. Repeat
-the preflight on the final integrated release candidate.
+and bounded email text normalization with the declared content language. The
+backend preflight reran with #990's CC and recovery checkpoint `730b8754` and
+the new routing dependency supplied to the joined proposal test fixture.
+Repeat the preflight on the final integrated release candidate.
 
-| Check                                              | Observation                                                                                                                                                                                                                                                                                                        |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| DNS helper                                         | Three fixture tests passed for record sets, drift, incomplete snapshots and resolver failures.                                                                                                                                                                                                                     |
-| PostgreSQL migration and routing                   | All 42 migrations applied to fresh disposable databases. An upgrade from the 40-migration `d08e056ad` baseline applied only the two support migrations and preserved an existing synthetic Helpdesk ticket and internal note. Two receiving-address tests passed for signed setup, workspace routing and rotation. |
-| Helpdesk and review                                | Seventeen PostgreSQL cases passed. Duplicate receipt, attachment retry, quarantine, stale draft, reviewer revocation, provider acknowledgment loss, and follow-up to the approved outbound reference are covered. An actual proposal notice led to an edited approval and a single fake-provider submission.       |
-| Scheduled CLI                                      | Three PostgreSQL cases passed through the scheduled grant transport, using a local test keyring. They cover redaction, ineligible scope, stale and repeated requests, and revoked or expired grants.                                                                                                               |
-| Reply adapter, normalization, timing and redaction | Fifteen tests passed with a fake provider or synthetic data, including acknowledgment loss, signed callback reconciliation, bounce and daylight-saving transitions.                                                                                                                                                |
-| External investigation                             | The [runner drill](../backend/scheduled-support-investigation.md#offline-synthetic-drill) passed with an isolated Docker investigator and a synthetic CLI fixture for the same contract. It covers language, checked source references, revoked access, and replay after a lost response.                          |
+| Check                                              | Observation                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DNS helper                                         | Three fixture tests passed for record sets, drift, incomplete snapshots and resolver failures.                                                                                                                                                                                                                                                                |
+| PostgreSQL migration and routing                   | All 42 migrations applied to fresh disposable databases. An upgrade from the 40-migration `d08e056ad` baseline applied only the two support migrations and preserved an existing synthetic Helpdesk ticket and internal note. Three routing tests passed for signed setup, scope, rotation and saving or clearing exact CC defaults with revision protection. |
+| Helpdesk and review                                | Seventeen PostgreSQL cases passed. Duplicate receipt, attachment retry, quarantine, stale draft, reviewer revocation, provider acknowledgment loss, and follow-up to the approved outbound reference are covered. An actual proposal notice led to an edited approval and a single fake-provider submission.                                                  |
+| Scheduled CLI                                      | Three PostgreSQL cases passed through the scheduled grant transport, using a local test keyring. They cover redaction, ineligible scope, stale and repeated requests, and revoked or expired grants.                                                                                                                                                          |
+| Reply adapter, normalization, timing and redaction | Twenty tests passed with a fake provider or synthetic data, including acknowledgment loss, signed callback reconciliation, bounce and daylight-saving transitions. Nine of those cases cover the outbound path.                                                                                                                                               |
+| External investigation                             | The [runner drill](../backend/scheduled-support-investigation.md#offline-synthetic-drill) passed with an isolated Docker investigator and a synthetic CLI fixture for the same contract. It covers language, checked source references, revoked access, and replay after a lost response.                                                                     |
 
 The runner drill uses its fixture for the CLI response boundary. The Helpdesk
 and scoped CLI suites test the Corely implementations independently. The final
 release still requires a controlled journey through the selected provider,
 pilot routing, operator review and the authorized source checkout.
+
+In the outbound harness the retained CC list stayed fixed after a workspace
+default changed, and the request contained only approved recipients. Both
+explicitly empty and omitted CC sent only to the customer even when a workspace
+default existed. Copy-only delivery or bounce did not mark the customer reached
+or cause a second send. The harness verifies the application and provider
+request. Pilot acceptance checks actual mailbox delivery and routing loops.
 
 ## Browser evidence
 
