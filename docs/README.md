@@ -278,6 +278,7 @@ General developer guides and references.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
 - [Corely CLI](backend/corely-cli.md) — installation, sign-in, workspaces, CRM, receipt and supplier document intake, finance routing, the native finance register and documents, and interactive and scheduled support agent grants.
+- [Daily support investigation](backend/scheduled-support-investigation.md) — external runner setup, private recovery, and a synthetic pilot drill.
 - [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.
 - [Platform Menu API](./platform/menu.md)
