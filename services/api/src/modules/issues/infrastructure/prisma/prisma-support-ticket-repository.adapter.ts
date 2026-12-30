@@ -13,6 +13,7 @@ import type {
   SupportActivity,
   SupportReportRow,
   SupportQueueScope,
+  SupportScope,
   SupportTicketFilters,
   SupportTicketPatch,
   SupportTicketRepositoryPort,
@@ -196,6 +197,26 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
       this.prisma.issue.count({ where }),
     ]);
     return { items: rows.map(toTicket), total };
+  }
+
+  async scanOpenCustomerEmailIds(
+    scope: SupportScope,
+    cursor: string | undefined,
+    take: number,
+    tx: TransactionContext
+  ) {
+    const rows = await getPrismaClient(this.prisma, tx).issue.findMany({
+      where: {
+        ...scoped({ ...scope, kind: "CUSTOMER" }),
+        supportChannel: "EMAIL",
+        status: { in: [...OPEN_STATUSES] },
+        ...(cursor && { id: { gt: cursor } }),
+      },
+      select: { id: true },
+      orderBy: { id: "asc" },
+      take,
+    });
+    return rows.map(({ id }) => id);
   }
 
   async update(

@@ -12,6 +12,7 @@ export const supportEmailPayloadSchema = z.object({
   sentAt: z.string().datetime(),
   subject: z.string(),
   body: z.string(),
+  locale: z.string().optional(),
   senderVerified: z.boolean(),
   messageId: z.string().nullable(),
   references: z.array(z.string()),
@@ -86,6 +87,12 @@ export interface SupportEmailInboxStore {
     scope: SupportEmailScope,
     ticketId: string,
     tx?: TransactionContext
+  ): Promise<SupportEmailReceipt[]>;
+  latestApplied(
+    scope: SupportEmailScope,
+    ticketId: string,
+    take: number,
+    tx: TransactionContext
   ): Promise<SupportEmailReceipt[]>;
   references(
     scope: SupportEmailScope,
