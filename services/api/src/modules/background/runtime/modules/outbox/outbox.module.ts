@@ -22,7 +22,11 @@ import {
 } from "../crm/crm-mail-batch.handlers";
 import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-import.handlers";
 import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
-import { SupplierInvoiceRequestModule } from "../../../../purchasing";
+import { RecurringPurchaseOrderHandler } from "./recurring-purchase-order.handler";
+import {
+  RecurringPurchaseOrdersModule,
+  SupplierInvoiceRequestModule,
+} from "../../../../purchasing";
 import { SupplierInvoiceRequestedHandler } from "./supplier-invoice-requested.handler";
 import { IssuesModule } from "../../../../issues";
 import { IssueClientUpdateHandler } from "../issues/issue-client-update.handler";
@@ -54,6 +58,10 @@ import {
   PrismaInvoiceEmailDeliveryAdapter,
 } from "@corely/data";
 import { EnvService } from "@corely/config";
+import {
+  InvoicePdfStorage,
+  InvoicePdfStorageModule,
+} from "@/shared/infrastructure/invoice-pdf-storage.module";
 import { KernelModule } from "../../../../../shared/kernel/kernel.module";
 import { InvoiceEmailRequestedHandler } from "../invoices/invoice-email-requested.handler";
 import { InvoicePdfRenderRequestedHandler } from "../invoices/handlers/invoice-pdf-render-requested.handler";
@@ -61,10 +69,8 @@ import { PrismaInvoiceEmailRepository } from "../invoices/infrastructure/prisma-
 import {
   EMAIL_SENDER_PORT,
   ID_GENERATOR_TOKEN,
-  OBJECT_STORAGE_PORT,
   type EmailSenderPort,
   type IdGeneratorPort,
-  type ObjectStoragePort,
 } from "@corely/kernel";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { NotificationsModule as NotificationApplicationModule } from "../../../../notifications/public/appointment-delivery";
@@ -146,6 +152,7 @@ import {
     IssuesWorkerModule,
     IssuesModule,
     InvoicesWorkerModule,
+    InvoicePdfStorageModule,
     TaxWorkerModule,
     FormsWorkerModule,
     ClassesWorkerModule,
@@ -163,6 +170,7 @@ import {
     WorkspacesModule,
     SignModule,
     SupplierInvoiceRequestModule,
+    RecurringPurchaseOrdersModule,
     ShiftsModule,
     AssetsFollowUpModule,
   ],
@@ -185,6 +193,7 @@ import {
     SignCollectedHandler,
     SignInvitationHandler,
     SupplierInvoiceRequestedHandler,
+    RecurringPurchaseOrderHandler,
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
     SupportAttachmentCleanupHandler,
@@ -218,7 +227,7 @@ import {
         deliveryRepo: PrismaInvoiceEmailDeliveryAdapter,
         documentRepo: PrismaDocumentRepoAdapter,
         fileRepo: PrismaFileRepoAdapter,
-        objectStorage: ObjectStoragePort,
+        pdfStorage: InvoicePdfStorage,
         checkouts: CoachingBookingCheckoutStore,
         env: EnvService
       ) =>
@@ -228,7 +237,7 @@ import {
           deliveryRepo,
           documentRepo,
           fileRepo,
-          objectStorage,
+          pdfStorage,
           checkouts,
           env
         ),
@@ -238,7 +247,7 @@ import {
         PrismaInvoiceEmailDeliveryAdapter,
         PrismaDocumentRepoAdapter,
         PrismaFileRepoAdapter,
-        OBJECT_STORAGE_PORT,
+        InvoicePdfStorage,
         CoachingBookingCheckoutStore,
         EnvService,
       ],
@@ -284,6 +293,7 @@ import {
         appointmentDeliveryHandler: AppointmentDeliveryHandler,
         openBukBookingCreatedHandler: OpenBukBookingCreatedHandler,
         supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler,
+        recurringPurchaseOrderHandler: RecurringPurchaseOrderHandler,
         crmImportBatch: CrmImportBatchHandler,
         crmImportExpiration: CrmImportExpirationHandler,
         crmExportRequested: CrmExportRequestedHandler,
@@ -307,6 +317,9 @@ import {
           appointmentDeliveryHandler,
           openBukBookingCreatedHandler,
           supplierInvoiceRequestedHandler,
+          recurringPurchaseOrderHandler,
+          recurringPurchaseOrderHandler.reminderHandler(),
+          recurringPurchaseOrderHandler.invitationHandler(),
           supplierInvoiceRequestedHandler.composedHandler(),
           supplierInvoiceRequestedHandler.uploadCleanupHandler(),
           supplierInvoiceRequestedHandler.receiptHandler(),
@@ -411,6 +424,7 @@ import {
         AppointmentDeliveryHandler,
         OpenBukBookingCreatedHandler,
         SupplierInvoiceRequestedHandler,
+        RecurringPurchaseOrderHandler,
         CrmImportBatchHandler,
         CrmImportExpirationHandler,
         CrmExportRequestedHandler,

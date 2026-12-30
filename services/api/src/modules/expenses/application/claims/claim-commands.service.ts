@@ -96,7 +96,7 @@ export class ClaimCommandsService {
         return this.present(record, auth, tx);
       };
       if (ctx.transaction) {
-        await this.repo.lockScope(scope, ctx.transaction);
+        await this.repo.lock(scope, ctx.transaction);
         return await execute(ctx.transaction);
       }
       return await this.repo.transaction(scope, execute);
@@ -120,7 +120,7 @@ export class ClaimCommandsService {
     return projectClaim(claim, auth, { name: profile?.displayName ?? null, available });
   }
 
-  private async recordChange(
+  async recordChange(
     action: ClaimAction,
     { id, version, status, approval }: ExpenseClaimRecord,
     auth: ClaimAuthorization,

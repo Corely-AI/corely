@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const webOrigin = process.env.EXPENSE_CLAIMS_WEB_ORIGIN;
+const port = Number(process.env.EXPENSE_CLAIMS_WEB_PORT ?? 5226);
+const webOrigin = process.env.EXPENSE_CLAIMS_WEB_URL ?? process.env.EXPENSE_CLAIMS_WEB_ORIGIN;
+const baseURL = webOrigin ?? `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./tests/expense-claims",
@@ -13,7 +15,7 @@ export default defineConfig({
   use: {
     ...devices["Desktop Chrome"],
     viewport: { width: 1280, height: 720 },
-    baseURL: webOrigin ?? "http://127.0.0.1:5226",
+    baseURL,
     channel: process.env.PLAYWRIGHT_CHANNEL,
     contextOptions: { reducedMotion: "reduce" },
     actionTimeout: 10_000,
@@ -23,8 +25,8 @@ export default defineConfig({
     ? undefined
     : {
         cwd: "../web",
-        command: "pnpm exec vite preview --host 127.0.0.1 --port 5226 --strictPort",
-        url: "http://127.0.0.1:5226",
+        command: `pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`,
+        url: baseURL,
         timeout: 60_000,
         reuseExistingServer: false,
       },

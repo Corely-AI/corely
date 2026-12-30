@@ -39,12 +39,14 @@ export class ClaimReviewUseCase {
       throw new NotFoundException("Expense claim not found");
     }
     const review = await this.safetyService.inspect({ kind: "CLAIM", id }, auth.scope);
+    const reviewer = isReviewable(claim, auth);
     return {
       ...review,
       canClear:
         review.canClear &&
         (claim.status === "SUBMITTED" || claim.status === "APPROVED") &&
-        isReviewable(claim, auth),
+        reviewer,
+      clearance: reviewer ? review.clearance : null,
     };
   }
 

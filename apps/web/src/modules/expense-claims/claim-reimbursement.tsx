@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import {
   RecordExpenseClaimReimbursementSchema,
   PaymentEvidenceMethodSchema,
@@ -49,6 +49,13 @@ export function ClaimReimbursement({ locale, ...section }: SectionProps & { loca
   const { client, claim, bookkeeping, copy, commands, onChanged } = section;
   const [confirm, setConfirm] = useState<Payment | "reopen" | null>(null);
   const { currency, reimbursedCents, outstandingCents, reimbursements, exports } = bookkeeping;
+  const { hash } = useLocation();
+  const history = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (hash === "#payment-history" && reimbursements.length) {
+      history.current?.scrollIntoView();
+    }
+  }, [hash, reimbursements.length]);
   const { canReimburse, canVoidReimbursement, canReopen } = claim.actions;
   const money = (cents: number) => formatMinorUnitMoney(cents, locale, currency);
 
@@ -78,7 +85,7 @@ export function ClaimReimbursement({ locale, ...section }: SectionProps & { loca
   }
 
   return (
-    <Card>
+    <Card ref={history} id="payment-history" className="scroll-mt-24">
       <CardHeader>
         <CardTitle>{copy.reimbursement}</CardTitle>
         {canReimburse && <p className="text-sm text-muted-foreground">{copy.reimbursementHint}</p>}

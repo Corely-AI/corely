@@ -1,6 +1,6 @@
 # 956 · Manage Finance statuses and payment evidence in Corely
 
-[Issue #956](https://github.com/Corely-AI/corely/issues/956) is part of [Finance Inbox #944](https://github.com/Corely-AI/corely/issues/944). Branch `956-native-finance-status` builds on [reconciliation PR #974](https://github.com/Corely-AI/corely/pull/974) at `dfe6f185d`. The stacked target is `955-external-payment-reconciliation` until that work integrates.
+[Issue #956](https://github.com/Corely-AI/corely/issues/956) is part of [Finance Inbox #944](https://github.com/Corely-AI/corely/issues/944). Branch `956-native-finance-status` targets `development` after [reconciliation PR #974](https://github.com/Corely-AI/corely/pull/974) merged at `54a0daf74`.
 
 ## Native workflow
 

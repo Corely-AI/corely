@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { VendorBillDto, WorkspaceDto } from "@corely/contracts";
 import { formatVendorBillMoney } from "../vendor-bill-money";
-import { SubmittedSupplierInvoice } from "./submitted-supplier-invoice";
+import { RecurringInvoiceExceptions, SubmittedSupplierInvoice } from "./submitted-supplier-invoice";
 import "./vendor-bill-print.css";
 
 export function VendorBillPrint({
@@ -124,6 +124,7 @@ export function VendorBillPrint({
         )}
       </dl>
 
+      <RecurringInvoiceExceptions exceptions={bill.scheduleExceptions} />
       {bill.supplierInvoiceDetails && (
         <SubmittedSupplierInvoice
           invoice={bill.supplierInvoiceDetails}

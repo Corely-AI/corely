@@ -21,6 +21,8 @@ export type SupplierInvoiceRequest = {
 
 export type SupplierInvoiceOrder = {
   id: string;
+  workspaceId?: string | null;
+  schedulePriceToleranceMinor?: number | null;
   poNumber: string | null;
   status: PurchaseOrderStatus;
   supplierPartyId: string;
@@ -63,6 +65,7 @@ export abstract class SupplierInvoiceRequestRepository {
   abstract recordDelivery(
     request: SupplierInvoiceRequest,
     outcome: "sent" | "retry",
-    at: Date
+    at: Date,
+    tx?: TransactionContext
   ): Promise<void>;
 }

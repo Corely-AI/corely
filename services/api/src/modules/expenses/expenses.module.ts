@@ -30,6 +30,10 @@ import { UpdateExpenseUseCase } from "./application/use-cases/update-expense.use
 import { UnarchiveExpenseUseCase } from "./application/use-cases/unarchive-expense.usecase";
 import { TransitionExpenseUseCase } from "./application/use-cases/transition-expense.usecase";
 import { PrismaExpenseRepository } from "./infrastructure/adapters/prisma-expense-repository.adapter";
+import {
+  COMPANY_EXPENSE_DOCUMENT_ROUTING,
+  EXPENSE_FINANCE_INBOX_READER,
+} from "./public/finance-inbox-readers";
 import { PrismaGiftThresholdQueryAdapter } from "./infrastructure/adapters/prisma-gift-threshold-query.adapter";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import {
@@ -44,6 +48,10 @@ import {
 import { GIFT_THRESHOLD_QUERY_PORT } from "./application/ports/gift-threshold-query.port";
 import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-query.port";
 
+import { DocumentsModule } from "../documents";
+import { FINANCE_ORIGINALS, type FinanceOriginalsPort } from "../documents/public";
+import { CompanyExpenseDocumentRouting } from "./application/company-expense-document-routing";
+
 @Module({
   imports: [
     DataModule,
@@ -52,14 +60,35 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
     IdentityModule,
     PlatformModule,
     WorkspacesModule,
+    DocumentsModule,
   ],
   controllers: [ExpensesController],
   providers: [
+    {
+      provide: COMPANY_EXPENSE_DOCUMENT_ROUTING,
+      useFactory: (
+        repo: PrismaExpenseRepository,
+        create: CreateExpenseUseCase,
+        originals: FinanceOriginalsPort,
+        audit: AuditPort,
+        clock: ClockPort,
+        outbox: OutboxPort
+      ) => new CompanyExpenseDocumentRouting(repo, create, originals, audit, clock, outbox),
+      inject: [
+        PrismaExpenseRepository,
+        CreateExpenseUseCase,
+        FINANCE_ORIGINALS,
+        AUDIT_PORT,
+        CLOCK_PORT_TOKEN,
+        OUTBOX_PORT,
+      ],
+    },
     { provide: SourceTaxSnapshotWriter, useClass: PrismaSourceTaxSnapshotWriter },
     ExpenseReceiptAccessGuard,
     ExpenseMcpUseCase,
     // Repository
     PrismaExpenseRepository,
+    { provide: EXPENSE_FINANCE_INBOX_READER, useExisting: PrismaExpenseRepository },
     { provide: EXPENSE_REPOSITORY, useExisting: PrismaExpenseRepository },
 
     // Gift threshold query (DE deductibility)
@@ -199,6 +228,14 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
       ],
     },
   ],
-  exports: [CreateExpenseUseCase, ExpenseMcpUseCase, TransitionExpenseUseCase],
+  exports: [
+    COMPANY_EXPENSE_DOCUMENT_ROUTING,
+    CreateExpenseUseCase,
+    ExpenseMcpUseCase,
+    GetExpenseUseCase,
+    ListExpensesUseCase,
+    TransitionExpenseUseCase,
+    EXPENSE_FINANCE_INBOX_READER,
+  ],
 })
 export class ExpensesModule {}

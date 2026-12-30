@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
 import { PaymentEvidenceMethodSchema } from "../shared/payment-evidence-method.schema";
-import { SubmittedSupplierInvoiceSchema } from "./supplier-invoice-details.schema";
+import {
+  SubmittedSupplierInvoiceSchema,
+  SupplierInvoiceScheduleExceptionsSchema,
+} from "./supplier-invoice-details.schema";
 
 export const VendorBillStatusSchema = z.enum([
   "DRAFT",
@@ -60,6 +63,7 @@ export const BillPaymentSchema = z.object({
 export type BillPaymentDto = z.infer<typeof BillPaymentSchema>;
 
 export const VendorBillDtoSchema = z.object({
+  workspaceId: z.string().nullable().optional(),
   id: z.string(),
   tenantId: z.string(),
   billNumber: z.string().nullable(),
@@ -68,6 +72,7 @@ export const VendorBillDtoSchema = z.object({
   sourceFilename: z.string().optional(),
   supplierLocked: z.boolean().optional(),
   supplierInvoiceDetails: SubmittedSupplierInvoiceSchema.optional(),
+  scheduleExceptions: SupplierInvoiceScheduleExceptionsSchema.optional(),
   supplierPartyId: z.string().nullable(),
   supplierName: z.string().optional(),
   supplierContactPartyId: z.string().nullable().optional(),

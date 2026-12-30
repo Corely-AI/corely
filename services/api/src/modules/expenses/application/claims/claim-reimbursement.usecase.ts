@@ -1,12 +1,14 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import {
   ExpenseClaimReasonSchema,
   RecordExpenseClaimReimbursementSchema,
   type ExpenseClaim,
 } from "@corely/contracts";
-import type { UseCaseContext } from "@corely/kernel";
+import { UseCaseError, type UseCaseContext } from "@corely/kernel";
+import { toHttpException } from "../../../../shared/http/usecase-error.mapper";
 import { StaffOperationsLookup } from "../../../people/public";
+import { SpendSafetyService } from "../../../spend-safety/public";
 import {
   recordReimbursement,
   reopenClaim,
@@ -27,7 +29,10 @@ export class ClaimReimbursementUseCase {
     private readonly repo: ExpenseClaimRepository,
     private readonly commands: ClaimCommandsService,
     @Inject(StaffOperationsLookup)
-    private readonly staff: Pick<StaffOperationsLookup, "forAccount">
+    private readonly staff: Pick<StaffOperationsLookup, "forAccount">,
+    @Optional()
+    @Inject(SpendSafetyService)
+    private readonly safety?: Pick<SpendSafetyService, "assertClear">
   ) {}
 
   async record(id: string, raw: unknown, key: string | undefined, ctx: UseCaseContext) {
@@ -77,6 +82,13 @@ export class ClaimReimbursementUseCase {
         throw new NotFoundException("Expense claim not found");
       }
       assertVersion(claim, version);
+      if (command.action === "reimbursement-recorded") {
+        try {
+          await this.safety?.assertClear({ kind: "CLAIM", id: claim.id }, auth.scope, tx);
+        } catch (error) {
+          throw error instanceof UseCaseError ? toHttpException(error) : error;
+        }
+      }
       const profile = await this.staff.forAccount(auth.scope, auth.userId, tx);
       return apply(claim, { userId: auth.userId, name: profile?.displayName ?? null }, now);
     });

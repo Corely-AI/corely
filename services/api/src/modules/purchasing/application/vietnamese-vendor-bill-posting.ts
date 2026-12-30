@@ -18,6 +18,7 @@ import {
   type UseCaseContext,
 } from "@corely/kernel";
 import type { AccountingApplication, AccountingLedgerQueries } from "../../accounting/public";
+import type { SpendSafetyService } from "../../spend-safety/public";
 import type { IdempotencyStoragePort } from "../../../shared/ports/idempotency-storage.port";
 import type { BillPayment } from "../domain/purchasing.types";
 import type { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
@@ -58,6 +59,7 @@ type Dependencies = VietnameseSupplierLedgerDependencies & {
   clock: ClockPort;
   ids: IdGeneratorPort;
   idempotency: IdempotencyStoragePort;
+  safety?: Pick<SpendSafetyService, "assertClear">;
 };
 
 export class VietnameseVendorBillPosting {
@@ -90,6 +92,7 @@ export class VietnameseVendorBillPosting {
       ) {
         throw new ValidationError("Posting requires an approved Vietnamese supplier bill.");
       }
+      await this.deps.safety?.assertClear({ kind: "BILL", id: bill.id }, scope, tx);
       const { review, stale } = await this.deps.reviews.get(bill.id, ctx, tx);
       if (
         !review ||
@@ -224,6 +227,7 @@ export class VietnameseVendorBillPosting {
           "The Vietnamese pilot supports bank transfer and cash supplier payments."
         );
       }
+      await this.deps.safety?.assertClear({ kind: "BILL", id: bill.id }, scope, tx);
       const paymentAccount = await this.account(input.method === "CASH" ? "Cash" : "Bank", ctx);
       if (input.bankAccountId && input.bankAccountId !== paymentAccount) {
         throw new ValidationError("Select the approved Vietnamese bank or cash account.");

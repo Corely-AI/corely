@@ -17,7 +17,7 @@ export type PaymentSourceLine = Pick<
   "source" | "payee" | "documentRef" | "amountMinor" | "currency" | "scale" | "dueDate"
 > & {
   ownerRevision: string;
-  issue: "NOT_APPROVED" | "NO_BALANCE" | "MISSING_PAYEE" | null;
+  issue: "NOT_APPROVED" | "NO_BALANCE" | "INVALID_CURRENCY" | "MISSING_PAYEE" | null;
 };
 
 export interface PaymentSourceReader {

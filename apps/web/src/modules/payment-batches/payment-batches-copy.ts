@@ -50,6 +50,7 @@ const en = {
     CHECK_UNAVAILABLE: "The spend check is unavailable.",
     NOT_APPROVED: "The current source version needs approval.",
     NO_BALANCE: "There is no outstanding amount.",
+    INVALID_CURRENCY: "Correct the currency on the source record.",
     MISSING_PAYEE: "The payee needs to be verified.",
     RESERVED: "Another active batch already contains this item.",
     STALE:
@@ -108,6 +109,7 @@ const de: typeof en = {
     CHECK_UNAVAILABLE: "Die Ausgabenprüfung ist nicht verfügbar.",
     NOT_APPROVED: "Die aktuelle Version muss genehmigt werden.",
     NO_BALANCE: "Es ist kein Betrag offen.",
+    INVALID_CURRENCY: "Korrigieren Sie die Währung im Quelldatensatz.",
     MISSING_PAYEE: "Der Zahlungsempfänger muss überprüft werden.",
     RESERVED: "Der Posten befindet sich bereits in einem aktiven Stapel.",
     STALE:
@@ -166,6 +168,7 @@ const vi: typeof en = {
     CHECK_UNAVAILABLE: "Không thể kiểm tra khoản chi.",
     NOT_APPROVED: "Phiên bản hiện tại cần được phê duyệt.",
     NO_BALANCE: "Không còn số tiền phải trả.",
+    INVALID_CURRENCY: "Hãy sửa đơn vị tiền tệ trong hồ sơ gốc.",
     MISSING_PAYEE: "Cần xác minh người nhận thanh toán.",
     RESERVED: "Một lô đang hoạt động đã chứa khoản này.",
     STALE: "Hồ sơ đã thay đổi. Xóa dòng này và kiểm tra hồ sơ hiện tại trước khi chọn lại.",

@@ -17,6 +17,8 @@ export class PrismaSupplierInvoiceRequestRepository extends SupplierInvoiceReque
       where: { id: orderId, tenantId },
       select: {
         id: true,
+        workspaceId: true,
+        schedulePriceToleranceMinor: true,
         poNumber: true,
         status: true,
         supplierPartyId: true,
@@ -87,9 +89,10 @@ export class PrismaSupplierInvoiceRequestRepository extends SupplierInvoiceReque
   async recordDelivery(
     { id, tenantId, workspaceId, deliveryId }: SupplierInvoiceRequest,
     outcome: "sent" | "retry",
-    at: Date
+    at: Date,
+    tx?: TransactionContext
   ): Promise<void> {
-    await this.prisma.supplierInvoiceRequest.updateMany({
+    await getPrismaClient(this.prisma, tx).supplierInvoiceRequest.updateMany({
       where: { id, tenantId, workspaceId, deliveryId, deliveredAt: null },
       data:
         outcome === "sent" ? { deliveredAt: at, deliveryErrorAt: null } : { deliveryErrorAt: at },

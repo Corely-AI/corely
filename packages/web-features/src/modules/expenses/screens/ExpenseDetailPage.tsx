@@ -9,6 +9,8 @@ import { Button } from "@corely/ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@corely/ui";
 import { Badge } from "@corely/ui";
 import { LoadingSkeleton, Separator } from "@corely/ui";
+import { apiClient } from "@corely/web-shared/lib/api-client";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { expensesApi } from "@corely/web-shared/lib/expenses-api";
 import { expenseKeys } from "../queries";
 import { formatDate, formatMoney } from "@corely/web-shared/shared/lib/formatters";
@@ -17,7 +19,12 @@ import { invalidateResourceQueries } from "@corely/web-shared/shared/crud";
 import { toast } from "sonner";
 import { DetailScreenHeader } from "@corely/web-shared/shared/components/DetailScreenHeader";
 import { CustomAttributesSection } from "@corely/web-shared/shared/custom-attributes";
-import { EMAILED_EXPENSE_PREFIX, type ExpenseDeductibilityResult } from "@corely/contracts";
+import {
+  EMAILED_EXPENSE_PREFIX,
+  FINANCE_MANUAL_EXPENSE_PREFIX,
+  FinanceDocumentDetailSchema,
+  type ExpenseDeductibilityResult,
+} from "@corely/contracts";
 
 // ---------------------------------------------------------------------------
 // Deductibility summary sub-component
@@ -106,6 +113,31 @@ export const ExpenseDetailPage = ({
   });
 
   const { expense, capabilities } = queryResult || {};
+  const effective = useEffectivePermissions();
+  const manualReceiptId =
+    expense && !expense.id.startsWith(EMAILED_EXPENSE_PREFIX)
+      ? FINANCE_MANUAL_EXPENSE_PREFIX + expense.id
+      : undefined;
+  const canLookUpReceipts = Boolean(
+    workspaceId && manualReceiptId && hasPermission(effective.data?.permissions, "documents.read")
+  );
+  const manualReceipts = useQuery({
+    queryKey: ["expense-linked-receipts", workspaceId, manualReceiptId],
+    queryFn: async () => {
+      if (!workspaceId || !manualReceiptId) {
+        throw new Error(t("common.error"));
+      }
+      const result = await apiClient.request(
+        `/finance/documents/expense/${encodeURIComponent(manualReceiptId)}`,
+        { headers: { "X-Workspace-Id": workspaceId } },
+        { workspaceScope: "none" }
+      );
+      return FinanceDocumentDetailSchema.parse(result);
+    },
+    enabled: canLookUpReceipts,
+    retry: false,
+    meta: { persist: false },
+  });
   const [isProcessing] = React.useState(false);
 
   const transitionMutation = useMutation({
@@ -307,9 +339,30 @@ export const ExpenseDetailPage = ({
                 >
                   {t("expenses.receiptEmail.original")}
                 </Link>
-              ) : (
+              ) : canLookUpReceipts && manualReceipts.isPending ? (
+                <p role="status">{t("common.loading")}</p>
+              ) : canLookUpReceipts && manualReceipts.isError ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p role="alert">{t("financeDocuments.fileError")}</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={manualReceipts.isFetching}
+                    onClick={() => void manualReceipts.refetch()}
+                  >
+                    {t("common.retry")}
+                  </Button>
+                </div>
+              ) : canLookUpReceipts && manualReceiptId && manualReceipts.data?.files.length ? (
+                <Link
+                  className="text-primary underline"
+                  to={`/finance/documents?source=expense&recordId=${encodeURIComponent(manualReceiptId)}`}
+                >
+                  {t("financeDocuments.view")}
+                </Link>
+              ) : canLookUpReceipts || expense.id.startsWith(EMAILED_EXPENSE_PREFIX) ? (
                 t("expenses.detail.attachReceipts")
-              )}
+              ) : null}
             </CardContent>
           </Card>
           <Card>
