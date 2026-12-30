@@ -37,6 +37,11 @@ export class CustomerSupportController {
     return this.access.settings(toUseCaseContext(req));
   }
 
+  @Get("notification-health")
+  notificationHealth(@Req() req: ContextAwareRequest) {
+    return this.access.notificationHealth(toUseCaseContext(req));
+  }
+
   @Put("settings")
   updateSettings(@Body() body: unknown, @Req() req: ContextAwareRequest) {
     return this.access.updateSettings(body, toUseCaseContext(req));

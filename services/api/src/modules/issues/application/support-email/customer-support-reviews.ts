@@ -54,6 +54,10 @@ const anchorSchema = z
   .strict();
 type ReviewAnchor = z.infer<typeof anchorSchema>;
 type StoredRevision = CustomerSupportReviewRevision & { anchor?: ReviewAnchor };
+const generationSchema = z.object({
+  revision: z.number().int().positive(),
+  generation: z.number().int().positive(),
+});
 const confidentialPattern =
   /\x60{3}|-----BEGIN [^-]+PRIVATE KEY-----|\bBearer\s+[A-Za-z0-9._~+/-]{12,}|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16})\b/i;
 
@@ -91,11 +95,11 @@ export class CustomerSupportReviews {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
-  async stateFor(scope: SupportScope, ids: string[]) {
+  async stateFor(scope: SupportScope, ids: string[], tx?: TransactionContext) {
     if (!ids.length) {
       return new Map<string, CustomerSupportReviewPointer>();
     }
-    const entries = await this.kv.list({ ...currentScope(scope), keys: ids });
+    const entries = await this.kv.list({ ...currentScope(scope), keys: ids }, tx);
     return new Map(
       entries.map(({ key, value }) => [key, CustomerSupportReviewPointerSchema.parse(value)])
     );
@@ -114,13 +118,27 @@ export class CustomerSupportReviews {
 
   async isCurrent(scope: SupportScope, id: string, ticketVersion: number, tx?: TransactionContext) {
     const review = await this.current(scope, id, tx);
-    if (!review) {
-      return false;
+    return !!review && (await this.isCurrentRevision(scope, id, review, ticketVersion, tx));
+  }
+
+  async pendingNotice(
+    scope: SupportScope,
+    id: string,
+    ticketVersion: number,
+    tx?: TransactionContext
+  ) {
+    const review = await this.current(scope, id, tx);
+    if (
+      !review ||
+      (review.state !== "AWAITING_REVIEW" && review.state !== "NEEDS_INVESTIGATION") ||
+      !(await this.isCurrentRevision(scope, id, review, ticketVersion, tx))
+    ) {
+      return null;
     }
-    const anchor = review.anchor
-      ? await this.replies.reviewAnchor({ ...scope, ticketId: id }, tx)
-      : undefined;
-    return this.freshness(review, ticketVersion, anchor) === "CURRENT";
+    return {
+      ...this.pointer(review),
+      proposalRevision: await this.proposalRevision(scope, id, review, tx),
+    };
   }
 
   async view(id: string, ctx: UseCaseContext): Promise<CustomerSupportReviewView> {
@@ -220,6 +238,7 @@ export class CustomerSupportReviews {
       disposition: null,
     };
     await this.save(scope, id, next, actor.userId, "proposed", tx, actor.agentId);
+    await this.storeGeneration(scope, id, next.revision, next.revision, tx);
     await this.kv.set({ ...key, value: { fingerprint, revision: next.revision } }, tx);
     return this.pointer(next);
   }
@@ -287,6 +306,13 @@ export class CustomerSupportReviews {
             throw new BadRequestException("Remove credentials and code excerpts from the reply");
           }
           next.proposal = { ...current.proposal, editedBody: input.body };
+          await this.storeGeneration(
+            scope,
+            id,
+            next.revision,
+            await this.proposalRevision(scope, id, current, tx),
+            tx
+          );
           break;
         case "return":
           next.state = "RETURNED";
@@ -384,6 +410,52 @@ export class CustomerSupportReviews {
       return "NEW_MESSAGE";
     }
     return review.anchor.acceptedReplies === current.acceptedReplies ? "CURRENT" : "ANSWERED";
+  }
+
+  private async isCurrentRevision(
+    scope: SupportScope,
+    id: string,
+    review: StoredRevision,
+    ticketVersion: number,
+    tx?: TransactionContext
+  ) {
+    const anchor = review.anchor
+      ? await this.replies.reviewAnchor({ ...scope, ticketId: id }, tx)
+      : undefined;
+    return this.freshness(review, ticketVersion, anchor) === "CURRENT";
+  }
+
+  private async proposalRevision(
+    scope: SupportScope,
+    id: string,
+    review: CustomerSupportReviewRevision,
+    tx?: TransactionContext
+  ) {
+    if (review.proposal.editedBody === null) {
+      return review.revision;
+    }
+    const row = await this.kv.get(revisionKey(scope, id, "proposal-generation"), tx);
+    const parsed = generationSchema.safeParse(row?.value);
+    const marker = parsed.success ? parsed.data : undefined;
+    // Older writers append public revisions without advancing the private notice marker.
+    let candidate = review;
+    while (candidate.revision !== marker?.revision && candidate.proposal.editedBody !== null) {
+      candidate = await this.revision(scope, id, candidate.revision - 1, tx);
+    }
+    return candidate.revision === marker?.revision ? marker.generation : candidate.revision;
+  }
+
+  private storeGeneration(
+    scope: SupportScope,
+    id: string,
+    revision: number,
+    generation: number,
+    tx: TransactionContext
+  ) {
+    return this.kv.set(
+      { ...revisionKey(scope, id, "proposal-generation"), value: { revision, generation } },
+      tx
+    );
   }
 
   private pointer(review: CustomerSupportReviewRevision): CustomerSupportReviewPointer {

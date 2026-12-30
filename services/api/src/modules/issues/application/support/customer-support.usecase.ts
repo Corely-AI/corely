@@ -5,6 +5,7 @@ import {
   CustomerSupportEmailReceivedPayloadSchema,
   CustomerSupportListQuerySchema,
   CustomerSupportResponseDueEvent,
+  CustomerSupportNoticeRefreshEvent,
   LogCustomerSupportQuestionSchema,
   SupportAttachmentCleanupEvent,
   SupportNotificationTypes,
@@ -361,6 +362,7 @@ export class CustomerSupportUseCase {
           tx
         );
       }
+      await this.enqueueNoticeRefresh(scope, id, tx);
     });
     return this.detail(id, ctx);
   }
@@ -412,6 +414,7 @@ export class CustomerSupportUseCase {
         "note.added",
         tx
       );
+      await this.enqueueNoticeRefresh(scope, id, tx);
     });
     return this.detail(id, ctx);
   }
@@ -434,7 +437,10 @@ export class CustomerSupportUseCase {
     const { workspaceId, ticketId, clockStartedAt } = SupportResponseDuePayloadSchema.parse(raw);
     const scope = customerScope({ tenantId, workspaceId });
     await this.uow.withinTransaction(async (tx) => {
-      if (!(await this.access.isEnabled(scope, tx))) {
+      if (
+        !(await this.access.isEnabled(scope, tx)) ||
+        (await this.access.readSettings(scope, tx)).notifications
+      ) {
         return;
       }
       const ticket = await this.repo.findForUpdate(scope, ticketId, tx);
@@ -573,6 +579,9 @@ export class CustomerSupportUseCase {
     dedupeKey: string,
     tx: TransactionContext
   ) {
+    if ((await this.access.readSettings(scope, tx)).notifications?.enabled === false) {
+      return;
+    }
     await this.notifications.publish(
       {
         tenantId: scope.tenantId,
@@ -589,6 +598,25 @@ export class CustomerSupportUseCase {
         },
         dedupeKey,
         createdAt: this.clock.now().toISOString(),
+      },
+      tx
+    );
+  }
+
+  private async enqueueNoticeRefresh(
+    scope: SupportScope,
+    ticketId: string,
+    tx: TransactionContext
+  ) {
+    if (!(await this.access.readSettings(scope, tx)).notifications?.enabled) {
+      return;
+    }
+    await this.outbox.enqueue(
+      {
+        tenantId: scope.tenantId,
+        eventType: CustomerSupportNoticeRefreshEvent,
+        payload: { workspaceId: scope.workspaceId, ticketId },
+        dispatch: "outbox-only",
       },
       tx
     );

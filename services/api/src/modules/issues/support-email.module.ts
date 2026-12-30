@@ -38,6 +38,9 @@ import { PrismaSupportEmailStore } from "./infrastructure/support-email/prisma-s
 import { PrismaSupportEmailInbox } from "./infrastructure/support-email/prisma-support-email-inbox";
 import { ResendSupportEmailProvider } from "./infrastructure/support-email/resend-support-email-provider";
 import { IssuesModule } from "./issues.module";
+import { NotificationsModule } from "../notifications/public";
+import { CustomerSupportNotifications } from "./application/support-email/customer-support-notifications";
+import { CustomerSupportNoticeController } from "./http/customer-support-notice.controller";
 import { CustomerSupportReviews } from "./application/support-email/customer-support-reviews";
 import { CustomerSupportAgent } from "./application/support-email/customer-support-agent";
 import { CustomerSupportReviewController } from "./http/customer-support-review.controller";
@@ -61,8 +64,10 @@ import { ResendSupportEmailReplyProvider } from "./infrastructure/support-email/
     PlatformModule,
     WorkspacesModule,
     IssuesModule,
+    NotificationsModule,
   ],
   controllers: [
+    CustomerSupportNoticeController,
     SupportEmailSettingsController,
     SupportEmailWebhookController,
     SupportEmailReviewController,
@@ -71,6 +76,7 @@ import { ResendSupportEmailReplyProvider } from "./infrastructure/support-email/
     SupportEmailDeliveryController,
   ],
   providers: [
+    CustomerSupportNotifications,
     { provide: SUPPORT_EMAIL_REPLY_STORE, useClass: PrismaSupportEmailReplyStore },
     { provide: SUPPORT_EMAIL_REPLY_PROVIDER, useClass: ResendSupportEmailReplyProvider },
     SupportEmailReplies,
@@ -127,6 +133,12 @@ import { ResendSupportEmailReplyProvider } from "./infrastructure/support-email/
       ],
     },
   ],
-  exports: [SupportEmailRouting, SupportEmailInbox, SupportEmailReplies, CustomerSupportReviews],
+  exports: [
+    SupportEmailRouting,
+    SupportEmailInbox,
+    SupportEmailReplies,
+    CustomerSupportReviews,
+    CustomerSupportNotifications,
+  ],
 })
 export class SupportEmailModule {}

@@ -1,11 +1,17 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Button, Card, CardContent, CardHeader, CardTitle, LoadingSkeleton } from "@corely/ui";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { workspacesApi } from "@corely/web-shared/shared/workspaces/workspaces-api";
-import { customerSupportPath, type CustomerSupportClient } from "./customer-support-client";
+import {
+  customerSupportPath,
+  privateCustomerQuery,
+  type CustomerSupportClient,
+} from "./customer-support-client";
+import { supportNoticeCopy } from "./customer-support-notice-copy";
 import { useCustomerSupportAccess } from "./use-customer-support-access";
 import { customerSupportCopy, customerSupportStatusCopy } from "./customer-support-copy";
 import { CustomerSupportDetailView } from "./customer-support-detail";
@@ -24,7 +30,13 @@ export type CustomerSupportViewProps = {
   loadMembers: () => Promise<SupportMember[]>;
 };
 
-export type CustomerSupportView = "queue" | "detail" | "new" | "settings" | "email-intake";
+export type CustomerSupportView =
+  | "queue"
+  | "detail"
+  | "new"
+  | "settings"
+  | "email-intake"
+  | "notice";
 
 function useCustomerSupport() {
   const { activeWorkspaceId } = useWorkspace();
@@ -113,6 +125,8 @@ export function CustomerSupportPage({ view }: { view: CustomerSupportView }) {
     );
   }
   switch (view) {
+    case "notice":
+      return <NoticeLanding key={`${scope}:${id}`} {...shared} target={id} />;
     case "queue":
       return (
         <CustomerSupportQueue key={scope} {...shared} canConfigure={access.data.canConfigure} />
@@ -124,4 +138,85 @@ export function CustomerSupportPage({ view }: { view: CustomerSupportView }) {
     case "email-intake":
       return <CustomerSupportEmailIntake key={scope} {...shared} />;
   }
+}
+
+function NoticeLanding({
+  scope,
+  client,
+  locale,
+  target,
+}: CustomerSupportViewProps & { target: string }) {
+  const c = supportNoticeCopy(locale);
+  const query = useQuery({
+    ...privateCustomerQuery,
+    queryKey: ["support-notice", scope, target],
+    queryFn: ({ signal }) => client.noticeLanding(target, signal),
+    staleTime: 0,
+  });
+  if (query.isSuccess) {
+    const ticketId = query.data.ticketId;
+    const groups = query.data.groups;
+    if (groups) {
+      const categories = ["newWork", "ready", "investigation", "overdue"] as const;
+      return (
+        <PageLayout>
+          <PageHeader
+            title={c.summary}
+            back={{ label: customerSupportCopy(locale).queue, to: customerSupportPath }}
+          />
+          <div className="grid gap-3 md:grid-cols-2">
+            {categories.map((category) => (
+              <Card key={category}>
+                <CardHeader>
+                  <CardTitle>
+                    {c.groups[category]} ({groups[category].count})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <ul className="grid gap-2 text-sm">
+                    {groups[category].ticketIds.map((id) => (
+                      <li key={id}>
+                        <Link
+                          className="break-all text-primary underline"
+                          to={`${customerSupportPath}/notices/${encodeURIComponent(id)}`}
+                        >
+                          HD-{id.slice(0, 8).toUpperCase()}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  {groups[category].count > groups[category].ticketIds.length && (
+                    <Link className="text-sm text-primary underline" to={customerSupportPath}>
+                      {customerSupportCopy(locale).queue}
+                    </Link>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </PageLayout>
+      );
+    }
+    return (
+      <Navigate
+        replace
+        to={
+          ticketId ? `${customerSupportPath}/${encodeURIComponent(ticketId)}` : customerSupportPath
+        }
+      />
+    );
+  }
+  return (
+    <PageLayout>
+      <PageHeader
+        title={c.title}
+        back={{ label: customerSupportCopy(locale).queue, to: customerSupportPath }}
+      />
+      {query.isPending ? (
+        <LoadingSkeleton variant="list" label={c.loading} />
+      ) : (
+        <p role="alert">{c.unavailable}</p>
+      )}
+    </PageLayout>
+  );
 }

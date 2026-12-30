@@ -6,6 +6,7 @@ import {
 } from "@corely/contracts";
 import {
   CustomerSupportUseCase,
+  CustomerSupportNotifications,
   SupportEmailInbox,
   SupportEmailReplies,
 } from "../../../../issues/public";
@@ -26,10 +27,14 @@ export class SupportEmailIntakeHandler implements EventHandler {
 export class CustomerSupportEmailReceivedHandler implements EventHandler {
   readonly eventType = CustomerSupportEmailReceivedEvent;
 
-  constructor(private readonly support: CustomerSupportUseCase) {}
+  constructor(
+    private readonly support: CustomerSupportUseCase,
+    private readonly notices: CustomerSupportNotifications
+  ) {}
 
   async handle(event: OutboxEvent) {
     await this.support.deliverIncomingEmailNotice(event.tenantId, event.payload);
+    await this.notices.refreshTicket(event.tenantId, event.payload);
   }
 }
 

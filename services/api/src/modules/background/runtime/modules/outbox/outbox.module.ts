@@ -385,6 +385,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           shiftsRosterPublished,
           supportResponseDue,
           customerSupportResponseDue,
+          ...customerSupportResponseDue.related(),
           supportEmailIntake,
           supportEmailReply,
           customerSupportEmailReceived,

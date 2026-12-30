@@ -1,2 +1,2 @@
-export { PublishNotificationUseCase } from "../application/use-cases/publish-notification.usecase";
+export { PublishNotificationUseCase } from "./publish-notification";
 export { NotificationsModule } from "../notifications.module";

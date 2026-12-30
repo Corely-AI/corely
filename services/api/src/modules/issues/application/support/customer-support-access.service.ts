@@ -1,4 +1,10 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Optional,
+} from "@nestjs/common";
 import {
   CustomerSupportPermissions,
   CustomerSupportSettingsSchema,
@@ -19,6 +25,7 @@ import { GetWorkspacePermissionsUseCase } from "../../../identity/public";
 import { AuthorizeWorkspaceUseCase } from "../../../workspaces/public";
 import type { SupportScope } from "../ports/support-ticket-repository.port";
 import { SupportAccessService } from "./support-access.service";
+import { CustomerSupportNoticeSchedule } from "./customer-support-notice-schedule";
 
 const keyFor = (scope: SupportScope) => ({
   tenantId: scope.tenantId,
@@ -39,7 +46,8 @@ export class CustomerSupportAccessService {
     private readonly workspaces: AuthorizeWorkspaceUseCase,
     @Inject(EXT_KV_PORT) private readonly kv: ExtKvPort,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
-    @Inject(AUDIT_PORT) private readonly audit: AuditPort
+    @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Optional() private readonly noticeSchedule?: CustomerSupportNoticeSchedule
   ) {}
 
   async readSettings(
@@ -130,6 +138,31 @@ export class CustomerSupportAccessService {
     return this.readSettings(principal);
   }
 
+  async eligibleReviewers(scope: SupportScope, tx?: TransactionContext) {
+    const config = await this.readSettings(scope, tx);
+    return this.eligibleIds(scope, config.reviewerUserIds, tx);
+  }
+
+  private async eligibleIds(scope: SupportScope, reviewerIds: string[], tx?: TransactionContext) {
+    const eligibility = await Promise.all(
+      reviewerIds.map((id) => this.reviewerHasGrants(scope, id, tx))
+    );
+    return reviewerIds.filter((_, position) => eligibility[position]);
+  }
+
+  async notificationHealth(ctx: UseCaseContext) {
+    const principal = await this.principal(ctx);
+    if (!principal.canConfigure) {
+      throw new ForbiddenException("Workspace administrator required");
+    }
+    const settings = await this.readSettings(principal);
+    const users = await this.eligibleIds(principal, settings.reviewerUserIds);
+    return {
+      eligibleReviewers: users.length,
+      unavailableReviewers: settings.reviewerUserIds.length - users.length,
+    };
+  }
+
   async updateSettings(raw: unknown, ctx: UseCaseContext) {
     const result = CustomerSupportSettingsSchema.safeParse(raw);
     if (!result.success) {
@@ -141,10 +174,11 @@ export class CustomerSupportAccessService {
       if (!principal.canConfigure) {
         throw new ForbiddenException("Workspace administrator required");
       }
+      await this.noticeSchedule?.lock(principal, tx);
       const current = await this.readSettings(principal, tx);
       for (const reviewerId of settings.reviewerUserIds) {
         if (
-          (settings.enabled || !current.reviewerUserIds.includes(reviewerId)) &&
+          !current.reviewerUserIds.includes(reviewerId) &&
           !(await this.reviewerHasGrants(principal, reviewerId, tx))
         ) {
           throw new BadRequestException(
@@ -153,11 +187,38 @@ export class CustomerSupportAccessService {
         }
       }
       const proposalsEnabled = settings.replyProposalsEnabled ?? current.replyProposalsEnabled;
+      const notifications = settings.notifications ?? current.notifications;
       const saved = {
         ...settings,
         ...(proposalsEnabled === undefined ? {} : { replyProposalsEnabled: proposalsEnabled }),
+        ...(notifications === undefined ? {} : { notifications }),
       };
       await this.kv.set({ ...keyFor(principal), value: saved }, tx);
+      if (notifications?.enabled && settings.enabled) {
+        const resumed = !current.enabled || !current.notifications?.enabled;
+        const addedReviewers = settings.reviewerUserIds.filter(
+          (id) => !current.reviewerUserIds.includes(id)
+        );
+        await this.noticeSchedule?.retireRevoked(
+          principal,
+          await this.eligibleIds(principal, settings.reviewerUserIds, tx),
+          tx
+        );
+        if (resumed || addedReviewers.length) {
+          await this.noticeSchedule?.beginBackfill(principal, resumed, addedReviewers, tx);
+        }
+      }
+      if (
+        notifications &&
+        (settings.enabled !== current.enabled ||
+          JSON.stringify(notifications) !== JSON.stringify(current.notifications))
+      ) {
+        await this.noticeSchedule?.configure(
+          principal,
+          settings.enabled ? notifications : undefined,
+          tx
+        );
+      }
       await this.audit.log(
         {
           tenantId: principal.tenantId,

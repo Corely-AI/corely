@@ -4,6 +4,8 @@ import {
   CustomerSupportDetailSchema,
   CustomerSupportListSchema,
   CustomerSupportSettingsSchema,
+  CustomerSupportNotificationHealthSchema,
+  CustomerSupportNoticeLandingSchema,
   SupportAttachmentDownloadSchema,
   SupportEmailConversationSchema,
   SupportEmailReviewListSchema,
@@ -41,6 +43,12 @@ export function createCustomerSupportClient(api: Pick<ApiClient, "request">, wor
       CustomerSupportAccessSchema.parse(await read("access", signal)),
     settings: async (signal?: AbortSignal) =>
       CustomerSupportSettingsSchema.parse(await read("settings", signal)),
+    notificationHealth: async (signal?: AbortSignal) =>
+      CustomerSupportNotificationHealthSchema.parse(await read("notification-health", signal)),
+    noticeLanding: async (target: string, signal?: AbortSignal) =>
+      CustomerSupportNoticeLandingSchema.parse(
+        await read(`notices/${encodeURIComponent(target)}`, signal)
+      ),
     saveSettings: async (body: CustomerSupportSettings) =>
       CustomerSupportSettingsSchema.parse(await send("PUT", "settings", body)),
     list: async (params: URLSearchParams, signal?: AbortSignal) =>
