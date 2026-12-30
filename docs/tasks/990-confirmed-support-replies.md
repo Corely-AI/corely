@@ -12,12 +12,30 @@
 
 ## Verification
 
-- `pnpm exec vitest run --workspace vitest.workspace.ts support-email-replies` passed three fake
+- `pnpm exec vitest run --workspace vitest.workspace.ts support-email-replies` passed four fake
   provider cases for exact content, replay, stale and revoked reviews, pause, acknowledgment loss,
-  delivery, and bounce.
+  signed delivery callback reconciliation, and bounce.
 - `pnpm exec vitest run --workspace vitest.workspace.int.ts support-tickets.int.test.ts` passed
   twelve cases against isolated Docker PostgreSQL 17 (`helpdesk_test_990`), including competing
   approvals and dispatch claims, workspace access, and follow-up to the outbound Message-ID.
 - The Docker API rebuilt the current API, configuration and contract sources over #989's local
   image. Application health passed with dispatch disabled.
 - `pnpm arch:check` passed.
+
+## Browser evidence and test boundaries
+
+`SUPPORT_EMAIL_REPLY_E2E=1 pnpm --dir apps/e2e exec playwright test --config playwright.helpdesk.config.ts support-email-reply`
+passed two Chromium tests against Docker Backoffice and the authenticated Docker API. The browser
+fixture seeded a workspace and an authorized user through the local API. It intercepted the detail
+response for that ticket to display a synthetic email conversation, the incoming email conversation
+read, and the reply list, confirmation and recovery endpoints. It exercised the actual Backoffice
+confirmation dialog, exact request body, keyboard dismissal, uncertain status, recovery control and
+narrow layout. Evidence shows only synthetic values.
+
+- [Desktop confirmation](990-assets/reply-confirmation-desktop.png) at 1440 × 900.
+- [Phone recovery](990-assets/reply-recovery-phone.png) at 390 × 844.
+
+Separate PostgreSQL tests exercised actual inbound receipts, durable approvals and outbox jobs,
+concurrent dispatch claims, and matching a later inbound message to an outbound reference with a
+fake mail provider. The browser-to-provider path through a deployed environment, verified sender
+and real provider delivery remains under the controlled [#996 rollout](https://github.com/Corely-AI/corely/issues/996).

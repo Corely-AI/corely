@@ -102,7 +102,11 @@ export function CustomerSupportEmailReplies({
 
   const { addressing, paused, replies, version: actualVersion } = query.data;
   const blocked = replies.some(
-    ({ status }) => status === "PENDING" || status === "ACCEPTED" || status === "UNCERTAIN"
+    ({ status, reason, to }) =>
+      status === "PENDING" ||
+      status === "ACCEPTED" ||
+      status === "UNCERTAIN" ||
+      (to === addressing?.to && (reason === "BOUNCED" || reason === "COMPLAINED"))
   );
   const fresh = version === actualVersion;
   const canSend = fresh && addressing && !paused && !blocked;

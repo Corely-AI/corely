@@ -1,5 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
+import { EnvService, envSchema } from "@corely/config";
 import type { OutboxEventEnvelope, TransactionContext } from "@corely/kernel";
+import type { RawBodyRequest } from "@nestjs/common";
+import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
 import type { SupportTicketRepositoryPort } from "../application/ports/support-ticket-repository.port";
 import type { SupportEmailInbox } from "../application/support-email/support-email-inbox";
@@ -11,6 +14,7 @@ import type {
 } from "../application/support-email/support-email-reply.port";
 import type { CustomerSupportAccessService } from "../application/support/customer-support-access.service";
 import type { SupportTicket } from "../domain/support-ticket.rules";
+import { SupportEmailDeliveryController } from "../http/support-email-reply.controller";
 
 const scope = { tenantId: "tenant", workspaceId: "workspace", ticketId: "customer-ticket" };
 const human = { ...scope, userId: "reviewer" };
@@ -117,6 +121,56 @@ function fixture() {
 }
 
 describe("confirmed customer support email", () => {
+  it("reconciles an early signed provider callback after an acknowledgment is lost", async () => {
+    const f = fixture();
+    const { replyId } = await f.approve();
+    const key = Buffer.from("synthetic-support-reply-callback");
+    const controller = new SupportEmailDeliveryController(
+      f.replyService,
+      new EnvService(
+        envSchema.parse({
+          DATABASE_URL: "postgresql://localhost/unused",
+          SUPPORT_EMAIL_OUTBOUND_WEBHOOK_SECRET: `whsec_${key.toString("base64")}`,
+        })
+      )
+    );
+    const delivery = JSON.stringify({
+      type: "email.delivered",
+      data: {
+        email_id: sentEvent.providerId,
+        message_id: sentEvent.messageId,
+        from,
+        to: [to],
+        tags: { corely_support_reply: replyId },
+      },
+    });
+    const id = randomUUID();
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac("sha256", key)
+      .update(`${id}.${timestamp}.${delivery}`)
+      .digest("base64");
+    const request = (valid: boolean) =>
+      ({
+        rawBody: Buffer.from(delivery),
+        header: (name: string) =>
+          ({
+            "svix-id": id,
+            "svix-timestamp": timestamp,
+            "svix-signature": valid ? `v1,${signature}` : "v1,invalid",
+          })[name],
+      }) as RawBodyRequest<Request>;
+    f.provider.sendEmail.mockImplementationOnce(async () => {
+      await expect(controller.event(request(false))).rejects.toMatchObject({ status: 401 });
+      await controller.event(request(true));
+      throw new Error("Synthetic lost send acknowledgment");
+    });
+    await f.dispatch();
+    expect(f.records.get(replyId)).toMatchObject({
+      status: "SENT",
+      providerId: sentEvent.providerId,
+    });
+    expect(f.ticket.respondedAt).toBeInstanceOf(Date);
+  });
   it("queues once, binds the exact approved body, and waits for delivery to count a reply", async () => {
     const f = fixture();
     const { replyId } = await f.approve();

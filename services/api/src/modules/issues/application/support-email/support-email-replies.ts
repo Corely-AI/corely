@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import {
   ConfirmSupportEmailReplySchema,
@@ -251,9 +252,12 @@ export class SupportEmailReplies {
     });
     if (work) {
       const event = await this.provider.lookup(work.providerId);
-      if (event) {
-        await this.recordProviderEvent(replyId, event);
+      if (!event) {
+        throw new ServiceUnavailableException(
+          "Delivery remains unconfirmed. Verify it with the approved mail operator."
+        );
       }
+      await this.recordProviderEvent(replyId, event);
     }
   }
 
@@ -368,10 +372,7 @@ export class SupportEmailReplies {
       if (event.messageId) {
         await this.inbox.registerOutboundReference(scope, scope.ticketId, event.messageId, tx);
       }
-      if (
-        (reply.status === "SENT" && event.status !== "complained") ||
-        (reply.status === "FAILED" && event.status !== "delivered")
-      ) {
+      if ((reply.status === "SENT" && event.status !== "complained") || reply.status === "FAILED") {
         return;
       }
       const delivered = event.status === "delivered";

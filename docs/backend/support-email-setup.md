@@ -76,6 +76,12 @@ management. Subscribe `POST /support-email/resend-delivery` to `email.sent`, `em
 Only enable dispatch during an authorized rollout. Verify the approved sender and return path under
 [#996](https://github.com/Corely-AI/corely/issues/996) while preserving the existing Zoho settings.
 
+Use a sending-only Resend key restricted to the approved sending domain. Signed callbacks work
+without an account read key. Automatic status lookup is optional through
+`SUPPORT_EMAIL_OUTBOUND_LOOKUP_API_KEY`, and requires separate approval for read access to an
+isolated pilot Resend account. Otherwise the approved mail operator reconciles delivery in the
+provider dashboard. See [Resend API key permissions](https://resend.com/docs/dashboard/api-keys/permissions).
+
 Provider acceptance leaves a reply awaiting delivery confirmation. Delivery to the receiving mail
 server stops the original response clock. The customer may still have to open their inbox to read
 the message. After delivery, use the ticket status to wait for the customer or resolve the issue.

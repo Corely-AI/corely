@@ -77,6 +77,7 @@ export class ResendSupportEmailReplyProvider implements SupportEmailReplyProvide
       replyTo: env.getValue("SUPPORT_EMAIL_OUTBOUND_REPLY_TO"),
     });
     const apiKey = env.getValue("SUPPORT_EMAIL_OUTBOUND_RESEND_API_KEY");
+    const lookupKey = env.getValue("SUPPORT_EMAIL_OUTBOUND_LOOKUP_API_KEY");
     this.identity = identity.success
       ? {
           tenantId: identity.data.tenantId,
@@ -85,7 +86,7 @@ export class ResendSupportEmailReplyProvider implements SupportEmailReplyProvide
           replyTo: identity.data.replyTo,
         }
       : null;
-    this.resend = apiKey ? new Resend(apiKey) : null;
+    this.resend = lookupKey ? new Resend(lookupKey) : null;
     this.sender =
       apiKey && this.identity
         ? new ResendEmailSenderAdapter({ apiKey, fromAddress: this.identity.from })
