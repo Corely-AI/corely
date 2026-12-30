@@ -8,10 +8,17 @@ import {
   PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
-import { SupportAttachmentCleanupEvent, SupportResponseDueEvent } from "@corely/contracts";
+import {
+  CustomerSupportPermissions,
+  CustomerSupportResponseDueEvent,
+  SupportAttachmentCleanupEvent,
+  SupportResponseDueEvent,
+} from "@corely/contracts";
 import { PrismaDocumentRepoAdapter } from "../../documents/infrastructure/prisma/prisma-document-repo.adapter";
 import { PrivateEmailOriginalsAdapter } from "../../documents/infrastructure/prisma/private-email-originals.adapter";
 import { SupportTicketDocumentsAdapter } from "../../documents/infrastructure/prisma/support-ticket-documents.adapter";
+import { CustomerSupportAccessService } from "../application/support/customer-support-access.service";
+import { CustomerSupportUseCase } from "../application/support/customer-support.usecase";
 import { SupportAttachmentsUseCase } from "../application/support/support-attachments.usecase";
 import { PrismaIssueAttachmentRepositoryAdapter } from "../infrastructure/prisma/prisma-issue-attachment-repository.adapter";
 import { PrismaIssueCommentRepositoryAdapter } from "../infrastructure/prisma/prisma-issue-comment-repository.adapter";
@@ -65,21 +72,23 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       other: randomUUID(),
       agentA: randomUUID(),
       agentB: randomUUID(),
+      customerOperator: randomUUID(),
     };
     const grants = new Map([
       [users.employee, OWN],
       [users.other, OWN],
       [users.agentA, AGENT],
       [users.agentB, AGENT],
+      [users.customerOperator, Object.values(CustomerSupportPermissions)],
     ]);
-    const access = new SupportAccessService(
-      {
-        execute: async (ctx: { userId?: string }) => ({
-          permissions: { allowAll: false, allowed: grants.get(ctx.userId ?? "") ?? [], denied: [] },
-        }),
-      } as never,
-      { getTenantEntitlement: async () => ({ isAppEnabled: () => true }) } as never
-    );
+    const permissions = {
+      execute: async (ctx: { userId?: string }) => ({
+        permissions: { allowAll: false, allowed: grants.get(ctx.userId ?? "") ?? [], denied: [] },
+      }),
+    } as never;
+    const access = new SupportAccessService(permissions, {
+      getTenantEntitlement: async () => ({ isAppEnabled: () => true }),
+    } as never);
     const repo = new PrismaSupportTicketRepositoryAdapter(prisma);
     const uow = new PrismaUnitOfWork(prisma);
     const audit = new PrismaAuditAdapter(prisma);
@@ -137,18 +146,42 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         }
       },
     };
+    const files = new SupportTicketDocumentsAdapter(
+      new PrivateEmailOriginalsAdapter(
+        prisma,
+        storage as never,
+        { STORAGE_KEY_PREFIX: "test" } as never
+      )
+    );
+    const attachments = new PrismaIssueAttachmentRepositoryAdapter(prisma);
+    const outbox = new PrismaOutboxAdapter(prisma);
+    const customers = new CustomerSupportAccessService(
+      access,
+      permissions,
+      {
+        execute: async ({ userId }: { userId: string }) => ({ canManage: userId === users.agentA }),
+      } as never,
+      new PrismaExtKvAdapter(prisma),
+      uow,
+      audit
+    );
+    const customerTickets = new CustomerSupportUseCase(
+      customers,
+      repo,
+      attachments,
+      files,
+      uow,
+      audit,
+      outbox,
+      clock,
+      { publish: async () => {} }
+    );
     const images = new SupportAttachmentsUseCase(
       access,
       tickets,
       repo,
-      new PrismaIssueAttachmentRepositoryAdapter(prisma),
-      new SupportTicketDocumentsAdapter(
-        new PrivateEmailOriginalsAdapter(
-          prisma,
-          storage as never,
-          { STORAGE_KEY_PREFIX: "test" } as never
-        )
-      ),
+      attachments,
+      files,
       uow,
       audit,
       clock,
@@ -160,6 +193,12 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       workspaceId,
       users,
       tickets,
+      customerTickets,
+      customers,
+      grants,
+      attachments,
+      files,
+      uow,
       images,
       messages,
       desk,
@@ -172,6 +211,232 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       },
     };
   }
+
+  it("isolates customer records and attachments from IT and other workspaces", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const operator = h.as(h.users.customerOperator);
+    const second = h.as(h.users.customerOperator, randomUUID());
+    const input = {
+      title: "Customer could not export a sample report",
+      description: "The test export showed a blank report.",
+      contact: { name: "Synthetic Contact", email: "customer@example.invalid" },
+      idempotencyKey: randomUUID(),
+    };
+    expect(await h.customers.access(operator)).toMatchObject({ enabled: false, canManage: false });
+    await expect(h.customerTickets.log(input, operator)).rejects.toMatchObject({ status: 403 });
+    await h.customers.updateSettings(
+      { enabled: true, reviewerUserIds: [h.users.customerOperator], responseTargetHours: 8 },
+      admin
+    );
+
+    const it = await h.tickets.submit(
+      {
+        category: "SOFTWARE",
+        title: input.title,
+        description: "IT-only record",
+        idempotencyKey: randomUUID(),
+      },
+      admin
+    );
+    const result = await h.customerTickets.log(input, operator);
+    const id = result.ticket.id;
+    expect(result.ticket).toMatchObject({
+      kind: "CUSTOMER",
+      channel: "MANUAL",
+      contact: input.contact,
+    });
+    expect(result.ticket.queue.responseTarget?.respondedAt).toBeNull();
+    expect((await h.customerTickets.log(input, operator)).ticket.id).toBe(id);
+    expect(await h.customerTickets.list({ q: "sample report" }, operator)).toMatchObject({
+      items: [{ id }],
+      total: 1,
+    });
+    expect(
+      (await h.tickets.list({ view: "queue", q: "sample report" }, admin)).items.map(({ id }) => id)
+    ).toEqual([it.ticket.id]);
+    await expect(h.tickets.detail(id, admin)).rejects.toMatchObject({ status: 404 });
+    await expect(h.tickets.draftSource(id, admin)).rejects.toMatchObject({ status: 404 });
+    await expect(h.customerTickets.detail(it.ticket.id, operator)).rejects.toMatchObject({
+      status: 404,
+    });
+    const issueRepo = new PrismaIssueRepositoryAdapter(prisma);
+    expect(await issueRepo.findById(h.tenantId, id, h.workspaceId)).toBeNull();
+    expect(
+      (await issueRepo.list(h.tenantId, { workspaceId: h.workspaceId }, { page: 1, pageSize: 20 }))
+        .total
+    ).toBe(0);
+    expect(
+      await prisma.issue.findUnique({ where: { id }, select: { reporterUserId: true } })
+    ).toEqual({ reporterUserId: null });
+
+    const owner = { tenantId: h.tenantId, workspaceId: h.workspaceId, id };
+    const document = await h.files.stage(
+      owner,
+      {
+        filename: "synthetic.png",
+        contentType: "image/png",
+        bytes: Buffer.alloc(12),
+      },
+      randomUUID()
+    );
+    const documentId = `support-file-private-${id}-${randomUUID()}`;
+    const attachmentId = randomUUID();
+    await h.uow.withinTransaction(async (tx) => {
+      await h.files.register(owner, document, tx, documentId);
+      await h.attachments.createMany(
+        [
+          {
+            id: attachmentId,
+            issueId: id,
+            tenantId: h.tenantId,
+            documentId,
+            kind: "IMAGE",
+            mimeType: "image/png",
+            sizeBytes: 12,
+            createdAt: new Date(),
+          },
+        ],
+        tx
+      );
+    });
+    expect(await h.customerTickets.download(id, attachmentId, operator)).toEqual({
+      url: `https://files.invalid/${document.objectKey}`,
+    });
+    await expect(h.images.download(id, attachmentId, admin)).rejects.toMatchObject({ status: 404 });
+
+    const secondAdmin = h.as(h.users.agentA, second.workspaceId);
+    expect(await h.customers.access(second)).toMatchObject({ enabled: false });
+    await h.customers.updateSettings(
+      { enabled: true, reviewerUserIds: [], responseTargetHours: 24 },
+      secondAdmin
+    );
+    expect((await h.customerTickets.list({ q: "sample report" }, second)).total).toBe(0);
+    await expect(h.customerTickets.detail(id, second)).rejects.toMatchObject({ status: 404 });
+    await expect(h.customerTickets.download(id, attachmentId, second)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      h.customerTickets.addNote(
+        id,
+        { version: 0, idempotencyKey: randomUUID(), body: "Blocked" },
+        second
+      )
+    ).rejects.toMatchObject({ status: 404 });
+
+    expect(await h.customers.canReview(operator, operator.userId)).toBe(true);
+    h.grants.set(operator.userId, [CustomerSupportPermissions.review]);
+    expect(await h.customers.canReview(operator, operator.userId)).toBe(false);
+    await expect(h.customerTickets.list({ q: "sample report" }, operator)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(h.customerTickets.detail(id, operator)).rejects.toMatchObject({ status: 403 });
+    await expect(h.customerTickets.download(id, attachmentId, operator)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      h.customerTickets.command(id, { version: 0, action: "priority", priority: "HIGH" }, operator)
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      h.customerTickets.addNote(
+        id,
+        { version: 0, idempotencyKey: randomUUID(), body: "Blocked" },
+        operator
+      )
+    ).rejects.toMatchObject({ status: 403 });
+
+    h.grants.set(operator.userId, [CustomerSupportPermissions.manage]);
+    await h.customers.updateSettings(
+      { enabled: false, reviewerUserIds: [h.users.customerOperator], responseTargetHours: 8 },
+      admin
+    );
+    await expect(h.customerTickets.list({}, operator)).rejects.toMatchObject({ status: 403 });
+    expect(await prisma.issue.findUnique({ where: { id }, select: { supportKind: true } })).toEqual(
+      { supportKind: "CUSTOMER" }
+    );
+    expect((await h.tickets.detail(it.ticket.id, admin)).ticket.description).toBe("IT-only record");
+  });
+
+  it("serializes customer commands and private notes without recording a reply", async () => {
+    const h = build();
+    const operator = h.as(h.users.customerOperator);
+    await h.customers.updateSettings(
+      { enabled: true, reviewerUserIds: [], responseTargetHours: 6 },
+      h.as(h.users.agentA)
+    );
+    const { ticket } = await h.customerTickets.log(
+      {
+        title: "Question about a sample workflow",
+        description: "How do I start it?",
+        contact: { email: "customer@example.invalid" },
+        idempotencyKey: randomUUID(),
+      },
+      operator
+    );
+    const id = ticket.id;
+    const competing = await Promise.allSettled([
+      h.customerTickets.command(
+        id,
+        { action: "status", status: "IN_PROGRESS", version: 0 },
+        operator
+      ),
+      h.customerTickets.command(
+        id,
+        { action: "priority", priority: "URGENT", version: 0 },
+        operator
+      ),
+    ]);
+    expect(competing.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+    expect(competing).toContainEqual(
+      expect.objectContaining({
+        status: "rejected",
+        reason: expect.objectContaining({ status: 409 }),
+      })
+    );
+
+    const note = { version: 1, idempotencyKey: randomUUID(), body: "Private synthetic note" };
+    await expect(
+      h.customerTickets.addNote(id, { ...note, version: 0 }, operator)
+    ).rejects.toMatchObject({ status: 409 });
+    expect((await h.customerTickets.detail(id, operator)).messages).toEqual([]);
+    const afterNote = await h.customerTickets.addNote(id, note, operator);
+    expect(afterNote.ticket.version).toBe(2);
+    expect(afterNote.messages).toEqual([
+      expect.objectContaining({ visibility: "INTERNAL", body: note.body }),
+    ]);
+    expect(afterNote.ticket.queue.responseTarget?.respondedAt).toBeNull();
+    expect((await h.customerTickets.addNote(id, note, operator)).messages).toHaveLength(1);
+    expect((await h.customerTickets.list({ q: note.body }, operator)).total).toBe(0);
+    const resolved = await h.customerTickets.command(
+      id,
+      { action: "status", status: "RESOLVED", version: 2 },
+      operator
+    );
+    expect(resolved.ticket.queue.responseTarget).toBeNull();
+    const reopened = await h.customerTickets.command(
+      id,
+      { action: "status", status: "REOPENED", version: 3 },
+      operator
+    );
+    expect(reopened.ticket.queue.responseTarget).toMatchObject({
+      respondedAt: null,
+      state: "PENDING",
+    });
+    expect(
+      await prisma.outboxEvent.count({
+        where: {
+          tenantId: h.tenantId,
+          eventType: CustomerSupportResponseDueEvent,
+        },
+      })
+    ).toBe(2);
+    const records = await prisma.auditLog.findMany({
+      where: { tenantId: h.tenantId, entityId: id },
+    });
+    expect(records).toHaveLength(5);
+    expect(JSON.stringify(records)).not.toContain(note.body);
+    expect(JSON.stringify(records)).not.toContain("customer@example.invalid");
+  });
 
   it("stores tickets once, scopes them to the workspace and hides them from Issues", async () => {
     const h = build();

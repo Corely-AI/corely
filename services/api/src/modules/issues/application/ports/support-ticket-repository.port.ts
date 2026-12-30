@@ -9,6 +9,9 @@ import type { SupportMessage, SupportTicket } from "../../domain/support-ticket.
 
 export type SupportScope = { tenantId: string; workspaceId: string };
 
+/** An omitted kind always addresses legacy IT tickets, including pre-migration records. */
+export type SupportQueueScope = SupportScope & { kind?: "CUSTOMER" };
+
 export type SupportTicketFilters = {
   requesterUserId?: string;
   status?: SupportTicketStatus;
@@ -52,15 +55,19 @@ export type SupportReportRow = {
 export interface SupportTicketRepositoryPort {
   /** Inserts once per id. Returns false when the ticket already existed (idempotent replay). */
   insert(ticket: SupportTicket, tx: TransactionContext): Promise<boolean>;
-  find(scope: SupportScope, id: string, tx?: TransactionContext): Promise<SupportTicket | null>;
+  find(
+    scope: SupportQueueScope,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<SupportTicket | null>;
   list(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     filters: SupportTicketFilters,
     page: { page: number; pageSize: number }
   ): Promise<{ items: SupportTicket[]; total: number }>;
   /** Like `find`, holding the row until the transaction ends so limits can be checked safely. */
   findForUpdate(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     id: string,
     tx: TransactionContext
   ): Promise<SupportTicket | null>;
@@ -69,7 +76,7 @@ export interface SupportTicketRepositoryPort {
    * when the stored version still matches; false means a concurrent change won.
    */
   update(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     id: string,
     expectedVersion: number | null,
     patch: SupportTicketPatch,
@@ -77,17 +84,17 @@ export interface SupportTicketRepositoryPort {
   ): Promise<boolean>;
   /** Inserts once per id. Returns false on replay. */
   insertMessage(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     message: SupportMessage,
     tx: TransactionContext
   ): Promise<boolean>;
   listMessages(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     ticketId: string,
     visibility?: SupportMessageVisibility
   ): Promise<SupportMessage[]>;
   addActivity(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     ticketId: string,
     activity: SupportActivity,
     tx: TransactionContext
@@ -97,17 +104,17 @@ export interface SupportTicketRepositoryPort {
    * transactional claim, so a rolled-back transaction releases it.
    */
   claimActivity(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     ticketId: string,
     activity: SupportActivity,
     tx: TransactionContext
   ): Promise<boolean>;
-  listActivity(scope: SupportScope, ticketId: string): Promise<SupportActivity[]>;
+  listActivity(scope: SupportQueueScope, ticketId: string): Promise<SupportActivity[]>;
   /** Fetches one row beyond the report limit so callers can detect an overflow. */
-  createdBetween(scope: SupportScope, from: Date, to: Date): Promise<SupportReportRow[]>;
-  countResolvedBetween(scope: SupportScope, from: Date, to: Date): Promise<number>;
+  createdBetween(scope: SupportQueueScope, from: Date, to: Date): Promise<SupportReportRow[]>;
+  countResolvedBetween(scope: SupportQueueScope, from: Date, to: Date): Promise<number>;
   countOpen(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     filter?: { unassigned?: boolean; overdueAt?: Date }
   ): Promise<number>;
 }

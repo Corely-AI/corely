@@ -88,6 +88,7 @@ import { OperationalRequestReminderHandler } from "./operational-request-reminde
 import { FinanceFollowUpHandler } from "./finance-follow-up.handler";
 import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
 import { EquipmentReminderHandler } from "./equipment-reminder.handler";
+import { CustomerSupportResponseDueHandler } from "../issues/customer-support-response-due.handler";
 import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
 import { SupportAttachmentCleanupHandler } from "../issues/support-attachment-cleanup.handler";
 import { OutboxPollerService } from "./outbox-poller.service";
@@ -209,6 +210,7 @@ import {
     RecurringPurchaseOrderHandler,
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
+    CustomerSupportResponseDueHandler,
     SupportAttachmentCleanupHandler,
     {
       provide: ID_GENERATOR_TOKEN,
@@ -317,6 +319,7 @@ import {
         crmFollowUps: CrmFollowUpTriggerService,
         shiftsRosterPublished: ShiftsRosterPublishedHandler,
         supportResponseDue: SupportResponseDueHandler,
+        customerSupportResponseDue: CustomerSupportResponseDueHandler,
         supportAttachmentCleanup: SupportAttachmentCleanupHandler,
         crmMailBatches: MailBatchService,
         crmNoReplyReminders: CrmNoReplyReminderService,
@@ -400,6 +403,7 @@ import {
           coachingExportBundleRequestedHandler,
           shiftsRosterPublished,
           supportResponseDue,
+          customerSupportResponseDue,
           supportAttachmentCleanup,
           new CrmMailBatchDispatchHandler(crmMailBatches),
           new CrmNoReplyReminderHandler(crmNoReplyReminders, publishNotification, crmMailboxSync),
@@ -455,6 +459,7 @@ import {
         CrmFollowUpTriggerService,
         ShiftsRosterPublishedHandler,
         SupportResponseDueHandler,
+        CustomerSupportResponseDueHandler,
         SupportAttachmentCleanupHandler,
         MailBatchService,
         CrmNoReplyReminderService,

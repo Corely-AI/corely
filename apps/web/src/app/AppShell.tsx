@@ -8,10 +8,11 @@ import { TenantAdminSessionBanner } from "../modules/platform/screens/tenant-man
 import { AppSidebar } from "./AppSidebar";
 import { isCrmNavigationContext, resolveBackofficeNavigation } from "./backoffice-navigation";
 import { InvoiceTimeShortcut } from "@corely/web-features/modules/invoices";
+import { useCustomerSupportAccess } from "@corely/web-features/modules/helpdesk";
 
 import { useBookingNavigation } from "../modules/openbuk/use-booking-navigation";
 
-const hiddenTaxPaymentItems = ["tax-payments"];
+const customerSupportItem = "customer-support";
 
 export function AppShell() {
   const { pathname } = useLocation();
@@ -29,6 +30,18 @@ export function AppShell() {
     group.items.some((item) => item.id === "tax-payments")
   );
   const { data: taxCapabilities } = useTaxCapabilitiesQuery(!isLoading && hasTaxPayments);
+  const hasCustomerSupport = navigation.groups.some((group) =>
+    group.items.some((item) => item.id === customerSupportItem)
+  );
+  const { access: customerSupport } = useCustomerSupportAccess(!isLoading && hasCustomerSupport);
+  const canWorkCustomerQueue = customerSupport.isSuccess && customerSupport.data.canManage;
+  const hiddenItemIds = React.useMemo(
+    () => [
+      ...(taxCapabilities?.paymentsEnabled ? [] : ["tax-payments"]),
+      ...(canWorkCustomerQueue ? [] : [customerSupportItem]),
+    ],
+    [taxCapabilities?.paymentsEnabled, canWorkCustomerQueue]
+  );
   const showTimer =
     !isCrmNavigationContext(pathname, surfaceId) &&
     pathname !== "/invoices/time" &&
@@ -39,7 +52,7 @@ export function AppShell() {
       includeWorkspaceQuickActions={navigation.scope === "workspace"}
       sidebarProps={{
         showPlatformAdminNav: navigation.scope === "workspace",
-        hiddenItemIds: taxCapabilities?.paymentsEnabled ? undefined : hiddenTaxPaymentItems,
+        hiddenItemIds,
       }}
       topContent={
         <>

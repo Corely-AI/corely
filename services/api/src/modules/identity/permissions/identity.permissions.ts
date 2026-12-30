@@ -1,4 +1,8 @@
-import { BudgetPermissions, type PermissionGroup } from "@corely/contracts";
+import {
+  BudgetPermissions,
+  CustomerSupportPermissions,
+  type PermissionGroup,
+} from "@corely/contracts";
 
 export const identityPermissions: PermissionGroup[] = [
   {
@@ -134,6 +138,18 @@ export const identityPermissions: PermissionGroup[] = [
         key: "helpdesk.queue.manage",
         group: "helpdesk",
         label: "Work the support queue, internal notes and response targets",
+        danger: true,
+      },
+      {
+        key: CustomerSupportPermissions.manage,
+        group: "helpdesk",
+        label: "Work customer support conversations and read private notes",
+        danger: true,
+      },
+      {
+        key: CustomerSupportPermissions.review,
+        group: "helpdesk",
+        label: "Be designated to review customer support replies",
         danger: true,
       },
     ],

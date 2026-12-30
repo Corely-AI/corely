@@ -121,7 +121,9 @@ export async function openAs(
   );
   const page = await context.newPage();
   await page.goto("/auth/login");
-  await page.locator('input[type="email"]').fill(actor.credentials.email);
+  const email = page.locator('input[type="email"]');
+  await expect(email).toBeVisible({ timeout: 30_000 });
+  await email.fill(actor.credentials.email);
   await page.locator('input[type="password"]').fill(actor.credentials.password);
   await page.locator('button[type="submit"]').click();
   await expect(page).not.toHaveURL(/\/auth\/login/);

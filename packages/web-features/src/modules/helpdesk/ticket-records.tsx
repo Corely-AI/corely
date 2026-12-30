@@ -176,7 +176,7 @@ export function TicketHistory({
 }: {
   t: HelpdeskCopy;
   locale: string;
-  detail: SupportTicketDetail;
+  detail: Pick<SupportTicketDetail, "history">;
   members?: SupportMember[];
   currentUserId?: string;
 }) {

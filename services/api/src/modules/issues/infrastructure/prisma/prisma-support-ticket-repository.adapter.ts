@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { TransactionContext } from "@corely/kernel";
 import { getPrismaClient, PrismaService } from "@corely/data";
 import type { Prisma } from "@prisma/client";
-import { SUPPORT_REPORT_MAX_TICKETS } from "@corely/contracts";
+import { CustomerSupportChannelSchema, SUPPORT_REPORT_MAX_TICKETS } from "@corely/contracts";
 import type {
   SupportMessageVisibility,
   SupportTicketCategory,
@@ -12,7 +12,7 @@ import type { SupportMessage, SupportTicket } from "../../domain/support-ticket.
 import type {
   SupportActivity,
   SupportReportRow,
-  SupportScope,
+  SupportQueueScope,
   SupportTicketFilters,
   SupportTicketPatch,
   SupportTicketRepositoryPort,
@@ -27,6 +27,17 @@ const toTicket = (row: IssueRow): SupportTicket => ({
   tenantId: row.tenantId,
   workspaceId: row.workspaceId ?? "",
   category: row.supportCategory as SupportTicketCategory,
+  ...(row.supportKind === "CUSTOMER" && row.supportContactEmail
+    ? {
+        customer: {
+          channel: CustomerSupportChannelSchema.parse(row.supportChannel),
+          contact: {
+            email: row.supportContactEmail,
+            ...(row.supportContactName ? { name: row.supportContactName } : {}),
+          },
+        },
+      }
+    : {}),
   title: row.title,
   description: row.description ?? "",
   status: row.status as SupportTicketStatus,
@@ -43,10 +54,11 @@ const toTicket = (row: IssueRow): SupportTicket => ({
 });
 
 /** Every query is pinned to one tenant and workspace and to rows that are support tickets. */
-const scoped = (scope: SupportScope): Prisma.IssueWhereInput => ({
+const scoped = (scope: SupportQueueScope): Prisma.IssueWhereInput => ({
   tenantId: scope.tenantId,
   workspaceId: scope.workspaceId,
   supportCategory: { not: null },
+  supportKind: scope.kind ?? null,
 });
 
 const parseDetail = (value: string | null): Record<string, string> => {
@@ -68,7 +80,7 @@ const parseDetail = (value: string | null): Record<string, string> => {
   }
 };
 
-const toActivityRow = (scope: SupportScope, ticketId: string, activity: SupportActivity) => ({
+const toActivityRow = (scope: SupportQueueScope, ticketId: string, activity: SupportActivity) => ({
   id: activity.id,
   tenantId: scope.tenantId,
   issueId: ticketId,
@@ -98,6 +110,10 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
         tenantId: ticket.tenantId,
         workspaceId: ticket.workspaceId,
         supportCategory: ticket.category,
+        supportKind: ticket.customer ? "CUSTOMER" : null,
+        supportChannel: ticket.customer?.channel,
+        supportContactEmail: ticket.customer?.contact.email,
+        supportContactName: ticket.customer?.contact.name,
         title: ticket.title,
         description: ticket.description,
         status: ticket.status,
@@ -115,21 +131,22 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
     return count === 1;
   }
 
-  async find(scope: SupportScope, id: string, tx?: TransactionContext) {
+  async find(scope: SupportQueueScope, id: string, tx?: TransactionContext) {
     const client = getPrismaClient(this.prisma, tx);
     const row = await client.issue.findFirst({ where: { ...scoped(scope), id } });
     return row ? toTicket(row) : null;
   }
 
-  async findForUpdate(scope: SupportScope, id: string, tx: TransactionContext) {
+  async findForUpdate(scope: SupportQueueScope, id: string, tx: TransactionContext) {
     await getPrismaClient(this.prisma, tx)
       .$queryRaw`SELECT "id" FROM "crm"."Issue" WHERE "id" = ${id} AND "tenantId" = ${scope.tenantId}
-        AND "workspaceId" = ${scope.workspaceId} AND "supportCategory" IS NOT NULL FOR UPDATE`;
+        AND "workspaceId" = ${scope.workspaceId} AND "supportCategory" IS NOT NULL
+        AND "supportKind" IS NOT DISTINCT FROM ${scope.kind ?? null}::text FOR UPDATE`;
     return this.find(scope, id, tx);
   }
 
   async list(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     filters: SupportTicketFilters,
     page: { page: number; pageSize: number }
   ) {
@@ -182,7 +199,7 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
   }
 
   async update(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     id: string,
     expectedVersion: number | null,
     patch: SupportTicketPatch,
@@ -212,7 +229,7 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
     return count === 1;
   }
 
-  async insertMessage(scope: SupportScope, message: SupportMessage, tx: TransactionContext) {
+  async insertMessage(scope: SupportQueueScope, message: SupportMessage, tx: TransactionContext) {
     const client = getPrismaClient(this.prisma, tx);
     const { count } = await client.issueComment.createMany({
       data: {
@@ -230,7 +247,7 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
   }
 
   async listMessages(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     ticketId: string,
     visibility?: SupportMessageVisibility
   ): Promise<SupportMessage[]> {
@@ -254,7 +271,7 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
   }
 
   async addActivity(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     ticketId: string,
     activity: SupportActivity,
     tx: TransactionContext
@@ -264,7 +281,7 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
   }
 
   async claimActivity(
-    scope: SupportScope,
+    scope: SupportQueueScope,
     ticketId: string,
     activity: SupportActivity,
     tx: TransactionContext
@@ -276,7 +293,7 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
     return count === 1;
   }
 
-  async listActivity(scope: SupportScope, ticketId: string): Promise<SupportActivity[]> {
+  async listActivity(scope: SupportQueueScope, ticketId: string): Promise<SupportActivity[]> {
     const rows = await this.prisma.issueActivity.findMany({
       where: { tenantId: scope.tenantId, issueId: ticketId, issue: scoped(scope) },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -293,7 +310,11 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
     });
   }
 
-  async createdBetween(scope: SupportScope, from: Date, to: Date): Promise<SupportReportRow[]> {
+  async createdBetween(
+    scope: SupportQueueScope,
+    from: Date,
+    to: Date
+  ): Promise<SupportReportRow[]> {
     const rows = await this.prisma.issue.findMany({
       where: { ...scoped(scope), createdAt: { gte: from, lt: to } },
       select: {
@@ -313,7 +334,7 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
     }));
   }
 
-  countResolvedBetween(scope: SupportScope, from: Date, to: Date): Promise<number> {
+  countResolvedBetween(scope: SupportQueueScope, from: Date, to: Date): Promise<number> {
     return this.prisma.issue.count({
       where: {
         ...scoped(scope),
@@ -332,7 +353,7 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
     });
   }
 
-  countOpen(scope: SupportScope, filter: { unassigned?: boolean; overdueAt?: Date } = {}) {
+  countOpen(scope: SupportQueueScope, filter: { unassigned?: boolean; overdueAt?: Date } = {}) {
     return this.prisma.issue.count({
       where: {
         ...scoped(scope),

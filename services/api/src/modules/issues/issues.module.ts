@@ -17,6 +17,9 @@ import { OperationalRequestsUseCase } from "../requests/public";
 import { TasksModule } from "../tasks/tasks.module";
 import { EmployeeTasksUseCase } from "../tasks/public";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { CustomerSupportController } from "./http/customer-support.controller";
+import { CustomerSupportAccessService } from "./application/support/customer-support-access.service";
+import { CustomerSupportUseCase } from "./application/support/customer-support.usecase";
 import { SupportTicketsController } from "./http/support-tickets.controller";
 import { PrismaSupportTicketRepositoryAdapter } from "./infrastructure/prisma/prisma-support-ticket-repository.adapter";
 import {
@@ -93,10 +96,12 @@ import {
     OperationalRequestsModule,
     KnowledgeModule,
   ],
-  controllers: [IssuesController, SupportTicketsController],
+  controllers: [IssuesController, SupportTicketsController, CustomerSupportController],
   providers: [
     // Corely Helpdesk (#294): internal support tickets stored in the Issues tables.
     SupportAccessService,
+    CustomerSupportAccessService,
+    CustomerSupportUseCase,
     SupportSettingsStore,
     SupportLinksService,
     SupportTicketsUseCase,
@@ -407,6 +412,8 @@ import {
   exports: [
     CreateIssueUseCase,
     DeliverClientUpdateUseCase,
+    CustomerSupportAccessService,
+    CustomerSupportUseCase,
     SupportTicketsUseCase,
     SupportAttachmentsUseCase,
   ],

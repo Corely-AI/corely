@@ -63,8 +63,12 @@ model Issue {
   clientUpdateStatus  String?
   clientUpdateSummary String?
   clientUpdateQueuedAt DateTime? @db.Timestamptz(6)
-  // Corely Helpdesk (#294): a non-null category marks an internal support ticket.
+  // A non-null category marks a Helpdesk ticket. Null supportKind is the legacy IT queue.
   supportCategory        String?
+  supportKind            String?
+  supportChannel         String?
+  supportContactEmail    String?
+  supportContactName     String?
   supportClockStartedAt  DateTime? @db.Timestamptz(6)
   supportResponseDueAt   DateTime? @db.Timestamptz(6)
   supportRespondedAt     DateTime? @db.Timestamptz(6)
@@ -91,6 +95,7 @@ model Issue {
 
   @@index([tenantId, workspaceId, reporterUserId])
   @@index([tenantId, workspaceId, supportCategory, status])
+  @@index([tenantId, workspaceId, supportKind, status])
   @@index([tenantId, status])
   @@index([tenantId, assigneeUserId])
   @@index([tenantId, siteType])

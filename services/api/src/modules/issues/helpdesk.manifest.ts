@@ -1,4 +1,9 @@
-import { HELPDESK_APP_ID, HelpdeskPermissions, type AppManifest } from "@corely/contracts";
+import {
+  HELPDESK_APP_ID,
+  CustomerSupportPermissions,
+  HelpdeskPermissions,
+  type AppManifest,
+} from "@corely/contracts";
 
 /**
  * Corely Helpdesk: one internal IT support queue. Tickets are stored by the Issues owner; this
@@ -10,11 +15,14 @@ export const helpdeskAppManifest: AppManifest = {
   name: "Helpdesk",
   tier: 1,
   version: "1.0.0",
-  description: "Internal IT support tickets with a shared queue and private notes",
+  description: "Internal IT support and an optional separate customer support queue",
   dependencies: [],
   allowedSurfaces: ["platform"],
   capabilities: ["helpdesk.tickets"],
-  permissions: Object.values(HelpdeskPermissions),
+  permissions: [
+    ...Object.values(HelpdeskPermissions),
+    ...Object.values(CustomerSupportPermissions),
+  ],
   entitlement: { enabledFeatureKey: "app.helpdesk.enabled", defaultEnabled: false },
   directory: {
     menuId: "support-tickets",
@@ -45,6 +53,18 @@ export const helpdeskAppManifest: AppManifest = {
       icon: "Inbox",
       order: 9,
       requiresPermissions: [HelpdeskPermissions.queueManage],
+      requiresCapabilities: ["helpdesk.tickets"],
+    },
+    {
+      id: "customer-support",
+      scope: "web",
+      section: "team",
+      labelKey: "nav.customerSupport",
+      defaultLabel: "Customer support",
+      route: "/support/customers",
+      icon: "MessagesSquare",
+      order: 10,
+      requiresPermissions: [CustomerSupportPermissions.manage],
       requiresCapabilities: ["helpdesk.tickets"],
     },
   ],
