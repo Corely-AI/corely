@@ -187,6 +187,9 @@ export function cliRequest(config, runId, action, input) {
   ) {
     throw new RunFailure("stale");
   }
+  if (action === "support.reply.propose" && code === "INVALID_REQUEST") {
+    throw new RunFailure("proposal-rejected");
+  }
   if (["REQUEST_FAILED", "UPSTREAM_UNAVAILABLE"].includes(code))
     throw new RunFailure("request-unavailable");
   throw new RunFailure("protocol-error");

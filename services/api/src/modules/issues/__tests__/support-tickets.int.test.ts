@@ -101,7 +101,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     if (prisma) await prisma.onModuleDestroy();
   });
 
-  function build(now = () => new Date()) {
+  function build(now = () => new Date(), helpdeskEnabled = () => true) {
     const tenantId = randomUUID();
     const workspaceId = randomUUID();
     const users = {
@@ -124,7 +124,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       }),
     } as never;
     const access = new SupportAccessService(permissions, {
-      getTenantEntitlement: async () => ({ isAppEnabled: () => true }),
+      getTenantEntitlement: async () => ({ isAppEnabled: helpdeskEnabled }),
     } as never);
     const repo = new PrismaSupportTicketRepositoryAdapter(prisma);
     const uow = new PrismaUnitOfWork(prisma);
@@ -1319,6 +1319,47 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     expect(await digests()).toHaveLength(2);
     await notices.digest(h.tenantId, recovered);
     expect(await digests()).toHaveLength(3);
+  });
+
+  it("preserves the next digest when tenant Helpdesk is disabled at delivery time", async () => {
+    let time = new Date("2026-03-30T08:00:00Z");
+    let helpdeskEnabled = true;
+    const h = build(
+      () => time,
+      () => helpdeskEnabled
+    );
+    const { admin, reviewer, notices, settings } = noticeFixture(h);
+    await h.customers.updateSettings(settings, admin);
+    await h.customerTickets.log(
+      {
+        title: "Synthetic question",
+        description: "Synthetic details",
+        contact: { email: "customer@example.invalid" },
+        idempotencyKey: randomUUID(),
+      },
+      reviewer
+    );
+    const current = async () => ({
+      workspaceId: h.workspaceId,
+      ...(await h.uow.withinTransaction((tx) => h.noticeSchedule.current(admin, tx))),
+    });
+    const digestCount = () =>
+      prisma.notification.count({
+        where: { tenantId: h.tenantId, type: "helpdesk.customer.digest" },
+      });
+
+    helpdeskEnabled = false;
+    const first = await current();
+    time = new Date(first.dueAt!);
+    await notices.digest(h.tenantId, first);
+    expect(await digestCount()).toBe(0);
+    const next = await current();
+    expect(next.dueAt).toBe("2026-03-31T09:00:00.000Z");
+
+    helpdeskEnabled = true;
+    time = new Date(next.dueAt!);
+    await notices.digest(h.tenantId, next);
+    expect(await digestCount()).toBe(1);
   });
 
   it("reconciles an unanswered response when notifications resume or a reviewer is replaced", async () => {

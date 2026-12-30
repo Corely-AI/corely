@@ -106,6 +106,7 @@ test(
         drafts: 0,
         needsInvestigation: 0,
         stale: 0,
+        rejected: 0,
         retries: 2,
       });
       const pending = read(checkpoint);
@@ -129,6 +130,7 @@ test(
         drafts: 1,
         needsInvestigation: 2,
         stale: 1,
+        rejected: 0,
         retries: 2,
       });
       const finished = read(checkpoint);
@@ -173,10 +175,30 @@ test(
         drafts: 0,
         needsInvestigation: 0,
         stale: 0,
+        rejected: 0,
         retries: 0,
       });
       assert.equal(read(transport).calls.at(-1).action, "capabilities list");
       assert.notEqual(read(checkpoint).runId, pending.runId);
+
+      // A definitive rejection on a later page must leave subsequent work reachable.
+      // An older private checkpoint also remains usable after adding the rejected counter.
+      const legacyDir = join(root, "legacy-state");
+      mkdirSync(legacyDir);
+      delete pending.counts.rejected;
+      write(join(legacyDir, "checkpoint.json"), pending);
+      write(transport, {
+        ...output,
+        proposals: { [submission.idempotencyKey]: submission },
+        rejectProposal: true,
+      });
+      write(configPath, { ...config, stateDir: legacyDir });
+      const afterRejection = await runDaily(configPath, day);
+      assert.equal(afterRejection.status, "complete");
+      assert.equal(afterRejection.rejected, 1);
+      assert.equal(afterRejection.drafts, 1);
+      assert.equal(afterRejection.needsInvestigation, 1);
+      assert.equal(afterRejection.stale, 1);
 
       // The real coordinator entry point also drives the isolated CLI and emits counts only.
       write(transport, { ...read(transport), revoke: false, empty: true });
@@ -189,6 +211,7 @@ test(
         drafts: 0,
         needsInvestigation: 0,
         stale: 0,
+        rejected: 0,
         retries: 0,
       });
       write(configPath, { ...config, checkout: join(root, "missing-checkout") });
