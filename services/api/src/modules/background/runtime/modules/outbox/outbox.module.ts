@@ -85,7 +85,6 @@ import { BookingMeetings } from "../../../../booking/public";
 import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created.handler";
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
-import { FinanceInboxModule } from "../../../../finance-inbox/public/follow-ups";
 import { FinanceFollowUpHandler } from "./finance-follow-up.handler";
 import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
 import { EquipmentReminderHandler } from "./equipment-reminder.handler";
@@ -184,7 +183,6 @@ import {
     RecurringPurchaseOrdersModule,
     ShiftsModule,
     AssetsFollowUpModule,
-    FinanceInboxModule,
   ],
   providers: [
     PaymentReconciliationStore,

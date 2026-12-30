@@ -24,6 +24,7 @@ import { reimbursementBalance, wasApproved } from "../../domain/claims/claim-boo
 import { lastSubmission, type ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 import { ExpenseClaimRepository } from "./claim-repository.port";
 import { ClaimAccessService } from "./claim-access.service";
+import { isBookkept, isReviewable } from "./claim-views";
 
 const PAGE_SIZE = 25;
 
@@ -87,8 +88,22 @@ export class ClaimPaymentSource implements PaymentSourceReader {
         balance.outstandingCents === 0 &&
         balance.reimbursedCents > 0,
       hasPendingReview: claim.status === "SUBMITTED",
-      reviewerUserId: claim.approval?.reviewerUserId ?? null,
     };
+  }
+
+  async canReadFinanceRuleOutcome(actor: PaymentBatchActor, id: string) {
+    try {
+      const auth = await this.access.authorize(actor);
+      const claim = await this.claims.get(auth.scope, id);
+      return Boolean(
+        claim &&
+        claim.claimantUserId !== actor.userId &&
+        (isReviewable(claim, auth) || isBookkept(claim, auth))
+      );
+    } catch (error) {
+      if (error instanceof ForbiddenException) return false;
+      throw error;
+    }
   }
 
   async hasOriginal(actor: PaymentBatchActor, id: string, tx: TransactionContext) {

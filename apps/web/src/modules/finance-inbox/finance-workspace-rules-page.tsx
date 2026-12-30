@@ -505,7 +505,9 @@ function RuleSettings({
           <CardTitle>{t("financeRules.outcomes")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          {outcomes.isPending && <LoadingSkeleton />}
+          {outcomes.isPending && (
+            <LoadingSkeleton variant="list" label={t("financeRules.loadingOutcomes")} />
+          )}
           {outcomes.isError && (
             <p role="alert" className="text-sm text-destructive">
               {t("financeRules.outcomeError")}
@@ -588,7 +590,9 @@ export function FinanceWorkspaceRulesPage() {
         back={{ to: inboxPath, label: t("financeInbox.title") }}
       />
       {!activeWorkspaceId && <p role="status">{t("financeInbox.selectWorkspace")}</p>}
-      {activeWorkspaceId && policy.isPending && <LoadingSkeleton />}
+      {activeWorkspaceId && policy.isPending && (
+        <LoadingSkeleton variant="form" label={t("financeRules.loadingSettings")} />
+      )}
       {policy.isError && (
         <p role="alert" className="text-sm text-destructive">
           {t(

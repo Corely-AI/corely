@@ -18,7 +18,7 @@ import { ClaimPaymentSource } from "../../expenses/claim-payment-source.public";
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { PaymentBatchHandoffService, PaymentBatchService } from "../../payment-batches/public";
 import { TenantEntitlementService } from "../../platform/public";
-import { SupplierTopUps, VendorBillReviewService } from "../../purchasing/public";
+import { SupplierTopUps } from "../../purchasing/public";
 import { VendorBillPaymentSource } from "../../purchasing/vendor-bill-payment-source.public";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import { ExecuteFinanceWorkspaceRule } from "./execute-finance-workspace-rule";
@@ -87,7 +87,6 @@ function fixture() {
     permissions,
     entitlements,
     mock<VendorBillPaymentSource>(),
-    mock<VendorBillReviewService>(),
     mock<SupplierTopUps>(),
     claims,
     batches,

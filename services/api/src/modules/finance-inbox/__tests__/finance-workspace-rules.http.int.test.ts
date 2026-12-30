@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
+  FINANCE_FOLLOW_UP_DUE,
+  FinanceFollowUpListSchema,
   FinanceRuleOwnerEventType,
   ListFinanceRuleOutcomesSchema,
   type FinanceWorkspaceRule,
@@ -85,6 +87,7 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
         };
         const manager = await member([first.id, second.id], "OWNER");
         const restricted = await member([first.id], "MEMBER");
+        const reviewer = await member([first.id, second.id], "MEMBER");
         const party = await tx.party.create({
           data: {
             tenantId,
@@ -99,6 +102,7 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
           second: second.id,
           manager,
           restricted,
+          reviewer,
           supplier: party.id,
         };
       });
@@ -127,11 +131,12 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
         onApproval: "PREPARE_DRAFT",
         followUps: [],
       };
-      const secondRule = {
+      const secondRule: FinanceWorkspaceRule = {
         ...rule,
         id: randomUUID(),
         name: "Rail payment requests",
         onApproval: "REQUEST_ELIGIBLE",
+        followUps: ["OVERDUE_REVIEW"],
       };
       await http
         .put(path)
@@ -293,6 +298,106 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
       await approve(seeded.first, pausedBill.id);
       await drain();
       expect(await list(seeded.first)).toEqual(afterRecovery);
+
+      const reviewerPolicy = (
+        await http
+          .post("/approvals/policies")
+          .set(headers(seeded.first))
+          .send({
+            key: `synthetic-fixture-${randomUUID()}`,
+            name: "Synthetic payable review",
+            steps: [{ name: "Review", assigneeUserId: seeded.reviewer }],
+          })
+          .expect(201)
+      ).body;
+      const followUps = "/finance-inbox/follow-ups";
+      const trackReview = async (workspaceId: string, amount: number) => {
+        const auth = headers(workspaceId);
+        await http
+          .patch("/purchasing/vendor-bill-review-route")
+          .set(auth)
+          .send({ policyId: reviewerPolicy.id })
+          .expect(200);
+        const pending = await draft(workspaceId, amount);
+        await http
+          .post(`/purchasing/vendor-bills/${pending.id}/review`)
+          .set(auth)
+          .set("x-idempotency-key", randomUUID())
+          .send({ action: "SUBMIT", billRevision: pending.updatedAt.toISOString() })
+          .expect(201);
+        const initial = FinanceFollowUpListSchema.parse(
+          (await http.get(followUps).set(auth).expect(200)).body
+        );
+        const settings = initial.settings!;
+        const item = initial.items.find(
+          ({ reference }) => reference.kind === "RECORD" && reference.id === pending.id
+        );
+        expect(item).toBeDefined();
+        await http
+          .put(`${followUps}/settings`)
+          .set(auth)
+          .send({
+            ...settings,
+            active: true,
+            maximumAttempts: 1,
+            rules: {
+              ...settings.rules,
+              REVIEW: { offsetDays: 0, recipientUserId: seeded.reviewer, recipientRole: "MEMBER" },
+            },
+          })
+          .expect(200);
+        await http
+          .post(`${followUps}/actions`)
+          .set(auth)
+          .set("x-idempotency-key", randomUUID())
+          .send({
+            action: "TRACK",
+            reference: item!.reference,
+            version: item!.version,
+            sourceRevision: item!.sourceRevision,
+          })
+          .expect(201);
+        return pending.id;
+      };
+      const pausedReview = await trackReview(seeded.first, 11000);
+      const matchedReview = await trackReview(seeded.second, 12000);
+      const dueEvents = await prisma.outboxEvent.findMany({
+        where: { tenantId: seeded.tenantId, eventType: FINANCE_FOLLOW_UP_DUE },
+      });
+      expect(dueEvents).toHaveLength(2);
+      await drain();
+      await prisma.outboxEvent.createMany({
+        data: dueEvents.map(({ tenantId, eventType, payloadJson }) => ({
+          tenantId,
+          eventType,
+          payloadJson,
+        })),
+      });
+      await drain();
+      const notices = await prisma.notification.findMany({
+        where: { tenantId: seeded.tenantId, type: "finance.follow-up" },
+        include: { recipients: true },
+      });
+      expect(notices).toHaveLength(2);
+      expect(notices.find(({ workspaceId }) => workspaceId === seeded.first)?.title).toBe(
+        "A finance item needs attention"
+      );
+      expect(notices.find(({ workspaceId }) => workspaceId === seeded.second)?.title).toBe(
+        "A finance review is overdue"
+      );
+      for (const notice of notices) {
+        expect(notice.dedupeKey).toMatch(/^finance\.follow-up:/);
+        expect(notice.recipients.map(({ userId }) => userId)).toEqual([seeded.reviewer]);
+      }
+      expect(
+        (await list(seeded.first)).find(({ source }) => source.id === pausedReview)
+      ).toBeUndefined();
+      expect(
+        (await list(seeded.second)).filter(({ source }) => source.id === matchedReview)
+      ).toEqual([
+        expect.objectContaining({ action: "REMIND_REVIEWER", status: "SUCCEEDED", attempts: 1 }),
+      ]);
+
       expect(
         await prisma.auditLog.count({
           where: { tenantId: seeded.tenantId, action: "finance.workspace-rules.saved" },

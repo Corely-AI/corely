@@ -11,7 +11,6 @@ export type FinanceRuleOwnerFacts = {
   revision: string;
   settled: boolean;
   hasPendingReview: boolean;
-  reviewerUserId?: string | null;
 };
 
 export function publishFinanceRuleOwnerEvent(

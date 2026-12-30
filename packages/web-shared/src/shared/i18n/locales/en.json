@@ -558,6 +558,8 @@
   },
   "financeRules": {
     "title": "Workspace finance rules",
+    "loadingSettings": "Loading workspace finance rules",
+    "loadingOutcomes": "Loading finance rule actions",
     "policyEnabled": "Enable workspace rules",
     "active": "Active",
     "paused": "Paused",

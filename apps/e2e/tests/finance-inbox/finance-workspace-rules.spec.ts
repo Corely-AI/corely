@@ -19,7 +19,7 @@ const rule: FinanceWorkspaceRules["rules"][number] = {
   followUps: ["SETTLEMENT"],
 };
 
-async function mockNativeRules(page: Page) {
+async function mockNativeRules(page: Page, initialSettings?: Promise<void>) {
   let policy: FinanceWorkspaceRules = {
     version: 3,
     enabled: true,
@@ -81,6 +81,7 @@ async function mockNativeRules(page: Page) {
       policy = { ...policy, rules: next.rules, enabled: next.enabled, version: policy.version + 1 };
       await route.fulfill({ json: policy });
     } else {
+      await initialSettings;
       await route.fulfill({ json: policy });
     }
   });
@@ -91,10 +92,21 @@ test("previews an active rule, pauses the policy and presents unknown payer for 
 }, testInfo) => {
   const page = await open(browser, new ClaimsApiState(), "admin");
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await mockNativeRules(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let releaseSettings = () => {};
+  const pending = new Promise<void>((resolve) => {
+    releaseSettings = resolve;
+  });
+  await mockNativeRules(page, pending);
   await page.goto("/finance/workspace-rules");
   await expect(page.getByRole("heading", { name: "Workspace finance rules" })).toBeVisible();
+  const loading = page.getByText("Loading workspace finance rules");
+  await expect(loading).toHaveAttribute("role", "status");
+  const skeleton = loading.locator("..").locator(".animate-pulse").first();
+  await expect(skeleton).toHaveCSS("animation-name", "none");
+  releaseSettings();
   await page.getByLabel("Category code", { exact: true }).last().fill("travel");
+  await expect(loading).toHaveCount(0);
   await page.getByRole("button", { name: "Preview sample" }).click();
   await expect(page.getByRole("status").getByText("One rule matched")).toBeVisible();
   await page.getByRole("status").getByText("One rule matched").scrollIntoViewIfNeeded();
