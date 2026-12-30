@@ -2,8 +2,13 @@ import { Injectable } from "@nestjs/common";
 import {
   CustomerSupportEmailReceivedEvent,
   SupportEmailIntakeRequestedEvent,
+  SUPPORT_EMAIL_REPLY_REQUESTED,
 } from "@corely/contracts";
-import { CustomerSupportUseCase, SupportEmailInbox } from "../../../../issues/public";
+import {
+  CustomerSupportUseCase,
+  SupportEmailInbox,
+  SupportEmailReplies,
+} from "../../../../issues/public";
 import type { EventHandler, OutboxEvent } from "../outbox/event-handler.interface";
 
 @Injectable()
@@ -25,5 +30,19 @@ export class CustomerSupportEmailReceivedHandler implements EventHandler {
 
   async handle(event: OutboxEvent) {
     await this.support.deliverIncomingEmailNotice(event.tenantId, event.payload);
+  }
+}
+
+@Injectable()
+export class SupportEmailReplyHandler implements EventHandler {
+  readonly eventType = SUPPORT_EMAIL_REPLY_REQUESTED;
+
+  constructor(private readonly replies: SupportEmailReplies) {}
+
+  async handle(event: OutboxEvent) {
+    if (!event.tenantId) {
+      throw new Error("Missing tenant for support reply");
+    }
+    await this.replies.dispatch(event.tenantId, event.payload);
   }
 }

@@ -38,6 +38,17 @@ import { PrismaSupportEmailStore } from "./infrastructure/support-email/prisma-s
 import { PrismaSupportEmailInbox } from "./infrastructure/support-email/prisma-support-email-inbox";
 import { ResendSupportEmailProvider } from "./infrastructure/support-email/resend-support-email-provider";
 import { IssuesModule } from "./issues.module";
+import { SupportEmailReplies } from "./application/support-email/support-email-replies";
+import {
+  SUPPORT_EMAIL_REPLY_PROVIDER,
+  SUPPORT_EMAIL_REPLY_STORE,
+} from "./application/support-email/support-email-reply.port";
+import {
+  SupportEmailDeliveryController,
+  SupportEmailReplyController,
+} from "./http/support-email-reply.controller";
+import { PrismaSupportEmailReplyStore } from "./infrastructure/support-email/prisma-support-email-reply-store";
+import { ResendSupportEmailReplyProvider } from "./infrastructure/support-email/resend-support-email-reply-provider";
 
 @Module({
   imports: [
@@ -52,8 +63,13 @@ import { IssuesModule } from "./issues.module";
     SupportEmailSettingsController,
     SupportEmailWebhookController,
     SupportEmailReviewController,
+    SupportEmailReplyController,
+    SupportEmailDeliveryController,
   ],
   providers: [
+    { provide: SUPPORT_EMAIL_REPLY_STORE, useClass: PrismaSupportEmailReplyStore },
+    { provide: SUPPORT_EMAIL_REPLY_PROVIDER, useClass: ResendSupportEmailReplyProvider },
+    SupportEmailReplies,
     { provide: SUPPORT_EMAIL_STORE, useClass: PrismaSupportEmailStore },
     { provide: SUPPORT_EMAIL_INBOX_STORE, useClass: PrismaSupportEmailInbox },
     { provide: SUPPORT_EMAIL_PROVIDER, useClass: ResendSupportEmailProvider },
@@ -97,6 +113,6 @@ import { IssuesModule } from "./issues.module";
       ],
     },
   ],
-  exports: [SupportEmailRouting, SupportEmailInbox],
+  exports: [SupportEmailRouting, SupportEmailInbox, SupportEmailReplies],
 })
 export class SupportEmailModule {}
