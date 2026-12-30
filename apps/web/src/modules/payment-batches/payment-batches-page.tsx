@@ -64,8 +64,12 @@ const supportedCurrencies = currencyIntl.supportedValuesOf
   : undefined;
 
 function isSupportedCurrency(currency: string): boolean {
-  if (!/^[A-Z]{3}$/.test(currency)) return false;
-  if (supportedCurrencies) return supportedCurrencies.has(currency);
+  if (!/^[A-Z]{3}$/.test(currency)) {
+    return false;
+  }
+  if (supportedCurrencies) {
+    return supportedCurrencies.has(currency);
+  }
   const currencyName = new Intl.NumberFormat("en", {
     style: "currency",
     currency,
@@ -454,13 +458,18 @@ function BatchesIndex({ workspaceId }: { workspaceId: string }) {
     <CrudListPageLayout
       title={copy.title}
       primaryAction={
-        <Button
-          type="button"
-          disabled={!history.data?.availableSources.length}
-          onClick={() => setPreparing((value) => !value)}
-        >
-          {copy.newDraft}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to="/finance/statement-import">{copy.statementImport}</Link>
+          </Button>
+          <Button
+            type="button"
+            disabled={!history.data?.availableSources.length}
+            onClick={() => setPreparing((value) => !value)}
+          >
+            {copy.newDraft}
+          </Button>
+        </div>
       }
       afterHeading={
         preparing &&

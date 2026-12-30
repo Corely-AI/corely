@@ -105,6 +105,7 @@ Backend specific documentation.
 - [Workspace finance rules](./backend/finance-workspace-rules.md)
 - [Payment batches, approval, and Finance handoff](./backend/payment-batches.md)
 - [External payment reconciliation](./backend/payment-reconciliation.md)
+- [Bank statement and supplier activity import](./backend/finance-statement-import.md)
 - [Native Finance statuses and payment evidence](./tasks/956-native-finance-status.md)
 - [Vendor bill review and settlement](./backend/vendor-bill-review.md) — review policies, outstanding balances, and external schedule evidence
 - [Budget plans](./tasks/362-budget-plans.md), [Purchasing spend projection](./tasks/363-budget-source.md), and [advisory variance](./tasks/364-budget-variance.md)

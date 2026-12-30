@@ -5,6 +5,7 @@ import { DocumentsModule } from "../../documents/documents.module";
 import { ClaimPaymentSourceModule } from "../../expenses/claim-payment-source.public";
 import { ExpenseClaimsModule } from "../../expenses/payment-reconciliation.public";
 import { IdentityModule } from "../../identity";
+import { PlatformModule } from "../../platform";
 import { PurchasingModule } from "../../purchasing/payment-reconciliation.public";
 import { VendorBillPaymentSourceModule } from "../../purchasing/vendor-bill-payment-source.public";
 import { SpendSafetyModule } from "../../spend-safety/public";
@@ -14,6 +15,9 @@ import { PaymentBatchModule } from "../public";
 import { PaymentReconciliationController } from "./payment-reconciliation.controller";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
 import { PaymentReconciliationStore } from "../infrastructure/payment-reconciliation.store";
+import { FinanceStatementSettingsStore } from "../infrastructure/finance-statement-settings.store";
+import { FinanceStatementImportController } from "./finance-statement-import.controller";
+import { FinanceStatementImportService } from "./finance-statement-import.service";
 
 @Module({
   imports: [
@@ -28,9 +32,19 @@ import { PaymentReconciliationStore } from "../infrastructure/payment-reconcilia
     SpendSafetyModule,
     WorkspacesModule,
     IdentityModule,
+    PlatformModule,
   ],
-  controllers: [PaymentReconciliationController, CliPaymentBatchController],
-  providers: [PaymentReconciliationService, PaymentReconciliationStore],
+  controllers: [
+    PaymentReconciliationController,
+    CliPaymentBatchController,
+    FinanceStatementImportController,
+  ],
+  providers: [
+    PaymentReconciliationService,
+    PaymentReconciliationStore,
+    FinanceStatementImportService,
+    FinanceStatementSettingsStore,
+  ],
   exports: [PaymentReconciliationService],
 })
 export class PaymentReconciliationModule {}

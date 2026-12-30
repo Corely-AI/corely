@@ -239,85 +239,121 @@ export class SupplierTopUps {
     });
   }
 
-  credit(actor: SupplierTopUpActor, billId: string, input: SupplierCreditCommand) {
-    return this.change(actor, billId, input, async (bill, prior, tx) => {
-      if (prior.purpose !== "BALANCE_TOP_UP" || !bill.supplierPartyId || bill.status === "DRAFT") {
-        throw new ConflictError("Supplier credits require an approved balance top-up");
-      }
-      const now = this.deps.clock.now().toISOString();
-      if (input.action === "REVERSE") {
-        const old = prior.credits.find((credit) => credit.id === input.creditId);
-        if (!old || old.reversal) {
-          throw new ConflictError("Select an active supplier credit to reverse");
+  credit(
+    actor: SupplierTopUpActor,
+    billId: string,
+    input: SupplierCreditCommand,
+    transaction?: TransactionContext,
+    expectedBillRevision?: string
+  ) {
+    return this.change(
+      actor,
+      billId,
+      input,
+      async (bill, prior, tx) => {
+        if (
+          prior.purpose !== "BALANCE_TOP_UP" ||
+          !bill.supplierPartyId ||
+          bill.status === "DRAFT"
+        ) {
+          throw new ConflictError("Supplier credits require an approved balance top-up");
         }
-        await this.audit(actor, billId, "VendorBill", "credit-reversed", tx, { creditId: old.id });
-        return {
-          ...prior,
-          credits: prior.credits.map((credit) =>
-            credit.id === old.id
-              ? { ...credit, reversal: { reason: input.reason, actorId: actor.userId, at: now } }
-              : credit
-          ),
-        };
-      }
-      if (bill.status === "VOID") {
-        throw new ConflictError("A voided bill cannot receive additional credit evidence");
-      }
-      const reference = normalizeReference(input.externalReference);
-      const owner = await this.deps.store.referenceOwner(
-        actor,
-        bill.supplierPartyId,
-        "credit",
-        reference,
-        tx
-      );
-      if (
-        (owner && owner !== bill.id) ||
-        prior.credits.some(
-          (credit) => !credit.reversal && normalizeReference(credit.externalReference) === reference
-        )
-      ) {
-        throw new ConflictError("This supplier credit reference is already recorded");
-      }
-      const entry: SupplierCreditEntry = {
-        id: randomUUID(),
-        creditDate: input.creditDate,
-        externalReference: input.externalReference,
-        amountMinor: input.amountMinor,
-        amountScale: input.amountScale,
-        currency: input.currency,
-        supportingEvidence: input.supportingEvidence,
-        recordedBy: actor.userId,
-        recordedAt: now,
-        reversal: null,
-      };
-      await this.deps.store.saveReferenceOwner(
-        actor,
-        bill.supplierPartyId,
-        "credit",
-        reference,
-        bill.id,
-        tx
-      );
-      await this.audit(actor, billId, "VendorBill", "credit-recorded", tx, { creditId: entry.id });
-      if (this.deps.outbox) {
-        await publishFinanceRuleOwnerEvent(
-          this.deps.outbox,
-          actor.tenantId,
-          {
-            workspaceId: actor.workspaceId,
-            actorUserId: actor.userId,
-            source: { kind: "BILL", id: billId },
-            revision: bill.updatedAt.toISOString(),
-            evidenceId: entry.id,
-            occurredAt: now,
-            event: "CREDIT_RECORDED",
-          },
+        const now = this.deps.clock.now().toISOString();
+        if (input.action === "REVERSE") {
+          const old = prior.credits.find((credit) => credit.id === input.creditId);
+          if (!old || old.reversal) {
+            throw new ConflictError("Select an active supplier credit to reverse");
+          }
+          await this.audit(actor, billId, "VendorBill", "credit-reversed", tx, {
+            creditId: old.id,
+          });
+          return {
+            ...prior,
+            credits: prior.credits.map((credit) =>
+              credit.id === old.id
+                ? { ...credit, reversal: { reason: input.reason, actorId: actor.userId, at: now } }
+                : credit
+            ),
+          };
+        }
+        if (bill.status === "VOID") {
+          throw new ConflictError("A voided bill cannot receive additional credit evidence");
+        }
+        if (expectedBillRevision !== undefined) {
+          const view = await this.present(actor, bill, prior, tx);
+          if (
+            bill.updatedAt.toISOString() !== expectedBillRevision ||
+            !view.confirmationCurrent ||
+            view.creditStatus === "MISMATCHED" ||
+            view.currency !== input.currency ||
+            view.amountScale !== input.amountScale ||
+            input.amountMinor > view.paidMinor - view.matchingCreditMinor
+          ) {
+            throw new ConflictError(
+              "The paid balance or credit record changed. Preview the statement again"
+            );
+          }
+        }
+        const reference = normalizeReference(input.externalReference);
+        const owner = await this.deps.store.referenceOwner(
+          actor,
+          bill.supplierPartyId,
+          "credit",
+          reference,
           tx
         );
-      }
-      return { ...prior, credits: [...prior.credits, entry] };
-    });
+        if (
+          (owner && owner !== bill.id) ||
+          prior.credits.some(
+            (credit) =>
+              !credit.reversal && normalizeReference(credit.externalReference) === reference
+          )
+        ) {
+          throw new ConflictError("This supplier credit reference is already recorded");
+        }
+        const entry: SupplierCreditEntry = {
+          id: randomUUID(),
+          creditDate: input.creditDate,
+          externalReference: input.externalReference,
+          amountMinor: input.amountMinor,
+          amountScale: input.amountScale,
+          currency: input.currency,
+          supportingEvidence: input.supportingEvidence,
+          recordedBy: actor.userId,
+          recordedAt: now,
+          reversal: null,
+        };
+        await this.deps.store.saveReferenceOwner(
+          actor,
+          bill.supplierPartyId,
+          "credit",
+          reference,
+          bill.id,
+          tx
+        );
+        await this.audit(actor, billId, "VendorBill", "credit-recorded", tx, {
+          creditId: entry.id,
+        });
+        if (this.deps.outbox) {
+          await publishFinanceRuleOwnerEvent(
+            this.deps.outbox,
+            actor.tenantId,
+            {
+              workspaceId: actor.workspaceId,
+              actorUserId: actor.userId,
+              source: { kind: "BILL", id: billId },
+              revision: bill.updatedAt.toISOString(),
+              evidenceId: entry.id,
+              occurredAt: now,
+              event: "CREDIT_RECORDED",
+            },
+            tx
+          );
+        }
+        return { ...prior, credits: [...prior.credits, entry] };
+      },
+      transaction
+    );
   }
 
   async assertForApproval(bill: VendorBillAggregate, tx?: TransactionContext) {
@@ -411,9 +447,10 @@ export class SupplierTopUps {
       bill: VendorBillAggregate,
       prior: TopUpRecord,
       tx: TransactionContext
-    ) => Promise<TopUpRecord>
+    ) => Promise<TopUpRecord>,
+    transaction?: TransactionContext
   ) {
-    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+    const changeBill = async (tx: TransactionContext) => {
       const bill = this.requireWorkspaceBill(
         actor,
         await this.deps.bills.findByIdForUpdate(actor.tenantId, billId, actor.workspaceId, tx)
@@ -443,7 +480,10 @@ export class SupplierTopUps {
         tx
       );
       return result;
-    });
+    };
+    return transaction
+      ? changeBill(transaction)
+      : this.deps.unitOfWork.withinTransaction(changeBill);
   }
 
   private requireWorkspaceBill(scope: SupplierTopUpScope, bill: VendorBillAggregate | null) {

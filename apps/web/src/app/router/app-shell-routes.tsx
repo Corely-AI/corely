@@ -43,6 +43,7 @@ import {
 } from "../../modules/payment-batches/payment-batches-page";
 import { PaymentBatchHandoffPage } from "../../modules/payment-batches/payment-batch-handoff-page";
 import { PaymentReconciliationPage } from "../../modules/payment-batches/payment-reconciliation-page";
+import { FinanceStatementPage } from "../../modules/payment-batches/finance-statement-page";
 import { FinanceDocumentsPage } from "../../modules/finance-documents/finance-documents-page";
 import { FinanceWorkspaceRulesPage } from "../../modules/finance-inbox/finance-workspace-rules-page";
 import { FinanceFollowUpsPage } from "../../modules/finance-inbox/finance-follow-ups-page";
@@ -329,6 +330,14 @@ export const appShellRoutes = (
       />
       <Route path="/finance/follow-ups" element={<FinanceFollowUpsPage />} />
       {expenseRoutes}
+      <Route
+        path="/finance/statement-import"
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <FinanceStatementPage />
+          </RequireSurface>
+        }
+      />
       <Route
         path="/finance/payment-batches"
         element={

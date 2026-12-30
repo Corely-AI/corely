@@ -5324,6 +5324,7 @@
     },
     "topUps": {
       "title": "Einkaufszweck",
+      "importCredit": "Lieferantenguthaben importieren",
       "retry": "Erneut versuchen",
       "INVOICE": "Normale Rechnung",
       "BALANCE_TOP_UP": "Lieferantenguthaben aufladen",

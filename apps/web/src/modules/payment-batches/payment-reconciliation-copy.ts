@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 
 const en = {
   title: "Payment reconciliation",
+  importStatementEvidence: "Import statement evidence",
   back: "Payment batch",
   loading: "Loading payment reconciliation",
   pending: "Outstanding",
@@ -76,6 +77,7 @@ const en = {
 
 const de: typeof en = {
   title: "Zahlungsabgleich",
+  importStatementEvidence: "Kontoauszugsbelege importieren",
   back: "Zahlungsstapel",
   loading: "Zahlungsabgleich wird geladen",
   pending: "Offen",
@@ -155,6 +157,7 @@ const de: typeof en = {
 
 const vi: typeof en = {
   title: "Đối soát thanh toán",
+  importStatementEvidence: "Nhập chứng từ sao kê",
   back: "Lô thanh toán",
   loading: "Đang tải đối soát thanh toán",
   pending: "Còn phải trả",

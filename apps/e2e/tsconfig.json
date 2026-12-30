@@ -22,6 +22,7 @@
     "playwright.expense-claims.config.ts",
     "playwright.payment-batches.config.ts",
     "playwright.payment-reconciliation.config.ts",
+    "playwright.finance-statement.config.ts",
     "playwright.finance-documents.config.ts",
     "playwright.finance-inbox.config.ts",
     "playwright.finance-follow-ups.config.ts",
