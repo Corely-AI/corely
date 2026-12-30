@@ -123,6 +123,7 @@ Backend specific documentation.
 - [Incoming expense receipts](./backend/incoming-expense-receipts.md) — receipt forwarding, CLI upload, assignment, expense submission, and Resend setup
 - [Customer support email setup](./backend/support-email-setup.md) — workspace receiving addresses, signed setup tests and pilot rollback.
 - [Customer support email intake](./tasks/989-inbound-support-mail.md) — durable receipts, thread matching, message review and recovery.
+- [Customer support reply proposals](./tasks/991-versioned-support-proposals.md) — reviewer workflow, private evidence and verified reply approval.
 - [Expense lookup and draft approvals](./backend/expense-mcp-drafts.md) — bounded MCP summaries and confirmed draft changes
 - [Staff self-service and departure](./backend/staff-self-service.md) — own-field edits, approved onboarding and explicit workspace access follow-up
 - [Recurring checklists](./backend/recurring-checklists.md) — one task per assignee/local day, checkbox snapshots and bounded background recurrence

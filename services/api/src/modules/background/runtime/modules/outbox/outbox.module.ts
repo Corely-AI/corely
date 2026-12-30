@@ -1,3 +1,7 @@
+import {
+  CUSTOMER_SUPPORT_REVIEW_CHANGED,
+  CustomerSupportReviewChangedSchema,
+} from "@corely/contracts";
 import { CrmFollowUpTriggerService } from "../../../../crm";
 import { createCrmOperationalHandlers } from "../crm/crm-operational.handlers";
 import { CrmMeetingChangedHandler } from "../crm/crm-meeting.handlers";
@@ -319,6 +323,12 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           supplierInvoiceRequestedHandler.uploadCleanupHandler(),
           supplierInvoiceRequestedHandler.receiptHandler(),
           ...createSsoRecordedEventHandlers(),
+          {
+            eventType: CUSTOMER_SUPPORT_REVIEW_CHANGED,
+            handle: async (event) => {
+              CustomerSupportReviewChangedSchema.parse(event.payload);
+            },
+          },
           ...createEmployeeTaskEventHandlers(),
           ...createExpenseClaimEventHandlers(),
           ...createIdentityMergeHandlers(),

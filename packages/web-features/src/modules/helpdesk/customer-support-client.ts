@@ -8,6 +8,8 @@ import {
   SupportEmailConversationSchema,
   SupportEmailReviewListSchema,
   SupportEmailRepliesSchema,
+  CustomerSupportReviewViewSchema,
+  type CustomerSupportReviewCommand,
   type ConfirmSupportEmailReply,
   type AddCustomerSupportNote,
   type CustomerSupportSettings,
@@ -59,6 +61,10 @@ export function createCustomerSupportClient(api: Pick<ApiClient, "request">, wor
       SupportEmailConversationSchema.parse(await read(`${ticket(id)}/email`, signal)),
     emailReplies: async (id: string, signal?: AbortSignal) =>
       SupportEmailRepliesSchema.parse(await read(`${ticket(id)}/email-replies?details=1`, signal)),
+    review: async (id: string, signal?: AbortSignal) =>
+      CustomerSupportReviewViewSchema.parse(await read(`${ticket(id)}/review`, signal)),
+    reviewCommand: (id: string, body: CustomerSupportReviewCommand) =>
+      send("POST", `${ticket(id)}/review`, body),
     approveEmailReply: (id: string, body: ConfirmSupportEmailReply) =>
       send("POST", `${ticket(id)}/email-replies`, body),
     recoverEmailReply: (id: string, replyId: string) =>
@@ -88,6 +94,8 @@ export const customerSupportKeys = {
   emailIntake: (scope: string) => [...customerSupportKeys.scope(scope), "email-intake"] as const,
   emailConversation: (scope: string, id: string) =>
     [...customerSupportKeys.scope(scope), "email", id] as const,
+  reviews: (scope: string) => [...customerSupportKeys.scope(scope), "reviews"] as const,
+  review: (scope: string, id: string) => [...customerSupportKeys.reviews(scope), id] as const,
   emailReplies: (scope: string, id: string) =>
     [...customerSupportKeys.scope(scope), "email-replies", id] as const,
 };

@@ -10,6 +10,7 @@ import {
   PrismaUnitOfWork,
 } from "@corely/data";
 import {
+  CUSTOMER_SUPPORT_REVIEW_CHANGED,
   CustomerSupportPermissions,
   CustomerSupportResponseDueEvent,
   SupportEmailIntakeRequestedEvent,
@@ -42,6 +43,7 @@ import { SupportEmailWebhookController } from "../http/support-email-webhook.con
 import { PrismaSupportEmailInbox } from "../infrastructure/support-email/prisma-support-email-inbox";
 import { PrismaSupportEmailStore } from "../infrastructure/support-email/prisma-support-email-store";
 import { PrismaSupportEmailReplyStore } from "../infrastructure/support-email/prisma-support-email-reply-store";
+import { CustomerSupportReviews } from "../application/support-email/customer-support-reviews";
 import { SupportEmailReplies } from "../application/support-email/support-email-replies";
 import type { SupportEmailReplyProvider } from "../application/support-email/support-email-reply.port";
 
@@ -729,6 +731,293 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     expect(
       await prisma.supportEmailReceipt.findUniqueOrThrow({ where: { providerEmailId: second } })
     ).toMatchObject({ ticketId, status: "APPLIED" });
+  });
+
+  it("keeps revisions private, blocks stale review and atomically approves the exact current edit", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const reviewer = h.as(h.users.customerOperator);
+    const colleague = h.as(h.users.agentB);
+    h.grants.set(colleague.userId, [CustomerSupportPermissions.manage]);
+    const settings = { enabled: true, reviewerUserIds: [reviewer.userId], responseTargetHours: 8 };
+    await h.customers.updateSettings(settings, admin);
+    const fixture = await emailFixture(h, admin);
+    const id = randomUUID();
+    const originalReference = `<${id}@example.invalid>`;
+    fixture.inbound.set(id, testEmail(originalReference));
+    await fixture.deliver(id);
+    await fixture.process(id);
+    const inbound = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: id },
+    });
+    const ticketId = inbound.ticketId!;
+    const store = new PrismaSupportEmailReplyStore(prisma);
+    const provider = {
+      identity: {
+        tenantId: h.tenantId,
+        workspaceId: h.workspaceId,
+        from: "support@example.invalid",
+        replyTo: "support@example.invalid",
+      },
+      dispatchEnabled: true,
+      sendEmail: vi.fn<SupportEmailReplyProvider["sendEmail"]>(async () => ({
+        provider: "resend",
+        providerMessageId: "synthetic-manual-acceptance",
+      })),
+      lookup: async () => null,
+    };
+    const replies = new SupportEmailReplies(
+      store,
+      provider,
+      h.repo,
+      h.uow,
+      h.outbox,
+      h.audit,
+      h.clock,
+      h.customers,
+      fixture.inbox,
+      fixture.routing
+    );
+    const reviews = new CustomerSupportReviews(
+      h.customers,
+      replies,
+      h.repo,
+      new PrismaExtKvAdapter(prisma),
+      h.uow,
+      h.audit,
+      h.outbox,
+      h.clock
+    );
+    const submission = {
+      outcome: "DRAFT",
+      ticketId,
+      ticketVersion: 0,
+      idempotencyKey: randomUUID(),
+      language: "vi",
+      body: "Hãy chọn khoảng thời gian báo cáo.",
+      evidence: {
+        summary: "Synthetic evidence stays private",
+        confidence: "MEDIUM",
+        missingFacts: ["The selected date range"],
+        sourceRevision: "abcd1234",
+        investigatedAt: "2026-12-29T10:00:00Z",
+        sources: [{ path: "src/report.ts", line: 42 }],
+      },
+    };
+    const submit = (body: unknown) =>
+      h.uow.withinTransaction((tx) =>
+        reviews.propose(body, { ...reviewer, agentId: "synthetic-agent" }, tx)
+      );
+    await expect(submit(submission)).rejects.toMatchObject({ status: 403 });
+    await h.customers.updateSettings({ ...settings, replyProposalsEnabled: true }, admin);
+    await expect(
+      submit({
+        ...submission,
+        evidence: { ...submission.evidence, summary: "Bearer fakecredentialthatshouldberejected" },
+      })
+    ).rejects.toMatchObject({ status: 400 });
+    for (const recipientFields of [
+      { to: "extra@example.invalid" },
+      { cc: ["extra@example.invalid"] },
+    ]) {
+      await expect(submit({ ...submission, ...recipientFields })).rejects.toMatchObject({
+        status: 400,
+      });
+    }
+    const repeated = await Promise.all([submit(submission), submit(submission)]);
+    expect(repeated[0]).toEqual(repeated[1]);
+    expect(repeated[0]).toMatchObject({ revision: 1, state: "AWAITING_REVIEW" });
+    expect((await reviews.view(ticketId, colleague)).review).toBeNull();
+    await expect(reviews.view(ticketId, h.as(h.users.employee))).rejects.toMatchObject({
+      status: 403,
+    });
+    expect((await reviews.stateFor(reviewer, [ticketId])).get(ticketId)).not.toHaveProperty(
+      "proposal"
+    );
+    const edit = {
+      action: "edit",
+      reviewRevision: 1,
+      ticketVersion: 0,
+      body: "Kiểm tra khoảng thời gian đã chọn.",
+    };
+    const competing = await Promise.allSettled([
+      reviews.command(ticketId, edit, reviewer),
+      reviews.command(ticketId, edit, reviewer),
+    ]);
+    expect(competing.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+    expect(competing).toContainEqual(
+      expect.objectContaining({
+        status: "rejected",
+        reason: expect.objectContaining({ status: 409 }),
+      })
+    );
+    const followup = randomUUID();
+    fixture.inbound.set(followup, {
+      ...testEmail(`<${followup}@example.invalid>`),
+      references: [originalReference],
+      referenced: true,
+    });
+    await fixture.deliver(followup);
+    await fixture.process(followup);
+    expect(await reviews.view(ticketId, reviewer)).toMatchObject({
+      stale: true,
+      review: { proposal: { editedBody: edit.body } },
+    });
+    await expect(
+      reviews.command(ticketId, { ...edit, reviewRevision: 2 }, reviewer)
+    ).rejects.toMatchObject({ status: 409 });
+    await reviews.command(
+      ticketId,
+      {
+        action: "return",
+        reviewRevision: 2,
+        ticketVersion: 1,
+        instructions: "Check the selected period",
+        ccOverride: [],
+      },
+      reviewer
+    );
+    expect(await reviews.isCurrent(reviewer, ticketId, 1)).toBe(true);
+    await submit({
+      ticketId,
+      evidence: submission.evidence,
+      ticketVersion: 1,
+      outcome: "NEEDS_INVESTIGATION",
+      idempotencyKey: randomUUID(),
+      reason: "The selected period is unknown",
+    });
+    expect(await reviews.view(ticketId, reviewer)).toMatchObject({
+      stale: false,
+      review: { state: "NEEDS_INVESTIGATION", ccOverride: [] },
+    });
+    await reviews.command(
+      ticketId,
+      {
+        action: "return",
+        reviewRevision: 4,
+        ticketVersion: 1,
+        instructions: "Use the revised question",
+      },
+      reviewer
+    );
+    await submit({ ...submission, ticketVersion: 1, idempotencyKey: randomUUID() });
+    expect(await reviews.view(ticketId, reviewer)).toMatchObject({ review: { ccOverride: [] } });
+    expect(await reviews.workState(reviewer, ticketId)).not.toHaveProperty("ccOverride");
+    await prisma.issue.update({
+      where: { id: ticketId },
+      data: { priority: "HIGH", version: { increment: 1 } },
+    });
+    expect(await reviews.view(ticketId, reviewer)).toMatchObject({
+      stale: false,
+      ticketVersion: 2,
+    });
+    expect(await reviews.isCurrent(reviewer, ticketId, 2)).toBe(true);
+    await expect(
+      submit({ ...submission, ticketVersion: 2, idempotencyKey: randomUUID() })
+    ).rejects.toMatchObject({ status: 409 });
+    const manualView = await replies.list(ticketId, reviewer);
+    const manual = await replies.approve(
+      ticketId,
+      {
+        ...manualView.addressing,
+        version: 2,
+        body: "Synthetic manual reply",
+        idempotencyKey: randomUUID(),
+      },
+      reviewer
+    );
+    const delivery = await prisma.outboxEvent.findFirstOrThrow({
+      where: { tenantId: h.tenantId, eventType: SUPPORT_EMAIL_REPLY_REQUESTED },
+    });
+    await replies.dispatch(h.tenantId, JSON.parse(delivery.payloadJson));
+    expect(await reviews.view(ticketId, reviewer)).toMatchObject({
+      retired: true,
+      stale: true,
+      review: { ccOverride: [] },
+    });
+    await expect(
+      reviews.command(ticketId, { ...edit, ticketVersion: 2, reviewRevision: 6 }, reviewer)
+    ).rejects.toMatchObject({ status: 409 });
+    const manualReference = `<${randomUUID()}@example.invalid>`;
+    await replies.recordProviderEvent(manual.replyId, {
+      providerId: "synthetic-manual-acceptance",
+      messageId: manualReference,
+      from: "support@example.invalid",
+      to: [manualView.addressing!.to],
+      status: "delivered",
+    });
+    provider.sendEmail.mockClear();
+    const newMessage = randomUUID();
+    fixture.inbound.set(newMessage, {
+      ...testEmail(`<${newMessage}@example.invalid>`),
+      references: [manualReference],
+      referenced: true,
+    });
+    await fixture.deliver(newMessage);
+    await fixture.process(newMessage);
+    const stale = await reviews.view(ticketId, reviewer);
+    const currentVersion = stale.ticketVersion;
+    expect(stale).toMatchObject({ stale: true, review: { ccOverride: [] } });
+    expect(stale.retired).toBeUndefined();
+    await submit({ ...submission, ticketVersion: currentVersion, idempotencyKey: randomUUID() });
+    expect(await reviews.view(ticketId, reviewer)).toMatchObject({
+      stale: false,
+      review: { ccOverride: [] },
+    });
+    await reviews.command(
+      ticketId,
+      { ...edit, ticketVersion: currentVersion, reviewRevision: 7 },
+      reviewer
+    );
+    const { addressing } = await replies.list(ticketId, reviewer);
+    expect(addressing).not.toBeNull();
+    const confirmation = {
+      ...addressing,
+      body: edit.body,
+      cc: ["reviewer-copy@example.invalid"],
+      version: currentVersion,
+      idempotencyKey: randomUUID(),
+    };
+    const approve = {
+      action: "approve",
+      ticketVersion: currentVersion,
+      reviewRevision: 8,
+      confirmation,
+    };
+    await expect(
+      reviews.command(
+        ticketId,
+        { ...approve, confirmation: { ...confirmation, body: "Different body" } },
+        reviewer
+      )
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(reviews.command(ticketId, approve, colleague)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      reviews.command(ticketId, { ...approve, reviewRevision: 6 }, reviewer)
+    ).rejects.toMatchObject({ status: 409 });
+    const approved = await reviews.command(ticketId, approve, reviewer);
+    expect(await reviews.command(ticketId, approve, reviewer)).toEqual(approved);
+    await expect(
+      reviews.command(ticketId, { ...approve, confirmation: { ...confirmation, cc: [] } }, reviewer)
+    ).rejects.toMatchObject({ status: 409 });
+    expect(await reviews.view(ticketId, reviewer)).toMatchObject({
+      review: { disposition: "EDITED" },
+    });
+    expect(
+      (await store.list({ ...reviewer, ticketId })).filter(({ status }) => status === "PENDING")
+    ).toEqual([
+      expect.objectContaining({ body: edit.body, cc: confirmation.cc, status: "PENDING" }),
+    ]);
+    expect(provider.sendEmail).not.toHaveBeenCalled();
+    const events = await prisma.outboxEvent.findMany({
+      where: { tenantId: h.tenantId, eventType: CUSTOMER_SUPPORT_REVIEW_CHANGED },
+    });
+    expect(events).toHaveLength(7);
+    expect(JSON.stringify(events)).not.toContain("Synthetic evidence");
+    h.grants.set(reviewer.userId, [CustomerSupportPermissions.manage]);
+    expect((await reviews.view(ticketId, reviewer)).review).toBeNull();
   });
 
   async function emailFixture(

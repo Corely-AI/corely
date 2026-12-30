@@ -4,4 +4,5 @@ export { CustomerSupportUseCase } from "../application/support/customer-support.
 export { SupportTicketsUseCase } from "../application/support/support-tickets.usecase";
 export { SupportAttachmentsUseCase } from "../application/support/support-attachments.usecase";
 export { SupportEmailInbox } from "../application/support-email/support-email-inbox";
+export { CustomerSupportReviews } from "../application/support-email/customer-support-reviews";
 export { SupportEmailReplies } from "../application/support-email/support-email-replies";

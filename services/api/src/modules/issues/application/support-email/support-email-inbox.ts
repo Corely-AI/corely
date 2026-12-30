@@ -299,6 +299,10 @@ export class SupportEmailInbox {
     });
   }
 
+  appliedMessageCount(scope: SupportEmailScope, ticketId: string, tx?: TransactionContext) {
+    return this.store.appliedMessageCount(scope, ticketId, tx);
+  }
+
   async conversation(ticketId: string, ctx: UseCaseContext) {
     const {
       scope: { tenantId, workspaceId },

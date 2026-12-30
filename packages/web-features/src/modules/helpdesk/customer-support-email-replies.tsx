@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertDialog,
@@ -20,6 +20,7 @@ import {
   type CustomerSupportClient,
 } from "./customer-support-client";
 import { formatInstant, helpdeskErrorKind } from "./helpdesk-copy";
+import { CustomerSupportProposal } from "./customer-support-proposal";
 import copy from "./locales/customer-support-email-reply-copy.json";
 import { SupportEmailCcField } from "./support-email-cc-field";
 
@@ -31,12 +32,14 @@ export function CustomerSupportEmailReplies({
   id,
   locale,
   version,
+  conversationReady,
 }: {
   client: CustomerSupportClient;
   scope: string;
   id: string;
   locale: string;
   version: number;
+  conversationReady: boolean;
 }) {
   const t = catalogs[resolveCorelyLocale(locale)] ?? copy.en;
   const cache = useQueryClient();
@@ -50,10 +53,28 @@ export function CustomerSupportEmailReplies({
         ? 5_000
         : false,
   });
+  const proposalQuery = useQuery({
+    ...privateCustomerQuery,
+    queryKey: customerSupportKeys.review(scope, id),
+    queryFn: ({ signal }) => client.review(id, signal),
+  });
+  const versions = useRef({ ticket: version, replies: query.data?.replies });
+  useEffect(() => {
+    const ticketChanged = versions.current.ticket !== version;
+    const repliesChanged = versions.current.replies !== query.data?.replies;
+    versions.current = { ticket: version, replies: query.data?.replies };
+    if (ticketChanged) {
+      void cache.invalidateQueries({ queryKey: customerSupportKeys.emailReplies(scope, id) });
+    }
+    if (ticketChanged || repliesChanged) {
+      void cache.invalidateQueries({ queryKey: customerSupportKeys.review(scope, id) });
+    }
+  }, [cache, scope, id, version, query.data?.replies]);
   const [body, setBody] = useState("");
   const [ccOverride, setCcOverride] = useState<string[]>();
   const [ccPending, setCcPending] = useState(false);
   const [confirmation, setConfirmation] = useState<ConfirmSupportEmailReply>();
+  const [proposalRevision, setProposalRevision] = useState<number>();
   const [review, setReview] = useState(false);
   const [notice, setNotice] = useState("");
   const [acknowledging, setAcknowledging] = useState<string>();
@@ -61,6 +82,7 @@ export function CustomerSupportEmailReplies({
   async function refresh() {
     await Promise.all([
       cache.invalidateQueries({ queryKey }),
+      cache.invalidateQueries({ queryKey: customerSupportKeys.review(scope, id) }),
       cache.invalidateQueries({ queryKey: customerSupportKeys.detail(scope, id) }),
       cache.invalidateQueries({ queryKey: customerSupportKeys.lists(scope) }),
     ]);
@@ -68,21 +90,34 @@ export function CustomerSupportEmailReplies({
 
   const update = useMutation({
     mutationFn: (
-      command: ConfirmSupportEmailReply | { replyId: string; action: "recover" | "acknowledge" }
+      command:
+        | { confirmation: ConfirmSupportEmailReply; reviewRevision?: number }
+        | { replyId: string; action: "recover" | "acknowledge" }
     ) => {
-      if (!("action" in command)) {
-        return client.approveEmailReply(id, command);
+      if ("action" in command) {
+        return command.action === "recover"
+          ? client.recoverEmailReply(id, command.replyId)
+          : client.acknowledgeEmailReplyUncertainty(id, command.replyId);
       }
-      return command.action === "recover"
-        ? client.recoverEmailReply(id, command.replyId)
-        : client.acknowledgeEmailReplyUncertainty(id, command.replyId);
+      if (command.reviewRevision === undefined) {
+        return client.approveEmailReply(id, command.confirmation);
+      }
+      return client.reviewCommand(id, {
+        action: "approve",
+        ticketVersion: command.confirmation.version,
+        reviewRevision: command.reviewRevision,
+        confirmation: command.confirmation,
+      });
     },
     onSuccess: async (_result, command) => {
       if (!("action" in command)) {
         setReview(false);
         setConfirmation(undefined);
-        setBody("");
+        setProposalRevision(undefined);
         setCcOverride(undefined);
+        if (command.reviewRevision === undefined) {
+          setBody("");
+        }
       }
       setNotice("");
       await refresh();
@@ -100,7 +135,7 @@ export function CustomerSupportEmailReplies({
       </p>
     );
   }
-  if (query.isError) {
+  if (!query.data && query.isError) {
     return (
       <div className="space-y-2">
         <p role="alert">{t.loadFailed}</p>
@@ -112,7 +147,8 @@ export function CustomerSupportEmailReplies({
   }
 
   const { addressing, paused, replies, version: actualVersion } = query.data;
-  const cc = ccOverride ?? query.data.defaultCc ?? [];
+  const savedCc = proposalQuery.data?.review?.ccOverride;
+  const cc = ccOverride ?? savedCc ?? query.data.defaultCc ?? [];
   const blocked = replies.some(
     ({ status, reason, to }) =>
       status === "PENDING" ||
@@ -121,8 +157,35 @@ export function CustomerSupportEmailReplies({
       (to === addressing?.to && (reason === "BOUNCED" || reason === "COMPLAINED"))
   );
   const fresh = version === actualVersion;
-  const canSend = fresh && addressing && !paused && !blocked;
+  const canSend = conversationReady && fresh && addressing && !paused && !blocked;
   const displayedStatus = replies.some((reply) => reply.status === "SENT") ? t.nextAction : null;
+
+  function openConfirmation(replyBody: string, revision?: number) {
+    if (!canSend || !addressing || ccPending) {
+      return;
+    }
+    if (
+      !confirmation ||
+      proposalRevision !== revision ||
+      confirmation.body !== replyBody ||
+      confirmation.version !== version ||
+      confirmation.from !== addressing.from ||
+      confirmation.to !== addressing.to ||
+      confirmation.subject !== addressing.subject ||
+      JSON.stringify(confirmation.cc ?? []) !== JSON.stringify(cc)
+    ) {
+      setConfirmation({
+        ...addressing,
+        body: replyBody,
+        cc,
+        version,
+        idempotencyKey: crypto.randomUUID(),
+      });
+    }
+    setProposalRevision(revision);
+    setNotice("");
+    setReview(true);
+  }
 
   return (
     <section aria-label={t.title} className="grid min-w-0 gap-4 border-t pt-4">
@@ -132,6 +195,31 @@ export function CustomerSupportEmailReplies({
           {t.refresh}
         </Button>
       </div>
+      {addressing && !paused && (
+        <SupportEmailCcField
+          label={t.cc}
+          help={t.ccHelp}
+          addLabel={t.addCc}
+          removeLabel={t.removeCc}
+          clearLabel={t.clearCc}
+          invalidLabel={t.invalidCc}
+          value={cc}
+          onChange={setCcOverride}
+          onPendingChange={setCcPending}
+          disabled={update.isPending}
+        />
+      )}
+      <CustomerSupportProposal
+        client={client}
+        scope={scope}
+        id={id}
+        locale={locale}
+        version={version}
+        canSend={Boolean(canSend) && !ccPending}
+        ccOverride={ccOverride}
+        query={proposalQuery}
+        onConfirm={openConfirmation}
+      />
       {replies.map((reply) => (
         <article className="grid min-w-0 gap-2 rounded-md border p-3 text-sm" key={reply.id}>
           <div className="flex flex-wrap gap-2">
@@ -201,18 +289,6 @@ export function CustomerSupportEmailReplies({
       )}
       {addressing && !paused && (
         <div className="grid gap-2">
-          <SupportEmailCcField
-            label={t.cc}
-            help={t.ccHelp}
-            addLabel={t.addCc}
-            removeLabel={t.removeCc}
-            clearLabel={t.clearCc}
-            invalidLabel={t.invalidCc}
-            value={cc}
-            onChange={setCcOverride}
-            onPendingChange={setCcPending}
-            disabled={update.isPending}
-          />
           <Label htmlFor="customer-email-reply">{t.body}</Label>
           <Textarea
             id="customer-email-reply"
@@ -224,27 +300,7 @@ export function CustomerSupportEmailReplies({
             className="w-fit"
             type="button"
             disabled={!canSend || ccPending || !body.trim()}
-            onClick={() => {
-              if (
-                !confirmation ||
-                confirmation.body !== body ||
-                confirmation.version !== version ||
-                confirmation.from !== addressing.from ||
-                confirmation.to !== addressing.to ||
-                confirmation.subject !== addressing.subject ||
-                JSON.stringify(confirmation.cc ?? []) !== JSON.stringify(cc)
-              ) {
-                setConfirmation({
-                  ...addressing,
-                  body,
-                  cc,
-                  version,
-                  idempotencyKey: crypto.randomUUID(),
-                });
-              }
-              setNotice("");
-              setReview(true);
-            }}
+            onClick={() => openConfirmation(body)}
           >
             {t.review}
           </Button>
@@ -293,10 +349,16 @@ export function CustomerSupportEmailReplies({
             <AlertDialogFooter>
               <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
               <AlertDialogAction
-                disabled={!canSend || confirmation.version !== actualVersion || update.isPending}
+                disabled={
+                  !canSend ||
+                  ccPending ||
+                  confirmation.version !== actualVersion ||
+                  update.isPending ||
+                  JSON.stringify(confirmation.cc ?? []) !== JSON.stringify(cc)
+                }
                 onClick={(event) => {
                   event.preventDefault();
-                  update.mutate(confirmation);
+                  update.mutate({ confirmation, reviewRevision: proposalRevision });
                 }}
               >
                 {t.send}

@@ -77,6 +77,11 @@ export interface SupportEmailInboxStore {
     tx: TransactionContext
   ): Promise<boolean>;
   review(scope: SupportEmailScope, offset: number, limit: number): Promise<SupportEmailReceipt[]>;
+  appliedMessageCount(
+    scope: SupportEmailScope,
+    ticketId: string,
+    tx?: TransactionContext
+  ): Promise<number>;
   conversation(
     scope: SupportEmailScope,
     ticketId: string,

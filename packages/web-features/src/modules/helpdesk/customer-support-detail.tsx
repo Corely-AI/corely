@@ -235,7 +235,7 @@ export function CustomerSupportDetailView({
                 ))}
               </ul>
             )}
-            {ticket.channel === "EMAIL" && email.isSuccess && (
+            {ticket.channel === "EMAIL" && (
               <CustomerSupportEmailReplies
                 key={`${scope}:${id}`}
                 client={client}
@@ -243,6 +243,7 @@ export function CustomerSupportDetailView({
                 id={id}
                 locale={locale}
                 version={ticket.version}
+                conversationReady={email.isSuccess}
               />
             )}
           </section>
