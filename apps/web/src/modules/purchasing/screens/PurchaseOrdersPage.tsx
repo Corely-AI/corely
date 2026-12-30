@@ -1,5 +1,8 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { useWorkspace } from "@/shared/workspaces/workspace-provider";
+import { useWorkspaceConfig } from "@/shared/workspaces/workspace-config-provider";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, MoreHorizontal, Check, Send, PackageCheck, XCircle, Archive } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -21,12 +24,18 @@ import { EmptyState } from "@/shared/components/EmptyState";
 
 export default function PurchaseOrdersPage() {
   const { t, i18n } = useTranslation();
+  const { activeWorkspaceId } = useWorkspace();
   const navigate = useNavigate();
+  const { hasCapability } = useWorkspaceConfig();
+  const permissions = useEffectivePermissions().data?.permissions;
+  const canWrite =
+    !hasCapability("workspace.rbac") || hasPermission(permissions, "purchasing.write");
   const queryClient = useQueryClient();
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["purchaseOrders"],
+    queryKey: ["purchaseOrders", activeWorkspaceId],
     queryFn: () => purchasingApi.listPurchaseOrders(),
+    enabled: Boolean(activeWorkspaceId),
   });
 
   const approve = useMutation({
@@ -61,13 +70,22 @@ export default function PurchaseOrdersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-h1 text-foreground">{t("purchasing.purchaseOrders.title")}</h1>
         <div className="flex flex-wrap gap-2">
-          <Button variant="accent" onClick={() => navigate("/purchasing/purchase-orders/new")}>
-            <Plus className="h-4 w-4" />
-            {t("purchasing.purchaseOrders.new")}
+          <Button variant="outline" asChild>
+            <Link to="/purchasing/purchase-order-schedules">
+              {t("purchasing.orderSchedules.title")}
+            </Link>
           </Button>
-          <Button variant="outline" onClick={() => navigate("/purchasing/copilot")}>
-            {t("purchasing.purchaseOrders.aiCreate")}
-          </Button>
+          {canWrite && (
+            <Button variant="accent" onClick={() => navigate("/purchasing/purchase-orders/new")}>
+              <Plus className="h-4 w-4" />
+              {t("purchasing.purchaseOrders.new")}
+            </Button>
+          )}
+          {canWrite && (
+            <Button variant="outline" onClick={() => navigate("/purchasing/copilot")}>
+              {t("purchasing.purchaseOrders.aiCreate")}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -148,38 +166,42 @@ export default function PurchaseOrdersPage() {
                             >
                               {t("common.view")}
                             </DropdownMenuItem>
-                            {order.status === "DRAFT" && (
+                            {canWrite && order.status === "DRAFT" && (
                               <DropdownMenuItem onClick={() => approve.mutate(order.id)}>
                                 <Check className="mr-2 h-4 w-4" />
                                 {t("purchasing.actions.approve")}
                               </DropdownMenuItem>
                             )}
-                            {order.status === "APPROVED" && (
+                            {canWrite && order.status === "APPROVED" && (
                               <DropdownMenuItem onClick={() => markSent.mutate(order.id)}>
                                 <Send className="mr-2 h-4 w-4" />
                                 {t("purchasing.actions.markSent")}
                               </DropdownMenuItem>
                             )}
-                            {(order.status === "SENT" || order.status === "APPROVED") && (
-                              <DropdownMenuItem onClick={() => markReceived.mutate(order.id)}>
-                                <PackageCheck className="mr-2 h-4 w-4" />
-                                {t("purchasing.actions.receive")}
-                              </DropdownMenuItem>
-                            )}
-                            {(order.status === "SENT" ||
-                              order.status === "RECEIVED" ||
-                              order.status === "APPROVED") && (
-                              <DropdownMenuItem onClick={() => close.mutate(order.id)}>
-                                <Archive className="mr-2 h-4 w-4" />
-                                {t("common.close")}
-                              </DropdownMenuItem>
-                            )}
-                            {order.status !== "CLOSED" && order.status !== "CANCELED" && (
-                              <DropdownMenuItem onClick={() => cancel.mutate(order.id)}>
-                                <XCircle className="mr-2 h-4 w-4" />
-                                {t("common.cancel")}
-                              </DropdownMenuItem>
-                            )}
+                            {canWrite &&
+                              (order.status === "SENT" || order.status === "APPROVED") && (
+                                <DropdownMenuItem onClick={() => markReceived.mutate(order.id)}>
+                                  <PackageCheck className="mr-2 h-4 w-4" />
+                                  {t("purchasing.actions.receive")}
+                                </DropdownMenuItem>
+                              )}
+                            {canWrite &&
+                              (order.status === "SENT" ||
+                                order.status === "RECEIVED" ||
+                                order.status === "APPROVED") && (
+                                <DropdownMenuItem onClick={() => close.mutate(order.id)}>
+                                  <Archive className="mr-2 h-4 w-4" />
+                                  {t("common.close")}
+                                </DropdownMenuItem>
+                              )}
+                            {canWrite &&
+                              order.status !== "CLOSED" &&
+                              order.status !== "CANCELED" && (
+                                <DropdownMenuItem onClick={() => cancel.mutate(order.id)}>
+                                  <XCircle className="mr-2 h-4 w-4" />
+                                  {t("common.cancel")}
+                                </DropdownMenuItem>
+                              )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </td>

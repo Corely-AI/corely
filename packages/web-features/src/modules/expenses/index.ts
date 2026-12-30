@@ -1,3 +1,4 @@
+export { MealCustomerReference } from "./components/meal-customer-reference";
 import type { Command } from "@corely/web-shared/shared/command-palette/types";
 
 export { default as ExpensesPage } from "./screens/ExpensesPage";

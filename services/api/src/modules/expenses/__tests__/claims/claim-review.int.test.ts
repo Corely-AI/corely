@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   ExpenseClaimExceptionsCode,
+  ExpenseMealParticipantsRequiredCode,
+  ExpenseMealCustomerUnavailableCode,
   ExpenseClaimOverLimitCode,
   ExpenseClaimReviewerCode,
   ExpenseClaimRoutingMissingCode,
@@ -9,6 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   claimDatabase,
+  claimDraft,
   claimReviewSettings,
   createClaimFixture,
   type ClaimFixture,
@@ -23,6 +26,43 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     f = await createClaimFixture();
   });
   afterEach(() => f.close());
+
+  it("rechecks customer access on draft creation, update, and submission", async () => {
+    const customerPartyId = randomUUID();
+    f.customerReferences.add(customerPartyId);
+    f.apps.add("parties");
+    const meals = {
+      category: "MEALS_CLIENT_ENTERTAINMENT" as const,
+      missingReceiptReason: "No paper copy",
+    };
+    const mealDetails = { participants: "Synthetic attendee", customerPartyId };
+    const forbidden = code(ExpenseMealCustomerUnavailableCode);
+    await expect(f.createDraft("anna", { ...meals, mealDetails })).rejects.toMatchObject(forbidden);
+
+    f.grants.set("anna", ["expenses.claims.submit", "party.customers.read"]);
+    const draft = await f.createDraft("anna", meals);
+    const update = (customer: string) =>
+      f.claims.update(
+        draft.id,
+        {
+          version: draft.version,
+          draft: { ...draft.draft, mealDetails: { ...mealDetails, customerPartyId: customer } },
+        },
+        randomUUID(),
+        f.ctx("anna")
+      );
+    await expect(update(randomUUID())).rejects.toMatchObject(forbidden);
+    const edited = await update(customerPartyId);
+    f.grants.set("anna", ["expenses.claims.submit"]);
+    await expect(
+      f.claims.submit(edited.id, { version: edited.version }, randomUUID(), f.ctx("anna"))
+    ).rejects.toMatchObject(forbidden);
+    expect(await f.claims.detail(edited.id, f.ctx("anna"))).toMatchObject({
+      status: "DRAFT",
+      version: edited.version,
+      submissions: [],
+    });
+  });
 
   const decide = (
     claim: { id: string; version: number },
@@ -97,6 +137,72 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
       reviewer: { name: "max Example", available: true },
     });
     await expect(decide(routed, "APPROVE", "max")).resolves.toMatchObject({ status: "APPROVED" });
+  });
+
+  it("applies the workspace meal rule and only shows the immutable details to the owner and reviewer", async () => {
+    await f.configure({ requireMealParticipants: true });
+    const draft = await f.createDraft("rita", {
+      category: "MEALS_CLIENT_ENTERTAINMENT",
+      missingReceiptReason: "Restaurant could not reissue the receipt",
+    });
+    const submit = (version: number, key = randomUUID()) =>
+      f.claims.submit(draft.id, { version }, key, f.ctx("rita"));
+    await expect(submit(draft.version)).rejects.toMatchObject(
+      code(ExpenseMealParticipantsRequiredCode)
+    );
+    const edited = await f.claims.update(
+      draft.id,
+      {
+        version: draft.version,
+        draft: { ...draft.draft, mealDetails: { participants: "Synthetic attendee" } },
+      },
+      randomUUID(),
+      f.ctx("rita")
+    );
+    const key = randomUUID();
+    const submitted = await submit(edited.version, key);
+    expect(await submit(edited.version, key)).toEqual(submitted);
+    expect(submitted.reviewer?.name).toBe("max Example");
+    await expect(decide(submitted, "APPROVE", "rita")).rejects.toMatchObject(status(404));
+    const owner = await f.claims.detail(draft.id, f.ctx("rita"));
+    expect(owner.submissions[0].facts.mealDetails?.participants).toBe("Synthetic attendee");
+    const review = await f.claims.detail(draft.id, f.ctx("max"));
+    expect(review.submissions[0].facts.mealDetails?.participants).toBe("Synthetic attendee");
+    const approved = await decide(submitted, "APPROVE", "max", {
+      acceptedExceptions: ["MISSING_RECEIPT"],
+    });
+    expect(approved.status).toBe("APPROVED");
+    const shared = await f.claims.detail(draft.id, f.ctx("bea"));
+    expect(shared.submissions[0].facts.mealDetails).toBeUndefined();
+    await expect(f.claims.detail(draft.id, f.ctx("ben"))).rejects.toMatchObject(status(404));
+
+    const otherWorkspace = `${f.workspaceId}-alternative`;
+    const otherContext = f.ctx("anna", otherWorkspace);
+    await f.settings.save(
+      claimReviewSettings({ requireMealParticipants: false }),
+      randomUUID(),
+      f.ctx("root", otherWorkspace)
+    );
+    const optionalDraft = await f.claims.create(
+      {
+        draft: claimDraft({
+          category: "MEALS_TEAM_EMPLOYEE",
+          missingReceiptReason: "No paper copy",
+        }),
+      },
+      randomUUID(),
+      otherContext
+    );
+    const optional = await f.claims.submit(
+      optionalDraft.id,
+      { version: optionalDraft.version },
+      randomUUID(),
+      otherContext
+    );
+    expect(optional.submissions[0].facts.mealDetails).toBeUndefined();
+    await expect(f.claims.detail(draft.id, f.ctx("rita", otherWorkspace))).rejects.toMatchObject(
+      status(404)
+    );
   });
 
   it("never routes a claim to its claimant", async () => {

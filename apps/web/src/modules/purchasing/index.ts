@@ -7,3 +7,5 @@ export { default as NewVendorBillPage } from "./screens/NewVendorBillPage";
 export { default as RecordBillPaymentPage } from "./screens/RecordBillPaymentPage";
 export { default as PurchasingSettingsPage } from "./screens/PurchasingSettingsPage";
 export { default as PurchasingCopilotPage } from "./screens/PurchasingCopilotPage";
+export { PurchaseOrderSchedulesPage } from "./screens/purchase-order-schedules-page";
+export { EditPurchaseOrderSchedulePage } from "./screens/edit-purchase-order-schedule-page";

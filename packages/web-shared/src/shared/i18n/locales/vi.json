@@ -516,7 +516,7 @@
     "indicator": {
       "review": "Xét duyệt",
       "payment": "Thanh toán",
-      "filing": "Lưu hồ sơ"
+      "filing": "Xuất dữ liệu kế toán"
     },
     "indicatorValue": {
       "DRAFT": "Bản nháp",
@@ -2149,6 +2149,29 @@
     "allowTool": "Trợ lý muốn sử dụng '{{toolName}}'. Bạn có muốn cho phép không?"
   },
   "expenses": {
+    "capture": {
+      "title": "Ghi nhận chứng từ",
+      "companyOnly": "Dành cho khoản thanh toán bằng thẻ công ty hoặc trích nợ tự động. Khoản chi được ghi nhận mà không yêu cầu hoàn tiền.",
+      "personalLink": "Tôi đã tự trả · Tạo đề nghị hoàn tiền",
+      "camera": "Chụp ảnh",
+      "chooseFile": "Chọn tệp",
+      "replace": "Chọn tệp khác",
+      "upload": "Tải chứng từ lên",
+      "invalidFile": "Chọn tệp JPEG, PNG hoặc PDF tối đa 2 MB.",
+      "uploadFailed": "Tệp chưa tải lên xong. Hãy thử tải lại cùng tệp.",
+      "payer": "Ai đã thanh toán?",
+      "choosePayer": "Chọn cách công ty thanh toán",
+      "COMPANY_CARD": "Thẻ công ty",
+      "MEALS_CLIENT_ENTERTAINMENT": "Bữa ăn với khách hàng",
+      "MEALS_TEAM_EMPLOYEE": "Bữa ăn của nhóm",
+      "AUTOMATIC_DEBIT": "Trích nợ tự động",
+      "purpose": "Mục đích công việc",
+      "participants": "Người tham dự",
+      "customer": "Liên kết khách hàng (không bắt buộc)",
+      "customerSelected": "Đã liên kết khách hàng",
+      "removeCustomer": "Bỏ liên kết khách hàng",
+      "customerUnavailable": "Không thể tìm khách hàng. Hãy nhập người tham dự theo cách thủ công."
+    },
     "receiptEmail": {
       "title": "Chứng từ chi phí qua email",
       "enable": "Bật chuyển tiếp chứng từ",
@@ -5169,6 +5192,71 @@
         "network": "Không thể kết nối với Corely. Vui lòng thử lại.",
         "invalid": "Kiểm tra ngày, số lượng và số tiền trên hóa đơn rồi thử lại.",
         "duplicate": "Đã có hóa đơn mang số này. Vui lòng liên hệ với bên mua."
+      }
+    },
+    "orderSchedules": {
+      "invoiceExceptions": "Sai lệch hóa đơn",
+      "title": "Đơn mua hàng định kỳ",
+      "subtitle": "Tạo đơn nháp và theo dõi hóa đơn nhà cung cấp chưa nhận được.",
+      "new": "Lịch mới",
+      "edit": "Sửa lịch",
+      "retry": "Thử lại",
+      "empty": "Chưa có lịch đặt hàng",
+      "emptyHelp": "Tạo lịch cho hóa đơn nhà cung cấp định kỳ.",
+      "nextRun": "Lần chạy tiếp theo {{date}} · {{zone}}",
+      "lastOrder": "Mở đơn gần nhất",
+      "pause": "Tạm dừng",
+      "resume": "Tiếp tục",
+      "skip": "Bỏ qua kỳ tiếp theo",
+      "end": "Kết thúc lịch",
+      "confirmEnd": "Xác nhận kết thúc",
+      "unavailable": "Không thể truy cập lịch này.",
+      "name": "Tên lịch",
+      "supplierSearch": "Tìm nhà cung cấp",
+      "supplier": "Nhà cung cấp",
+      "selectSupplier": "Chọn nhà cung cấp",
+      "currentSupplier": "Nhà cung cấp hiện tại",
+      "start": "Ngày bắt đầu",
+      "endDate": "Ngày hoạt động cuối",
+      "frequency": "Tần suất",
+      "WEEKLY": "Hàng tuần",
+      "MONTHLY": "Hàng tháng",
+      "QUARTERLY": "Hàng quý",
+      "YEARLY": "Hàng năm",
+      "timeZone": "Múi giờ",
+      "dueDays": "Hạn nộp hóa đơn sau (ngày)",
+      "currency": "Mã tiền tệ",
+      "lines": "Dòng đặt hàng",
+      "priceHelp": "Để trống giá nếu giá thay đổi theo kỳ. Nhập số không cho mặt hàng có giá bằng không.",
+      "description": "Mô tả",
+      "quantity": "Số lượng",
+      "price": "Giá dự kiến (đơn vị nhỏ)",
+      "tolerance": "Mức chênh lệch giá mỗi đơn vị (đơn vị nhỏ)",
+      "removeLine": "Xóa dòng",
+      "addLine": "Thêm dòng",
+      "delivery": "Gửi và nhắc hóa đơn",
+      "approvalHelp": "Phê duyệt đơn nháp và xác nhận lời mời đầu tiên trên đơn trước khi gửi nhắc nhở.",
+      "noEmail": "Nhà cung cấp chưa có email",
+      "enableReminders": "Gửi nhắc nhở sau ngày đến hạn",
+      "confirmRecipient": "Tôi cho phép gửi nhắc nhở đến email nhà cung cấp hiển thị ở trên.",
+      "reminderLimit": "Số lần nhắc tối đa mỗi đơn",
+      "reminderInterval": "Số ngày giữa các lần nhắc",
+      "invalid": "Kiểm tra ngày, tiền tệ, múi giờ và các dòng đặt hàng.",
+      "status": {
+        "ACTIVE": "Đang hoạt động",
+        "PAUSED": "Đã tạm dừng",
+        "ENDED": "Đã kết thúc",
+        "NEEDS_ATTENTION": "Cần xử lý"
+      },
+      "issue": {
+        "SUPPLIER_UNAVAILABLE": "Không thể sử dụng nhà cung cấp. Hãy chọn nhà cung cấp và tiếp tục lịch.",
+        "ACCESS_REVOKED": "Quyền mua hàng đã thay đổi. Người có quyền có thể tiếp tục lịch."
+      },
+      "exceptions": {
+        "EXTRA_LINE": "Hóa đơn có dòng phát sinh.",
+        "MISSING_LINE": "Hóa đơn thiếu một dòng dự kiến.",
+        "QUANTITY_CHANGED": "Số lượng trên hóa đơn đã thay đổi.",
+        "PRICE_CHANGED": "Giá trên hóa đơn vượt mức chênh lệch cho phép."
       }
     },
     "purchaseOrders": {

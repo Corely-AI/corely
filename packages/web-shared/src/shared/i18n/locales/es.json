@@ -56,7 +56,7 @@
     "indicator": {
       "review": "Revisión",
       "payment": "Pago",
-      "filing": "Archivado"
+      "filing": "Exportación contable"
     },
     "indicatorValue": {
       "DRAFT": "Borrador",
@@ -2159,6 +2159,29 @@
     "allowTool": "El asistente quiere utilizar '{{toolName}}'. ¿Quieres permitir esto?"
   },
   "expenses": {
+    "capture": {
+      "title": "Capturar un recibo",
+      "companyOnly": "Para pagos con tarjeta de empresa o por domiciliación. Registra un gasto de empresa sin solicitar un reembolso.",
+      "personalLink": "Pagué personalmente · Solicitar el reembolso de gastos",
+      "camera": "Hacer una foto",
+      "chooseFile": "Elegir un archivo",
+      "replace": "Elegir otro archivo",
+      "upload": "Subir recibo",
+      "invalidFile": "Elige un archivo JPEG, PNG o PDF de hasta 2 MB.",
+      "uploadFailed": "La subida no se completó. Vuelve a subir el mismo archivo.",
+      "payer": "¿Quién pagó?",
+      "choosePayer": "Elige cómo pagó la empresa",
+      "COMPANY_CARD": "Tarjeta de empresa",
+      "MEALS_CLIENT_ENTERTAINMENT": "Comida con clientes",
+      "MEALS_TEAM_EMPLOYEE": "Comida de equipo",
+      "AUTOMATIC_DEBIT": "Domiciliación bancaria",
+      "purpose": "Motivo del gasto",
+      "participants": "Participantes de la comida",
+      "customer": "Referencia de cliente (opcional)",
+      "customerSelected": "Cliente vinculado",
+      "removeCustomer": "Quitar cliente",
+      "customerUnavailable": "La búsqueda de clientes no está disponible. Introduce los nombres de los participantes manualmente."
+    },
     "title": "Gastos",
     "addExpense": "Agregar gasto",
     "noExpenses": "Aún no hay gastos",

@@ -520,7 +520,7 @@
     "indicator": {
       "review": "Review",
       "payment": "Payment",
-      "filing": "Filing"
+      "filing": "Accounting export"
     },
     "indicatorValue": {
       "DRAFT": "Draft",
@@ -2167,6 +2167,29 @@
     "allowTool": "The assistant wants to use '{{toolName}}'. Do you want to allow this?"
   },
   "expenses": {
+    "capture": {
+      "title": "Capture a receipt",
+      "companyOnly": "For a company card payment or automatic debit. This records a business expense without requesting reimbursement.",
+      "personalLink": "I paid personally · Create a claim",
+      "camera": "Take a photo",
+      "chooseFile": "Choose a file",
+      "replace": "Choose another file",
+      "upload": "Upload receipt",
+      "invalidFile": "Choose a JPEG, PNG or PDF up to 2 MB.",
+      "uploadFailed": "The upload did not finish. Try uploading the same file again.",
+      "payer": "Who paid?",
+      "choosePayer": "Choose how the company paid",
+      "COMPANY_CARD": "Company card",
+      "MEALS_CLIENT_ENTERTAINMENT": "Customer meal",
+      "MEALS_TEAM_EMPLOYEE": "Team meal",
+      "AUTOMATIC_DEBIT": "Automatic debit",
+      "purpose": "Business purpose",
+      "participants": "Meal participants",
+      "customer": "Customer reference (optional)",
+      "customerSelected": "Customer linked",
+      "removeCustomer": "Remove customer",
+      "customerUnavailable": "Customer search is unavailable. Enter participant names manually."
+    },
     "receiptEmail": {
       "title": "Emailed expense receipts",
       "enable": "Enable receipt forwarding",
@@ -5211,6 +5234,71 @@
         "network": "Could not reach Corely. Please try again.",
         "invalid": "Check the invoice dates, quantities and amounts, then try again.",
         "duplicate": "An invoice with this number already exists. Contact the buyer."
+      }
+    },
+    "orderSchedules": {
+      "invoiceExceptions": "Invoice exceptions",
+      "title": "Recurring purchase orders",
+      "subtitle": "Generate draft orders and follow up on outstanding supplier invoices.",
+      "new": "New schedule",
+      "edit": "Edit schedule",
+      "retry": "Retry",
+      "empty": "No purchase order schedules yet",
+      "emptyHelp": "Create a schedule for regular supplier invoices.",
+      "nextRun": "Next run {{date}} · {{zone}}",
+      "lastOrder": "Open last order",
+      "pause": "Pause",
+      "resume": "Resume",
+      "skip": "Skip next period",
+      "end": "End schedule",
+      "confirmEnd": "Confirm end",
+      "unavailable": "This schedule is unavailable.",
+      "name": "Schedule name",
+      "supplierSearch": "Search suppliers",
+      "supplier": "Supplier",
+      "selectSupplier": "Select supplier",
+      "currentSupplier": "Current supplier",
+      "start": "Start date",
+      "endDate": "Last active date",
+      "frequency": "Frequency",
+      "WEEKLY": "Weekly",
+      "MONTHLY": "Monthly",
+      "QUARTERLY": "Quarterly",
+      "YEARLY": "Yearly",
+      "timeZone": "Time zone",
+      "dueDays": "Invoice due after (days)",
+      "currency": "Currency code",
+      "lines": "Order lines",
+      "priceHelp": "Leave prices blank when they vary by period. Enter zero for a zero-priced item.",
+      "description": "Description",
+      "quantity": "Quantity",
+      "price": "Expected price (minor units)",
+      "tolerance": "Price tolerance per unit (minor units)",
+      "removeLine": "Remove line",
+      "addLine": "Add line",
+      "delivery": "Invoice delivery",
+      "approvalHelp": "Approve the draft order and confirm the first invitation from the order before reminders can be sent.",
+      "noEmail": "No supplier email available",
+      "enableReminders": "Send reminders after the due date",
+      "confirmRecipient": "I authorize reminders to the supplier email shown above.",
+      "reminderLimit": "Maximum reminders per order",
+      "reminderInterval": "Days between reminders",
+      "invalid": "Check the date, currency, time zone and order lines.",
+      "status": {
+        "ACTIVE": "Active",
+        "PAUSED": "Paused",
+        "ENDED": "Ended",
+        "NEEDS_ATTENTION": "Needs attention"
+      },
+      "issue": {
+        "SUPPLIER_UNAVAILABLE": "Supplier unavailable. Choose a supplier and resume the schedule.",
+        "ACCESS_REVOKED": "Purchasing access changed. An authorized buyer can resume the schedule."
+      },
+      "exceptions": {
+        "EXTRA_LINE": "The invoice includes an extra line.",
+        "MISSING_LINE": "An expected line is missing.",
+        "QUANTITY_CHANGED": "The invoice quantity changed.",
+        "PRICE_CHANGED": "The invoice price exceeds the configured tolerance."
       }
     },
     "purchaseOrders": {

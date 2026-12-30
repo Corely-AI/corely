@@ -46,7 +46,8 @@ test("employee captures, submits and corrects a claim", async ({ browser }, test
   await shot(page, testInfo, "claim-new-missing-receipt-desktop.png");
 
   // Attaching saves the typed draft first, so nothing is lost.
-  await page.locator('input[type="file"]').setInputFiles(receipt);
+  await page.getByTestId("claim-receipt-file").setInputFiles(receipt);
+  await page.getByRole("button", { name: "Upload receipt" }).click();
   await expect(page.getByText("Receipt added.")).toBeVisible();
   await expect(page).toHaveURL(/\/expenses\/claims\/[0-9a-f-]{36}$/);
   await expect(page.getByLabel("Business purpose")).toHaveValue(/customer workshop/);

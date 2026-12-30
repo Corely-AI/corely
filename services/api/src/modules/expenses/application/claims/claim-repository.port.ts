@@ -29,6 +29,7 @@ export type ClaimReviewSettingsRecord = {
   alternatePolicyId: string | null;
   thresholds: Array<{ currency: string; amountCents: number; policyId: string }>;
   limits: ExpenseClaimLimit[];
+  requireMealParticipants?: boolean;
   /** The command that wrote this version, so a lost response can be retried. */
   lastCommand: { key: string; fingerprint: string };
 };

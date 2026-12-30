@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ExpenseMealDetailsSchema, isExpenseMealCategory } from "./deductibility.types";
 import { EntityDimensionAssignmentSchema } from "../common/customization/custom-attributes";
 import { CurrencyCodeSchema } from "../money/currency.schema";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
@@ -12,6 +13,7 @@ export const EXPENSE_CLAIM_CATEGORIES = [
   "travel",
   "meals",
   "MEALS_CLIENT_ENTERTAINMENT",
+  "MEALS_TEAM_EMPLOYEE",
   "GIFTS_BUSINESS_PARTNER",
   "office_supplies",
   "software",
@@ -41,6 +43,7 @@ export const ExpenseClaimDraftSchema = z
     currency: ExpenseClaimCurrencySchema,
     category: ExpenseClaimCategorySchema.nullable(),
     purpose: z.string().trim().max(500),
+    mealDetails: ExpenseMealDetailsSchema.optional(),
     allocation: z.array(EntityDimensionAssignmentSchema).max(20).default([]),
     /** The employee paid with their own money. Supplier bills belong in Purchasing. */
     paidPersonally: z.boolean(),
@@ -48,7 +51,15 @@ export const ExpenseClaimDraftSchema = z
     /** Why the claim should be accepted although it is above the workspace limit. */
     overLimitReason: z.string().trim().max(500).nullable().default(null),
   })
-  .strict();
+  .strict()
+  .superRefine(({ category, mealDetails }, ctx) => {
+    if (
+      (mealDetails && !isExpenseMealCategory(category)) ||
+      (mealDetails?.customerPartyId && category !== "MEALS_CLIENT_ENTERTAINMENT")
+    ) {
+      ctx.addIssue({ code: "custom", path: ["mealDetails"], message: "Invalid meal details" });
+    }
+  });
 
 /** Deterministic completeness check applied before a draft can be submitted. */
 export const SubmitExpenseClaimDraftSchema = ExpenseClaimDraftSchema.superRefine((draft, ctx) => {
@@ -111,6 +122,7 @@ export const ExpenseClaimOptionsSchema = z.object({
   limits: z.array(ExpenseClaimLimitSchema),
   /** Whether receipts can be read automatically. Manual entry never depends on it. */
   receiptReading: z.boolean(),
+  requireMealParticipants: z.boolean().optional(),
 });
 
 export const ExpenseClaimExceptionCodeSchema = z.enum(["MISSING_RECEIPT", "OVER_LIMIT"]);
@@ -134,6 +146,7 @@ export const ExpenseClaimSubmissionSchema = z.object({
     currency: z.string(),
     category: ExpenseClaimCategorySchema,
     purpose: z.string(),
+    mealDetails: ExpenseMealDetailsSchema.optional(),
     allocation: z.array(EntityDimensionAssignmentSchema),
     missingReceiptReason: z.string().nullable(),
   }),

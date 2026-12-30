@@ -1,14 +1,21 @@
+import {
+  GENERATE_RECURRING_PURCHASE_ORDER,
+  RecurringOrderEventSchema,
+  RecurringPurchaseOrders,
+} from "../application/recurring-purchase-orders";
+import { RecurringPurchaseOrderStoreAdapter } from "../infrastructure/adapters/recurring-purchase-order-store.adapter";
 import { randomUUID } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { SubmitSupplierInvoiceSchema } from "@corely/contracts";
 import {
   PrismaAuditAdapter,
+  PrismaExtKvAdapter,
   PrismaOutboxAdapter,
   OutboxRepository,
   PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
-import type { SendEmailRequest } from "@corely/kernel";
+import type { OutboxPort, SendEmailRequest } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SupplierInvoiceRequestedHandler } from "../../background/runtime/modules/outbox/supplier-invoice-requested.handler";
 import {
@@ -188,6 +195,101 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       dueDate: "2027-01-02",
       lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],
     });
+
+  it("serializes recurring drafts in PostgreSQL and keeps invitations and reminders workspace-scoped", async () => {
+    const orders = new PrismaPurchaseOrderRepository(prisma);
+    const unitOfWork = new PrismaUnitOfWork(prisma);
+    const outbox = { enqueue: vi.fn<OutboxPort["enqueue"]>() };
+    const recurring = new RecurringPurchaseOrders({
+      store: new RecurringPurchaseOrderStoreAdapter(new PrismaExtKvAdapter(prisma), prisma),
+      orders,
+      suppliers: new PrismaSupplierQueryAdapter(prisma),
+      requests,
+      canRun: async () => true,
+      unitOfWork,
+      outbox,
+      audit: { log: vi.fn() },
+      clock: { now: () => new Date("2026-02-01T12:00:00Z") },
+    });
+    const settings = {
+      name: "Synthetic maintenance",
+      supplierPartyId,
+      startDate: "2026-02-01",
+      endDate: null,
+      frequency: "MONTHLY" as const,
+      timeZone: "UTC",
+      dueDays: 2,
+      currency: "EUR",
+      priceToleranceMinor: 5,
+      lines: [
+        { description: "Variable services", quantity: 1, expectedUnitPriceMinor: null },
+        { description: "Included services", quantity: 1, expectedUnitPriceMinor: 0 },
+      ],
+      reminder: null,
+    };
+    const schedule = await recurring.save(buyer, null, { settings, commandId: randomUUID() });
+    const event = RecurringOrderEventSchema.parse(
+      outbox.enqueue.mock.calls.find(
+        ([row]) => row.eventType === GENERATE_RECURRING_PURCHASE_ORDER
+      )?.[0].payload
+    );
+    await Promise.all([recurring.generate(tenantId, event), recurring.generate(tenantId, event)]);
+    const orderId = (await recurring.list(buyer)).find(({ id }) => id === schedule.id)?.lastOrderId;
+    expect(orderId).toBeTruthy();
+    expect((await recurring.list(otherWorkspace)).some(({ id }) => id === schedule.id)).toBe(false);
+    expect(await orders.findById(tenantId, orderId!, otherWorkspace.workspaceId)).toBeNull();
+    expect(
+      (await orders.findById(tenantId, orderId!, workspaceId))?.lineItems.map((line) => [
+        line.unitCostCents,
+        line.unitPriceUnset,
+      ])
+    ).toEqual([
+      [0, true],
+      [0, false],
+    ]);
+    expect(
+      await prisma.purchaseOrder.count({
+        where: { tenantId, workspaceId, orderDate: new Date("2026-02-01") },
+      })
+    ).toBe(1);
+    await expect(requests.status(otherWorkspace, orderId!)).rejects.toThrow("not found");
+    await expect(requests.request(buyer, orderId!)).rejects.toThrow("Approve the purchase order");
+    await prisma.purchaseOrder.update({ where: { id: orderId! }, data: { status: "APPROVED" } });
+    sendEmail.mockClear();
+    const sender = { sendEmail };
+    const scheduledReminder = (scope: typeof buyer, recipient = supplierEmail) =>
+      unitOfWork.withinTransaction((tx) =>
+        requests.deliverScheduledReminder(
+          scope,
+          orderId!,
+          recipient,
+          `schedule-test/${orderId}`,
+          sender,
+          tx
+        )
+      );
+    expect(await scheduledReminder(buyer)).toBe("WAIT");
+    expect(await scheduledReminder(otherWorkspace)).toBe("STOP");
+    await requests.request(buyer, orderId!);
+    const request = await prisma.supplierInvoiceRequest.findUniqueOrThrow({
+      where: { purchaseOrderId: orderId! },
+    });
+    await requests.deliver(
+      tenantId,
+      { requestId: request.id, deliveryId: request.deliveryId },
+      sender
+    );
+    expect(await scheduledReminder(buyer)).toBe("SENT");
+    expect(sendEmail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        to: [supplierEmail],
+        idempotencyKey: `schedule-test/${orderId}`,
+      })
+    );
+    expect(await scheduledReminder(buyer, "old@example.invalid")).toBe("STOP");
+    await prisma.purchaseOrder.update({ where: { id: orderId! }, data: { status: "CANCELED" } });
+    expect(await scheduledReminder(buyer)).toBe("STOP");
+  });
 
   it("keeps composed requests on the evidence-collecting form when an older client retries", async () => {
     const order = await createOrder();
