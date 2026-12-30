@@ -139,6 +139,8 @@ import {
   PaymentBatchHandoffDeliveredHandler,
   PaymentReconciliationStore,
 } from "../../../../payment-batches/public/handoff-delivered";
+import { FinanceInboxModule } from "../../../../finance-inbox/public";
+import { FinanceWorkspaceRuleHandler } from "./finance-workspace-rule.handler";
 
 // ... imports
 
@@ -173,10 +175,12 @@ import {
     RecurringPurchaseOrdersModule,
     ShiftsModule,
     AssetsFollowUpModule,
+    FinanceInboxModule,
   ],
   providers: [
     PaymentReconciliationStore,
     PaymentBatchHandoffDeliveredHandler,
+    FinanceWorkspaceRuleHandler,
     CrmImportBatchHandler,
     CrmImportExpirationHandler,
     CrmExportRequestedHandler,
@@ -309,7 +313,8 @@ import {
         crmMailboxSync: SyncCrmMailboxUseCase,
         bookingMeetings: BookingMeetings,
         coachingMeetingReady: CoachingMeetingReadyHandler,
-        paymentHandoffDelivered: PaymentBatchHandoffDeliveredHandler
+        paymentHandoffDelivered: PaymentBatchHandoffDeliveredHandler,
+        financeWorkspaceRule: FinanceWorkspaceRuleHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -374,6 +379,7 @@ import {
           coachingPrepFormSubmittedHandler,
           coachingMeetingReady,
           paymentHandoffDelivered,
+          financeWorkspaceRule,
           ...createBookingMeetingScheduleHandlers(bookingMeetings),
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
@@ -441,6 +447,7 @@ import {
         BookingMeetings,
         CoachingMeetingReadyHandler,
         PaymentBatchHandoffDeliveredHandler,
+        FinanceWorkspaceRuleHandler,
       ],
     },
   ],

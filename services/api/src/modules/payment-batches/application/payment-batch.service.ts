@@ -147,6 +147,19 @@ export class PaymentBatchService {
     return this.command({ action: "CREATED", lines }, key, ctx);
   }
 
+  /** Check a policy-selected source in the caller's transaction before exposing or reserving it. */
+  async requireRuleSelection(
+    source: PaymentBatchSource,
+    ctx: UseCaseContext,
+    tx: TransactionContext
+  ) {
+    const actor = this.actor(ctx);
+    this.requireKinds([source.kind], await this.availableSources(actor, tx));
+    await this.sources[source.kind].lock(actor, [source.id], tx);
+    await this.store.lock(actor, tx);
+    return this.evaluate(source, actor, undefined, tx, true);
+  }
+
   update(
     id: string,
     version: number,
@@ -198,7 +211,7 @@ export class PaymentBatchService {
     const actionKey = JSON.stringify(["finance.payment-batch", actor.workspaceId, actor.userId]);
     const requested = "lines" in input ? input.lines : [];
 
-    return this.unitOfWork.withinTransaction(async (tx) => {
+    const execute = async (tx: TransactionContext) => {
       const available = await this.availableSources(actor, tx);
       this.requireKinds(sourceKinds(requested.map(({ source }) => source)), available);
       const observed = "id" in input ? await this.manifest(actor, input.id, available, tx) : null;
@@ -278,7 +291,8 @@ export class PaymentBatchService {
         tx
       );
       return detail;
-    });
+    };
+    return ctx.transaction ? execute(ctx.transaction) : this.unitOfWork.withinTransaction(execute);
   }
 
   private async apply(

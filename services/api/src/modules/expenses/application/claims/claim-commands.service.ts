@@ -11,6 +11,7 @@ import {
 } from "@corely/kernel";
 import { StaffOperationsLookup } from "../../../people/public";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
+import { publishFinanceRuleOwnerEvent } from "../../../../shared/finance-inbox/finance-rule-owner";
 import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 import { ClaimAccessService, type ClaimAuthorization } from "./claim-access.service";
 import { requireClaimIdempotencyKey, toHttpError } from "./claim-errors";
@@ -148,6 +149,21 @@ export class ClaimCommandsService {
           eventType: event.data,
           payload: { claimId: id, workspaceId, version },
           correlationId: ctx.correlationId,
+        },
+        tx
+      );
+    }
+    if (action === "approved" || action === "reimbursement-recorded") {
+      await publishFinanceRuleOwnerEvent(
+        this.outbox,
+        tenantId,
+        {
+          workspaceId,
+          actorUserId: auth.userId,
+          source: { kind: "CLAIM", id },
+          revision: String(version),
+          occurredAt: this.clock.now().toISOString(),
+          event: action === "approved" ? "APPROVED" : "SETTLEMENT_RECORDED",
         },
         tx
       );

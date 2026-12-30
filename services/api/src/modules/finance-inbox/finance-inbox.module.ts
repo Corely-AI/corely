@@ -13,6 +13,14 @@ import { ExpenseClaimsModule } from "../expenses/expense-claims.module";
 import { ExpenseReceiptEmailModule } from "../expenses/expense-receipt-email.module";
 import { ListFinanceInbox } from "./application/list-finance-inbox";
 import { FinanceInboxController } from "./http/finance-inbox.controller";
+import { FinanceWorkspaceRuleStore } from "./application/finance-workspace-rule-store";
+import { ManageFinanceWorkspaceRules } from "./application/manage-finance-workspace-rules";
+import { ExtFinanceWorkspaceRuleStore } from "./infrastructure/ext-finance-workspace-rule-store";
+import { FinanceWorkspaceRulesController } from "./http/finance-workspace-rules.controller";
+import { ExecuteFinanceWorkspaceRule } from "./application/execute-finance-workspace-rule";
+import { PaymentBatchModule } from "../payment-batches/public";
+import { ClaimPaymentSourceModule } from "../expenses/claim-payment-source.public";
+import { VendorBillPaymentSourceModule } from "../purchasing/vendor-bill-payment-source.public";
 
 import { DocumentsModule } from "../documents";
 import { RouteFinanceDocument } from "./application/route-finance-document";
@@ -33,15 +41,22 @@ import {
     ExpensesModule,
     ExpenseClaimsModule,
     ExpenseReceiptEmailModule,
+    PaymentBatchModule,
+    ClaimPaymentSourceModule,
+    VendorBillPaymentSourceModule,
   ],
   controllers: [
     FinanceInboxController,
+    FinanceWorkspaceRulesController,
     FinanceDocumentRoutingController,
     CliFinanceDocumentRoutingController,
   ],
   providers: [
     ListFinanceInbox,
     RouteFinanceDocument,
+    ManageFinanceWorkspaceRules,
+    ExecuteFinanceWorkspaceRule,
+    { provide: FinanceWorkspaceRuleStore, useClass: ExtFinanceWorkspaceRuleStore },
     PrismaTenantTimeZoneAdapter,
     {
       provide: TimeService,
@@ -50,5 +65,6 @@ import {
       inject: [CLOCK_PORT_TOKEN, PrismaTenantTimeZoneAdapter],
     },
   ],
+  exports: [ExecuteFinanceWorkspaceRule],
 })
 export class FinanceInboxModule {}

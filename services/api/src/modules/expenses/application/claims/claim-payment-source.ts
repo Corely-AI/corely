@@ -6,6 +6,7 @@ import {
 } from "@corely/contracts";
 import { z } from "zod";
 import type { TransactionContext } from "@corely/kernel";
+import type { FinanceRuleOwnerFacts } from "../../../../shared/finance-inbox/finance-rule-owner";
 import {
   paymentSourceRevision,
   type PaymentBatchActor,
@@ -16,6 +17,7 @@ import {
 import { EXPENSE_CLAIM_PERMISSIONS } from "../../expenses.permissions";
 import { reimbursementBalance, wasApproved } from "../../domain/claims/claim-bookkeeping";
 import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
+import { lastSubmission } from "../../domain/claims/expense-claim";
 import { ExpenseClaimRepository } from "./claim-repository.port";
 import { ClaimAccessService } from "./claim-access.service";
 
@@ -57,6 +59,30 @@ export class ClaimPaymentSource implements PaymentSourceReader {
     return claim && claim.claimantUserId !== actor.userId && wasApproved(claim)
       ? this.project(claim)
       : null;
+  }
+
+  async financeRuleFacts(
+    actor: PaymentBatchActor,
+    id: string,
+    tx: TransactionContext
+  ): Promise<FinanceRuleOwnerFacts | null> {
+    const claim = await this.claims.get(actor, id, tx);
+    if (!claim || claim.claimantUserId === actor.userId) return null;
+    const balance = reimbursementBalance(claim);
+    return {
+      sample: {
+        documentKind: "CLAIM",
+        payer: "PERSONAL_PAID",
+        category: lastSubmission(claim)?.facts.category ?? undefined,
+      },
+      revision: String(claim.version),
+      settled:
+        claim.status === "APPROVED" &&
+        balance.outstandingCents === 0 &&
+        balance.reimbursedCents > 0,
+      hasPendingReview: claim.status === "SUBMITTED",
+      reviewerUserId: claim.approval?.reviewerUserId ?? null,
+    };
   }
 
   async reconciliation(

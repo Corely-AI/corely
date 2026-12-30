@@ -20,3 +20,7 @@ export {
   RECURRING_ORDER_INVITATION_DELIVERED,
   RecurringOrderInvitationSchema,
 } from "../application/recurring-order-invitation.event";
+export {
+  SUPPLIER_QUERY_PORT,
+  type SupplierQueryPort,
+} from "../application/ports/supplier-query.port";
