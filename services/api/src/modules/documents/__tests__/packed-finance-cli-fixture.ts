@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 const execute = promisify(execFile);
@@ -68,7 +69,7 @@ export async function packedFinanceCli(input: {
       try {
         const { stdout } = await execute(
           process.execPath,
-          ["--import", preload, input.bin, ...args, "--json"],
+          ["--import", pathToFileURL(preload).href, input.bin, ...args, "--json"],
           {
             cwd,
             env,
@@ -81,6 +82,13 @@ export async function packedFinanceCli(input: {
           throw new Error("The packed CLI did not return a JSON result");
         }
         output = error.stdout;
+        if (!output.trim()) {
+          const code =
+            "stderr" in error && typeof error.stderr === "string"
+              ? error.stderr.match(/ERR_[A-Z_]+/)?.[0]
+              : undefined;
+          throw new Error(`The packed CLI failed before writing JSON${code ? ` (${code})` : ""}`);
+        }
       }
       return JSON.parse(output) as unknown;
     },
