@@ -45,6 +45,7 @@ import {
 } from "./ports/procedure-repository.port";
 import type { PublishedProcedureReader } from "./ports/published-procedure-reader.port";
 import type {
+  SupportDraftPolicy,
   SupportPublicationPolicy,
   SupportKnowledgeWorkflow,
 } from "./ports/support-knowledge-workflow.port";
@@ -88,6 +89,8 @@ function commandId(values: unknown) {
 
 @Injectable()
 export class ProceduresUseCase implements PublishedProcedureReader, SupportKnowledgeWorkflow {
+  private supportDraftPolicy?: SupportDraftPolicy;
+
   constructor(
     @Inject(PROCEDURE_REPOSITORY) private readonly repo: ProcedureRepository,
     @Inject(PROCEDURE_DOCUMENTS) private readonly files: ProcedureDocuments,
@@ -99,6 +102,14 @@ export class ProceduresUseCase implements PublishedProcedureReader, SupportKnowl
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort
   ) {}
+
+  registerDraftPolicy(policy: SupportDraftPolicy) {
+    this.supportDraftPolicy = policy;
+  }
+
+  private canManageSupportDraft(ctx: UseCaseContext, tx?: TransactionContext) {
+    return this.supportDraftPolicy?.canManage(ctx, tx) ?? Promise.resolve(false);
+  }
 
   private async authorize(ctx: UseCaseContext, tx?: TransactionContext) {
     const { tenantId, workspaceId, userId } = ctx;
@@ -146,10 +157,18 @@ export class ProceduresUseCase implements PublishedProcedureReader, SupportKnowl
 
   async list(ctx: UseCaseContext): Promise<ProcedureList> {
     const { scope, canManage } = await this.authorize(ctx);
-    const items = (await this.repo.list(scope))
-      .filter((r) => canManage || (!r.archivedAt && r.published))
+    const records = await this.repo.list(scope);
+    const hiddenDraftIds =
+      canManage && !(await this.canManageSupportDraft(ctx))
+        ? await this.repo.supportSourceIds(scope)
+        : new Set<string>();
+    const items = records
       .flatMap((r): ProcedureList["items"] => {
-        const fields = canManage ? (r.draft ?? r.published) : r.published;
+        const canManageRecord = canManage && !(r.draft && hiddenDraftIds.has(r.id));
+        if (!canManageRecord && r.archivedAt) {
+          return [];
+        }
+        const fields = canManageRecord ? (r.draft ?? r.published) : r.published;
         if (!fields) {
           return [];
         }
@@ -161,7 +180,7 @@ export class ProceduresUseCase implements PublishedProcedureReader, SupportKnowl
             reviewDate: fields.reviewDate,
             publishedVersion: r.published?.version ?? null,
             status: r.archivedAt ? "archived" : r.published ? "published" : "draft",
-            hasDraft: canManage && r.draft !== null,
+            hasDraft: canManageRecord && r.draft !== null,
           },
         ];
       })
@@ -172,11 +191,10 @@ export class ProceduresUseCase implements PublishedProcedureReader, SupportKnowl
   async detail(id: string, ctx: UseCaseContext) {
     const { scope, canManage } = await this.authorize(ctx);
     const record = await this.record(scope, id);
-    return this.view(
-      record,
-      canManage,
-      canManage && Boolean(await this.repo.supportSource(scope, id))
-    );
+    const supportLinked = canManage && Boolean(await this.repo.supportSource(scope, id));
+    const canManageRecord =
+      canManage && (!supportLinked || !record.draft || (await this.canManageSupportDraft(ctx)));
+    return this.view(record, canManageRecord, supportLinked);
   }
 
   async searchPublished(
@@ -256,7 +274,14 @@ export class ProceduresUseCase implements PublishedProcedureReader, SupportKnowl
 
   async download(id: string, fileId: string, ctx: UseCaseContext, publishedOnly = false) {
     const { scope, canManage } = await this.authorize(ctx);
-    const record = this.view(await this.record(scope, id), canManage && !publishedOnly);
+    const stored = await this.record(scope, id);
+    const canReadDraft =
+      canManage &&
+      !publishedOnly &&
+      (!stored.draft ||
+        !(await this.repo.supportSource(scope, id)) ||
+        (await this.canManageSupportDraft(ctx)));
+    const record = this.view(stored, canReadDraft);
     const file = [record.draft?.content, record.published?.content].find(
       (content) => content?.kind === "file" && content.fileId === fileId
     );
@@ -332,6 +357,13 @@ export class ProceduresUseCase implements PublishedProcedureReader, SupportKnowl
       }
       const previous = id ? await this.record(scope, id, tx) : null;
       const supportSource = id ? await this.repo.supportSource(scope, id, tx) : null;
+      if (
+        supportSource &&
+        (kind === "edit" || (previous?.draft && !supportPolicy)) &&
+        !(await this.canManageSupportDraft(ctx, tx))
+      ) {
+        throw new ForbiddenException("A designated support reviewer must manage this draft");
+      }
       if (kind === "publish" && supportSource) {
         if (!supportPolicy) {
           throw new ConflictException("Review the current support source before publishing");
@@ -384,6 +416,9 @@ export class ProceduresUseCase implements PublishedProcedureReader, SupportKnowl
           reviewDate: input.reviewDate,
           content: await this.content(scope, procedureId, fileId, input.content, previous, tx),
         };
+        if (supportSource) {
+          await this.supportDraftPolicy?.validateEdit(supportSource, record.draft, ctx, tx);
+        }
       } else if (kind === "publish") {
         if (!record.draft) {
           throw new ConflictException("Save a draft before publishing");

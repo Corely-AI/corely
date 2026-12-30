@@ -58,6 +58,12 @@ export class ExtProcedureRepository implements ProcedureRepository {
     return row ? recordSchema.parse(row.value) : null;
   }
 
+  async supportSourceIds(scope: ProcedureScope) {
+    const { tenantId, moduleId, scope: namespace } = keyFor(scope, "support-sources", "");
+    const rows = await this.kv.list({ tenantId, moduleId, scope: namespace });
+    return new Set(rows.map(({ key }) => key));
+  }
+
   async save(scope: ProcedureScope, record: ProcedureRecord, tx: TransactionContext) {
     await this.kv.set({ ...keyFor(scope, "procedures", record.id), value: record }, tx);
   }

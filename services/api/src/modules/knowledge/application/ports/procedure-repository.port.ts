@@ -10,6 +10,7 @@ export const PROCEDURE_REPOSITORY = Symbol("knowledge/procedure-repository");
 export interface ProcedureRepository {
   transaction<T>(scope: ProcedureScope, work: (tx: TransactionContext) => Promise<T>): Promise<T>;
   list(scope: ProcedureScope): Promise<ProcedureRecord[]>;
+  supportSourceIds(scope: ProcedureScope): Promise<ReadonlySet<string>>;
   get(scope: ProcedureScope, id: string, tx?: TransactionContext): Promise<ProcedureRecord | null>;
   save(scope: ProcedureScope, record: ProcedureRecord, tx: TransactionContext): Promise<void>;
   supportSource(
