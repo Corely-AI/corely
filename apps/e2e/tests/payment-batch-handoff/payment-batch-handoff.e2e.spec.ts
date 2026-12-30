@@ -7,6 +7,15 @@ const documentId = "00000000-0000-4000-8000-000000000002";
 const resubmittedId = "00000000-0000-4000-8000-000000000003";
 const refreshedId = "00000000-0000-4000-8000-000000000004";
 const source = { kind: "BILL", id: documentId };
+const currencyExamples = [
+  { source, amountMinor: 12025, scale: 2, currency: "VND" },
+  {
+    source: { kind: "BILL", id: "00000000-0000-4000-8000-000000000005" },
+    amountMinor: 200,
+    scale: 2,
+    currency: "ZZZ",
+  },
+];
 const revision = "a".repeat(64);
 const date = "2026-12-29T10:00:00.000Z";
 const route = `/finance/payment-batches/${id}/handoff`;
@@ -58,28 +67,45 @@ test("returns a request and previews a corrected approval before confirming deli
             createdBy: "user-b",
             createdAt: date,
             updatedAt: date,
-            lines: [{ source, revision }],
+            lines: currencyExamples.map(({ source }) => ({ source, revision })),
             cancellation: null,
           },
-          lines: [
-            {
-              source,
-              revision,
-              payee: "Synthetic Supplier",
-              documentRef: "SYN-121",
-              amountMinor: 12000,
-              scale: 0,
-              currency: "VND",
-              dueDate: null,
-              state: sourceUnavailable ? "INELIGIBLE" : "READY",
-              holdReason: sourceUnavailable ? "SOURCE_UNAVAILABLE" : null,
-              spendReasons: [],
-            },
-          ],
-          subtotals: [
-            { amountMinor: 12025, scale: 2, currency: "VND" },
-            { amountMinor: 200, scale: 2, currency: "ZZZ" },
-          ],
+          lines: currencyExamples.map(({ source, amountMinor, scale, currency }) =>
+            sourceUnavailable
+              ? {
+                  source,
+                  revision: null,
+                  payee: null,
+                  documentRef: null,
+                  amountMinor: null,
+                  scale: null,
+                  currency: null,
+                  dueDate: null,
+                  state: "INELIGIBLE",
+                  holdReason: "SOURCE_UNAVAILABLE",
+                  spendReasons: [],
+                }
+              : {
+                  source,
+                  revision,
+                  payee: "Synthetic Supplier",
+                  documentRef: "SYN-121",
+                  amountMinor,
+                  scale,
+                  currency,
+                  dueDate: null,
+                  state: "READY",
+                  holdReason: null,
+                  spendReasons: [],
+                }
+          ),
+          subtotals: sourceUnavailable
+            ? []
+            : currencyExamples.map(({ amountMinor, scale, currency }) => ({
+                amountMinor,
+                scale,
+                currency,
+              })),
           availableSources: ["BILL"],
         },
       })
@@ -299,6 +325,6 @@ test("returns a request and previews a corrected approval before confirming deli
 
   sourceUnavailable = true;
   await page.goto(`/finance/payment-batches/${id}`);
-  await expect(page.getByText("The original record is unavailable.")).toBeVisible();
+  await expect(page.getByText("The original record is unavailable.")).toHaveCount(2);
   await expect(page.getByRole("link", { name: "Payment approval and handoff" })).toHaveCount(0);
 });

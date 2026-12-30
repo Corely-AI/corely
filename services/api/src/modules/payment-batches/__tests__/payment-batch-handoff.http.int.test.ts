@@ -13,6 +13,7 @@ vi.setConfig({ testTimeout: 120_000 });
 
 const database = process.env.PAYMENT_HANDOFF_TEST_DATABASE_URL;
 const api = process.env.PAYMENT_HANDOFF_TEST_API_URL;
+const storagePrefix = process.env.PAYMENT_HANDOFF_TEST_STORAGE_KEY_PREFIX;
 
 describe.skipIf(!database || !api)("native Finance handoff on the packaged local API", () => {
   let prisma: PrismaService;
@@ -202,12 +203,54 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
       { kind: "BILL", id: bill.id },
       { kind: "CLAIM", id: claimId },
     ];
-    const preview = await http
-      .post("/finance/payment-batches/preview")
-      .set(buyer.headers)
-      .send({ sources })
-      .expect(201);
-    const { lines } = PaymentBatchPreviewSchema.parse(preview.body);
+    const preview = async () =>
+      PaymentBatchPreviewSchema.parse(
+        (
+          await http
+            .post("/finance/payment-batches/preview")
+            .set(buyer.headers)
+            .send({ sources })
+            .expect(201)
+        ).body
+      );
+    expect((await preview()).lines[1]).toMatchObject({
+      state: "HELD",
+      spendReasons: ["MISSING_EVIDENCE"],
+    });
+    const receiptOwner = `claim-${claimId}-${originalReceipt.id}`;
+    const objectKey = [
+      storagePrefix,
+      `tenant/${tenantId}/workspaces/${workspaceId}/receipt-originals/${receiptOwner}/${originalReceipt.sha256}`,
+    ]
+      .filter(Boolean)
+      .join("/");
+    const registered = await prisma.document.create({
+      data: {
+        id: EXPENSE_RECEIPT_DOCUMENT_PREFIX + receiptOwner,
+        tenantId,
+        type: "UPLOAD",
+        status: "PENDING",
+        title: originalReceipt.name,
+        files: {
+          create: {
+            tenantId,
+            kind: "ORIGINAL",
+            storageProvider: "gcs",
+            bucket: "synthetic-receipts",
+            objectKey,
+            isPublic: false,
+            contentType: originalReceipt.mediaType,
+            sizeBytes: originalReceipt.size,
+            sha256: originalReceipt.sha256,
+          },
+        },
+      },
+    });
+    const setReceiptStatus = (status: "PENDING" | "READY") =>
+      prisma.document.update({ where: { id: registered.id }, data: { status } });
+    expect((await preview()).lines[1].state).toBe("HELD");
+    await setReceiptStatus("READY");
+    const { lines } = await preview();
     expect(lines.map(({ state }) => state)).toEqual(["READY", "READY"]);
     const saved = await http
       .post("/finance/payment-batches")
@@ -266,51 +309,22 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
       delivery: null,
       canPreview: true,
     });
-    const deliveryPreview = await http
-      .get(`${handoff}/preview`)
-      .set(finance.headers)
-      .query({ version: manifest.version })
-      .expect(200);
+    const previewDelivery = (status: number) =>
+      http
+        .get(`${handoff}/preview`)
+        .set(finance.headers)
+        .query({ version: manifest.version })
+        .expect(status);
+    const deliveryPreview = await previewDelivery(200);
     expect(deliveryPreview.body).toMatchObject({ recipients: [], canSend: false });
     const claimSource = { kind: "CLAIM", id: claimId };
     expect(deliveryPreview.body.evidence).toContainEqual(
-      expect.objectContaining({ source: claimSource, available: false })
+      expect.objectContaining({ source: claimSource, available: true })
     );
-    const receiptOwner = `claim-${claimId}-${originalReceipt.id}`;
-    const registered = await prisma.document.create({
-      data: {
-        id: EXPENSE_RECEIPT_DOCUMENT_PREFIX + receiptOwner,
-        tenantId,
-        type: "UPLOAD",
-        status: "PENDING",
-        title: originalReceipt.name,
-        files: {
-          create: {
-            tenantId,
-            kind: "ORIGINAL",
-            storageProvider: "gcs",
-            bucket: "synthetic-receipts",
-            objectKey: `tenant/${tenantId}/workspaces/${workspaceId}/receipt-originals/${receiptOwner}/${originalReceipt.sha256}`,
-            isPublic: false,
-            contentType: originalReceipt.mediaType,
-            sizeBytes: originalReceipt.size,
-          },
-        },
-      },
-    });
-    const claimEvidence = async () =>
-      (
-        await http
-          .get(`${handoff}/preview`)
-          .set(finance.headers)
-          .query({ version: manifest.version })
-          .expect(200)
-      ).body.evidence;
-    expect(await claimEvidence()).toContainEqual(
-      expect.objectContaining({ source: claimSource, available: false })
-    );
-    await prisma.document.update({ where: { id: registered.id }, data: { status: "READY" } });
-    expect(await claimEvidence()).toContainEqual(
+    await setReceiptStatus("PENDING");
+    await previewDelivery(409);
+    await setReceiptStatus("READY");
+    expect((await previewDelivery(200)).body.evidence).toContainEqual(
       expect.objectContaining({ source: claimSource, available: true })
     );
     await http.get(handoff).set(claimant.headers).expect(403);
