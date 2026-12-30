@@ -22,6 +22,8 @@ The shared Documents port optionally cleans up each staged upload attempt after 
 - The attachment follow-up passed both viewport scenarios. After switching away from confirmation and back, the empty file chooser sent no attachment. A file still selected at confirmation was sent and displayed in history.
 - The direct Expense Claim bookkeeping browser scenario passed at 1280 × 720, including selecting a bank transfer, reading its reference and method in history, and exporting each payment line once.
 
+On the merged development base, all 39 migrations applied to the disposable databases and 27 focused PostgreSQL checks passed. The packaged API started with the shared Documents binding and local storage. Health returned 200, and anonymous reconciliation, Documents, and evidence downloads returned 401. The desktop and phone reconciliation scenarios and the direct claim bookkeeping scenario passed on packaged Backoffice. The desktop case also revisits the Finance Register in the same workspace session, where a partial payment shows the remaining balance and the updated payment status.
+
 ## UI evidence
 
 - Desktop [confirmation form](956-assets/desktop-confirmation-form.png), [payment history](956-assets/desktop-evidence-history.png), [failure](956-assets/desktop-failed.png), and [cancelled batch](956-assets/desktop-cancelled.png)
