@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CurrencyCodeSchema } from "../money/currency.schema";
-import { localDateSchema } from "../shared/local-date.schema";
+import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
 
 export const FinanceInboxSourceSchema = z.enum([
   "VENDOR_BILL",
@@ -19,7 +19,7 @@ export const FinanceInboxActionSchema = z.enum([
 ]);
 export const FinanceInboxSourceStatusSchema = z.enum(["AVAILABLE", "UNAVAILABLE", "FAILED"]);
 
-export const ListFinanceInboxInputSchema = z
+const financeFilters = z
   .object({
     source: FinanceInboxSourceSchema.optional(),
     action: FinanceInboxActionSchema.optional(),
@@ -30,7 +30,9 @@ export const ListFinanceInboxInputSchema = z
     cursor: z.string().min(1).max(4000).optional(),
     pageSize: z.coerce.number().int().min(1).max(50).default(20),
   })
-  .strict()
+  .strict();
+
+export const ListFinanceInboxInputSchema = financeFilters
   .refine(({ fromDate, toDate }) => !fromDate || !toDate || fromDate <= toDate, {
     path: ["toDate"],
     message: "End date must be on or after start date",
@@ -74,3 +76,72 @@ export type FinanceInboxSource = z.infer<typeof FinanceInboxSourceSchema>;
 export type FinanceInboxItem = z.infer<typeof FinanceInboxItemSchema>;
 export type ListFinanceInboxInput = z.infer<typeof ListFinanceInboxInputSchema>;
 export type ListFinanceInboxOutput = z.infer<typeof ListFinanceInboxOutputSchema>;
+
+export const FinanceRegisterPaymentFilterSchema = z.enum([
+  "OPEN",
+  "SETTLED",
+  "NOT_DUE",
+  "EXCEPTION",
+]);
+export const ListFinanceRegisterInputSchema = financeFilters
+  .extend({
+    status: FinanceRegisterPaymentFilterSchema.optional(),
+    reviewStatus: FinanceInboxItemSchema.shape.reviewStatus.optional(),
+    dateField: z.enum(["RECEIVED", "DOCUMENT", "DUE"]).default("RECEIVED"),
+    order: z.enum(["NEWEST", "OLDEST"]).default("NEWEST"),
+    recordId: z.string().trim().min(1).max(128).optional(),
+  })
+  .superRefine(({ fromDate, toDate, recordId, source, cursor }, ctx) => {
+    if (fromDate && toDate && fromDate > toDate) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["toDate"],
+        message: "End date must be on or after start date",
+      });
+    }
+    if (recordId && (!source || cursor)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["recordId"],
+        message: "Exact lookup requires a source and no cursor",
+      });
+    }
+  });
+
+export const FinanceRegisterDetailsSchema = z.object({
+  reference: z.string().nullable(),
+  invoiceNumber: z.string().nullable(),
+  category: z.string().nullable(),
+  description: z.string().nullable(),
+  receivedAt: utcInstantSchema,
+  invoiceDate: localDateSchema.nullable(),
+  dueDate: localDateSchema.nullable(),
+  outstandingMinor: z.number().int().safe().nonnegative().nullable(),
+  paymentMethod: z.string().nullable(),
+  paymentDate: localDateSchema.nullable(),
+  paymentReference: z.string().nullable(),
+  submittedBy: z.string().nullable(),
+  assignedReviewer: z.string().nullable(),
+  ownerStatus: z.string(),
+  hasDocuments: z.boolean(),
+  hasPaymentHistory: z.boolean(),
+});
+export const FinanceRegisterRecordSchema = FinanceInboxItemSchema.extend({
+  nextAction: FinanceInboxActionSchema.nullable(),
+  register: FinanceRegisterDetailsSchema,
+});
+export const ListFinanceRegisterOutputSchema = ListFinanceInboxOutputSchema.extend({
+  items: z.array(FinanceRegisterRecordSchema),
+  pageTotals: z.array(
+    z.object({
+      currency: CurrencyCodeSchema,
+      scale: z.number().int(),
+      amountMinor: z.string(),
+      outstandingMinor: z.string(),
+    })
+  ),
+});
+export type FinanceRegisterDetails = z.infer<typeof FinanceRegisterDetailsSchema>;
+export type FinanceRegisterRecord = z.infer<typeof FinanceRegisterRecordSchema>;
+export type ListFinanceRegisterInput = z.infer<typeof ListFinanceRegisterInputSchema>;
+export type ListFinanceRegisterOutput = z.infer<typeof ListFinanceRegisterOutputSchema>;

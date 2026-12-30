@@ -2,10 +2,12 @@ import { ExpiredFinanceInboxCursor } from "../../../../shared/finance-inbox/fina
 import { readFinanceInboxStoragePage } from "../../../../shared/infrastructure/read-finance-inbox-storage-page";
 import {
   inboxPosition,
+  registerDetails,
   type FinanceInboxCandidate,
   type FinanceInboxSourcePage,
 } from "../../../../shared/finance-inbox/finance-inbox-source";
 import { Injectable } from "@nestjs/common";
+import type { FinanceInboxItem } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import { PrismaService, getPrismaClient } from "@corely/data";
 import { Prisma } from "@prisma/client";
@@ -101,7 +103,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
 
   async listFinanceInboxExpenses(
     workspaceId: string,
-    { snapshotAt, after, take, recordId }: FinanceInboxSourcePage
+    { snapshotAt, after, take, recordId, register }: FinanceInboxSourcePage
   ): Promise<FinanceInboxCandidate[]> {
     const items = await readFinanceInboxStoragePage(this.prisma, after, async (client) => {
       const anchor = after
@@ -118,11 +120,11 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
           // Expense persistence uses the workspace ID as the owner key.
           tenantId: workspaceId,
           archivedAt: null,
-          status: { in: ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"] },
+          status: register ? undefined : { in: ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"] },
           createdAt: { lte: snapshotAt },
           id: recordId ?? (anchor ? { not: anchor.id } : undefined),
         },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        orderBy: [{ createdAt: register?.order ?? "desc" }, { id: register?.order ?? "desc" }],
         ...(anchor ? { cursor: anchor } : {}),
         take,
         select: {
@@ -132,6 +134,9 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
           createdAt: true,
           updatedAt: true,
           totalAmountCents: true,
+          category: true,
+          custom: register ? true : undefined,
+          createdByUserId: true,
           currency: true,
           status: true,
         },
@@ -145,28 +150,52 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
     } as const;
     return items.map((expense) => {
       const position = inboxPosition(expense.id, expense.createdAt);
-      if (expense.status === "PAID") {
+      if (!register && expense.status === "PAID") {
         return { position, item: null };
       }
-      const [nextAction, responsibleRole, reviewStatus] = steps[expense.status];
+      const paid = expense.status === "PAID";
+      const [nextAction, responsibleRole, reviewStatus] = steps[paid ? "APPROVED" : expense.status];
+      const item: FinanceInboxItem = {
+        source: "EXPENSE",
+        id: expense.id,
+        revision: expense.updatedAt.toISOString(),
+        label: null,
+        counterparty: expense.merchantName,
+        date: expense.expenseDate.toISOString().slice(0, 10),
+        amountMinor: expense.totalAmountCents,
+        currency: expense.currency,
+        amountScale: 2,
+        nextAction,
+        responsibleRole,
+        overdue: null,
+        reviewStatus,
+        paymentStatus: expense.status === "APPROVED" ? "OUTSTANDING" : null,
+        filingStatus: null,
+      };
+      if (!register) {
+        return { position, item };
+      }
+      const custom = expense.custom;
+      const purpose =
+        custom && typeof custom === "object" && !Array.isArray(custom)
+          ? custom.financeDocumentPurpose
+          : null;
       return {
         position,
-        item: {
-          source: "EXPENSE",
-          id: expense.id,
-          revision: expense.updatedAt.toISOString(),
-          label: null,
-          counterparty: expense.merchantName,
-          date: expense.expenseDate.toISOString().slice(0, 10),
-          amountMinor: expense.totalAmountCents,
-          currency: expense.currency,
-          amountScale: 2,
-          nextAction,
-          responsibleRole,
-          overdue: null,
-          reviewStatus,
-          paymentStatus: expense.status === "APPROVED" ? "OUTSTANDING" : null,
-          filingStatus: null,
+        item: null,
+        record: {
+          ...item,
+          nextAction: paid ? null : item.nextAction,
+          paymentStatus: paid ? "SETTLED" : (item.paymentStatus ?? "NOT_DUE"),
+          register: registerDetails(expense.createdAt, expense.status, {
+            category: expense.category,
+            description: typeof purpose === "string" ? purpose : null,
+            invoiceDate: item.date,
+            submittedBy: expense.createdByUserId,
+            outstandingMinor:
+              expense.status === "APPROVED" ? expense.totalAmountCents : paid ? 0 : null,
+            hasDocuments: expense.id.startsWith(EMAILED_EXPENSE_PREFIX),
+          }),
         },
       };
     });

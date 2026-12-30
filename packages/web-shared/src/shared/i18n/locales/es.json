@@ -1,4 +1,48 @@
 {
+  "financeRegister": {
+    "title": "Registro financiero",
+    "claimExports": "Exportaciones contables de reembolsos",
+    "paymentStatus": "Estado del pago",
+    "allStatuses": "Todos los estados",
+    "dateField": "Campo del intervalo de fechas",
+    "received": "Recibido",
+    "invoiceDate": "Fecha del documento",
+    "due": "Fecha de vencimiento",
+    "order": "Orden de recepción",
+    "newest": "Más recientes primero",
+    "oldest": "Más antiguos primero",
+    "empty": "No hay registros en esta página",
+    "record": "Registro",
+    "amount": "Importe",
+    "outstanding": "Pendiente",
+    "details": "Detalles",
+    "category": "Categoría",
+    "description": "Descripción",
+    "reference": "Referencia del documento",
+    "review": "Aprobación",
+    "paymentMethod": "Método de pago",
+    "paymentDate": "Fecha de pago",
+    "paymentReference": "Referencia de pago",
+    "submittedBy": "Enviado por",
+    "reviewer": "Revisor asignado",
+    "nextAction": "Siguiente acción",
+    "documents": "Ver documentos de origen",
+    "paymentHistory": "Ver historial de pagos",
+    "pageTotals": "Totales de la página por moneda",
+    "restart": "Volver a la primera página",
+    "status": {
+      "OPEN": "Pendiente",
+      "SETTLED": "Liquidado",
+      "NOT_DUE": "No exigible",
+      "EXCEPTION": "Excepción"
+    },
+    "method": {
+      "BANK_TRANSFER": "Transferencia bancaria",
+      "CARD": "Tarjeta",
+      "CASH": "Efectivo",
+      "OTHER": "Otro"
+    }
+  },
   "financeInbox": {
     "title": "Bandeja de finanzas",
     "back": "Volver a la bandeja de finanzas",
