@@ -24,6 +24,15 @@ const requestHeaders = ["accept", "authorization", "content-type", "cookie", "or
 const cliResourcePath =
   /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6}|\/expense-receipts|\/finance-inbox)$/;
 const cliReceiptsPath = "/expense-receipts";
+const cliFinanceDocumentPath =
+  /^\/finance\/documents(?:\/(supplier|expense|claim|invoice)\/([A-Za-z0-9][A-Za-z0-9._:-]{0,199})(?:\/files\/[A-Za-z0-9][A-Za-z0-9._:-]{0,199})?)?$/;
+const cliFinanceHistoryPath =
+  /^\/finance\/documents\/(supplier|claim)\/[A-Za-z0-9][A-Za-z0-9._:-]{0,199}\/history$/;
+const cliFinanceSupportingPath =
+  /^\/finance\/documents\/(supplier|expense)\/[A-Za-z0-9][A-Za-z0-9._:-]{0,199}\/supporting-files$/;
+const cliFinanceExportRoot = "/purchasing/vendor-bill-exports";
+const cliFinanceExportPath = new RegExp(`^${cliFinanceExportRoot}(?:/[a-f0-9]{64}/archive)?$`);
+const cliFinanceRegisterPath = "/finance-inbox/register";
 const cliFinanceInboxPath = "/finance-inbox";
 const cliFinanceRoot = "/finance/cli/payment-batches";
 const cliBatchId = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}";
@@ -73,6 +82,17 @@ const responseHeaders = [
   "x-frame-options",
 ];
 
+/** @param {string} path @param {string} method */
+function includeCliRegisterRoute(path, method) {
+  return (
+    (method === "GET" &&
+      (path === cliFinanceRegisterPath ||
+        cliFinanceDocumentPath.test(path) ||
+        cliFinanceHistoryPath.test(path))) ||
+    (method === "POST" && (cliFinanceSupportingPath.test(path) || cliFinanceExportPath.test(path)))
+  );
+}
+
 /**
  * @param {Request} request
  * @returns {Promise<Response | undefined>}
@@ -103,17 +123,20 @@ export default async function middleware(request) {
     "x-corely-sso-origin": CORELY_APP_ORIGIN,
     "x-corely-sso-proxy-key": proxyKey,
   });
+  const isCli = url.pathname.startsWith("/sso/cli/");
   const cliPath = url.pathname.slice("/sso/cli".length);
+  const financeRegisterRoute = isCli && includeCliRegisterRoute(cliPath, request.method);
   const financePath =
-    url.pathname.startsWith("/sso/cli/") && includeCliFinanceRoute(cliPath, request.method)
+    isCli && (financeRegisterRoute || includeCliFinanceRoute(cliPath, request.method))
       ? cliPath
       : undefined;
   const isFinanceNamespace =
     cliPath.startsWith("/finance/") ||
-    cliPath === cliSupplierUpload ||
-    cliPath.startsWith(cliSupplierUpload + "/") ||
-    cliPath.startsWith("/finance-inbox/documents/cli/");
-  if (isFinanceNamespace && !financePath) {
+    cliPath.startsWith("/finance-inbox/documents/cli/") ||
+    [cliSupplierUpload, cliFinanceRegisterPath, cliFinanceExportRoot].some(
+      (path) => cliPath === path || cliPath.startsWith(path + "/")
+    );
+  if (isCli && isFinanceNamespace && !financePath) {
     return new Response(null, { status: 404, headers });
   }
   const resourceRoute = financePath ?? cliResourcePath.exec(url.pathname)?.[1];
@@ -123,7 +146,9 @@ export default async function middleware(request) {
   }
   const slowRoute =
     financePath?.endsWith("/reconciliation/confirm") ||
-    (resourceRoute === cliReceiptsPath || resourceRoute === cliSupplierUpload
+    (financeRegisterRoute ||
+    resourceRoute === cliReceiptsPath ||
+    resourceRoute === cliSupplierUpload
       ? request.method === "POST"
       : resourceRoute !== undefined && cliCrmAiPath.test(resourceRoute));
   const forwardedHeaders = resourceRoute

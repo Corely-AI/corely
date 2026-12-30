@@ -33,6 +33,13 @@ import {
 } from "./finance-batch-commands";
 
 import {
+  financeRegisterHelp,
+  isFinanceRegisterCommand,
+  parseFinanceRegisterCommand,
+  runFinanceRegisterCommand,
+} from "./finance-register-commands";
+
+import {
   financeDocumentHelp,
   isFinanceDocumentCommand,
   parseFinanceDocumentCommand,
@@ -82,6 +89,8 @@ ${expenseReceiptHelp}
 ${financeDocumentHelp}
 
 ${financeInboxHelp}
+
+${financeRegisterHelp}
 
 ${financeBatchHelp}
 
@@ -258,9 +267,6 @@ async function run() {
       source: { type: "string" },
       sources: { type: "string" },
       selection: { type: "string" },
-      action: { type: "string" },
-      "from-date": { type: "string" },
-      "to-date": { type: "string" },
       reason: { type: "string" },
       "granted-at": { type: "string" },
       description: { type: "string" },
@@ -272,10 +278,22 @@ async function run() {
       html: { type: "string" },
       rate: { type: "string" },
       contact: { type: "string" },
+      action: { type: "string" },
+      "from-date": { type: "string" },
+      "to-date": { type: "string" },
+      "review-status": { type: "string" },
+      "date-field": { type: "string" },
+      order: { type: "string" },
+      status: { type: "string" },
+      overdue: { type: "boolean" },
+      supplier: { type: "string" },
+      category: { type: "string" },
+      audience: { type: "string" },
     },
   });
   [commandGroup, commandResource] = positionals;
-  financeDocumentCommand = isFinanceDocumentCommand(positionals);
+  const financeRegisterCommand = isFinanceRegisterCommand(positionals);
+  financeDocumentCommand = !financeRegisterCommand && isFinanceDocumentCommand(positionals);
   const command = positionals.join(" ");
   if (values.version) {
     emit({ version: metadata.version }, metadata.version);
@@ -291,12 +309,33 @@ async function run() {
     return;
   }
   if (positionals[0] === "finance" && (values.help || positionals.length === 1)) {
-    const text = `${financeInboxHelp}\n\n${financeDocumentHelp}\n\n${financeBatchHelp}`;
+    const text = `${financeInboxHelp}\n\n${financeDocumentHelp}\n\n${financeRegisterHelp}\n\n${financeBatchHelp}`;
     emit({ help: text }, text);
     return;
   }
   if (values.help || !command) {
     emit({ help }, help);
+    return;
+  }
+  if (financeRegisterCommand) {
+    const finance = parseFinanceRegisterCommand(positionals, values);
+    const origin = getOrigin();
+    const accessToken = (await credentialEntry(origin)).get();
+    if (!accessToken) {
+      throw new CliError("AUTH_REQUIRED", "Sign in first with corely auth login.");
+    }
+    const account = CliSsoAccountSchema.parse(await api(origin, "account", { accessToken }));
+    const workspace = selectWorkspace(account.workspaces, values.workspace);
+    const result = await runFinanceRegisterCommand(finance, (path, options) =>
+      api(origin, path, {
+        ...options,
+        accessToken,
+        tenantId: workspace.tenantId,
+        workspaceId: workspace.id,
+      })
+    );
+    const scoped = { workspace: { id: workspace.id, name: workspace.name }, ...result };
+    emit(scoped, JSON.stringify(scoped, null, 2));
     return;
   }
   const financeInbox =

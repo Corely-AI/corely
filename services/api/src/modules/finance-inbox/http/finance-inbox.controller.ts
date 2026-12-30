@@ -32,7 +32,7 @@ export class FinanceInboxController {
   }
 
   @Get("register")
-  @UseGuards(AuthGuard)
+  @UseGuards(CliSessionGuard, AuthGuard)
   @Header("Cache-Control", "private, no-store")
   register(@Query() query: unknown, @Req() req: ContextAwareRequest) {
     const parsed = ListFinanceRegisterInputSchema.safeParse(query);

@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { localDateSchema as date } from "../shared/local-date.schema";
+import {
+  EXPENSE_RECEIPT_UPLOAD_MAX_BYTES,
+  UploadExpenseReceiptSchema,
+} from "../expenses/expense-receipt-email.schema";
 import { FinanceDocumentFileSchema } from "./finance-document-file.schema";
 export {
   FinanceDocumentFileSchema,
@@ -47,6 +51,14 @@ export const FinanceDocumentDetailSchema = z.object({
   paymentPdfs: z.array(z.object({ id: token, paidOn: date, reversed: z.boolean() })),
 });
 export const FinanceDocumentDownloadSchema = z.object({ url: z.string().url() });
+export const FINANCE_SUPPORTING_DOCUMENT_UPLOAD_MAX_BYTES = EXPENSE_RECEIPT_UPLOAD_MAX_BYTES;
+export const FinanceSupportingDocumentUploadSchema = UploadExpenseReceiptSchema.pick({
+  fileName: true,
+  contentType: true,
+  base64: true,
+  idempotencyKey: true,
+}).extend({ confirmed: z.literal(true) });
 export type FinanceDocumentItem = z.infer<typeof FinanceDocumentItemSchema>;
 export type FinanceDocumentList = z.infer<typeof FinanceDocumentListSchema>;
 export type FinanceDocumentDetail = z.infer<typeof FinanceDocumentDetailSchema>;
+export type FinanceSupportingDocumentUpload = z.infer<typeof FinanceSupportingDocumentUploadSchema>;

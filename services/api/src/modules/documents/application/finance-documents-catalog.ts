@@ -11,6 +11,8 @@ import {
   type FinanceDocumentList,
   type FinanceDocumentListQuery,
   type FinanceDocumentSource,
+  FinanceRecordHistorySchema,
+  type FinanceSupportingDocumentUpload,
   type InvoiceDto,
   type VendorBillDto,
 } from "@corely/contracts";
@@ -24,7 +26,11 @@ import {
   GetExpenseUseCase,
   ListExpensesUseCase,
 } from "../../expenses/public";
-import { PurchasingApplication, VendorBillLinkAccess } from "../../purchasing/public";
+import {
+  PurchasingApplication,
+  VendorBillLinkAccess,
+  VendorBillReviewService,
+} from "../../purchasing/public";
 import { TenantEntitlementService } from "../../platform/public";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import {
@@ -37,6 +43,7 @@ import {
   type FinanceEvidenceOwner,
 } from "./ports/finance-evidence-documents.port";
 import { FinancePaymentPdf } from "./finance-payment-pdf";
+import { FinanceSupportingDocuments } from "./finance-supporting-documents";
 
 export type FinanceDocumentActor = UseCaseContext & {
   tenantId: string;
@@ -145,7 +152,9 @@ export class FinanceDocumentsCatalog {
     private readonly invoices: InvoicesApplication,
     @Inject(FINANCE_DOCUMENT_FILES) private readonly storage: FinanceDocumentFilesPort,
     private readonly paymentPdf: FinancePaymentPdf,
-    @Inject(FINANCE_EVIDENCE_DOCUMENTS) private readonly evidence: FinanceEvidenceDocumentsPort
+    @Inject(FINANCE_EVIDENCE_DOCUMENTS) private readonly evidence: FinanceEvidenceDocumentsPort,
+    private readonly supporting: FinanceSupportingDocuments,
+    private readonly billReview: VendorBillReviewService
   ) {}
 
   async list(
@@ -189,13 +198,18 @@ export class FinanceDocumentsCatalog {
             const scoped = unwrap(
               await this.purchasing.getVendorBill.execute({ vendorBillId: bill.id }, actor)
             ).vendorBill;
-            return original || scoped.payments?.length ? itemForBill(scoped) : null;
+            const item = itemForBill(scoped);
+            return {
+              item,
+              existing: Boolean(original || scoped.payments?.length) && matches(item, query),
+            };
           })
         );
+        const authorized = owners.filter((owner) => owner !== null);
         return {
-          items: owners.filter((item): item is FinanceDocumentItem =>
-            Boolean(item && matches(item, query))
-          ),
+          items: (await this.canReadDocuments(actor))
+            ? await this.includeSupportingDocuments(actor, "VENDOR_BILL", query, authorized)
+            : authorized.filter(({ existing }) => existing).map(({ item }) => item),
           nextCursor: nextCursor ?? null,
         };
       }
@@ -279,6 +293,91 @@ export class FinanceDocumentsCatalog {
     return url;
   }
 
+  async attachSupportingFile(
+    actor: FinanceDocumentActor,
+    source: "supplier" | "expense",
+    id: string,
+    input: FinanceSupportingDocumentUpload
+  ) {
+    await this.authorize(actor, source);
+    const { permissions } = await this.authorization.execute(actor);
+    const required = [
+      "documents.read",
+      "documents.manage",
+      source === "supplier" ? "purchasing.write" : "expenses.write",
+    ];
+    if (
+      required.some(
+        (permission) =>
+          permissions.denied.includes(permission) ||
+          !(permissions.allowAll || permissions.allowed.includes(permission))
+      )
+    ) {
+      throw new ForbiddenException("Supporting document upload denied");
+    }
+
+    const scope = { tenantId: actor.tenantId, workspaceId: actor.workspaceId };
+    if (source === "supplier") {
+      const bill = await this.billAccess.find(id, actor);
+      if (!bill) {
+        throw new NotFoundException("Supplier invoice not found");
+      }
+      return this.supporting.attach(
+        { ...scope, kind: "VENDOR_BILL", id: bill.vendorBillId },
+        actor.userId,
+        input
+      );
+    }
+
+    if (!id.startsWith(FINANCE_MANUAL_EXPENSE_PREFIX)) {
+      throw new NotFoundException("Ordinary expense not found");
+    }
+    const expenseId = id.slice(FINANCE_MANUAL_EXPENSE_PREFIX.length);
+    if (!expenseId || expenseId.startsWith(EMAILED_EXPENSE_PREFIX)) {
+      throw new NotFoundException("Ordinary expense not found");
+    }
+    const expense = await this.getExpense.execute({ expenseId }, actor);
+    return this.supporting.attach(
+      { ...scope, kind: "EXPENSE", id: expense.id },
+      actor.userId,
+      input
+    );
+  }
+
+  async recordHistory(actor: FinanceDocumentActor, source: "supplier" | "claim", id: string) {
+    if (source === "claim") {
+      const claim = await this.claims.detail(id, actor);
+      return FinanceRecordHistorySchema.parse({
+        source,
+        review: claim.history,
+        bookkeeping: claim.bookkeeping,
+      });
+    }
+
+    await this.authorize(actor, source);
+    if (!(await this.billAccess.find(id, actor))) {
+      throw new NotFoundException("Supplier invoice not found");
+    }
+    const [{ canManage }, { permissions }] = await Promise.all([
+      this.workspaces.execute(actor),
+      this.authorization.execute(actor),
+    ]);
+    const canReadPayments =
+      !permissions.denied.includes("purchasing.write") &&
+      (permissions.allowAll || permissions.allowed.includes("purchasing.write"));
+    const [review, payments] = await Promise.all([
+      this.billReview.view({ ...actor, canManage }, id),
+      canReadPayments
+        ? this.purchasing.listBillPayments.execute({ vendorBillId: id }, actor).then(unwrap)
+        : null,
+    ]);
+    return FinanceRecordHistorySchema.parse({
+      source,
+      review,
+      payments: payments?.payments ?? null,
+    });
+  }
+
   async generatePaymentPdf(
     actor: FinanceDocumentActor,
     source: FinanceDocumentSource,
@@ -350,9 +449,9 @@ export class FinanceDocumentsCatalog {
         const { payments } = unwrap(
           await this.purchasing.listBillPayments.execute({ vendorBillId: id }, actor)
         );
-        const files = await Promise.all(
+        const paymentsFiles = await Promise.all(
           payments.map(({ id }) =>
-            this.paymentFiles({
+            this.evidenceFiles({
               tenantId: actor.tenantId,
               workspaceId: actor.workspaceId,
               id,
@@ -360,10 +459,18 @@ export class FinanceDocumentsCatalog {
             })
           )
         );
+        const supporting = (await this.canReadDocuments(actor))
+          ? await this.evidenceFiles({
+              tenantId: actor.tenantId,
+              workspaceId: actor.workspaceId,
+              id,
+              kind: "VENDOR_BILL",
+            })
+          : [];
         const original = await this.storage.original(actor, `${VENDOR_BILL_DOCUMENT_PREFIX}${id}`);
         return {
           item: itemForBill(vendorBill),
-          files: [...(original ? [original] : []), ...files.flat()],
+          files: [...(original ? [original] : []), ...supporting, ...paymentsFiles.flat()],
           paymentPdfs: payments.map((payment) => ({
             id: payment.id,
             paidOn: payment.paymentDate,
@@ -397,7 +504,7 @@ export class FinanceDocumentsCatalog {
         if (payments.length) {
           const evidence = await Promise.all(
             payments.map(({ id }) =>
-              this.paymentFiles({
+              this.evidenceFiles({
                 tenantId: actor.tenantId,
                 workspaceId: actor.workspaceId,
                 id,
@@ -458,20 +565,45 @@ export class FinanceDocumentsCatalog {
       actor,
       result.items.map(({ id }) => id)
     );
-    const rows = result.items.flatMap((expense) => {
-      const files = attachments.get(expense.id);
-      if (!files?.length) {
-        return [];
-      }
+    const rows = result.items.map((expense) => {
+      const files = attachments.get(expense.id) ?? [];
       const item = itemForManualExpense(expense, files);
-      return files.some(({ view }) => matches({ ...item, title: view.title }, query)) ? [item] : [];
+      return {
+        item,
+        existing: files.some(({ view }) => matches({ ...item, title: view.title }, query)),
+      };
     });
     return {
-      items: rows,
+      items: await this.includeSupportingDocuments(actor, "EXPENSE", query, rows),
       nextCursor: result.pageInfo.hasNextPage
         ? FINANCE_MANUAL_EXPENSE_PREFIX + String(page + 1)
         : null,
     };
+  }
+
+  private async includeSupportingDocuments(
+    actor: FinanceDocumentActor,
+    kind: "VENDOR_BILL" | "EXPENSE",
+    query: FinanceDocumentListQuery,
+    rows: Array<{ item: FinanceDocumentItem; existing: boolean }>
+  ) {
+    const metadataMatches: string[] = [];
+    const needsTitleMatch: string[] = [];
+    for (const { item, existing } of rows) {
+      if (existing || !matches(item, { ...query, search: undefined })) {
+        continue;
+      }
+      const needsTitle = query.search && !matches({ ...item, title: "" }, query);
+      (needsTitle ? needsTitleMatch : metadataMatches).push(item.recordId);
+    }
+    const [byOwner, byTitle] = await Promise.all([
+      this.evidence.previewTitles(actor, kind, metadataMatches),
+      this.evidence.previewTitles(actor, kind, needsTitleMatch, query.search),
+    ]);
+    return rows.flatMap(({ item, existing }) => {
+      const title = byOwner.get(item.recordId) ?? byTitle.get(item.recordId);
+      return existing ? [item] : title ? [{ ...item, title }] : [];
+    });
   }
 
   private async manualExpenseDetail(actor: FinanceDocumentActor, id: string): Promise<Detail> {
@@ -484,7 +616,14 @@ export class FinanceDocumentsCatalog {
     const expense = await this.getExpense.execute({ expenseId: id }, actor);
     const files =
       (await this.storage.expenseAttachments(actor, [expense.id])).get(expense.id) ?? [];
-    return { item: itemForManualExpense(expense, files), files };
+    const supporting = await this.evidenceFiles({
+      tenantId: actor.tenantId,
+      workspaceId: actor.workspaceId,
+      id: expense.id,
+      kind: "EXPENSE",
+    });
+    const attachments = [...files, ...supporting];
+    return { item: itemForManualExpense(expense, attachments), files: attachments };
   }
 
   private async canReadDocuments(actor: FinanceDocumentActor) {
@@ -542,7 +681,7 @@ export class FinanceDocumentsCatalog {
       .map((view) => ({ view, download: () => this.claims.receiptUrl(claim.id, view.id, actor) }));
   }
 
-  private async paymentFiles(owner: FinanceEvidenceOwner): Promise<OpenFile[]> {
+  private async evidenceFiles(owner: FinanceEvidenceOwner): Promise<OpenFile[]> {
     return (await this.evidence.list(owner)).map((view) => ({
       view,
       download: () => this.evidence.downloadUrl(owner, view.id),
