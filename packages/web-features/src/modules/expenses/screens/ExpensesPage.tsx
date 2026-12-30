@@ -43,6 +43,8 @@ import {
   PaginationPrevious,
 } from "@corely/ui";
 import { ExpenseDeductibilityCell } from "../components/ExpenseDeductibilityCell";
+import { useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { receiptCapturePermissions } from "../components/receipt-capture-permissions";
 
 const CATEGORY_VALUES = [
   "office_supplies",
@@ -60,6 +62,9 @@ export default function ExpensesPage({ afterHeading }: { afterHeading?: ReactNod
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { canRead, canUpload, canClaim } = receiptCapturePermissions(
+    useEffectivePermissions().data?.permissions
+  );
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -225,9 +230,16 @@ export default function ExpensesPage({ afterHeading }: { afterHeading?: ReactNod
             <Button variant="outline" asChild>
               <Link to="/finance/documents?source=expense">{t("financeDocuments.title")}</Link>
             </Button>
-            <Button variant="outline" asChild>
-              <Link to="/expenses/receipt-inbox">{t("expenses.receiptEmail.inbox")}</Link>
-            </Button>
+            {(canUpload || canClaim) && (
+              <Button variant="outline" asChild>
+                <Link to="/expenses/receipt-inbox?capture=1">{t("expenses.capture.title")}</Link>
+              </Button>
+            )}
+            {canRead && (
+              <Button variant="outline" asChild>
+                <Link to="/expenses/receipt-inbox">{t("expenses.receiptEmail.inbox")}</Link>
+              </Button>
+            )}
             <Button
               variant="accent"
               data-testid="create-expense-button"

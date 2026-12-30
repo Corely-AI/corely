@@ -227,6 +227,7 @@ export function submitClaim(
           currency,
           category,
           purpose,
+          ...(draft.mealDetails ? { mealDetails: draft.mealDetails } : {}),
           allocation,
           missingReceiptReason,
         },

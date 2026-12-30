@@ -1,6 +1,9 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import {
   EXPENSE_RECEIPT_UPLOAD_MAX_BYTES,
+  ExpenseClaimCurrencySchema,
+  ExpenseMealParticipantsRequiredCode,
+  isExpenseMealCategory,
   type ExpenseReceiptDraft,
   type ExpenseReceiptDraftFields,
 } from "@corely/contracts";
@@ -44,10 +47,12 @@ export type ReceiptSubmission = {
   amountCents: number;
   currency: string;
   category: string;
+  companyCapture?: true;
 };
 type IncomingEmail = { id: string; to: string[]; attachments: InboundAttachment[] };
 export type ReceiptUpload = {
   fileName: string;
+  companyCapture?: true;
   contentType: string;
   bytes: Buffer;
   idempotencyKey: string;
@@ -64,6 +69,12 @@ type Deps = {
   tenantForWorkspace: (workspaceId: string) => Promise<string | null>;
   workspaceForSlug: (slug: string) => Promise<ReceiptWorkspace | null>;
   canClaim: (scope: ReceiptWorkspace, userId: string) => Promise<boolean>;
+  requireMealParticipants?: (scope: ReceiptWorkspace, tx?: TransactionContext) => Promise<boolean>;
+  validateMealCustomer?: (
+    actor: ReceiptActor,
+    customerId: string,
+    tx: TransactionContext
+  ) => Promise<void>;
   download: (emailId: string, attachmentId: string) => Promise<Buffer | null>;
   submit: (actor: ReceiptActor, input: ReceiptSubmission, tx: TransactionContext) => Promise<void>;
 };
@@ -85,6 +96,8 @@ export class ExpenseReceiptEmail {
           : null,
       canManage: actor.canReview,
       canForward: actor.canWrite,
+      requireMealParticipants:
+        actor.canWrite && ((await this.deps.requireMealParticipants?.(actor)) ?? false),
     };
   }
 
@@ -116,12 +129,22 @@ export class ExpenseReceiptEmail {
   }
 
   async list(actor: ReceiptActor, after?: string, pageSize?: number) {
-    return { ...(await this.deps.store.list(actor, after, pageSize)), canReview: actor.canReview };
+    const { items, nextCursor } = await this.deps.store.list(actor, after, pageSize);
+    return {
+      items: items.map(({ companyReceipt: _privateEvidence, ...draft }) => draft),
+      nextCursor,
+      canReview: actor.canReview,
+    };
   }
 
   async get(actor: ReceiptActor, id: string) {
     const draft = await this.deps.store.find(actor, id);
-    return this.requireVisible(actor, draft);
+    const visible = this.requireVisible(actor, draft);
+    if (visible.claimantUserId === actor.userId) {
+      return visible;
+    }
+    const { companyReceipt: _privateEvidence, ...shared } = visible;
+    return shared;
   }
 
   async original(actor: ReceiptActor, id: string) {
@@ -170,6 +193,40 @@ export class ExpenseReceiptEmail {
         throw new ValidationError("This expense has already been submitted");
       }
       const next = { ...draft, ...fields };
+      const companyReceipt = next.companyReceipt;
+      if (companyReceipt) {
+        const { paymentMethod, businessPurpose, mealDetails } = companyReceipt;
+        if (
+          (mealDetails && !isExpenseMealCategory(next.category)) ||
+          (mealDetails?.customerPartyId && next.category !== "MEALS_CLIENT_ENTERTAINMENT")
+        ) {
+          throw new ValidationError(
+            "Meal details are only available for the relevant meal category"
+          );
+        }
+        if (mealDetails?.customerPartyId) {
+          await this.deps.validateMealCustomer?.(actor, mealDetails.customerPartyId, tx);
+        }
+        if (submit) {
+          if (!paymentMethod || !businessPurpose) {
+            throw new ValidationError("Confirm who paid and enter a business purpose");
+          }
+          if (!ExpenseClaimCurrencySchema.safeParse(next.currency).success) {
+            throw new ValidationError("Choose a supported currency");
+          }
+          if (
+            isExpenseMealCategory(next.category) &&
+            !mealDetails?.participants &&
+            (await this.deps.requireMealParticipants?.(actor, tx))
+          ) {
+            throw new ValidationError(
+              "Add the meal participants required by this workspace",
+              undefined,
+              ExpenseMealParticipantsRequiredCode
+            );
+          }
+        }
+      }
       if (submit) {
         const { merchant, expenseDate, amountCents, currency, category } = next;
         if (!merchant || !expenseDate || !amountCents || !currency || !category) {
@@ -180,7 +237,15 @@ export class ExpenseReceiptEmail {
         const issuedAt = new Date(`${parseLocalDate(expenseDate)}T00:00:00.000Z`);
         await this.deps.submit(
           actor,
-          { id, merchant, issuedAt, amountCents, currency, category },
+          {
+            id,
+            merchant,
+            issuedAt,
+            amountCents,
+            currency,
+            category,
+            ...(companyReceipt ? { companyCapture: true as const } : {}),
+          },
           tx
         );
         next.submittedExpenseId = id;
@@ -220,6 +285,7 @@ export class ExpenseReceiptEmail {
             actor.userId,
             input.idempotencyKey,
             contents,
+            ...(input.companyCapture ? ["company-capture"] : []),
           ])
         )
         .digest("hex");
@@ -250,6 +316,9 @@ export class ExpenseReceiptEmail {
           actor,
           {
             ...blankFields,
+            ...(input.companyCapture
+              ? { companyReceipt: { paymentMethod: null, businessPurpose: "" } }
+              : {}),
             id,
             filename: file.filename,
             receivedAt: new Date().toISOString(),

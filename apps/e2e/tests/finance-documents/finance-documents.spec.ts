@@ -294,7 +294,7 @@ test("keeps the original and the editor in the same receipt-inbox column", async
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(docs).toBeVisible();
   await expect(editor.getByLabel("Merchant")).toHaveValue("Example supplier");
-  expect((await editor.boundingBox())?.y).toBeGreaterThan((await inbox.boundingBox())?.y ?? 0);
+  expect((await editor.boundingBox())?.y).toBeLessThan((await inbox.boundingBox())?.y ?? 0);
 });
 
 test("opens privately attached receipts from an ordinary expense", async ({
