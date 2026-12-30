@@ -274,14 +274,15 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   const saveDraft = proposal.getByRole("button", { name: "Save draft" });
   await expect(saveDraft).toBeDisabled();
   await expect(sendProposal).toBeDisabled();
-  await proposal.getByLabel("Latest saved draft").scrollIntoViewIfNeeded();
+  const keepDraft = proposal.getByRole("button", { name: "Keep my draft" });
+  await keepDraft.evaluate((button) => button.scrollIntoView({ block: "center" }));
   await page.screenshot({
     path: testInfo.outputPath("desktop-concurrent-edit.jpg"),
     type: "jpeg",
     quality: 82,
     animations: "disabled",
   });
-  await proposal.getByRole("button", { name: "Keep my draft" }).click();
+  await keepDraft.click();
   await expect(saveDraft).toBeEnabled();
   await expect(sendProposal).toBeDisabled();
   await saveDraft.click();
