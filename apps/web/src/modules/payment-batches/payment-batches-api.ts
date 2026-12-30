@@ -3,6 +3,9 @@ import {
   PaymentBatchDetailSchema,
   PaymentBatchHistorySchema,
   PaymentBatchPreviewSchema,
+  PaymentBatchReconciliationSchema,
+  PaymentReconciliationResultSchema,
+  type ReconcilePaymentBatch,
   type PaymentBatchSelection,
   type PaymentBatchSource,
   type PaymentBatchSourceKind,
@@ -39,6 +42,16 @@ export function paymentBatchesClient(workspaceId: string) {
     },
     async get(batchId: string, signal?: AbortSignal) {
       return PaymentBatchDetailSchema.parse(await get(path(batchId), signal));
+    },
+    async reconciliation(batchId: string, signal?: AbortSignal) {
+      return PaymentBatchReconciliationSchema.parse(
+        await get(`${path(batchId)}/reconciliation`, signal)
+      );
+    },
+    async reconcile(batchId: string, input: ReconcilePaymentBatch, key: string) {
+      return PaymentReconciliationResultSchema.parse(
+        await write(`${path(batchId)}/reconciliation`, "POST", input, key)
+      );
     },
     async preview(sources: PaymentBatchSource[], batchId?: string) {
       return PaymentBatchPreviewSchema.parse(

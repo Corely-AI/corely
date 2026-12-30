@@ -1,4 +1,4 @@
-import type { PaymentBatchLine } from "@corely/contracts";
+import type { PaymentBatchLine, PaymentReconciliationEvidence } from "@corely/contracts";
 import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 import { createHash } from "node:crypto";
 
@@ -32,3 +32,15 @@ export interface PaymentSourceReader {
 
 export const paymentSourceRevision = (basis: unknown) =>
   createHash("sha256").update(JSON.stringify(basis)).digest("hex");
+export type PaymentReconciliationOwner = {
+  version: string;
+  payee: string | null;
+  documentRef: string;
+  currency: string;
+  scale: number;
+  outstandingMinor: number;
+  settledMinor: number;
+  reopened: boolean;
+  canConfirm: boolean;
+  evidence: PaymentReconciliationEvidence[];
+};

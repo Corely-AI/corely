@@ -4,6 +4,7 @@ import type { TransactionContext } from "@corely/kernel";
 import {
   paymentSourceRevision,
   type PaymentBatchActor,
+  type PaymentReconciliationOwner,
   type PaymentSourceLine,
   type PaymentSourceReader,
 } from "../../../shared/payment-batches/payment-source";
@@ -90,16 +91,54 @@ export class VendorBillPaymentSource implements PaymentSourceReader {
     if (bill?.workspaceId !== actor.workspaceId) {
       return null;
     }
-    const supplier = bill.supplierPartyId
-      ? await this.suppliers.getSupplierById(actor.tenantId, bill.supplierPartyId, tx)
-      : null;
-    return this.project(bill, supplier?.displayName);
+    return this.projectBill(bill, tx);
+  }
+
+  async reconciliation(
+    actor: PaymentBatchActor,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<PaymentReconciliationOwner | null> {
+    const bill = await this.bills.findById(actor.tenantId, id, actor.workspaceId, tx);
+    if (!bill || bill.workspaceId !== actor.workspaceId) {
+      return null;
+    }
+    const { payee, documentRef, currency, scale } = await this.projectBill(bill, tx);
+    if (!currency || scale === null) {
+      return null;
+    }
+    return {
+      version: bill.updatedAt.toISOString(),
+      payee,
+      documentRef: documentRef ?? id,
+      currency,
+      scale,
+      outstandingMinor: bill.status === "VOID" ? 0 : Math.max(0, bill.totals.dueCents),
+      settledMinor: bill.totals.paidCents,
+      reopened: bill.status === "DRAFT",
+      canConfirm: Boolean(payee) && bill.allowsExternalSettlement,
+      evidence: bill.payments.map((payment) => ({
+        id: payment.id,
+        amountMinor: payment.amountCents,
+        currency: payment.currency,
+        paidOn: payment.paymentDate,
+        reversedAt: payment.reversedAt?.toISOString() ?? null,
+        reversalReason: payment.reversalReason ?? null,
+      })),
+    };
   }
 
   async lock(actor: PaymentBatchActor, ids: string[], tx: TransactionContext) {
     for (const id of [...ids].sort()) {
       await this.bills.findByIdForUpdate(actor.tenantId, id, actor.workspaceId, tx);
     }
+  }
+
+  private async projectBill(bill: VendorBillAggregate, tx?: TransactionContext) {
+    const supplier = bill.supplierPartyId
+      ? await this.suppliers.getSupplierById(bill.tenantId, bill.supplierPartyId, tx)
+      : null;
+    return this.project(bill, supplier?.displayName);
   }
 
   private project(bill: VendorBillAggregate, supplierName?: string): PaymentSourceLine {
