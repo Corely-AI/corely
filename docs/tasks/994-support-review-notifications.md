@@ -2,7 +2,7 @@
 
 - [#994](https://github.com/Corely-AI/corely/issues/994), part of [#986](https://github.com/Corely-AI/corely/issues/986).
 - Branch `994-support-review-notifications` was refreshed on tested #991 commit
-  `8184591edade3dd64f34b69ab401cb12dedd6603`. The final target is `development`.
+  `02d38004f58ac57945d7cfcbb4e03cc625534082`. The final target is `development`.
 - Workspace reviewer settings, private review status and response clocks feed scoped in-app
   notifications and a daily summary. The existing API background runtime runs the jobs. The
   [reviewer notification guide](../backend/support-email-setup.md#reviewer-notifications) covers
@@ -26,7 +26,10 @@ the separate `helpdesk_test_994_e2e` database on loopback.
   reviewer, and preserving other recipients' read state on replay.
 - Ten focused outbound adapter tests passed with a fake or intercepted provider.
 - The Docker API rebuilt the contracts, data and API sources, passed its scoped typecheck, and
-  returned healthy on the disposable database. `pnpm arch:check` passed.
+  returned healthy on the disposable database. The final API image is
+  `sha256:89f51eedab1e192bc4039296692714790e7112bff7131288ecaa1dc840516045`.
+  The last base refresh changed only prerequisite proof. The API, contracts, Backoffice sources
+  and this ticket's browser test match the verified source. `pnpm arch:check` passed.
 - `pnpm --dir apps/e2e exec playwright test --config playwright.helpdesk.config.ts customer-support-notices`
   passed against the Docker Backoffice and API. The local worker finished the queued response
   alert while notifications were paused. Saving an 08:30 Europe/Berlin schedule re-enabled
