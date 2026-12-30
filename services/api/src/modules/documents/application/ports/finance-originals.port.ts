@@ -26,7 +26,8 @@ export interface FinanceOriginalsPort {
   ): Promise<Awaited<ReturnType<ObjectStoragePort["createSignedDownloadUrl"]>> | null>;
   sourceForTarget(
     scope: FinanceOriginalScope,
-    target: FinanceDocumentTarget
+    target: FinanceDocumentTarget,
+    tx?: TransactionContext
   ): Promise<FinanceOriginalSource | null>;
   link(
     scope: FinanceOriginalScope,

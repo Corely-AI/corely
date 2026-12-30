@@ -1,4 +1,8 @@
-import type { PaymentBatchLine, PaymentReconciliationEvidence } from "@corely/contracts";
+import type {
+  PaymentBatchLine,
+  PaymentReconciliationEvidence,
+  PaymentReconciliationLine,
+} from "@corely/contracts";
 import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 import { createHash } from "node:crypto";
 
@@ -41,6 +45,7 @@ export type PaymentReconciliationOwner = {
   outstandingMinor: number;
   settledMinor: number;
   reopened: boolean;
+  closure?: PaymentReconciliationLine["ownerClosure"];
   canConfirm: boolean;
   evidence: PaymentReconciliationEvidence[];
 };

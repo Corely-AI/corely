@@ -35,9 +35,11 @@ test("a bookkeeper records payments and exports each line once", async ({ browse
   ).toBeInViewport();
   await page.getByLabel("Paid on").fill("2026-12-10");
   await page.getByLabel("Payment reference").fill("SEPA 2026-12-10/17");
+  await page.getByLabel("Payment method").selectOption("BANK_TRANSFER");
   await page.getByRole("button", { name: "Record payment" }).click();
   await expect(page.getByText("Payment recorded.")).toBeInViewport();
   await expect(page.getByText("Partly paid back")).toBeVisible();
+  await expect(page.getByText(/SEPA 2026-12-10\/17.*Bank transfer/)).toBeVisible();
   await expect(page.getByLabel("Amount paid (EUR)")).toHaveValue("60.00");
   await expect(page.getByText("does not mean the money was paid back")).toHaveCount(0);
   await checkPage(page);

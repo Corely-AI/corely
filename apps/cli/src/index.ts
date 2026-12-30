@@ -33,6 +33,12 @@ import {
 } from "./finance-register-commands";
 
 import {
+  financeDocumentHelp,
+  isFinanceDocumentCommand,
+  parseFinanceDocumentCommand,
+  runFinanceDocumentCommand,
+} from "./finance-document-commands";
+import {
   financeInboxHelp,
   financeInboxOnlyFlags,
   financeInboxSharedFlags,
@@ -72,6 +78,8 @@ CRM records (each command requires --workspace <id-or-slug> and supports --json)
   CSV imports use the dedicated corely crm imports commands above.
 
 ${expenseReceiptHelp}
+
+${financeDocumentHelp}
 
 ${financeInboxHelp}
 
@@ -202,6 +210,7 @@ function selectWorkspace(workspaces: Account["workspaces"], target?: string) {
 const args = process.argv.slice(2);
 const json = args.includes("--json");
 let commandGroup: string | undefined;
+let financeDocumentCommand = false;
 
 function emit(data: unknown, display: string) {
   process.stdout.write(`${json ? JSON.stringify({ ok: true, data }) : display}\n`);
@@ -216,6 +225,7 @@ async function run() {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
       workspace: { type: "string" },
+      revision: { type: "string" },
       tenant: { type: "string" },
       agent: { type: "string" },
       name: { type: "string" },
@@ -270,6 +280,8 @@ async function run() {
     },
   });
   commandGroup = positionals[0];
+  const financeRegisterCommand = isFinanceRegisterCommand(positionals);
+  financeDocumentCommand = !financeRegisterCommand && isFinanceDocumentCommand(positionals);
   const command = positionals.join(" ");
   if (values.version) {
     emit({ version: metadata.version }, metadata.version);
@@ -285,7 +297,7 @@ async function run() {
     return;
   }
   if (positionals[0] === "finance" && (values.help || positionals.length === 1)) {
-    const text = `${financeInboxHelp}\n\n${financeRegisterHelp}`;
+    const text = `${financeInboxHelp}\n\n${financeDocumentHelp}\n\n${financeRegisterHelp}`;
     emit({ help: text }, text);
     return;
   }
@@ -293,7 +305,7 @@ async function run() {
     emit({ help }, help);
     return;
   }
-  if (isFinanceRegisterCommand(positionals)) {
+  if (financeRegisterCommand) {
     const finance = parseFinanceRegisterCommand(positionals, values);
     const origin = getOrigin();
     const accessToken = (await credentialEntry(origin)).get();
@@ -314,9 +326,11 @@ async function run() {
     emit(scoped, JSON.stringify(scoped, null, 2));
     return;
   }
-  const finance =
-    positionals[0] === "finance" ? parseFinanceInboxCommand(positionals, values) : undefined;
-  if (!finance && financeInboxOnlyFlags.some((flag) => values[flag] !== undefined)) {
+  const financeInbox =
+    positionals[0] === "finance" && positionals[1] === "inbox"
+      ? parseFinanceInboxCommand(positionals, values)
+      : undefined;
+  if (!financeInbox && financeInboxOnlyFlags.some((flag) => values[flag] !== undefined)) {
     throw new CliError(
       "USAGE",
       "Finance inbox filters are available with corely finance inbox list."
@@ -340,6 +354,30 @@ async function run() {
     emit(result, JSON.stringify(result, null, 2));
     return;
   }
+  const financeDocument = financeDocumentCommand
+    ? parseFinanceDocumentCommand(positionals, values)
+    : undefined;
+  if (financeDocument) {
+    const allowed = new Set([
+      "workspace",
+      "json",
+      "yes",
+      "data",
+      "revision",
+      "upload-key",
+      "idempotency-key",
+    ]);
+    const unknownOption = Object.keys(values).find((key) => !allowed.has(key));
+    if (unknownOption) {
+      throw new CliError(
+        "USAGE",
+        "Unexpected option for a finance document command. Run corely --help."
+      );
+    }
+  }
+  if (!financeDocument && values.revision !== undefined) {
+    throw new CliError("USAGE", "--revision is available for finance document commands.");
+  }
   const audience = isCrmAudienceCommand(positionals)
     ? parseCrmAudienceCommand(positionals, values)
     : undefined;
@@ -350,7 +388,7 @@ async function run() {
       if (
         values[key] !== undefined &&
         !(receipts && key === "cursor") &&
-        !(finance && financeInboxSharedFlags.has(key))
+        !(financeInbox && financeInboxSharedFlags.has(key))
       ) {
         throw new CliError(
           "USAGE",
@@ -399,7 +437,8 @@ async function run() {
     !crmRecord &&
     !audience &&
     !receipts &&
-    !finance &&
+    !financeDocument &&
+    !financeInbox &&
     !["auth login", "auth logout", "whoami", "workspaces list"].includes(command)
   ) {
     throw new CliError("USAGE", "Unknown command. Run corely --help.");
@@ -409,7 +448,8 @@ async function run() {
     !crmRecord &&
     !audience &&
     !receipts &&
-    !finance &&
+    !financeDocument &&
+    !financeInbox &&
     values.workspace !== undefined &&
     command !== "whoami"
   ) {
@@ -469,8 +509,8 @@ async function run() {
     return;
   }
   const workspace = selectWorkspace(account.workspaces, values.workspace);
-  if (finance) {
-    const result = await runFinanceInboxCommand(finance, (path, options) =>
+  if (financeInbox) {
+    const result = await runFinanceInboxCommand(financeInbox, (path, options) =>
       api(origin, path, {
         ...options,
         accessToken: token,
@@ -505,6 +545,18 @@ async function run() {
     );
     const scoped = { workspace: { id: workspace.id, name: workspace.name }, ...result };
     emit(scoped, JSON.stringify(scoped, null, 2));
+    return;
+  }
+  if (financeDocument) {
+    const result = await runFinanceDocumentCommand(financeDocument, values, (path, options) =>
+      api(origin, path, {
+        ...options,
+        accessToken: token,
+        tenantId: workspace.tenantId,
+        workspaceId: workspace.id,
+      })
+    );
+    emit(result, JSON.stringify(result, null, 2));
     return;
   }
   if (audience) {
@@ -578,6 +630,24 @@ try {
                   "REQUEST_FAILED",
                   "Corely could not complete this request. Check the sign-in origin and try again."
                 );
+    if (financeDocumentCommand && error.status !== 401 && error.status !== 403) {
+      if (error.status === 404) {
+        failure = new CliError(
+          "NOT_FOUND",
+          "This document or command is unavailable for the selected workspace. Verify the source and server support."
+        );
+      } else if (error.status === 409) {
+        failure = new CliError(
+          "CONFLICT",
+          "The document changed or the command conflicts with its state. Preview it again."
+        );
+      } else if ([400, 413, 415, 422].includes(error.status ?? 0)) {
+        failure = new CliError(
+          "INVALID_REQUEST",
+          "Corely rejected the document or command details. Check the original format, required fields and payer choice."
+        );
+      }
+    }
   } else if (
     error instanceof TypeError &&
     "code" in error &&

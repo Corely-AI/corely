@@ -32,6 +32,24 @@ const cliFinanceSupportingPath =
   /^\/finance\/documents\/(supplier|expense)\/[A-Za-z0-9][A-Za-z0-9._:-]{0,199}\/supporting-files$/;
 const cliFinanceExportPath = /^\/purchasing\/vendor-bill-exports(?:\/[a-f0-9]{64}\/archive)?$/;
 const cliFinanceInboxPath = "/finance-inbox";
+const cliSupplierUpload = "/purchasing/vendor-bills/cli-upload";
+const cliSupplierRecovery = new RegExp("^/purchasing/vendor-bills/cli-upload/[a-f0-9]{64}$");
+const cliFinanceRouting = new RegExp(
+  "^/finance-inbox/documents/cli/(?:VENDOR_BILL|RECEIPT_DRAFT)/[A-Za-z0-9_-]{1,160}/(routing|submit)$"
+);
+
+function includeCliFinanceRoute(path, method) {
+  if (path === cliSupplierUpload) {
+    return method === "POST";
+  }
+  if (cliSupplierRecovery.test(path)) {
+    return method === "GET";
+  }
+  const action = cliFinanceRouting.exec(path)?.[1];
+  return action === "submit"
+    ? method === "POST"
+    : action === "routing" && ["GET", "POST"].includes(method);
+}
 // CRM AI routes call the model synchronously, so they get a longer upstream timeout.
 const cliCrmAiPath =
   /^\/crm\/(?:deals\/[A-Za-z0-9_-]+\/ai\/|activities\/ai\/|comms\/ai\/|workspaces\/[A-Za-z0-9_-]+\/channel-templates\/ai\/)/;
@@ -100,13 +118,25 @@ export default async function middleware(request) {
     "x-corely-sso-proxy-key": proxyKey,
   });
   const financeRoute = financeCliResource(url.pathname, request.method);
-  const resourceRoute = financeRoute ?? cliResourcePath.exec(url.pathname)?.[1];
+  const cliPath = url.pathname.slice("/sso/cli".length);
+  const financePath =
+    url.pathname.startsWith("/sso/cli/") && includeCliFinanceRoute(cliPath, request.method)
+      ? cliPath
+      : undefined;
+  const isFinanceNamespace =
+    cliPath === cliSupplierUpload ||
+    cliPath.startsWith(cliSupplierUpload + "/") ||
+    cliPath.startsWith("/finance-inbox/documents/cli/");
+  if (isFinanceNamespace && !financePath) {
+    return new Response(null, { status: 404, headers });
+  }
+  const resourceRoute = financeRoute ?? financePath ?? cliResourcePath.exec(url.pathname)?.[1];
   if (resourceRoute === cliFinanceInboxPath && request.method !== "GET") {
     headers.set("allow", "GET");
     return new Response(null, { status: 405, headers });
   }
   const slowRoute =
-    financeRoute || resourceRoute === cliReceiptsPath
+    financeRoute || resourceRoute === cliReceiptsPath || resourceRoute === cliSupplierUpload
       ? request.method === "POST"
       : resourceRoute !== undefined && cliCrmAiPath.test(resourceRoute);
   const forwardedHeaders = resourceRoute

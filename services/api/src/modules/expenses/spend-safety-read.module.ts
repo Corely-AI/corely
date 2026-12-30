@@ -15,6 +15,6 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     ClaimSpendSafetyReader,
     ReceiptSpendSafetyReader,
   ],
-  exports: [ClaimSpendSafetyReader, ReceiptSpendSafetyReader],
+  exports: [ClaimSpendSafetyReader, ReceiptSpendSafetyReader, PrismaExpenseReceiptDraftStore],
 })
 export class ExpenseSpendSafetyReadModule {}

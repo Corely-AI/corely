@@ -142,8 +142,10 @@ function confirm(options: Options, message: string) {
   }
 }
 
-export const isFinanceRegisterCommand = (positionals: string[]) =>
-  positionals[0] === "finance" && ["register", "documents"].includes(positionals[1]);
+export const isFinanceRegisterCommand = ([group, resource, action]: string[]) =>
+  group === "finance" &&
+  (resource === "register" ||
+    (resource === "documents" && ["list", "show", "download", "upload"].includes(action)));
 
 export function parseFinanceRegisterCommand(positionals: string[], options: Options): Command {
   if (!options.workspace?.trim()) {
