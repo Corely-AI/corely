@@ -594,7 +594,14 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
   }
 
   async list(tenantId: string, filters: ListVendorBillsFilters): Promise<ListVendorBillsResult> {
-    const conditions = [workspaceScope(filters.workspaceId)];
+    if (filters.ownedWorkspaceOnly && !filters.workspaceId) {
+      return { items: [], nextCursor: null };
+    }
+    const conditions: Prisma.VendorBillWhereInput[] = [
+      filters.ownedWorkspaceOnly
+        ? { workspaceId: filters.workspaceId }
+        : workspaceScope(filters.workspaceId),
+    ];
     const where: Prisma.VendorBillWhereInput = {
       tenantId,
       AND: conditions,
@@ -654,7 +661,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       take,
       skip: filters.cursor ? 1 : 0,
       ...(filters.cursor ? { cursor: { id: filters.cursor } } : {}),
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       include: { lines: true },
     });
 
