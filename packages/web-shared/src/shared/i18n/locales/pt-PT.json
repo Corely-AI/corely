@@ -56,7 +56,7 @@
     "indicator": {
       "review": "Revisão",
       "payment": "Pagamento",
-      "filing": "Arquivo"
+      "filing": "Exportação contabilística"
     },
     "indicatorValue": {
       "DRAFT": "Rascunho",

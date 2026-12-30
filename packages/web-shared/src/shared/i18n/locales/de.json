@@ -565,7 +565,7 @@
     "indicator": {
       "review": "Prüfung",
       "payment": "Zahlung",
-      "filing": "Ablage"
+      "filing": "Buchhaltungsexport"
     },
     "indicatorValue": {
       "DRAFT": "Entwurf",
