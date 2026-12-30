@@ -28,7 +28,7 @@ import { ClaimPaymentSource } from "../../expenses/claim-payment-source.public";
 import { SupplierTopUps } from "../../purchasing/payment-reconciliation.public";
 import { VendorBillPaymentSource } from "../../purchasing/vendor-bill-payment-source.public";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
-import { parseFinanceStatement } from "../domain/finance-statement-file";
+import { normalizeStatementId, parseFinanceStatement } from "../domain/finance-statement-file";
 import {
   matchFinanceStatement,
   statementAmountAtScale,
@@ -348,6 +348,6 @@ export class FinanceStatementImportService {
   }
 
   private rowKey(row: FinanceStatementRow) {
-    return stableDigest(row.externalId.normalize("NFKC").toUpperCase());
+    return stableDigest(normalizeStatementId(row.externalId));
   }
 }

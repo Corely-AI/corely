@@ -51,6 +51,11 @@ test("reviews competing matches and confirms only the selected evidence", async 
 }, info) => {
   await legacyInvoiceTransport(context);
   await page.setViewportSize({ width: 1440, height: 900 });
+  await context.route(
+    (url) =>
+      ["/api/platform/dimensions/types", "/api/customization/custom-fields"].includes(url.pathname),
+    (route) => route.fulfill({ json: [] })
+  );
   let confirmed = false;
   await context.route(
     (url) => url.pathname === `${root}/settings`,
@@ -146,7 +151,12 @@ test("reviews competing matches and confirms only the selected evidence", async 
   const mismatch = page.getByRole("listitem").filter({ hasText: "SYN-002" });
   await expect(mismatch.getByText("Amount, currency or record mismatch")).toBeVisible();
   await expect(mismatch.getByRole("radio")).toBeDisabled();
+  await expect(mismatch.getByRole("link", { name: "Open record history" })).toHaveAttribute(
+    "href",
+    `/purchasing/vendor-bills/${candidate.source.id}`
+  );
   await page.screenshot({ path: info.outputPath("desktop-competing-matches.png"), fullPage: true });
+  await mismatch.screenshot({ path: info.outputPath("desktop-mismatch.png") });
   const candidates = page.getByRole("listitem").filter({ hasText: "SYN-001" });
   await candidates.getByRole("radio", { name: /Synthetic Bakery/ }).check();
   await expect(page.getByRole("button", { name: "Record selected evidence" })).toBeDisabled();
@@ -155,10 +165,19 @@ test("reviews competing matches and confirms only the selected evidence", async 
   await expect(page.getByText("Already recorded")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText("No match")).toBeVisible();
+  await page
+    .getByText("Amount, currency or record mismatch")
+    .evaluate((element) => element.scrollIntoView({ block: "center" }));
   await page.screenshot({
     path: info.outputPath("phone-recorded-and-unmatched.png"),
     fullPage: true,
   });
   await page.getByRole("button", { name: "Review as company-paid expense" }).click();
+  await expect(page).toHaveURL(/\/expenses\/new$/);
   await expect(page.getByTestId("expense-amount")).toHaveValue("2.25");
+  await expect(page.locator("input[type=date]")).toHaveValue(date);
+  await page
+    .locator("input[type=date]")
+    .evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await page.screenshot({ path: info.outputPath("phone-expense-review.png"), fullPage: true });
 });

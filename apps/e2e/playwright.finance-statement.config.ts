@@ -5,7 +5,12 @@ export default defineConfig({
   testDir: "./tests/finance-statement",
   outputDir: "test-results/finance-statement",
   workers: 1,
-  use: { ...devices["Desktop Chrome"], baseURL, channel: process.env.PLAYWRIGHT_CHANNEL },
+  use: {
+    ...devices["Desktop Chrome"],
+    baseURL,
+    channel: process.env.PLAYWRIGHT_CHANNEL,
+    screenshot: "only-on-failure",
+  },
   webServer: process.env.FINANCE_STATEMENT_WEB_URL
     ? undefined
     : {

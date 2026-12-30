@@ -78,14 +78,14 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
         currency: "EUR",
       },
     });
-    const workspace = async () =>
+    const workspace = async (name: string) =>
       (
         await prisma.workspace.create({
-          data: { tenantId, legalEntityId, name: "Synthetic workspace", onboardingStatus: "DONE" },
+          data: { tenantId, legalEntityId, name, onboardingStatus: "DONE" },
         })
       ).id;
-    const bankWorkspace = await workspace();
-    const supplierWorkspace = await workspace();
+    const bankWorkspace = await workspace("Synthetic bank workspace");
+    const supplierWorkspace = await workspace("Synthetic supplier workspace");
     await prisma.tenantAppInstall.createMany({
       data: ["purchasing", "expenses"].map((appId) => ({
         tenantId,
@@ -204,8 +204,11 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
         `bank-3,${date},ZZZ,D,-50.00,SYN-A`,
       ].join("\n"),
     };
-    const preview = (headers: Record<string, string>, file: unknown, status = 201) =>
-      http.post(`${root}/preview`).set(headers).send(file).expect(status);
+    const preview = async (headers: Record<string, string>, file: unknown, status = 201) => {
+      const response = await http.post(`${root}/preview`).set(headers).send(file);
+      expect(response.status, JSON.stringify(response.body)).toBe(status);
+      return response;
+    };
     await preview(reader(bankWorkspace), bankFile, 403);
     await preview(supplierHeaders, bankFile, 403);
     const mapped = FinanceStatementPreviewSchema.parse((await preview(bankHeaders, bankFile)).body);

@@ -13,6 +13,7 @@ const currencies = new Set(currencyIntl.supportedValuesOf?.("currency") ?? []);
 
 type RowIssue = "MALFORMED_ROW" | "UNSUPPORTED_CURRENCY" | "DUPLICATE_ID";
 type ParsedRow = { line: number; row: FinanceStatementRow } | { line: number; issue: RowIssue };
+export const normalizeStatementId = (id: string) => id.normalize("NFKC").toUpperCase();
 export type ParsedFinanceStatement =
   | { rows: ParsedRow[] }
   | { error: "FILE_TOO_LARGE" | "INVALID_FILE" | "TOO_MANY_ROWS" | "INVALID_HEADER" };
@@ -104,14 +105,15 @@ export function parseFinanceStatement(
   const ids = new Map<string, number>();
   const externalIdIndex = index(columns.externalId);
   for (const cells of data) {
-    const id = cells[externalIdIndex];
+    const id = cells[externalIdIndex] && normalizeStatementId(cells[externalIdIndex]);
     if (id) ids.set(id, (ids.get(id) ?? 0) + 1);
   }
   const rows = data.map<ParsedRow>((cells, offset) => {
     const line = offset + 2;
     if (cells.length !== header.length) return { line, issue: "MALFORMED_ROW" };
     const externalId = cells[externalIdIndex];
-    if ((ids.get(externalId) ?? 0) > 1) return { line, issue: "DUPLICATE_ID" };
+    if ((ids.get(normalizeStatementId(externalId)) ?? 0) > 1)
+      return { line, issue: "DUPLICATE_ID" };
     const currency = cells[index(columns.currency)].toUpperCase();
     if (!currencies.has(currency)) return { line, issue: "UNSUPPORTED_CURRENCY" };
     const scale = currencyMinorUnitDigits(currency);

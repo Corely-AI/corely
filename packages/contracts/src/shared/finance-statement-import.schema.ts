@@ -59,7 +59,7 @@ export const FinanceStatementSettingsSchema = z.object({
 export const FinanceStatementFileSchema = z.object({
   source: FinanceStatementSourceSchema,
   batchId: z.string().uuid().optional(),
-  billIds: z.array(z.string().uuid()).max(25).optional(),
+  billIds: z.array(PaymentBatchSourceSchema.shape.id).max(25).optional(),
   fileName: z
     .string()
     .trim()
@@ -80,11 +80,6 @@ export const FinanceStatementCandidateSchema = z.object({
   canRecord: z.boolean(),
 });
 
-export const FinanceStatementIssueSchema = z.enum([
-  "MALFORMED_ROW",
-  "UNSUPPORTED_CURRENCY",
-  "DUPLICATE_ID",
-]);
 export const FinanceStatementMatchSchema = z.object({
   line: z.number().int().positive(),
   row: FinanceStatementRowSchema.optional(),

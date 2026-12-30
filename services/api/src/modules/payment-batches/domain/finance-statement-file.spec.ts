@@ -81,7 +81,7 @@ describe("workspace statement files", () => {
     const text = [
       "ID,Date,CCY,Dir,Amount,Ref",
       "same,2026-02-28,EUR,D,12.50,X",
-      "same,2026-02-28,EUR,D,12.50,X",
+      "SAME,2026-02-28,EUR,D,12.50,X",
       "other,2026-02-30,EUR,D,12.50,X",
       "other-2,2026-02-28,ZZZ,D,12.50,X",
       "other-3,2026-02-28,JPY,D,12.50,X",
