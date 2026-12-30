@@ -1,8 +1,8 @@
 # #994 Customer support reviewer notifications
 
 - [#994](https://github.com/Corely-AI/corely/issues/994), part of [#986](https://github.com/Corely-AI/corely/issues/986).
-- Branch `994-support-review-notifications` stacks on the tested #991 commit
-  `ad6ddd17940a8b8c68c6b9ecad12e8ca8a076ac5`. The intended final target is `development`.
+- Branch `994-support-review-notifications` was refreshed on tested #991 commit
+  `31d1e15cc234d2ec7cdba1ec54533539ee7ba430`. The final target is `development`.
 - Workspace reviewer settings, private review status and response clocks feed scoped in-app
   notifications and a daily summary. The existing API background runtime runs the jobs. The
   [reviewer notification guide](../backend/support-email-setup.md#reviewer-notifications) covers
@@ -11,27 +11,27 @@
 
 ## Verification
 
-The disposable `helpdesk_test_994` PostgreSQL database uses the repository migrations and
-representative synthetic support data. Fake-time cases cover the local date, skipped times,
-repeated hours, replay and expired access. Browser evidence uses the current Docker Backoffice,
-a synthetic workspace, and the isolated API at local loopback endpoints.
+The disposable `helpdesk_test_994_rebase` PostgreSQL database uses all 42 repository migrations
+and synthetic support data. The browser suite uses the Docker Backoffice, an isolated API and
+the separate `helpdesk_test_994_e2e` database on loopback.
 
 - `pnpm exec vitest run --workspace vitest.workspace.ts customer-support-notice-schedule` passed
   three civil-time tests for DST transitions which skip or repeat a local hour.
 - `pnpm exec vitest run --workspace vitest.workspace.int.ts support-tickets.int.test.ts` passed
-  fourteen tests against Docker PostgreSQL. Cases cover replay, time-zone changes, accurate digest
-  counts, private notice bodies, retirement, and a revoked reviewer link. Another case follows an
-  actual proposal notice before the reviewer edits and queues exactly one reply with a fake provider.
-  The focused suite passed all fourteen cases again on a fresh PostgreSQL 16 database after
-  removing a duplicate test import.
+  twenty tests against Docker PostgreSQL. Cases cover legacy edits and delayed proposal events,
+  regeneration, private previews and exact approval with a fake provider. Fake-time cases cover
+  late delivery followed by the next date's summary, time-zone changes, replay and rearming a
+  terminal digest through settings. The response suite covers pause, replacing and re-adding a
+  reviewer, and preserving other recipients' read state on replay.
+- Ten focused outbound adapter tests passed with a fake or intercepted provider.
 - The Docker API rebuilt the contracts, data and API sources, passed its scoped typecheck, and
   returned healthy on the disposable database. `pnpm arch:check` passed.
 - `pnpm --dir apps/e2e exec playwright test --config playwright.helpdesk.config.ts customer-support-notices`
-  passed against the Docker Backoffice and API. The test saved an actual 08:30 Europe/Berlin
-  schedule, escalated a synthetic manual ticket and executed the local outbox tick. It followed
-  the resulting urgent link, viewed the live summary, removed the reviewer and verified the link
-  was denied. The scoped support event was sent. The generic worker also logged pre-existing
-  `identity.user.logged_in` events without handlers. No external provider or scheduler ran.
+  passed against the Docker Backoffice and API. The local worker finished the queued response
+  alert while notifications were paused. Saving an 08:30 Europe/Berlin schedule re-enabled
+  notifications and produced one urgent alert for the existing unanswered ticket. The phone
+  followed the alert, displayed the current summary and denied the link after the reviewer was
+  removed. No external provider or scheduler ran.
 
 ## Browser evidence
 

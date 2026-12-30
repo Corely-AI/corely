@@ -44,7 +44,10 @@ test("schedule summaries, restore an urgent notice, and deny a former reviewer",
     })),
   });
   const settings = { enabled: true, reviewerUserIds: [reviewer.userId], responseTargetHours: 8 };
-  expect((await h.call(h.agent.auth, "PUT", `${queue}/settings`, settings)).status).toBe(200);
+  const notifications = { enabled: true, digestTime: "09:00", timeZone: "UTC" };
+  expect(
+    (await h.call(h.agent.auth, "PUT", `${queue}/settings`, { ...settings, notifications })).status
+  ).toBe(200);
   const logged = await h.call(reviewer.auth, "POST", `${queue}/tickets`, {
     title: "Synthetic booking question",
     description: "Synthetic message excluded from notices.",
@@ -58,6 +61,14 @@ test("schedule summaries, restore an urgent notice, and deny a former reviewer",
         action: "priority",
         priority: "URGENT",
         version: ticket.version,
+      })
+    ).status
+  ).toBe(200);
+  expect(
+    (
+      await h.call(h.agent.auth, "PUT", `${queue}/settings`, {
+        ...settings,
+        notifications: { ...notifications, enabled: false },
       })
     ).status
   ).toBe(200);
