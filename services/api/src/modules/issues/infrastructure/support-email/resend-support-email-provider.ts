@@ -94,6 +94,7 @@ export function normalizeSupportEmail(raw: unknown, emailId: string): SupportEma
       160
     ),
     body: clipSupportEmailText(stripControls(body), 20_000),
+    ...mailLocale(headers.get("content-language")),
     messageId: data.message_id ? canonicalSupportMessageId(data.message_id) : null,
     referenced: referenceHeaders.length > 0,
     references: referencesExceeded
@@ -128,6 +129,18 @@ function stripControls(text: string) {
     .replace(/\r\n?/g, "\n")
     .replace(/\p{Cc}/gu, (value) => (value === "\n" || value === "\t" ? value : ""))
     .replace(/\p{Cs}/gu, "\uFFFD");
+}
+
+function mailLocale(value?: string) {
+  const tag = value?.trim().slice(0, 36);
+  if (!tag || tag.length > 35 || !/^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(tag)) {
+    return {};
+  }
+  try {
+    return { locale: Intl.getCanonicalLocales(tag)[0] };
+  } catch {
+    return {};
+  }
 }
 
 function mailbox(value: string) {

@@ -611,6 +611,8 @@ sign-in is available. Revoke outstanding grants before enabling the flag again.
 
 ### Scheduled support agents
 
+See the [scheduled support operation reference](scheduled-support-cli.md) for request and result formats.
+
 `CORELY_CLI_SCHEDULED_SUPPORT_ENABLED` defaults to `false` and depends on
 Corely SSO and CLI sign-in. It is independent of `CORELY_CLI_AGENT_GRANTS_ENABLED`.
 Scheduled agents use separate grants. The support module must register and
