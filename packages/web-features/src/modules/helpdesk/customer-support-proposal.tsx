@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { resolveCorelyLocale, type CustomerSupportReviewCommand } from "@corely/contracts";
-import { Button, Label, Textarea } from "@corely/ui";
+import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import {
-  customerSupportKeys,
-  privateCustomerQuery,
-  type CustomerSupportClient,
-} from "./customer-support-client";
+  resolveCorelyLocale,
+  type CustomerSupportReviewCommand,
+  type CustomerSupportReviewView,
+} from "@corely/contracts";
+import { Button, Label, Textarea } from "@corely/ui";
+import { customerSupportKeys, type CustomerSupportClient } from "./customer-support-client";
 import { formatInstant } from "./helpdesk-copy";
 import copy from "./locales/customer-support-review-copy.json";
 
@@ -21,6 +21,8 @@ export function CustomerSupportProposal({
   locale,
   version,
   canSend,
+  ccOverride,
+  query,
   onConfirm,
 }: {
   client: CustomerSupportClient;
@@ -29,16 +31,13 @@ export function CustomerSupportProposal({
   locale: string;
   version: number;
   canSend: boolean;
+  ccOverride?: string[];
+  query: UseQueryResult<CustomerSupportReviewView>;
   onConfirm: (body: string, revision: number) => void;
 }) {
   const t = customerProposalCopy(locale);
   const cache = useQueryClient();
   const key = customerSupportKeys.review(scope, id);
-  const query = useQuery({
-    ...privateCustomerQuery,
-    queryKey: key,
-    queryFn: ({ signal }) => client.review(id, signal),
-  });
   const [draft, setDraft] = useState<{ body: string; revision: number }>();
   const [instructions, setInstructions] = useState("");
   const [notice, setNotice] = useState("");
@@ -199,7 +198,7 @@ export function CustomerSupportProposal({
               type="button"
               variant="outline"
               disabled={!instructions.trim() || update.isPending}
-              onClick={() => submit({ ...base, action: "return", instructions })}
+              onClick={() => submit({ ...base, action: "return", instructions, ccOverride })}
             >
               {t.request}
             </Button>

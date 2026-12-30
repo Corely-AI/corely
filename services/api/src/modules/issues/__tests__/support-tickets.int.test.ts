@@ -870,6 +870,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         reviewRevision: 2,
         ticketVersion: 1,
         instructions: "Check the selected period",
+        ccOverride: [],
       },
       reviewer
     );
@@ -883,7 +884,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     });
     expect(await reviews.view(ticketId, reviewer)).toMatchObject({
       stale: false,
-      review: { state: "NEEDS_INVESTIGATION" },
+      review: { state: "NEEDS_INVESTIGATION", ccOverride: [] },
     });
     await reviews.command(
       ticketId,
@@ -896,6 +897,8 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       reviewer
     );
     await submit({ ...submission, ticketVersion: 1, idempotencyKey: randomUUID() });
+    expect(await reviews.view(ticketId, reviewer)).toMatchObject({ review: { ccOverride: [] } });
+    expect(await reviews.workState(reviewer, ticketId)).not.toHaveProperty("ccOverride");
     await reviews.command(ticketId, { ...edit, ticketVersion: 1, reviewRevision: 6 }, reviewer);
     const { addressing } = await replies.list(ticketId, reviewer);
     expect(addressing).not.toBeNull();

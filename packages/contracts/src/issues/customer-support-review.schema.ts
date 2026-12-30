@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ConfirmSupportEmailReplySchema } from "./support-email-reply.schema";
+import { SupportEmailCcSchema } from "./support-email-settings.schema";
 
 const revision = z.number().int().nonnegative();
 const shortText = z.string().trim().min(1).max(2000);
@@ -68,7 +69,11 @@ export type ProposeCustomerSupportReply = z.infer<typeof ProposeCustomerSupportR
 const command = z.object({ reviewRevision: revision, ticketVersion: revision }).strict();
 export const CustomerSupportReviewCommandSchema = z.discriminatedUnion("action", [
   command.extend({ action: z.literal("edit"), body: ConfirmSupportEmailReplySchema.shape.body }),
-  command.extend({ action: z.literal("return"), instructions: shortText }),
+  command.extend({
+    action: z.literal("return"),
+    instructions: shortText,
+    ccOverride: SupportEmailCcSchema.optional(),
+  }),
   command.extend({ action: z.literal("discard") }),
   command.extend({ action: z.literal("manual") }),
   command.extend({ action: z.literal("approve"), confirmation: ConfirmSupportEmailReplySchema }),
@@ -97,6 +102,7 @@ export const CustomerSupportReviewRevisionSchema = CustomerSupportReviewPointerS
     })
     .strict(),
   instructions: shortText.nullable(),
+  ccOverride: SupportEmailCcSchema.optional(),
   replyId: z.string().nullable(),
   disposition: z.enum(["USED", "EDITED"]).nullable(),
 }).strict();

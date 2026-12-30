@@ -51,6 +51,11 @@ export function CustomerSupportEmailReplies({
         ? 5_000
         : false,
   });
+  const proposalQuery = useQuery({
+    ...privateCustomerQuery,
+    queryKey: customerSupportKeys.review(scope, id),
+    queryFn: ({ signal }) => client.review(id, signal),
+  });
   const [body, setBody] = useState("");
   const [ccOverride, setCcOverride] = useState<string[]>();
   const [ccPending, setCcPending] = useState(false);
@@ -128,7 +133,8 @@ export function CustomerSupportEmailReplies({
   }
 
   const { addressing, paused, replies, version: actualVersion } = query.data;
-  const cc = ccOverride ?? query.data.defaultCc ?? [];
+  const savedCc = proposalQuery.data?.stale ? undefined : proposalQuery.data?.review?.ccOverride;
+  const cc = ccOverride ?? savedCc ?? query.data.defaultCc ?? [];
   const blocked = replies.some(
     ({ status, reason, to }) =>
       status === "PENDING" ||
@@ -137,7 +143,7 @@ export function CustomerSupportEmailReplies({
       (to === addressing?.to && (reason === "BOUNCED" || reason === "COMPLAINED"))
   );
   const fresh = version === actualVersion;
-  const canSend = fresh && addressing && !paused && !blocked;
+  const canSend = fresh && addressing && !paused && !blocked && !proposalQuery.isPending;
   const displayedStatus = replies.some((reply) => reply.status === "SENT") ? t.nextAction : null;
 
   function openConfirmation(replyBody: string, revision?: number) {
@@ -194,6 +200,8 @@ export function CustomerSupportEmailReplies({
         locale={locale}
         version={version}
         canSend={Boolean(canSend) && !ccPending}
+        ccOverride={ccOverride}
+        query={proposalQuery}
         onConfirm={openConfirmation}
       />
       {replies.map((reply) => (

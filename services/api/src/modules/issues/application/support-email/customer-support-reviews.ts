@@ -177,6 +177,9 @@ export class CustomerSupportReviews {
         reason: input.outcome === "NEEDS_INVESTIGATION" ? input.reason : null,
       },
       instructions: previous?.state === "RETURNED" ? previous.instructions : null,
+      ...(previous?.state === "RETURNED" && previous.ccOverride !== undefined
+        ? { ccOverride: previous.ccOverride }
+        : {}),
       replyId: null,
       disposition: null,
     };
@@ -250,6 +253,7 @@ export class CustomerSupportReviews {
         case "return":
           next.state = "RETURNED";
           next.instructions = input.instructions;
+          if (input.ccOverride !== undefined) next.ccOverride = input.ccOverride;
           break;
         case "discard":
           next.state = "DISCARDED";
@@ -269,6 +273,7 @@ export class CustomerSupportReviews {
           const accepted = await this.replies.approve(id, input.confirmation, ctx, tx);
           next.state = "APPROVED";
           next.replyId = accepted.replyId;
+          delete next.ccOverride;
           next.disposition = body === current.proposal.originalBody ? "USED" : "EDITED";
           break;
         }

@@ -201,6 +201,7 @@ test("review, recover a stale draft, return for investigation and confirm the ex
     where: { tenantId, moduleId: "issues", scope: revisionScope, key: "revision:2" },
   });
   const prior = CustomerSupportReviewRevisionSchema.parse(returned.value);
+  expect(prior.ccOverride).toEqual([]);
   const nextPointer = {
     revision: 3,
     ticketVersion: booking.version,
@@ -238,6 +239,12 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   await expect(dialog.getByText("None", { exact: true })).toBeVisible();
   await expect(dialog.getByText(defaultCc, { exact: true })).toHaveCount(0);
   await expect(dialog.getByText(reviewerCc, { exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Back to editing" }).click();
+  await page.reload();
+  await expect(draft).toHaveValue(regenerated);
+  await sendProposal.click();
+  await expect(dialog.getByText("None", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(defaultCc, { exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Back to editing" }).click();
   await cc.fill(reviewerCc);
   await cc.press("Enter");
