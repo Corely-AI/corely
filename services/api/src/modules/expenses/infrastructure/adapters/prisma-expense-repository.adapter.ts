@@ -120,7 +120,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
 
   async listFinanceInboxExpenses(
     workspaceId: string,
-    { snapshotAt, after, take, register }: FinanceInboxSourcePage
+    { snapshotAt, after, take, recordId, register }: FinanceInboxSourcePage
   ): Promise<FinanceInboxCandidate[]> {
     const items = await readFinanceInboxStoragePage(this.prisma, after, async (client) => {
       const anchor = after
@@ -139,7 +139,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
           archivedAt: null,
           status: register ? undefined : { in: ["DRAFT", "SUBMITTED", "APPROVED", "REJECTED"] },
           createdAt: { lte: snapshotAt },
-          id: register?.recordId ?? (anchor ? { not: anchor.id } : undefined),
+          id: recordId ?? (anchor ? { not: anchor.id } : undefined),
         },
         orderBy: [{ createdAt: register?.order ?? "desc" }, { id: register?.order ?? "desc" }],
         ...(anchor ? { cursor: anchor } : {}),
@@ -149,6 +149,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
           merchantName: true,
           expenseDate: true,
           createdAt: true,
+          updatedAt: true,
           totalAmountCents: true,
           category: true,
           custom: register ? true : undefined,
@@ -176,11 +177,13 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
       const item: FinanceInboxItem = {
         source: "EXPENSE",
         id: expense.id,
+        revision: expense.updatedAt.toISOString(),
         canRouteDocument: companyPaid,
         label: null,
         counterparty: expense.merchantName,
         date: expense.expenseDate.toISOString().slice(0, 10),
         amountMinor: expense.totalAmountCents,
+        outstandingMinor: approved && !companyPaid ? expense.totalAmountCents : null,
         currency: expense.currency,
         amountScale: 2,
         nextAction: approved && companyPaid ? "RECONCILE" : nextAction,

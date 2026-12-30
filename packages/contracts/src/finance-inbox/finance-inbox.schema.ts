@@ -26,27 +26,32 @@ const financeFilters = z
     fromDate: localDateSchema.optional(),
     toDate: localDateSchema.optional(),
     q: z.string().trim().min(1).max(120).optional(),
+    recordId: z.string().trim().min(1).max(256).optional(),
     cursor: z.string().min(1).max(4000).optional(),
     pageSize: z.coerce.number().int().min(1).max(50).default(20),
   })
   .strict();
 
-export const ListFinanceInboxInputSchema = financeFilters.refine(
-  ({ fromDate, toDate }) => !fromDate || !toDate || fromDate <= toDate,
-  {
+export const ListFinanceInboxInputSchema = financeFilters
+  .refine(({ fromDate, toDate }) => !fromDate || !toDate || fromDate <= toDate, {
     path: ["toDate"],
     message: "End date must be on or after start date",
-  }
-);
+  })
+  .refine(({ recordId, source, cursor }) => !recordId || Boolean(source && !cursor), {
+    path: ["recordId"],
+    message: "An exact inbox record requires a source and cannot use a cursor",
+  });
 
 export const FinanceInboxItemSchema = z.object({
   source: FinanceInboxSourceSchema,
   id: z.string(),
+  revision: z.string().min(1).optional(),
   canRouteDocument: z.boolean().optional(),
   label: z.string().nullable(),
   counterparty: z.string().nullable(),
   date: localDateSchema,
   amountMinor: z.number().int().safe().nullable(),
+  outstandingMinor: z.number().int().safe().nonnegative().nullable().optional(),
   currency: CurrencyCodeSchema.nullable(),
   amountScale: z.number().int().min(0).max(4),
   nextAction: FinanceInboxActionSchema,

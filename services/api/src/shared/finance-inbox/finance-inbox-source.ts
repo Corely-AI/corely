@@ -9,7 +9,8 @@ export type FinanceInboxSourcePage = {
   snapshotAt: Date;
   after?: FinanceInboxPosition;
   take: number;
-  register?: { order: "asc" | "desc"; recordId?: string };
+  recordId?: string;
+  register?: { order: "asc" | "desc" };
 };
 export type FinanceInboxCandidate = {
   position: FinanceInboxPosition;
