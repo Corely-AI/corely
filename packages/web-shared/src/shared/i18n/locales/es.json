@@ -8978,5 +8978,25 @@
         "mixedTimeZones": "Los periodos seleccionados se aprobaron en zonas horarias distintas. Expórtelos en lotes separados."
       }
     }
+  },
+  "spendSafety": {
+    "requestReview": "Solicitar revisión del borrador guardado",
+    "reviewRequested": "Revisión solicitada",
+    "held": "Gasto retenido",
+    "cleared": "Retención levantada",
+    "reason": "Motivo de la verificación",
+    "clear": "Levantar retención",
+    "unavailable": "La comprobación de gastos no está disponible.",
+    "retry": "Reintentar",
+    "clearError": "No se pudo levantar la retención. Actualiza la revisión e inténtalo de nuevo.",
+    "reasons": {
+      "SAME_DOCUMENT": "Este documento ya se usó para una factura o un reembolso aprobados, o para un recibo enviado.",
+      "POSSIBLE_DUPLICATE": "Este gasto podría coincidir con otro ya registrado.",
+      "TOTAL_MISMATCH": "El total declarado por el proveedor difiere del total de la factura.",
+      "CURRENCY_MISMATCH": "La moneda declarada por el proveedor difiere de la moneda de la factura.",
+      "MISSING_EVIDENCE": "Falta el documento original requerido o no está disponible.",
+      "DISPUTED": "Este elemento ha sido impugnado o rechazado.",
+      "VERIFY_BENEFICIARY": "Verifica las instrucciones de pago del proveedor por un canal independiente y de confianza."
+    }
   }
 }

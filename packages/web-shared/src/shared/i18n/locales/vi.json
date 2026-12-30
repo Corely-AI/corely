@@ -10552,5 +10552,25 @@
         "mixedTimeZones": "Các kỳ đã chọn được duyệt theo các múi giờ khác nhau. Hãy xuất chúng trong các lô riêng."
       }
     }
+  },
+  "spendSafety": {
+    "requestReview": "Yêu cầu xem xét bản nháp đã lưu",
+    "reviewRequested": "Đã yêu cầu xem xét",
+    "held": "Khoản chi đang bị tạm giữ",
+    "cleared": "Đã gỡ tạm giữ",
+    "reason": "Lý do xác minh",
+    "clear": "Gỡ tạm giữ",
+    "unavailable": "Không thể kiểm tra khoản chi.",
+    "retry": "Thử lại",
+    "clearError": "Không thể gỡ tạm giữ. Hãy tải lại kết quả kiểm tra và thử lại.",
+    "reasons": {
+      "SAME_DOCUMENT": "Chứng từ gốc này đã được dùng cho hóa đơn đã duyệt, đề nghị hoàn chi đã duyệt hoặc biên nhận đã gửi.",
+      "POSSIBLE_DUPLICATE": "Khoản chi này có thể trùng với một mục đã ghi nhận.",
+      "TOTAL_MISMATCH": "Tổng tiền do nhà cung cấp khai khác tổng tiền trên hóa đơn.",
+      "CURRENCY_MISMATCH": "Đơn vị tiền tệ do nhà cung cấp khai khác đơn vị tiền tệ trên hóa đơn.",
+      "MISSING_EVIDENCE": "Chứng từ gốc bắt buộc bị thiếu hoặc không truy cập được.",
+      "DISPUTED": "Mục này đã bị khiếu nại hoặc từ chối.",
+      "VERIFY_BENEFICIARY": "Xác minh hướng dẫn thanh toán của nhà cung cấp qua một kênh độc lập, đáng tin cậy."
+    }
   }
 }

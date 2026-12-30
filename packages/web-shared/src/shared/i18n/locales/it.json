@@ -8978,5 +8978,25 @@
         "mixedTimeZones": "I periodi selezionati sono stati approvati in fusi orari diversi. Esportali in lotti separati."
       }
     }
+  },
+  "spendSafety": {
+    "requestReview": "Richiedi la verifica della bozza salvata",
+    "reviewRequested": "Verifica richiesta",
+    "held": "Spesa sospesa",
+    "cleared": "Blocco rimosso",
+    "reason": "Motivo della verifica",
+    "clear": "Rimuovi il blocco",
+    "unavailable": "Il controllo delle spese non è disponibile.",
+    "retry": "Riprova",
+    "clearError": "Impossibile rimuovere il blocco. Aggiorna la verifica e riprova.",
+    "reasons": {
+      "SAME_DOCUMENT": "Questo originale è già stato utilizzato per una fattura o una richiesta di rimborso approvata, oppure per una ricevuta inviata.",
+      "POSSIBLE_DUPLICATE": "Questo costo potrebbe coincidere con una spesa già registrata.",
+      "TOTAL_MISMATCH": "Il totale dichiarato dal fornitore è diverso da quello della fattura.",
+      "CURRENCY_MISMATCH": "La valuta dichiarata dal fornitore è diversa da quella della fattura.",
+      "MISSING_EVIDENCE": "Il documento originale obbligatorio manca o non è disponibile.",
+      "DISPUTED": "L’elemento è stato contestato o respinto.",
+      "VERIFY_BENEFICIARY": "Verifica le istruzioni di pagamento del fornitore tramite un canale indipendente e affidabile."
+    }
   }
 }

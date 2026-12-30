@@ -9,6 +9,10 @@ import { getActiveWorkspaceId } from "@corely/web-shared/shared/workspaces/works
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { formatDateTime } from "@corely/web-shared/shared/lib/formatters";
+import {
+  SpendSafetyPanel,
+  useSpendSafety,
+} from "@corely/web-shared/shared/components/spend-safety-panel";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { ReceiptCapture } from "../components/receipt-capture";
 import { useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
@@ -34,11 +38,20 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
     retry: false,
     meta: { persist: false },
   });
+  const review = list.data?.items.find(
+    (item) =>
+      item.id === selected && item.spendReviewRequested && item.claimantUserId !== user?.userId
+  );
+  const safety = useSpendSafety(
+    review ? `/expense-receipts/${encodeURIComponent(review.id)}` : null,
+    workspaceId,
+    undefined
+  );
   const draftKey = ["expense-receipt", workspaceId, user?.userId, selected];
   const draft = useQuery({
     queryKey: draftKey,
     queryFn: () => expenseReceiptEmailApi.get(selected ?? ""),
-    enabled: canRead && Boolean(selected),
+    enabled: canRead && Boolean(selected && !review && list.isSuccess),
     retry: false,
     meta: { persist: false },
   });
@@ -123,19 +136,21 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
                       className="h-auto w-full flex-col items-start gap-1 whitespace-normal p-3 text-left"
                       onClick={() => choose(item.id)}
                     >
-                      <span className="break-all">{item.filename}</span>
+                      <span className="break-all">{item.filename || t("spendSafety.held")}</span>
                       <span className="text-xs text-muted-foreground">
                         {formatDateTime(item.receivedAt, i18n.t("common.locale"))}
                       </span>
-                      <Badge>
-                        {t(
-                          item.submittedExpenseId
-                            ? "expenses.receiptEmail.submitted"
-                            : item.claimantUserId
-                              ? "expenses.receiptEmail.draft"
-                              : "expenses.receiptEmail.unassigned"
-                        )}
-                      </Badge>
+                      {!(item.spendReviewRequested && !item.claimantUserId) && (
+                        <Badge>
+                          {t(
+                            item.submittedExpenseId
+                              ? "expenses.receiptEmail.submitted"
+                              : item.claimantUserId
+                                ? "expenses.receiptEmail.draft"
+                                : "expenses.receiptEmail.unassigned"
+                          )}
+                        </Badge>
+                      )}
                     </Button>
                   </li>
                 ))}
@@ -145,14 +160,22 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
                   <Button
                     variant="outline"
                     disabled={!after}
-                    onClick={() => setCursors((items) => items.slice(0, -1))}
+                    onClick={() => {
+                      choose();
+                      setCursors((items) => items.slice(0, -1));
+                    }}
                   >
                     {t("expenses.receiptEmail.previous")}
                   </Button>
                   <Button
                     variant="outline"
                     disabled={!next}
-                    onClick={() => next && setCursors((items) => [...items, next])}
+                    onClick={() => {
+                      if (next) {
+                        choose();
+                        setCursors((items) => [...items, next]);
+                      }
+                    }}
                   >
                     {t("expenses.receiptEmail.next")}
                   </Button>
@@ -162,10 +185,11 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
           </Card>
           {selected && (
             <div className="order-first min-w-0 lg:order-last">
-              {draft.isPending && (
+              {review && <SpendSafetyPanel {...safety} />}
+              {!review && draft.isLoading && (
                 <LoadingSkeleton variant="form" label={t("expenses.receiptEmail.loading")} />
               )}
-              {draft.isError && (
+              {!review && draft.isError && (
                 <div className="space-y-2">
                   <p role="alert">{t("expenses.receiptEmail.loadFailed")}</p>
                   <Button type="button" variant="outline" onClick={() => void draft.refetch()}>
@@ -173,7 +197,7 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
                   </Button>
                 </div>
               )}
-              {draft.data && (
+              {!review && draft.data && (
                 <ReceiptDraftForm
                   key={draft.data.id}
                   draft={draft.data}

@@ -113,7 +113,8 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
   async function receipt(
     scope: { tenantId: string; workspaceId: string },
     claimantUserId: string | null,
-    label: string
+    label: string,
+    money: { currency: string; amountScale?: number } = { currency: "EUR" }
   ) {
     const key = randomUUID();
     await prisma.extKv.create({
@@ -129,7 +130,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
           receivedAt: createdAt.toISOString(),
           expenseDate: null,
           amountCents: 7400,
-          currency: "EUR",
+          ...money,
           category: null,
           claimantUserId,
           submittedExpenseId: null,
@@ -533,7 +534,10 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         createdAt,
       },
     });
-    const receiptId = await receipt(expenses, claimant["x-user-id"], "Private railway receipt");
+    const receiptId = await receipt(expenses, claimant["x-user-id"], "Private railway receipt", {
+      currency: "VND",
+      amountScale: 0,
+    });
     await http.get("/finance-inbox/register").expect(401);
     const list = async (headers: typeof reader, filters: Record<string, string | number> = {}) => {
       const response = await http
@@ -604,7 +608,15 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
     ]);
     expect(
       (await list(claimant, { source: "RECEIPT_DRAFT", recordId: receiptId })).items
-    ).toHaveLength(1);
+    ).toMatchObject([{ id: receiptId, currency: "VND", amountMinor: 7400, amountScale: 0 }]);
+    const inboxReceipt = await http
+      .get("/finance-inbox")
+      .set(claimant)
+      .query({ source: "RECEIPT_DRAFT", q: "Private railway receipt" })
+      .expect(200);
+    expect(ListFinanceInboxOutputSchema.parse(inboxReceipt.body).items).toMatchObject([
+      { id: receiptId, currency: "VND", amountMinor: 7400, amountScale: 0 },
+    ]);
     expect(
       (await list(bookkeeper, { source: "RECEIPT_DRAFT", recordId: receiptId })).items
     ).toEqual([]);

@@ -12,6 +12,7 @@ import type { IdempotencyStoragePort } from "../../../../shared/ports/idempotenc
 import type { AccountingApplication } from "../../../accounting/application/accounting.application";
 import type { VietnameseVendorBillPosting } from "../vietnamese-vendor-bill-posting";
 import type { WorkspaceRepositoryPort } from "../../../workspaces/public";
+import type { SpendSafetyService } from "../../../spend-safety/public";
 
 export type PaymentDeps = {
   logger: LoggerPort;
@@ -24,6 +25,7 @@ export type PaymentDeps = {
   accounting: AccountingApplication;
   audit: AuditPort;
   vietnamesePosting?: VietnameseVendorBillPosting;
+  safety?: Pick<SpendSafetyService, "assertClear">;
   unitOfWork?: UnitOfWorkPort;
   workspaces?: Pick<WorkspaceRepositoryPort, "getWorkspaceByIdWithLegalEntity">;
 };

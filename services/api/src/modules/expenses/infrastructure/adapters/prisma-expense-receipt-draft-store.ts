@@ -3,6 +3,7 @@ import { readFinanceInboxStoragePage } from "../../../../shared/infrastructure/r
 import { Injectable } from "@nestjs/common";
 import { getPrismaClient, PrismaExtKvAdapter, PrismaService } from "@corely/data";
 import {
+  expenseReceiptAmountScale,
   ExpenseReceiptDraftSchema,
   type ExpenseReceiptDraft,
   type FinanceInboxItem,
@@ -144,7 +145,7 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
         date: draft.expenseDate ?? draft.receivedAt.slice(0, 10),
         amountMinor: draft.amountCents,
         currency: draft.currency,
-        amountScale: 2,
+        amountScale: expenseReceiptAmountScale(draft),
         nextAction: "COMPLETE_DRAFT",
         responsibleRole: draft.claimantUserId ? "SUBMITTER" : "REVIEWER",
         overdue: null,
@@ -180,12 +181,19 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
     const unassigned: Prisma.ExtKvWhereInput = {
       value: { path: ["claimantUserId"], equals: Prisma.JsonNull },
     };
+    const requested: Prisma.ExtKvWhereInput = {
+      value: { path: ["spendReviewRequested"], equals: true },
+    };
+    const visible = actor.canReview ? [assigned, unassigned] : [assigned];
+    if (actor.canReview && actor.canWrite) {
+      visible.push(requested);
+    }
     const rows = await this.prisma.extKv.findMany({
       where: {
         tenantId,
         moduleId,
         scope,
-        OR: actor.canReview ? [assigned, unassigned] : [assigned],
+        OR: visible,
         ...(after ? { key: { gt: after } } : {}),
       },
       orderBy: { key: "asc" },
@@ -194,7 +202,25 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
     });
     const page = rows.slice(0, 30);
     return {
-      items: page.map(({ value }) => ExpenseReceiptDraftSchema.parse(value)),
+      items: page.map(({ value }) => {
+        const draft = ExpenseReceiptDraftSchema.parse(value);
+        if (!draft.spendReviewRequested || draft.claimantUserId === actor.userId) {
+          return draft;
+        }
+        return {
+          id: draft.id,
+          receivedAt: draft.receivedAt,
+          claimantUserId: null,
+          submittedExpenseId: null,
+          spendReviewRequested: true,
+          filename: "",
+          merchant: null,
+          expenseDate: null,
+          amountCents: null,
+          currency: null,
+          category: null,
+        };
+      }),
       nextCursor: rows.length > page.length ? (page.at(-1)?.key ?? null) : null,
     };
   }
