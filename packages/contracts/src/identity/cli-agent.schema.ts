@@ -41,3 +41,49 @@ export const CliCapabilitySchema = z
 export function cliAgentProof(scope: CliGrantScope, agentId: string, secret: string): string {
   return JSON.stringify([scope.tenantId, scope.workspaceId, agentId, secret]);
 }
+
+export const scheduledSupportOperations = {
+  list: "support.tickets.list",
+  read: "support.tickets.read",
+  propose: "support.reply.propose",
+} as const;
+export const CliScheduledSupportOperationSchema = z.enum([
+  scheduledSupportOperations.list,
+  scheduledSupportOperations.read,
+  scheduledSupportOperations.propose,
+]);
+const scheduledOperationsSchema = z.array(CliScheduledSupportOperationSchema).min(1).max(3);
+export const CliScheduledSupportDurationSchema = z.number().int().min(1).max(30);
+export const CliScheduledSupportGrantInputSchema = CliGrantInputSchema.omit({
+  durationMinutes: true,
+}).extend({
+  operations: scheduledOperationsSchema,
+  durationDays: CliScheduledSupportDurationSchema,
+});
+export const CliScheduledSupportGrantSchema = CliGrantSchema.extend({
+  operations: scheduledOperationsSchema,
+});
+export const CliScheduledSupportRenewInputSchema = CliGrantScopeSchema.extend({
+  durationDays: CliScheduledSupportDurationSchema,
+});
+export const CliScheduledSupportRunSchema = z.string().uuid();
+export const CliScheduledSupportActionSchema = z.union([
+  CliScheduledSupportOperationSchema,
+  z.literal("capabilities"),
+]);
+export const CliScheduledSupportCredentialRequestSchema = CliGrantScopeSchema.extend({
+  runId: CliScheduledSupportRunSchema,
+  action: CliScheduledSupportActionSchema,
+});
+export const CliScheduledSupportCredentialSchema = z
+  .object({ secret: z.string().regex(/^[A-Za-z0-9_-]{43}$/), expiresAt: z.string().datetime() })
+  .strict();
+export type CliScheduledSupportGrantInput = z.infer<typeof CliScheduledSupportGrantInputSchema>;
+export type CliScheduledSupportAction = z.infer<typeof CliScheduledSupportActionSchema>;
+export type CliScheduledSupportCredentialRequest = z.infer<
+  typeof CliScheduledSupportCredentialRequestSchema
+>;
+
+export function cliScheduledSupportProof(scope: CliGrantScope, agentId: string, secret: string) {
+  return JSON.stringify(["scheduled-support", scope.tenantId, scope.workspaceId, agentId, secret]);
+}
