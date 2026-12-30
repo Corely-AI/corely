@@ -9,6 +9,7 @@ import { PurchasingModule } from "../../purchasing/payment-reconciliation.public
 import { VendorBillPaymentSourceModule } from "../../purchasing/vendor-bill-payment-source.public";
 import { SpendSafetyModule } from "../../spend-safety/public";
 import { WorkspacesModule } from "../../workspaces";
+import { CliPaymentBatchController } from "../adapters/http/cli-payment-batch.controller";
 import { PaymentBatchModule } from "../public";
 import { PaymentReconciliationController } from "./payment-reconciliation.controller";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
@@ -28,7 +29,7 @@ import { PaymentReconciliationStore } from "../infrastructure/payment-reconcilia
     WorkspacesModule,
     IdentityModule,
   ],
-  controllers: [PaymentReconciliationController],
+  controllers: [PaymentReconciliationController, CliPaymentBatchController],
   providers: [PaymentReconciliationService, PaymentReconciliationStore],
   exports: [PaymentReconciliationService],
 })
