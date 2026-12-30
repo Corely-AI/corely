@@ -10,6 +10,11 @@ import { IdentityModule } from "../identity";
 import { GetWorkspacePermissionsUseCase } from "../identity/public";
 import { WorkspacesModule } from "../workspaces";
 import { WORKSPACE_REPOSITORY_PORT, type WorkspaceRepositoryPort } from "../workspaces/public";
+import { PartyModule } from "../party/party.module";
+import { PlatformModule } from "../platform";
+import { MealCustomerService } from "./application/meal-customer.service";
+import { ExpenseClaimRepository } from "./application/claims/claim-repository.port";
+import { ExpenseClaimsModule } from "./expense-claims.module";
 import { ExpensesModule } from "./expenses.module";
 import { ExpenseReceiptEmail } from "./application/expense-receipt-email";
 import { expensePermissions } from "./application/expense-receipt-permissions";
@@ -23,7 +28,16 @@ import { ExpenseReceiptWebhookController } from "./http/expense-receipt-webhook.
 import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma-expense-receipt-draft-store";
 
 @Module({
-  imports: [DataModule, DocumentsModule, IdentityModule, WorkspacesModule, ExpensesModule],
+  imports: [
+    DataModule,
+    DocumentsModule,
+    IdentityModule,
+    WorkspacesModule,
+    ExpensesModule,
+    ExpenseClaimsModule,
+    PartyModule,
+    PlatformModule,
+  ],
   controllers: [
     ExpenseReceiptCollectionController,
     ExpenseReceiptEmailController,
@@ -31,6 +45,7 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
   ],
   providers: [
     ExpenseReceiptAccess,
+    MealCustomerService,
     PrismaExpenseReceiptDraftStore,
     { provide: RECEIPT_FINANCE_INBOX_READER, useExisting: PrismaExpenseReceiptDraftStore },
     ResendAttachmentAdapter,
@@ -46,6 +61,8 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
         provider: ResendAttachmentAdapter,
         create: CreateExpenseUseCase,
         transition: TransitionExpenseUseCase,
+        claimSettings: ExpenseClaimRepository,
+        mealCustomers: MealCustomerService,
         env: EnvService
       ) =>
         new ExpenseReceiptEmail({
@@ -73,6 +90,10 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
               throw error;
             }
           },
+          requireMealParticipants: async (scope, tx) =>
+            (await claimSettings.settings(scope, tx))?.requireMealParticipants ?? false,
+          validateMealCustomer: (actor, partyId, tx) =>
+            mealCustomers.assertReferenceAllowed(partyId, actor, tx),
           download: (emailId, attachmentId) => provider.download(emailId, attachmentId),
           submit: async (actor, input, tx) => {
             const expense = await create.createFromReceipt(input, actor, tx);
@@ -89,6 +110,8 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
         ResendAttachmentAdapter,
         CreateExpenseUseCase,
         TransitionExpenseUseCase,
+        ExpenseClaimRepository,
+        MealCustomerService,
         EnvService,
       ],
     },

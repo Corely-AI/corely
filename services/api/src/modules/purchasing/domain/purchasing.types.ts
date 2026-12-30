@@ -49,6 +49,8 @@ export type VendorBillTotals = PurchaseOrderTotals & {
 export type PurchaseOrderProps = {
   id: string;
   tenantId: string;
+  workspaceId?: string | null;
+  schedulePriceToleranceMinor?: number | null;
   poNumber: string | null;
   status: PurchaseOrderStatus;
   supplierPartyId: string;

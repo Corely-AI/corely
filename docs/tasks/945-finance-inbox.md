@@ -20,7 +20,7 @@
 | `pnpm --filter @corely/api typecheck` and `pnpm --filter @corely/web typecheck`                                                            | Passed.                                                                                                                                                                                                                                                                                                                                |
 | `pnpm --dir services/api exec vitest run src/modules/finance-inbox/application/list-finance-inbox.spec.ts --maxWorkers 1 --minWorkers 1`   | Five passed, including source eligibility, cursor replay and rejection, bounded search, filtering, and partial failure.                                                                                                                                                                                                                |
 | `pnpm --dir services/api exec vitest run src/modules/finance-inbox/__tests__/finance-inbox.http.int.test.ts --maxWorkers 1 --minWorkers 1` | Passed against the started Docker API and its disposable database, selected through `FINANCE_INBOX_TEST_API_URL` and `FINANCE_INBOX_TEST_DATABASE_URL`. Covers Purchasing-only, Expenses-only and mixed access, claim and receipt privacy, accounting export permission, a stale owner link, and repeated and cross-workspace cursors. |
-| `pnpm --dir apps/e2e exec playwright test --config playwright.finance-inbox.config.ts`                                                     | Two passed, covering both entry points, initial loading and keyboard focus, filtered claim detail and return, empty state, partial failure and retry, and 390px mobile layout.                                                                                                                                                         |
+| `pnpm --dir apps/e2e exec playwright test --config playwright.finance-inbox.config.ts`                                                     | Four passed on Docker Web, covering both entry points, keyboard focus, filter and return navigation, empty and partial failure states, the 390px phone layout, and Spanish, Polish and Turkish copy.                                                                                                                                   |
 
 The browser spec uses synthetic API responses. The HTTP integration uses the application's test authentication and actual workspace, app, role, owner and storage checks.
 
@@ -29,10 +29,11 @@ The browser spec uses synthetic API responses. The HTTP integration uses the app
 - [Desktop mixed queue](945-assets/finance-inbox-desktop.png) and [loading](945-assets/finance-inbox-loading.png) at 1280 × 720.
 - [Empty results](945-assets/finance-inbox-empty.png) and [partial source failure](945-assets/finance-inbox-partial.png) at 1280 × 720.
 - [Expense-only phone layout](945-assets/finance-inbox-phone.png) at 390 × 844.
+- [Polish receipt draft](945-assets/finance-inbox-polish.png) and [Turkish payment and unavailable source](945-assets/finance-inbox-turkish.png) at 1280 × 720.
 
 ## Review follow-up
 
 - Approved expenses point to payment recording. The claim inbox uses the owner's pending export lines to decide whether to offer an export action. Claims-only users can open the Finance Inbox in Expenses when People is enabled.
 - Supplier names are retrieved in one query per batch. Deleted cursor anchors return HTTP 400 so Retry can restart from the first page with the current filters.
-- Twenty-seven API tests passed, including menu authorization and Docker PostgreSQL checks for deleted anchors, currency normalization, payment actions, and a reopened claim without pending export lines. The three browser scenarios passed on Docker Web.
+- Twenty-seven API tests passed, including menu authorization and Docker PostgreSQL checks for deleted anchors, currency normalization, payment actions, and a reopened claim without pending export lines.
 - [Spanish payment action and partial source failure](945-assets/finance-inbox-spanish.png) at 1280 × 720. All ten inbox catalogs contain the same 62 keys and interpolation markers. The repository-wide catalog check still reports missing translations elsewhere.

@@ -1,3 +1,4 @@
+import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -10,6 +11,8 @@ import { Badge } from "@corely/ui";
 import { Input } from "@corely/ui";
 import { Textarea } from "@corely/ui";
 import { Label } from "@corely/ui";
+import { useWorkspace } from "@/shared/workspaces/workspace-provider";
+import { useWorkspaceConfig } from "@/shared/workspaces/workspace-config-provider";
 import { purchasingApi } from "@/lib/purchasing-api";
 import { SupplierInvoiceRequestCard } from "../components/supplier-invoice-request-card";
 import { formatMoney } from "@/shared/lib/formatters";
@@ -17,18 +20,29 @@ import { formatMoney } from "@/shared/lib/formatters";
 export default function PurchaseOrderDetailPage() {
   const { t, i18n } = useTranslation();
   const { id } = useParams<{ id: string }>();
+  const { activeWorkspaceId } = useWorkspace();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { hasCapability } = useWorkspaceConfig();
+  const permissions = useEffectivePermissions().data?.permissions;
+  const canWrite =
+    !hasCapability("workspace.rbac") || hasPermission(permissions, "purchasing.write");
 
   const { data, isLoading } = useQuery({
-    queryKey: ["purchaseOrders", id],
+    queryKey: ["purchaseOrders", activeWorkspaceId, id],
     queryFn: () => purchasingApi.getPurchaseOrder(id || ""),
-    enabled: Boolean(id),
+    enabled: Boolean(id && activeWorkspaceId),
   });
 
   const [notes, setNotes] = useState("");
   const [lineItems, setLineItems] = useState<
-    { id: string; description: string; quantity: number; unitCostCents: number }[]
+    {
+      id: string;
+      description: string;
+      quantity: number;
+      unitCostCents: number;
+      unitPriceUnset?: boolean;
+    }[]
   >([]);
 
   useEffect(() => {
@@ -40,6 +54,7 @@ export default function PurchaseOrderDetailPage() {
           description: item.description,
           quantity: item.quantity,
           unitCostCents: item.unitCostCents,
+          unitPriceUnset: item.unitPriceUnset,
         }))
       );
     }
@@ -54,33 +69,39 @@ export default function PurchaseOrderDetailPage() {
           description: item.description,
           quantity: Number(item.quantity),
           unitCostCents: Number(item.unitCostCents),
+          unitPriceUnset: item.unitPriceUnset,
         })),
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] });
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] });
       void queryClient.invalidateQueries({ queryKey: ["purchaseOrders"] });
     },
   });
 
   const approve = useMutation({
     mutationFn: () => purchasingApi.approvePurchaseOrder(id || ""),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] }),
   });
   const markSent = useMutation({
     mutationFn: () => purchasingApi.sendPurchaseOrder(id || ""),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] }),
   });
   const markReceived = useMutation({
     mutationFn: () => purchasingApi.receivePurchaseOrder(id || ""),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] }),
   });
   const close = useMutation({
     mutationFn: () => purchasingApi.closePurchaseOrder(id || ""),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] }),
   });
   const cancel = useMutation({
     mutationFn: () => purchasingApi.cancelPurchaseOrder(id || ""),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", id] }),
+    onSuccess: () =>
+      void queryClient.invalidateQueries({ queryKey: ["purchaseOrders", activeWorkspaceId, id] }),
   });
 
   if (isLoading) {
@@ -91,7 +112,7 @@ export default function PurchaseOrderDetailPage() {
     return null;
   }
 
-  const editable = data.status === "DRAFT";
+  const editable = canWrite && data.status === "DRAFT";
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
@@ -121,31 +142,34 @@ export default function PurchaseOrderDetailPage() {
               {t("purchasing.actions.saveDraft")}
             </Button>
           )}
-          {data.status === "DRAFT" && (
+          {canWrite && data.status === "DRAFT" && (
             <Button variant="outline" onClick={() => approve.mutate()}>
               <Check className="h-4 w-4" />
               {t("purchasing.actions.approve")}
             </Button>
           )}
-          {data.status === "APPROVED" && (
+          {canWrite && data.status === "APPROVED" && (
             <Button variant="outline" onClick={() => markSent.mutate()}>
               <Send className="h-4 w-4" />
               {t("purchasing.actions.markSent")}
             </Button>
           )}
-          {(data.status === "SENT" || data.status === "APPROVED") && (
+          {canWrite && (data.status === "SENT" || data.status === "APPROVED") && (
             <Button variant="outline" onClick={() => markReceived.mutate()}>
               <PackageCheck className="h-4 w-4" />
               {t("purchasing.actions.receive")}
             </Button>
           )}
-          {(data.status === "SENT" || data.status === "RECEIVED" || data.status === "APPROVED") && (
-            <Button variant="outline" onClick={() => close.mutate()}>
-              <Archive className="h-4 w-4" />
-              {t("common.close")}
-            </Button>
-          )}
-          {data.status !== "CLOSED" && data.status !== "CANCELED" && (
+          {canWrite &&
+            (data.status === "SENT" ||
+              data.status === "RECEIVED" ||
+              data.status === "APPROVED") && (
+              <Button variant="outline" onClick={() => close.mutate()}>
+                <Archive className="h-4 w-4" />
+                {t("common.close")}
+              </Button>
+            )}
+          {canWrite && data.status !== "CLOSED" && data.status !== "CANCELED" && (
             <Button variant="ghost" onClick={() => cancel.mutate()}>
               <XCircle className="h-4 w-4" />
               {t("common.cancel")}
@@ -204,11 +228,15 @@ export default function PurchaseOrderDetailPage() {
                   <Input
                     className="col-span-4"
                     type="number"
-                    value={item.unitCostCents}
+                    value={item.unitPriceUnset ? "" : item.unitCostCents}
                     disabled={!editable}
                     onChange={(event) => {
                       const next = [...lineItems];
-                      next[idx] = { ...next[idx], unitCostCents: Number(event.target.value) };
+                      next[idx] = {
+                        ...next[idx],
+                        unitCostCents: Number(event.target.value),
+                        unitPriceUnset: event.target.value === "",
+                      };
                       setLineItems(next);
                     }}
                   />

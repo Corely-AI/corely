@@ -78,7 +78,7 @@
     "next": "Dalej",
     "source": {
       "VENDOR_BILL": "Faktura od dostawcy",
-      "RECEIPT_DRAFT": "Szkic potwierdzenia",
+      "RECEIPT_DRAFT": "Szkic paragonu",
       "EXPENSE": "Wydatek",
       "CLAIM": "Wniosek o zwrot kosztów"
     },
@@ -2203,6 +2203,29 @@
     "allowTool": "Asystent chce użyć „{{toolName}}”. Czy chcesz na to pozwolić?"
   },
   "expenses": {
+    "capture": {
+      "title": "Zarejestruj paragon",
+      "companyOnly": "Dotyczy płatności kartą firmową lub poleceniem zapłaty. Rejestruje wydatek firmowy bez wniosku o zwrot.",
+      "personalLink": "Płatność ze środków własnych · Utwórz wniosek o zwrot",
+      "camera": "Zrób zdjęcie",
+      "chooseFile": "Wybierz plik",
+      "replace": "Wybierz inny plik",
+      "upload": "Prześlij paragon",
+      "invalidFile": "Wybierz plik JPEG, PNG lub PDF o rozmiarze do 2 MB.",
+      "uploadFailed": "Przesyłanie nie zostało zakończone. Spróbuj ponownie przesłać ten sam plik.",
+      "payer": "Kto zapłacił?",
+      "choosePayer": "Wybierz sposób płatności firmy",
+      "COMPANY_CARD": "Karta firmowa",
+      "MEALS_CLIENT_ENTERTAINMENT": "Posiłek z klientem",
+      "MEALS_TEAM_EMPLOYEE": "Posiłek zespołu",
+      "AUTOMATIC_DEBIT": "Polecenie zapłaty",
+      "purpose": "Cel służbowy",
+      "participants": "Uczestnicy posiłku",
+      "customer": "Powiązanie z klientem (opcjonalne)",
+      "customerSelected": "Powiązano klienta",
+      "removeCustomer": "Usuń powiązanie z klientem",
+      "customerUnavailable": "Wyszukiwanie klientów jest niedostępne. Wpisz imiona i nazwiska uczestników ręcznie."
+    },
     "title": "Wydatki",
     "addExpense": "Dodaj wydatek",
     "noExpenses": "Nie ma jeszcze żadnych wydatków",
