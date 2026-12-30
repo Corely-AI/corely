@@ -20,6 +20,8 @@ After integrating development, the disposable database applied the inherited rec
 
 The rebuilt Docker API returned HTTP 200 from `/health` and HTTP 401 to anonymous requests for both payment batches and the Finance Inbox. Both desktop and phone payment-batch scenarios passed again on the rebuilt Docker Backoffice.
 
+After integrating Finance Documents, the payment-batch cases and both browser viewports passed again. The adjacent Finance Documents browser case opened a supplier invoice original and a recorded payment PDF using synthetic responses. The packaged API exposed both routes and rejected anonymous requests to each with HTTP 401.
+
 ## UI evidence
 
 The desktop and phone cases selected a bill and reimbursement, previewed separate EUR and JPY subtotals, saved the draft, reopened it after a mocked partial payment, removed the stale line, and cancelled it with a reason.
