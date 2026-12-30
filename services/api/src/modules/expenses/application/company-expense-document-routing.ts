@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ConflictError, ForbiddenError, ValidationError, parseLocalDate } from "@corely/kernel";
 import type { AuditPort, ClockPort, OutboxPort, TransactionContext } from "@corely/kernel";
-import type { FinanceDocumentFields, FinanceDocumentTarget } from "@corely/contracts";
+import type { FinanceDocumentTarget } from "@corely/contracts";
 import type { FinanceOriginalsPort } from "../../documents/public";
 import {
   emptyRoutingFields,
@@ -9,6 +9,8 @@ import {
   routingOwnerAmount,
   type FinanceRoutingActor,
   type FinanceRoutingEvidence,
+  type FinanceRoutingFields,
+  type FinanceRoutingExpenseSubmitOwner,
   type FinanceRoutingTargetOwner,
 } from "../../../shared/finance-inbox/finance-document-owner";
 import {
@@ -16,15 +18,19 @@ import {
   isFinanceRoutedExpense,
 } from "../domain/finance-routed-expense";
 import type { ExpenseRepositoryPort } from "./ports/expense-repository.port";
+import type { TransitionExpenseUseCase } from "./use-cases/transition-expense.usecase";
 import type { CreateExpenseUseCase } from "./use-cases/create-expense.usecase";
 
-export class CompanyExpenseDocumentRouting implements FinanceRoutingTargetOwner {
+export class CompanyExpenseDocumentRouting
+  implements FinanceRoutingTargetOwner, FinanceRoutingExpenseSubmitOwner
+{
   constructor(
     private readonly repo: ExpenseRepositoryPort,
     private readonly createExpense: CreateExpenseUseCase,
     private readonly originals: FinanceOriginalsPort,
     private readonly audit: AuditPort,
     private readonly clock: ClockPort,
+    private readonly transition: TransitionExpenseUseCase,
     private readonly outbox: OutboxPort
   ) {}
 
@@ -61,7 +67,7 @@ export class CompanyExpenseDocumentRouting implements FinanceRoutingTargetOwner 
 
   async create(
     actor: FinanceRoutingActor,
-    { merchant, expenseDate, amountCents, currency, category }: FinanceDocumentFields,
+    { merchant, expenseDate, amountCents, currency, category, details }: FinanceRoutingFields,
     evidence: FinanceRoutingEvidence,
     tx: TransactionContext
   ): Promise<FinanceDocumentTarget> {
@@ -80,12 +86,22 @@ export class CompanyExpenseDocumentRouting implements FinanceRoutingTargetOwner 
         amountCents: routingOwnerAmount(amountCents, currency, 2),
         currency,
         category: category ?? undefined,
+        financePurpose: details?.businessPurpose,
+        meal: details?.meal,
       },
       actor,
       tx
     );
     await this.originals.link(actor, evidence.source, { kind: "EXPENSE", id }, tx);
     return { kind: "EXPENSE", id };
+  }
+
+  async submit(actor: FinanceRoutingActor, id: string, revision: string, tx: TransactionContext) {
+    const current = await this.readTarget(actor, id, tx);
+    if (!current?.editable || !current.canConfirm || revision !== current.revision) {
+      throw new ConflictError("The company expense changed. Preview the document again.");
+    }
+    await this.transition.submitRouted(id, actor, tx);
   }
 
   async retire(actor: FinanceRoutingActor, id: string, tx: TransactionContext) {
