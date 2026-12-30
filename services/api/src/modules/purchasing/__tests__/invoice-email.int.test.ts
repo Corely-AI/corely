@@ -537,6 +537,7 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
   it("reconciles and corrects confirmed payments on an unposted workspace bill", async () => {
     const actor = { ...scope, userId };
     const accounting = mockDeep<PaymentDeps["accounting"]>();
+    const safety = mock<NonNullable<PaymentDeps["safety"]>>();
     const deps = Object.assign(mock<PaymentDeps>(), {
       logger: new NoopLogger(),
       billRepo: bills,
@@ -545,6 +546,7 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       unitOfWork: new PrismaUnitOfWork(prisma),
       idGenerator: { newId: randomUUID },
       accounting,
+      safety,
       audit,
       clock,
     });
@@ -575,6 +577,11 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       reference: "Payment 777",
     } as const;
     const partial = unwrap(await record.execute(input, actor)).vendorBill;
+    expect(safety.assertClear).toHaveBeenCalledWith(
+      { kind: "BILL", id: bill.id },
+      scope,
+      expect.anything()
+    );
     expect(unwrap(await record.execute(input, actor)).vendorBill).toEqual(partial);
     expect(partial).toMatchObject({
       status: "PARTIALLY_PAID",
