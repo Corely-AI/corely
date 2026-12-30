@@ -1,4 +1,5 @@
 import {
+  type ConfirmPaymentReconciliationSchema,
   EXPENSE_RECEIPT_UPLOAD_MAX_BYTES,
   PaymentReconciliationLineSchema,
   type PaymentBatchReconciliation,
@@ -196,9 +197,7 @@ export class PaymentReconciliationService {
   confirmImportedPayment(
     id: string,
     version: number,
-    command: Extract<PaymentReconciliationAction, { action: "CONFIRM" }> & {
-      supportingFile?: never;
-    },
+    command: z.infer<typeof ConfirmPaymentReconciliationSchema> & { supportingFile?: never },
     requestKey: string,
     actor: PaymentBatchActor,
     tx: TransactionContext

@@ -303,33 +303,53 @@ function StatementRow({
           {row.reference && <p>Reference {row.reference}</p>}
         </div>
       )}
+      {(match.status === "MISMATCH" || match.status === "POSSIBLE_DUPLICATE") && (
+        <p className="text-sm text-muted-foreground">
+          Compare the statement with the record history. Correct the source file or owner evidence
+          before previewing again.
+        </p>
+      )}
       {match.candidates.length > 0 && (
         <fieldset className="space-y-2" disabled={locked}>
           <legend className="text-sm font-medium">Choose a matching record</legend>
           {match.candidates.map((candidate) => {
             const key = `${candidate.source.kind}:${candidate.source.id}`;
             return (
-              <label className="flex items-start gap-2 rounded-md border p-2 text-sm" key={key}>
-                <input
-                  type="radio"
-                  name={`statement-row-${match.line}`}
-                  className="mt-1"
-                  value={key}
-                  checked={selected === key}
-                  disabled={!candidate.canRecord}
-                  onChange={() => {
-                    setSelected(key);
-                    setApproved(false);
-                  }}
-                />
-                <span className="min-w-0 break-words">
-                  {candidate.payee ?? "Unknown payee"} · {candidate.reference}
-                  <span className="block text-muted-foreground">
-                    {formatMinorUnitDecimal(candidate.availableMinor, candidate.scale)}{" "}
-                    {candidate.currency} available
+              <div className="rounded-md border p-2 text-sm" key={key}>
+                <label className="flex items-start gap-2">
+                  <input
+                    type="radio"
+                    name={`statement-row-${match.line}`}
+                    className="mt-1"
+                    value={key}
+                    checked={selected === key}
+                    disabled={!candidate.canRecord}
+                    onChange={() => {
+                      setSelected(key);
+                      setApproved(false);
+                    }}
+                  />
+                  <span className="min-w-0 break-words">
+                    {candidate.payee ?? "Unknown payee"} · {candidate.reference}
+                    <span className="block text-muted-foreground">
+                      {formatMinorUnitDecimal(candidate.availableMinor, candidate.scale)}{" "}
+                      {candidate.currency} available
+                    </span>
                   </span>
-                </span>
-              </label>
+                </label>
+                {!candidate.canRecord && (
+                  <Link
+                    className="ml-5 mt-1 inline-block underline"
+                    to={
+                      candidate.source.kind === "BILL"
+                        ? `/purchasing/vendor-bills/${encodeURIComponent(candidate.source.id)}`
+                        : `/expenses/claims/${encodeURIComponent(candidate.source.id)}`
+                    }
+                  >
+                    Open record history
+                  </Link>
+                )}
+              </div>
             );
           })}
           {target?.canRecord && (
@@ -357,7 +377,7 @@ function StatementRow({
         row.direction === "DEBIT" &&
         match.status === "UNMATCHED" &&
         (row.currency === "EUR" || row.currency === "USD") &&
-        (row.scale <= 2 || row.amountMinor % 10 === 0) && (
+        row.scale <= 2 && (
           <Button type="button" variant="outline" onClick={() => draftFee(row)}>
             Review as company-paid expense
           </Button>

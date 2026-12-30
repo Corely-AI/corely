@@ -1,0 +1,13 @@
+# Import bank and supplier activity as evidence
+
+Open **Import statement evidence** from Payment batches or a batch's reconciliation page. Open **Import supplier credit** from a supplier balance top-up to compare its activity independently of a batch.
+
+A workspace owner or administrator enables bank and supplier activity separately under **Workspace mappings**. Map the six header names and choose the delimiter, date format, decimal separator, and direction values for each source. Corely reads UTF-8 comma, tab, or semicolon-delimited files, with a header and up to 250 records or 256 KiB. Header names and direction values match without regard to case. Amounts use the mapped decimal separator and no grouping separator. The direction field determines debit and credit, including when one export uses negative debits and another uses positive debits.
+
+The preview shows the file name, row number, external ID, date, direction, currency, amount, reference, and permitted candidate records. The server reads only those mapped fields and discards the raw file. An unsupported currency, malformed row, or duplicate external ID prevents confirmation for that row. Conflicting references or amounts are shown for inspection. When two records have the same amount, the operator chooses which record to compare against the original statement. Existing same-date, same-amount owner evidence can flag a possible duplicate for manual review.
+
+Select one match and explicitly confirm that the original statement shows completed activity. A bank statement debit records evidence against an existing bill or claim in the selected batch. An unmatched company-paid debit can open an editable Expenses form in the currencies the form supports. A supplier activity credit records a separate credit entry against an existing paid top-up without altering its payment or recording later use of the balance. A statement line does not create a payable. Corely does not send money or connect to a financial provider.
+
+Confirmation rechecks workspace authority, the mapping, current owner revisions, currency, and the remaining amount. It writes through the existing owner's transaction and stores a workspace-scoped receipt for the external ID. Reimport of the same evidence is safe, and the same ID with different content is flagged. The audit entry retains the owner record, source type, file digest, and row number. Use the existing owner reversal to correct an earlier confirmation, then review and record the corrected evidence through the owner workflow.
+
+To turn off an import, disable its source in **Workspace mappings**. Previously recorded payment or credit evidence and its audit history remain available through the existing reconciliation and top-up screens.
