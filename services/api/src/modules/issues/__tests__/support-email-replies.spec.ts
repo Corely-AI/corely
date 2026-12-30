@@ -16,6 +16,7 @@ import type {
 import type { CustomerSupportAccessService } from "../application/support/customer-support-access.service";
 import type { SupportTicket } from "../domain/support-ticket.rules";
 import { SupportEmailDeliveryController } from "../http/support-email-reply.controller";
+import { ResendSupportEmailReplyProvider } from "../infrastructure/support-email/resend-support-email-reply-provider";
 
 const scope = { tenantId: "tenant", workspaceId: "workspace", ticketId: "customer-ticket" };
 const human = { ...scope, userId: "reviewer" };
@@ -127,6 +128,55 @@ function fixture() {
 }
 
 describe("confirmed customer support email", () => {
+  it("serializes the approved CC list as Resend CC in the intercepted SDK request", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ id: "synthetic-mail" })
+    );
+    vi.stubGlobal("fetch", fetch);
+    try {
+      const provider = new ResendSupportEmailReplyProvider(
+        new EnvService(
+          envSchema.parse({
+            DATABASE_URL: "postgresql://localhost/unused",
+            SUPPORT_EMAIL_OUTBOUND_ENABLED: "true",
+            SUPPORT_EMAIL_OUTBOUND_TENANT_ID: scope.tenantId,
+            SUPPORT_EMAIL_OUTBOUND_WORKSPACE_ID: scope.workspaceId,
+            SUPPORT_EMAIL_OUTBOUND_FROM: from,
+            SUPPORT_EMAIL_OUTBOUND_REPLY_TO: "returns@example.test",
+            SUPPORT_EMAIL_OUTBOUND_RESEND_API_KEY: "synthetic-local-only",
+            SUPPORT_EMAIL_OUTBOUND_WEBHOOK_SECRET: "whsec_synthetic",
+          })
+        )
+      );
+      const cc = ["one@example.test", "two@example.test"];
+      await expect(
+        provider.sendEmail({
+          tenantId: scope.tenantId,
+          to: [to],
+          cc,
+          subject: "Re: Help",
+          text: "Synthetic answer",
+          replyTo: "returns@example.test",
+          idempotencyKey: "support-reply/synthetic",
+        })
+      ).resolves.toMatchObject({ providerMessageId: "synthetic-mail" });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const [endpoint, request] = fetch.mock.calls[0];
+      expect(new URL(String(endpoint)).pathname).toBe("/emails");
+      expect(JSON.parse(String(request?.body))).toEqual({
+        from,
+        to: [to],
+        cc,
+        subject: "Re: Help",
+        text: "Synthetic answer",
+        reply_to: "returns@example.test",
+      });
+      expect(new Headers(request?.headers).get("idempotency-key")).toBe("support-reply/synthetic");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("pins and audits the exact CC list and ignores delivery events for copies", async () => {
     const f = fixture();
     const cc = ["one@example.test", "two@example.test"];
@@ -231,6 +281,12 @@ describe("confirmed customer support email", () => {
       status: 409,
     });
     expect(f.provider.sendEmail).toHaveBeenCalledTimes(1);
+    f.advance(24);
+    await f.replyService.acknowledgeUncertainty(scope.ticketId, replyId, human);
+    expect(f.records.get(replyId)).toMatchObject({
+      providerId: sentEvent.providerId,
+      status: "UNCERTAIN",
+    });
   });
 
   it("keeps an omitted or explicitly empty CC empty despite workspace defaults", async () => {

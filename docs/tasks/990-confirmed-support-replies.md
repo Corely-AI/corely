@@ -55,7 +55,27 @@ can bind a known submission for a CC-only event while leaving customer delivery
 and the response clock pending. Recovery can requeue an aged unclaimed generation,
 and expired uncertain attempts support a non-sending, audited follow-up.
 
-The follow-up passed nine reply-provider and six normalization tests, plus 18
+The follow-up passed ten reply-provider and six normalization tests, plus 18
 PostgreSQL helpdesk and routing tests on the isolated ticket databases. New checks
 cover exact audit/dispatch recipients, legacy empty CC, workspace isolation,
 recipient-specific outcomes, late callback time, stale recovery and manual follow-up.
+An intercepted Resend SDK call verified the exact serialized CC, original To,
+return route and idempotency key.
+
+Two Chromium cases passed at desktop and phone sizes on the Docker Backoffice and
+authenticated API. The settings flow used the real workspace endpoint and checked
+reviewer denial, default storage and unchanged defaults after per-reply overrides.
+The reply endpoints were intercepted for exact request and recovery observations.
+The final API source was typechecked and built in Docker. The Backoffice image
+passed its Docker typecheck and bundle before three lint-required brace edits.
+The desktop case removed a default and added a different address. The phone case
+cleared all copies and exercised manual follow-up for an uncertain delivery.
+
+- [Desktop workspace settings](990-assets/cc-settings-desktop.png) and
+  [phone workspace settings](990-assets/cc-settings-phone.png) show two saved defaults.
+- [Desktop confirmation](990-assets/reply-confirmation-desktop.png) shows the exact
+  copied addresses and their visibility notice. [Phone confirmation](990-assets/reply-confirmation-phone.png)
+  shows the explicit empty CC list.
+- [Phone manual follow-up](990-assets/reply-recovery-phone.png) shows the uncertain
+  reply and recovery action. [The recorded follow-up](990-assets/reply-uncertainty-phone.png)
+  retains uncertainty and keeps the new reply blocked.

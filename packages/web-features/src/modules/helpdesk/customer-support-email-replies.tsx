@@ -70,7 +70,9 @@ export function CustomerSupportEmailReplies({
     mutationFn: (
       command: ConfirmSupportEmailReply | { replyId: string; action: "recover" | "acknowledge" }
     ) => {
-      if (!("action" in command)) return client.approveEmailReply(id, command);
+      if (!("action" in command)) {
+        return client.approveEmailReply(id, command);
+      }
       return command.action === "recover"
         ? client.recoverEmailReply(id, command.replyId)
         : client.acknowledgeEmailReplyUncertainty(id, command.replyId);
@@ -306,7 +308,9 @@ export function CustomerSupportEmailReplies({
       <AlertDialog
         open={Boolean(acknowledging)}
         onOpenChange={(open) => {
-          if (!open) setAcknowledging(undefined);
+          if (!open) {
+            setAcknowledging(undefined);
+          }
         }}
       >
         <AlertDialogContent>

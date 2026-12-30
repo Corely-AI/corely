@@ -65,7 +65,9 @@ export function SupportEmailSettingsCard({ workspaceId }: { workspaceId: string 
         )
       ),
     onSuccess: (result, input) => {
-      if (input.action === "set-default-cc") setCcDraft(undefined);
+      if (input.action === "set-default-cc") {
+        setCcDraft(undefined);
+      }
       queryClient.setQueryData<SupportEmailSettings>(queryKey, (current) =>
         current && current.revision > result.revision ? current : result
       );

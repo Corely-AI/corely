@@ -249,8 +249,16 @@ for (const viewport of [
       await expect(
         card.getByText("Manual follow-up recorded. Delivery is still uncertain.")
       ).toBeVisible();
+      await card.getByLabel("Reply text").fill("Synthetic follow-up to check the duplicate guard.");
       await expect(card.getByRole("button", { name: "Review reply" })).toBeDisabled();
       expect(received).toBe(1);
+      await card
+        .getByText("Manual follow-up recorded. Delivery is still uncertain.")
+        .scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: testInfo.outputPath("reply-uncertainty-phone.png"),
+        animations: "disabled",
+      });
     }
     await expect(card.getByRole("button", { name: "Recover delivery" })).toHaveCount(0);
     expect(

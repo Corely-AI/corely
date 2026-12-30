@@ -287,8 +287,12 @@ export class SupportEmailReplies {
       const { scope, userId } = await this.reviewer(ticketId, ctx, tx);
       await this.lock(scope, tx);
       const reply = await this.store.get(scope, replyId, tx);
-      if (!reply) throw new NotFoundException("Support reply not found");
-      if (reply.uncertaintyAcknowledgedAt) return;
+      if (!reply) {
+        throw new NotFoundException("Support reply not found");
+      }
+      if (reply.uncertaintyAcknowledgedAt) {
+        return;
+      }
       if (!this.canAcknowledgeUncertainty(reply)) {
         throw new ConflictException("This reply does not need manual follow-up");
       }
@@ -592,9 +596,8 @@ export class SupportEmailReplies {
   private canAcknowledgeUncertainty(reply: SupportEmailReplyRecord) {
     return (
       !reply.uncertaintyAcknowledgedAt &&
-      !this.canLookup(reply) &&
       !this.inRetryWindow(reply) &&
-      (reply.status === "UNCERTAIN" || this.expiredLease(reply))
+      (reply.status === "ACCEPTED" || reply.status === "UNCERTAIN" || this.expiredLease(reply))
     );
   }
 
