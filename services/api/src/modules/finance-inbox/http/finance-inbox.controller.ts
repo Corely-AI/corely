@@ -17,11 +17,11 @@ import {
 import { ListFinanceInbox } from "../application/list-finance-inbox";
 
 @Controller("finance-inbox")
-@UseGuards(CliSessionGuard, AuthGuard)
 export class FinanceInboxController {
   constructor(private readonly inbox: ListFinanceInbox) {}
 
   @Get()
+  @UseGuards(CliSessionGuard, AuthGuard)
   @Header("Cache-Control", "private, no-store")
   list(@Query() query: unknown, @Req() req: ContextAwareRequest) {
     const parsed = ListFinanceInboxInputSchema.safeParse(query);
