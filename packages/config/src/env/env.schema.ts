@@ -198,6 +198,7 @@ export const envSchema = z.object({
   RESEND_WEBHOOK_SECRET: z.string().optional(),
   INVOICE_EMAIL_RESEND_WEBHOOK_SECRET: z.string().optional(),
   EXPENSE_EMAIL_RESEND_WEBHOOK_SECRET: z.string().optional(),
+  SUPPORT_EMAIL_RESEND_WEBHOOK_SECRET: z.string().trim().optional(),
   EXPENSE_EMAIL_DOMAIN: z.preprocess(
     (value) => (typeof value === "string" ? value.trim().toLowerCase() || undefined : value),
     z
@@ -397,6 +398,7 @@ export const SECRET_ENV_KEYS: ReadonlySet<keyof Env> = new Set([
   "RESEND_WEBHOOK_SECRET",
   "INVOICE_EMAIL_RESEND_WEBHOOK_SECRET",
   "EXPENSE_EMAIL_RESEND_WEBHOOK_SECRET",
+  "SUPPORT_EMAIL_RESEND_WEBHOOK_SECRET",
   "SUMUP_WEBHOOK_SECRET",
   "MISA_EINVOICE_SANDBOX_TOKEN",
   "MISA_EINVOICE_SANDBOX_CALLBACK_SECRET",

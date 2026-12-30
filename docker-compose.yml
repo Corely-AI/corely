@@ -66,6 +66,7 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       LOG_LEVEL: debug
       BACKOFFICE_WEBMCP_ENABLED: ${BACKOFFICE_WEBMCP_ENABLED:-false}
+      SUPPORT_EMAIL_RESEND_WEBHOOK_SECRET: ${SUPPORT_EMAIL_RESEND_WEBHOOK_SECRET:-}
     ports:
       - "${PORT:-3000}:3000"
     volumes:
