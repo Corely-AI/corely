@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { FinanceFollowUpListSchema, type FinanceFollowUpSettings } from "@corely/contracts";
+import {
+  FINANCE_FOLLOW_UP_DUE,
+  FinanceFollowUpListSchema,
+  type FinanceFollowUpSettings,
+} from "@corely/contracts";
 import { PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import type { OutboxEventEnvelope } from "@corely/kernel";
 import {
@@ -10,13 +14,15 @@ import {
 } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { mock } from "vitest-mock-extended";
+import { mock, type MockProxy } from "vitest-mock-extended";
 import request from "supertest";
 import { PrismaIdempotencyStorageAdapter } from "../../../shared/infrastructure/persistence/prisma-idempotency-storage.adapter";
 import type { ContextAwareRequest } from "../../../shared/request-context";
+import { FinanceFollowUpHandler } from "../../background/runtime/modules/outbox/finance-follow-up.handler";
 import type { ClaimFinanceInboxReader } from "../../expenses/public/finance-inbox-readers";
 import { AuthGuard } from "../../identity/adapters/http/auth.guard";
 import type { GetWorkspacePermissionsUseCase } from "../../identity/public";
+import type { PublishNotificationUseCase } from "../../notifications/public";
 import type { VendorBillReviewService } from "../../purchasing/payment-reconciliation.public";
 import type { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import {
@@ -34,6 +40,10 @@ vi.mock("../../payment-batches/public/reconciliation", () => ({
   PaymentReconciliationService: class PaymentReconciliationService {},
 }));
 vi.mock("../../purchasing/public", () => ({ SupplierTopUps: class SupplierTopUps {} }));
+vi.mock("../../notifications/public", () => ({
+  PublishNotificationUseCase: class PublishNotificationUseCase {},
+}));
+vi.mock("../public/follow-ups", () => ({ FinanceFollowUps: class FinanceFollowUps {} }));
 vi.mock("../../purchasing/payment-reconciliation.public", () => ({
   VendorBillReviewService: class VendorBillReviewService {},
 }));
@@ -84,12 +94,27 @@ const settings: FinanceFollowUpSettings = {
   repeatAfterHours: 24,
 };
 
+it("reports a malformed tenantless reminder to the outbox poller without attempting delivery", async () => {
+  const service = mock<FinanceFollowUps>();
+  const handler = new FinanceFollowUpHandler(service, mock<PublishNotificationUseCase>());
+  await expect(
+    handler.handle({
+      id: "synthetic-event",
+      tenantId: "",
+      eventType: FINANCE_FOLLOW_UP_DUE,
+      payload: {},
+    })
+  ).rejects.toThrow("Missing tenant for finance follow-up");
+  expect(service.deliver).not.toHaveBeenCalled();
+});
+
 describe.skipIf(!database)(
   "Finance follow-ups with PostgreSQL and a fake notification sink",
   () => {
     let app: INestApplication;
     let prisma: PrismaService;
     let service: FinanceFollowUps;
+    let ownerFacts: MockProxy<FinanceFollowUpFacts>;
     let clock: Date;
     let current: FinanceFollowUpFact;
     let canReview: boolean;
@@ -112,12 +137,12 @@ describe.skipIf(!database)(
       await prisma.$connect();
       const store = new ExtFinanceFollowUpStore(new PrismaExtKvAdapter(prisma), prisma);
       const tx = new PrismaUnitOfWork(prisma);
-      const facts = mock<FinanceFollowUpFacts>();
-      facts.page.mockImplementation(async (ctx) => ({
+      ownerFacts = mock<FinanceFollowUpFacts>();
+      ownerFacts.page.mockImplementation(async (ctx) => ({
         facts: ctx.workspaceId === first ? [current] : [factsFor(review)],
         nextCursor: null,
       }));
-      facts.current.mockImplementation(async (ctx, _settings, reference) =>
+      ownerFacts.current.mockImplementation(async (ctx, _settings, reference) =>
         ctx.workspaceId === first && JSON.stringify(reference) === JSON.stringify(current.reference)
           ? current
           : undefined
@@ -136,7 +161,9 @@ describe.skipIf(!database)(
         return {
           name: "Synthetic workspace",
           canManage: actor.userId === "operator",
-          role: actor.userId === "finance" ? financeRole : "ADMIN",
+          ...(actor.includeRole
+            ? { role: actor.userId === "finance" ? financeRole : "ADMIN" }
+            : {}),
         };
       });
       const permissions = mock<GetWorkspacePermissionsUseCase>();
@@ -152,7 +179,7 @@ describe.skipIf(!database)(
         async (ctx) => ctx.userId === "finance" && canReview
       );
       service = new FinanceFollowUps(
-        facts,
+        ownerFacts,
         store,
         membership,
         permissions,
@@ -365,6 +392,62 @@ describe.skipIf(!database)(
       await deliver(queued());
       expect(notifications).not.toHaveBeenCalled();
       expect((await service.list({}, operator)).items[0].nextReminderAt).toBeNull();
+    });
+
+    it("lists owner-readable items without write controls for an ineligible reviewer", async () => {
+      current = factsFor({ ...review, id: randomUUID() });
+      canReview = false;
+      const http = request(app.getHttpServer());
+      const list = FinanceFollowUpListSchema.parse(
+        (await http.get(route).set(header(finance)).expect(200)).body
+      );
+      expect(list.items).toMatchObject([{ canAct: false, canTrack: false }]);
+      await http
+        .post(`${route}/actions`)
+        .set({ ...header(finance), "x-idempotency-key": randomUUID() })
+        .send({ ...action(), action: "DISMISS", reason: "Synthetic permission check" })
+        .expect(403);
+      canReview = true;
+      expect((await service.list({}, finance)).items).toMatchObject([
+        { canAct: true, canTrack: true },
+      ]);
+    });
+
+    it("fills filtered results across owner pages while bounding continuation work", async () => {
+      await service.act(
+        {
+          ...action(),
+          action: "SNOOZE",
+          until: "2026-03-11",
+          reason: "Synthetic reschedule",
+        },
+        randomUUID(),
+        operator
+      );
+      ownerFacts.page
+        .mockResolvedValueOnce({ facts: [], nextCursor: "owner-next" })
+        .mockResolvedValueOnce({ facts: [current], nextCursor: null });
+      await expect(service.list({ state: "SNOOZED" }, operator)).resolves.toMatchObject({
+        items: [{ reference: current.reference, state: "SNOOZED" }],
+        nextCursor: null,
+      });
+
+      ownerFacts.page.mockClear();
+      for (let page = 1; page <= 4; page++) {
+        ownerFacts.page.mockResolvedValueOnce({ facts: [], nextCursor: `owner-${page}` });
+      }
+      await expect(service.list({ state: "SNOOZED" }, operator)).resolves.toMatchObject({
+        items: [],
+        nextCursor: "owner-4",
+      });
+      expect(ownerFacts.page).toHaveBeenCalledTimes(4);
+      ownerFacts.page.mockResolvedValueOnce({ facts: [current], nextCursor: null });
+      await expect(
+        service.list({ state: "SNOOZED", cursor: "owner-4" }, operator)
+      ).resolves.toMatchObject({
+        items: [{ reference: current.reference, state: "SNOOZED" }],
+        nextCursor: null,
+      });
     });
   }
 );

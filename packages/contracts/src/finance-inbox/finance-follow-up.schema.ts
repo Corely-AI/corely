@@ -118,6 +118,7 @@ export const FinanceFollowUpItemSchema = z.object({
   nextReminderAt: utcInstantSchema.nullable(),
   snoozedUntil: localDateSchema.nullable(),
   attempts: z.number().int().nonnegative(),
+  canAct: z.boolean(),
   canTrack: z.boolean(),
   recipientUserId: userId.nullable(),
   history: z.array(FinanceFollowUpHistorySchema),

@@ -22,6 +22,7 @@ export class AuthorizeWorkspaceUseCase {
       workspaceId: string;
       userId: string;
       manage?: boolean;
+      includeRole?: boolean;
       tenantAdminRoleId?: string;
     },
     tx?: TransactionContext
@@ -45,7 +46,7 @@ export class AuthorizeWorkspaceUseCase {
       slug: workspace.slug,
       name: workspace.name,
       canManage: ["OWNER", "ADMIN"].includes(membership.role),
-      role: membership.role,
+      ...(input.includeRole ? { role: membership.role } : {}),
     };
   }
 }

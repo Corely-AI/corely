@@ -105,8 +105,7 @@ export class SupplierTopUps {
       return null;
     }
     const payments = activeBillPayments(bill.payments);
-    const datedPayments = payments.length ? payments : bill.payments;
-    const anchor = datedPayments.reduce<string | null>(
+    const anchor = payments.reduce<string | null>(
       (latest, { paymentDate }) => (!latest || paymentDate > latest ? paymentDate : latest),
       null
     );
