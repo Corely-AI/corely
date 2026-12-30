@@ -5,6 +5,7 @@
 - [#989](https://github.com/Corely-AI/corely/issues/989), part of [#986](https://github.com/Corely-AI/corely/issues/986).
 - Prerequisites [#987](https://github.com/Corely-AI/corely/issues/987) and [#988](https://github.com/Corely-AI/corely/issues/988).
 - Branch `989-inbound-support-mail`. Initial tests used disposable join `236710ec676e5b0bf0a8a186bc0ae28291511e9d` above customer queue `2c24bbcfd1aad7b680abf20a4e55680f5c8fc7d9` and receiving configuration `d638f35a0ab0e3fdd937a52bbfcbe6a028e41bb7`. Publish ticket-only changes after both prerequisites integrate, then verify the actual base and head.
+- Ticket changes were reapplied to integrated `development` at `562ea2a86405d9be703c7f9e8e66cf11b256c3fc`, with #987 and #988 present.
 
 ## Scope and implementation
 
@@ -52,9 +53,43 @@ before switching to a build that predates customer queue isolation.
 
 ## UI/UX verification
 
+The rebased Docker API build and scoped API typecheck passed after rebuilding its
+Config and Contracts outputs. It returned HTTP 200 on local health and 401 for a
+review request without authentication. The Docker production Backoffice build
+and scoped Web typecheck passed. The standalone
+`pnpm --filter @corely/web-features typecheck` passed on the frozen host
+workspace after building `@corely/offline-core` and `@corely/offline-web`. The
+filtered Web image initially lacked the existing hoisted
+`vitest-mock-extended` fixture dependency for Web Shared specs.
+
 The new customer queue entry is **Email intake review**. Verify the review
 screen and accepted-email conversation as a designated reviewer. The Playwright
 case uses a signed synthetic webhook and the actual outbox worker, with only
 provider responses supplied by its test fixture. It covers denial, delayed
 retrieval, keyboard retry, quarantine release and narrow layout. Live provider
 delivery, spam handling and forwarding topology remain in [#996](https://github.com/Corely-AI/corely/issues/996).
+
+The first worker call reported the existing `identity.user.logged_in` fixture
+events as unhandled. The final Playwright case checks that this tenant’s intake
+jobs reach `SENT` and verifies the visible outcome of each action.
+
+Chromium passed on the Docker API, the production Backoffice preview and
+disposable PostgreSQL. Screenshots from the passing run show the designated
+reviewer in English with synthetic data.
+
+- [Desktop review and failed-retrieval recovery](./989-assets/desktop-email-review.jpg), 1440 × 900. Keyboard retry moved the delayed message into the queue when its fixture became available.
+- [Phone quarantine release confirmation](./989-assets/phone-email-release.jpg), 390 × 844. Enter opened the dialog, Escape returned focus, and confirmation created the separate conversation. The accepted email detail stayed within the viewport.
+
+Run the browser case only with a dedicated local `helpdesk_test_989_e2e`
+database. Mount `apps/e2e/tests/helpdesk/fixtures/support-email-provider.mjs` as a
+Node preloader in the test API and bind a host fixture directory read only into
+that container. Set `SUPPORT_EMAIL_FIXTURE_DIRECTORY` to the mounted path and
+`RESEND_API_KEY=support-989-synthetic` in the test API. Set matching loopback
+`API_URL`, `HELPDESK_E2E_WEB_ORIGIN`, and `DATABASE_URL` for Playwright. Use a
+locally generated test signing key and worker token, then set the Playwright
+`SUPPORT_EMAIL_E2E_SECRET_BASE64`, `SUPPORT_EMAIL_E2E_WORKER_TOKEN` and
+`SUPPORT_EMAIL_E2E_PROVIDER_DIR` to their corresponding test values.
+
+```sh
+pnpm --dir apps/e2e exec playwright test --config playwright.helpdesk.config.ts support-email-intake.e2e.spec.ts
+```

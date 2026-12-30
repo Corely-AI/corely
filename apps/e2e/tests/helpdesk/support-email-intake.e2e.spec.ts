@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CustomerSupportPermissions } from "@corely/contracts";
+import { CustomerSupportPermissions, SupportEmailIntakeRequestedEvent } from "@corely/contracts";
 import { expect, test } from "@playwright/test";
 import { getPrisma } from "../directory/helpers/db";
 import { buildAuthHeaders } from "../helpers/auth";
@@ -110,7 +110,15 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
       data: { limit: 30 },
     });
     expect(response.ok()).toBe(true);
-    expect((await response.json()).outbox.errorCount).toBe(0);
+    expect(
+      await getPrisma().outboxEvent.count({
+        where: {
+          tenantId: h.agent.auth.tenantId,
+          eventType: SupportEmailIntakeRequestedEvent,
+          status: { not: "SENT" },
+        },
+      })
+    ).toBe(0);
   }
 
   const slow = randomUUID();
@@ -129,6 +137,7 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
     path: testInfo.outputPath("desktop-email-review.jpg"),
     type: "jpeg",
     quality: 82,
+    animations: "disabled",
   });
   await fixture(slow, "", true);
   await page.getByRole("button", { name: "Retry intake" }).focus();
@@ -139,13 +148,21 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
   await expect(page.getByText("Email retrieval failed.")).toHaveCount(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Release into a new conversation" }).click();
+  const releaseButton = page.getByRole("button", { name: "Release into a new conversation" });
+  await releaseButton.focus();
+  await page.keyboard.press("Enter");
   const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(releaseButton).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(dialog).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("phone-email-release.jpg"),
     type: "jpeg",
     quality: 82,
+    animations: "disabled",
   });
   await dialog.getByRole("button", { name: "Release into a new conversation" }).click();
   await expect(page.getByText("Email queued for processing.")).toBeVisible();
