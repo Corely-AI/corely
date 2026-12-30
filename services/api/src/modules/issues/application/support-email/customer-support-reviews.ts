@@ -253,7 +253,9 @@ export class CustomerSupportReviews {
         case "return":
           next.state = "RETURNED";
           next.instructions = input.instructions;
-          if (input.ccOverride !== undefined) next.ccOverride = input.ccOverride;
+          if (input.ccOverride !== undefined) {
+            next.ccOverride = input.ccOverride;
+          }
           break;
         case "discard":
           next.state = "DISCARDED";

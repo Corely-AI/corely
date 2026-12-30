@@ -147,7 +147,9 @@ export function CustomerSupportEmailReplies({
   const displayedStatus = replies.some((reply) => reply.status === "SENT") ? t.nextAction : null;
 
   function openConfirmation(replyBody: string, revision?: number) {
-    if (!canSend || !addressing || ccPending) return;
+    if (!canSend || !addressing || ccPending) {
+      return;
+    }
     if (
       !confirmation ||
       proposalRevision !== revision ||
@@ -354,7 +356,9 @@ export function CustomerSupportEmailReplies({
       <AlertDialog
         open={Boolean(acknowledging)}
         onOpenChange={(open) => {
-          if (!open) setAcknowledging(undefined);
+          if (!open) {
+            setAcknowledging(undefined);
+          }
         }}
       >
         <AlertDialogContent>

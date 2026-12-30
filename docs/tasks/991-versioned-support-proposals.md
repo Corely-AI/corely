@@ -6,7 +6,7 @@
 
 Enable agent reply proposals under Workspace Settings, Customer support. The switch is off by default. A designated reviewer with the customer support review permission can open a proposal, inspect its private evidence, save an edited reply, return it with investigation instructions, discard it, or take it over manually. The manual email composer is available whenever the existing email delivery controls permit it. The Knowledge tool remains available on demand.
 
-Confirming a current proposal shows the exact sender, recipient, subject and reply text. Approval queues the existing #990 delivery command, and the reply history records whether the original suggestion was used or edited. An insufficient-evidence proposal records a reason and leaves the response clock running. A new customer message makes the prior draft read-only. The reviewer can still return it for investigation or take it over manually. Unsaved text is preserved if another reviewer saves first.
+Confirming a current proposal shows the exact sender, To and CC recipients, subject and reply text. The same CC control applies to the proposal and manual composer. An explicit reviewer CC selection is saved with the conversation when the reviewer requests another investigation. Clearing every address remains in effect when a new proposal arrives and the reviewer reopens it. Workspace defaults stay available for new conversations. Approval queues the existing #990 delivery command, and the reply history records whether the original suggestion was used or edited. An insufficient-evidence proposal records a reason and leaves the response clock running. A new customer message makes the prior draft read-only. The reviewer can still return it for investigation or take it over manually. Unsaved text is preserved if another reviewer saves first.
 
 ## Storage and recovery
 
@@ -17,12 +17,12 @@ To pause new submissions, clear the workspace switch. Existing proposals remain 
 ## Verification
 
 - Built the updated API and Backoffice images locally. API and gate checks used isolated Docker PostgreSQL 17 with the inherited migrations applied. The production Backoffice connected to the dedicated local API.
-- Sixteen PostgreSQL cases, four fake-provider reply cases and six normalization cases cover a single review transition, private evidence, stale submissions, parallel edits, retained edits, lost authorization, exact approval, and replay.
-- Chromium exercised the real reviewer HTTP endpoints against disposable data at 1440 × 900 and 390 × 844. It covered a saved edit, exact confirmation and a Pending reply, read-only stale draft recovery, returning with instructions, insufficient evidence, and manual fallback with proposals switched off. Browser setup seeded the accepted mail and trusted proposal. PostgreSQL tests exercised their application entry points.
+- Sixteen PostgreSQL cases, nine fake-provider reply cases and six normalization cases cover a single review transition, private evidence, stale submissions, parallel edits, retained edits, lost authorization, exact approval, and replay.
+- Chromium exercised the real reviewer HTTP endpoints against disposable data at 1440 × 900 and 390 × 844. It covered a saved edit, a cleared CC selection through regeneration and reload, exact To and CC confirmation and a Pending reply, read-only stale draft recovery, returning with instructions, insufficient evidence, and manual fallback with proposals switched off. Browser setup seeded the accepted mail and trusted proposal. PostgreSQL tests exercised their application entry points.
 - The API container used an internal network and disabled worker polling. The browser approval queued an outbox record with synthetic email details. No production service or provider was contacted.
 
 ## Synthetic screenshots
 
 - [Desktop review with private evidence and the saved edit](./991-versioned-support-proposals-assets/desktop-proposal.jpg)
-- [Phone confirmation with the exact outgoing reply](./991-versioned-support-proposals-assets/phone-confirmation.jpg)
+- [Phone confirmation with the exact outgoing reply and recipients](./991-versioned-support-proposals-assets/phone-confirmation.jpg)
 - [Phone recovery after a new customer message](./991-versioned-support-proposals-assets/phone-stale-recovery.jpg)
