@@ -12,6 +12,7 @@ export * from "./support-email-settings.schema";
 export * from "./service-request.schema";
 export * from "./customer-support.schema";
 export * from "./customer-support-channel.schema";
+export * from "./mobile-support.schema";
 export * from "./customer-support-review.schema";
 export * from "./support-ticket.schema";
 export * from "./support-email-intake.schema";

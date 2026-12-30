@@ -24,6 +24,8 @@ import { EmployeeTasksUseCase } from "../tasks/public";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { CustomerSupportController } from "./http/customer-support.controller";
 import { CustomerSupportChannelController } from "./http/customer-support-channel.controller";
+import { MobileSupportController } from "./http/mobile-support.controller";
+import { MobileSupportSessions } from "./application/support/mobile-support-sessions";
 import { CustomerSupportAccessService } from "./application/support/customer-support-access.service";
 import { CustomerSupportUseCase } from "./application/support/customer-support.usecase";
 import {
@@ -112,6 +114,7 @@ import {
     SupportTicketsController,
     CustomerSupportController,
     CustomerSupportChannelController,
+    MobileSupportController,
   ],
   providers: [
     { provide: CUSTOMER_NOTICE_STATE, useClass: PrismaCustomerNoticeState },
@@ -121,6 +124,7 @@ import {
     CustomerSupportAccessService,
     CustomerSupportUseCase,
     CustomerChannelConversations,
+    MobileSupportSessions,
     { provide: CUSTOMER_CHANNEL_LOCK, useClass: PrismaCustomerChannelLock },
     SupportSettingsStore,
     SupportLinksService,

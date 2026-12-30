@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EnvService, envSchema } from "@corely/config";
 import {
@@ -23,6 +23,8 @@ import {
   SupportResponseDueEvent,
 } from "@corely/contracts";
 import type { RawBodyRequest } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import request from "supertest";
 import type { Request } from "express";
 import { PrismaDocumentRepoAdapter } from "../../documents/infrastructure/prisma/prisma-document-repo.adapter";
 import { PrivateEmailOriginalsAdapter } from "../../documents/infrastructure/prisma/private-email-originals.adapter";
@@ -30,6 +32,10 @@ import { SupportTicketDocumentsAdapter } from "../../documents/infrastructure/pr
 import { CustomerSupportAccessService } from "../application/support/customer-support-access.service";
 import { CustomerSupportUseCase } from "../application/support/customer-support.usecase";
 import { CustomerChannelConversations } from "../application/support/customer-channel-conversations";
+import { MobileSupportSessions } from "../application/support/mobile-support-sessions";
+import { MobileSupportController } from "../http/mobile-support.controller";
+import { configureMobileSupportTransport } from "../http/mobile-support-transport";
+import { mountMobileSupportReference } from "../testkit/mobile-support-reference";
 import { PrismaCustomerChannelLock } from "../infrastructure/support-channel/prisma-customer-channel-lock";
 import { SupportAttachmentsUseCase } from "../application/support/support-attachments.usecase";
 import { PrismaIssueAttachmentRepositoryAdapter } from "../infrastructure/prisma/prisma-issue-attachment-repository.adapter";
@@ -484,6 +490,295 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       channels.followUp(visitor, id, { ...next, idempotencyKey: randomUUID() })
     ).rejects.toMatchObject({ status: 409 });
   });
+
+  it(
+    "binds signed-in mobile sessions and retries to an external identity without leaking other conversations",
+    async () => {
+      const h = build();
+      const admin = h.as(h.users.agentA);
+      const reviewer = h.as(h.users.customerOperator);
+      const settings = {
+        enabled: true,
+        reviewerUserIds: [reviewer.userId],
+        responseTargetHours: 8,
+      };
+      await h.customers.updateSettings(settings, admin);
+      const store = new PrismaExtKvAdapter(prisma);
+      const lock = new PrismaCustomerChannelLock(prisma);
+      const integrationCredential = randomBytes(32).toString("base64url");
+      const config = new EnvService(
+        envSchema.parse({
+          DATABASE_URL: databaseUrl,
+          SUPPORT_MOBILE_INTEGRATION_REGISTRATION: JSON.stringify({
+            id: "synthetic",
+            tenantId: h.tenantId,
+            workspaceId: h.workspaceId,
+            keyHash: createHash("sha256").update(integrationCredential).digest("hex"),
+          }),
+        })
+      );
+      let time = Date.now();
+      const sessions = new MobileSupportSessions(config, store, lock, h.uow, h.audit, {
+        now: () => new Date(time),
+      });
+      const channels = new CustomerChannelConversations(
+        h.customers,
+        h.customerTickets,
+        h.repo,
+        store,
+        lock,
+        h.uow,
+        h.audit,
+        h.clock
+      );
+      const module = await Test.createTestingModule({
+        controllers: [MobileSupportController],
+        providers: [
+          { provide: MobileSupportSessions, useValue: sessions },
+          { provide: CustomerChannelConversations, useValue: channels },
+        ],
+      }).compile();
+      const app = module.createNestApplication({ logger: false, forceCloseConnections: true });
+      configureMobileSupportTransport(app);
+      const referenceBundle = process.env.HELPDESK_MOBILE_REFERENCE_BUNDLE;
+      let waitForReference: Promise<void> | undefined;
+      if (referenceBundle) {
+        const controlKey = process.env.HELPDESK_MOBILE_REFERENCE_CONTROL_KEY;
+        if (new URL(databaseUrl!).pathname !== "/helpdesk_test_998" || !controlKey) {
+          throw new Error(
+            "The mobile reference requires the dedicated disposable database and fixture control key"
+          );
+        }
+        const fixture = await mountMobileSupportReference(app, {
+          sessions,
+          credential: integrationCredential,
+          bundlePath: referenceBundle,
+          controlKey,
+          review: ({ threadId, reply }) => channels.operatorReply(threadId, reply, reviewer),
+        });
+        waitForReference = fixture.done;
+      }
+      await app.init();
+      const http = request(app.getHttpServer());
+      const root = "/public/support-mobile/synthetic";
+      const product = (subject: string, sessionId: string, ttl = 60 * 60_000) => ({
+        subject,
+        sessionId,
+        signedInUntil: new Date(time + ttl).toISOString(),
+      });
+      const issue = (identity: ReturnType<typeof product>, key = integrationCredential) =>
+        http
+          .post(root + "/session")
+          .auth(key, { type: "bearer" })
+          .send(identity);
+      try {
+        const ownerIdentity = product("account-a", "product-session-a");
+        await http
+          .post(root + "/session")
+          .auth(integrationCredential, { type: "bearer" })
+          .type("form")
+          .send(ownerIdentity)
+          .expect(415, "");
+        await http
+          .post(root + "/session")
+          .auth(integrationCredential, { type: "bearer" })
+          .type("json")
+          .send('{"synthetic":')
+          .expect(400, "");
+        await issue(ownerIdentity, randomBytes(32).toString("base64url")).expect(401);
+        await issue({
+          ...ownerIdentity,
+          tenantId: "untrusted-tenant",
+        } as typeof ownerIdentity).expect(400);
+        const owner = await issue(ownerIdentity)
+          .expect(200)
+          .expect("Cache-Control", /no-store/);
+        expect(Date.parse(owner.body.expiresAt)).toBe(time + 15 * 60_000);
+        const other = await issue(product("account-b", "product-session-b")).expect(200);
+        const question = {
+          body: "Synthetic mobile question",
+          idempotencyKey: randomUUID(),
+          screenshot: { contentType: "image/png", base64: "iVBORw0KGgo=" },
+        };
+        const ownerToken: string = owner.body.accessToken;
+        const otherToken: string = other.body.accessToken;
+        const ownerBinding: string = owner.body.accountBinding;
+        const otherBinding: string = other.body.accountBinding;
+        expect(ownerBinding).not.toBe(otherBinding);
+        await http.get(root + "/status").expect(401);
+        await http
+          .get(root + "/status")
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200, { accepting: true });
+        await http
+          .get(root + "/status")
+          .auth(ownerToken, { type: "bearer" })
+          .expect(401);
+        await http
+          .post(root + "/threads")
+          .auth(otherToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .send(question)
+          .expect(401);
+        const started = await http
+          .post(root + "/threads")
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .send(question)
+          .expect(200);
+        const threadId: string = started.body.thread.id;
+        const screenshotId: string = started.body.messages[0].screenshotId;
+        const detail = `${root}/threads/${threadId}`;
+        await http
+          .get(detail)
+          .auth(otherToken, { type: "bearer" })
+          .set("x-corely-mobile-account", otherBinding)
+          .expect(404);
+        await http
+          .get(`${detail}/attachments/${screenshotId}`)
+          .auth(otherToken, { type: "bearer" })
+          .set("x-corely-mobile-account", otherBinding)
+          .expect(404);
+        await http
+          .get(`${detail}/attachments/${screenshotId}`)
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200);
+        expect(
+          (
+            await http
+              .get(root + "/threads")
+              .auth(otherToken, { type: "bearer" })
+              .set("x-corely-mobile-account", otherBinding)
+              .expect(200)
+          ).body.threads
+        ).toEqual([]);
+        await http
+          .post(root + "/threads")
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .send(question)
+          .expect(200, started.body);
+        await expect(
+          channels.read(
+            {
+              tenantId: h.tenantId,
+              workspaceId: h.workspaceId,
+              channel: "WEB_CHAT",
+              subjectId: (await sessions.principal("synthetic", ownerToken, ownerBinding))
+                .subjectId,
+            },
+            threadId,
+            {}
+          )
+        ).rejects.toMatchObject({ status: 404 });
+        const answer = {
+          body: "Synthetic approved response",
+          version: started.body.thread.version,
+          idempotencyKey: randomUUID(),
+        };
+        await expect(
+          channels.operatorReply(threadId, answer, h.as(h.users.employee))
+        ).rejects.toMatchObject({ status: 403 });
+        await channels.operatorReply(threadId, answer, reviewer);
+        const afterReply = await http
+          .get(detail)
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200);
+        expect(afterReply.body.messages.at(-1)).toMatchObject({
+          direction: "OUTBOUND",
+          body: answer.body,
+        });
+        const follow = { body: "Synthetic offline follow-up", idempotencyKey: randomUUID() };
+        const followed = await http
+          .post(detail + "/messages")
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .send(follow)
+          .expect(200);
+        await http
+          .post(detail + "/messages")
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .send(follow)
+          .expect(200, followed.body);
+        expect(
+          followed.body.messages.filter(({ body }: { body: string }) => body === follow.body)
+        ).toHaveLength(1);
+        const renewed = await issue(ownerIdentity).expect(200);
+        expect(renewed.body.accountBinding).toBe(ownerBinding);
+        await http
+          .get(detail)
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
+        await http
+          .get(detail)
+          .auth(renewed.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200);
+        await http
+          .post(root + "/revoke")
+          .auth(integrationCredential, { type: "bearer" })
+          .send({
+            subject: ownerIdentity.subject,
+            sessionId: ownerIdentity.sessionId,
+          })
+          .expect(204);
+        await http
+          .get(detail)
+          .auth(renewed.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
+        await issue(ownerIdentity).expect(401);
+        const short = await issue(product("account-a", "product-session-c", 30_000)).expect(200);
+        expect(short.body.accountBinding).toBe(ownerBinding);
+        expect(Date.parse(short.body.expiresAt)).toBe(time + 30_000);
+        time += 30_000;
+        await http
+          .get(detail)
+          .auth(short.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
+        const otherSession = await issue(product("account-a", "product-session-d")).expect(200);
+        await h.customers.updateSettings({ ...settings, enabled: false }, admin);
+        await http
+          .get(root + "/status")
+          .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200, { accepting: false });
+        await http
+          .get(detail)
+          .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200);
+        await http
+          .delete(root + "/session")
+          .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(204);
+        await http
+          .get(detail)
+          .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
+        if (waitForReference) {
+          await h.customers.updateSettings(settings, admin);
+          time = Date.now();
+          await app.listen(55999, "127.0.0.1");
+          console.info(
+            "Synthetic mobile support reference ready at http://127.0.0.1:55999/fixture/"
+          );
+          await waitForReference;
+        }
+      } finally {
+        await app.close();
+      }
+    },
+    process.env.HELPDESK_MOBILE_REFERENCE_BUNDLE ? 900_000 : 30_000
+  );
 
   function noticeFixture(
     h: ReturnType<typeof build>,
