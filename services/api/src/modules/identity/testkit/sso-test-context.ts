@@ -28,7 +28,8 @@ export async function createSsoTestContext(
   origins = ssoTestOrigins,
   realClock = false,
   cliEnabled = false,
-  agentGrantsEnabled = false
+  agentGrantsEnabled = false,
+  scheduledSupportEnabled = false
 ) {
   const database = process.env.SSO_TEST_DATABASE_URL;
   if (!database) {
@@ -54,6 +55,7 @@ export async function createSsoTestContext(
       CORELY_SSO_ENABLED: "true",
       CORELY_CLI_AUTH_ENABLED: String(cliEnabled),
       CORELY_CLI_AGENT_GRANTS_ENABLED: String(agentGrantsEnabled),
+      CORELY_CLI_SCHEDULED_SUPPORT_ENABLED: String(scheduledSupportEnabled),
       CORELY_SSO_SECRET: "a1".repeat(32),
       CORELY_SSO_PROXY_KEY: ssoTestProxyKey,
       CORELY_SSO_REGISTRATIONS: JSON.stringify({
