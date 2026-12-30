@@ -42,7 +42,7 @@ import { CmsModule } from "./modules/cms";
 import { FormsModule } from "./modules/forms";
 import { RentalsModule } from "./modules/rentals";
 import { PortfolioModule } from "./modules/portfolio";
-import { IssuesModule } from "./modules/issues";
+import { IssuesModule, SupportEmailModule } from "./modules/issues";
 import { AiRichTextModule } from "./modules/ai-richtext";
 import { WebsiteModule } from "./modules/website";
 import { ClassesModule } from "./modules/classes";
@@ -156,6 +156,7 @@ import { FinanceInboxModule } from "./modules/finance-inbox/finance-inbox.module
     PortalModule,
     PortfolioModule,
     IssuesModule,
+    SupportEmailModule,
     WorkflowModule,
     AutomationModule,
     ReportingModule,
