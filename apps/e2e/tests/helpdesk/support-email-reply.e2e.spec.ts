@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   CustomerSupportDetailSchema,
   CustomerSupportPermissions,
+  CustomerSupportReviewViewSchema,
   type SupportEmailReply,
 } from "@corely/contracts";
 import { expect, test } from "@playwright/test";
@@ -145,6 +146,37 @@ for (const viewport of [
       reason: "PAUSED",
       canRecover: false,
     };
+    const approvedProposal = CustomerSupportReviewViewSchema.parse({
+      canReview: true,
+      submissionsEnabled: true,
+      ticketVersion: version,
+      stale: false,
+      review: {
+        state: "APPROVED",
+        ticketVersion: version,
+        revision: 1,
+        updatedAt: approvedAt,
+        proposal: {
+          agentId: "synthetic-agent",
+          language: "en",
+          originalBody: delivery.body,
+          editedBody: null,
+          reason: null,
+          evidence: {
+            summary: "Check the synthetic booking detail.",
+            confidence: "HIGH",
+            missingFacts: [],
+            sourceRevision: "aaaaaaa",
+            investigatedAt: approvedAt,
+            sources: [{ path: "docs/example.md", line: 12 }],
+          },
+        },
+        replyId: delivery.id,
+        instructions: null,
+        disposition: "USED",
+      },
+    });
+    await page.route(`**/api${path}/review`, (route) => route.fulfill({ json: approvedProposal }));
     let received = 0;
     const cc = viewport.width > 500 ? [defaults[1], extra] : [];
     await page.route(
@@ -223,7 +255,18 @@ for (const viewport of [
     await expect(
       card.getByText("The original reviewer no longer has access.", { exact: false })
     ).toBeVisible();
-    await card.screenshot({ path: testInfo.outputPath("reply-replacement.png") });
+    await card.getByRole("button", { name: "Review reply" }).scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: testInfo.outputPath("reply-replacement.png"),
+      animations: "disabled",
+    });
+    if (viewport.width > 500) {
+      delivery = { ...delivery, status: "FAILED", reason: "PROVIDER_REJECTED", canReplace: false };
+      await card.getByRole("button", { name: "Refresh delivery" }).click();
+      await expect(card.getByText("Delivery failed", { exact: true })).toBeVisible();
+      await expect(card.getByRole("button", { name: "Review reply" })).toBeEnabled();
+      expect(received).toBe(0);
+    }
     if (viewport.width > 500) {
       await card.getByRole("button", { name: "Remove " + defaults[0] }).click();
       await card.getByRole("textbox", { name: "CC", exact: true }).fill(extra);
