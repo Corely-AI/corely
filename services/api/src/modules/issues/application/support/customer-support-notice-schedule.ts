@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
   CustomerSupportDigestEvent,
+  CustomerSupportNoticeBackfillEvent,
+  CustomerSupportNoticeRefreshEvent,
   type CustomerSupportNotificationSettings,
 } from "@corely/contracts";
 import { EXT_KV_PORT, type ExtKvPort } from "@corely/data";
@@ -18,10 +20,25 @@ import { PublishNotificationUseCase } from "../../../notifications/public/publis
 import type { SupportScope } from "../ports/support-ticket-repository.port";
 
 const schema = z.object({ id: z.string().uuid(), dueAt: z.string().datetime() });
+const backfillSchema = z.object({
+  id: z.string().uuid(),
+  after: z.string().min(1).max(160).nullable(),
+});
+export const customerNoticeBackfillPayload = backfillSchema.extend({
+  workspaceId: z.string().min(1),
+});
+const backfillBatchSize = 25;
 export type CustomerDigestSchedule = z.infer<typeof schema>;
 export const CUSTOMER_NOTICE_STATE = Symbol("CUSTOMER_NOTICE_STATE");
 export interface CustomerNoticeState {
   lock(scope: SupportScope, tx: TransactionContext): Promise<void>;
+  responseCandidates(
+    scope: SupportScope,
+    after: string | null,
+    now: Date,
+    limit: number,
+    tx: TransactionContext
+  ): Promise<string[]>;
   openWork(
     scope: SupportScope,
     tx?: TransactionContext
@@ -44,6 +61,14 @@ const scheduleKey = ({ tenantId, workspaceId }: SupportScope) => ({
 const lastDigestKey = (scope: SupportScope) => ({
   ...scheduleKey(scope),
   key: "customer-digest-last-delivered",
+});
+const backfillKey = (scope: SupportScope) => ({
+  ...scheduleKey(scope),
+  key: "customer-notice-backfill",
+});
+const responseEpochKey = (scope: SupportScope) => ({
+  ...scheduleKey(scope),
+  key: "customer-response-epoch",
 });
 export const digestDay = (instant: Date, timeZone: string) =>
   formatInTimeZone(instant, timeZone, "yyyy-MM-dd");
@@ -100,14 +125,64 @@ export class CustomerSupportNoticeSchedule {
     return parsed.success ? parsed.data : null;
   }
 
-  async didRecentlyDeliver(scope: SupportScope, now: Date, tx: TransactionContext) {
+  async didDeliverOnDay(
+    scope: SupportScope,
+    day: string,
+    timeZone: string,
+    tx: TransactionContext
+  ) {
     const row = await this.kv.get(lastDigestKey(scope), tx);
     const parsed = z.object({ at: z.string().datetime() }).safeParse(row?.value);
-    return parsed.success && now.getTime() - Date.parse(parsed.data.at) < 20 * 60 * 60_000;
+    return parsed.success && digestDay(new Date(parsed.data.at), timeZone) === day;
   }
 
   async recordDelivery(scope: SupportScope, now: Date, tx: TransactionContext) {
     await this.kv.set({ ...lastDigestKey(scope), value: { at: now.toISOString() } }, tx);
+  }
+
+  async responseEpoch(scope: SupportScope, tx: TransactionContext) {
+    const row = await this.kv.get(responseEpochKey(scope), tx);
+    return z.string().uuid().optional().parse(row?.value);
+  }
+
+  async beginBackfill(scope: SupportScope, resumed: boolean, tx: TransactionContext) {
+    const id = randomUUID();
+    if (resumed) {
+      await this.kv.set({ ...responseEpochKey(scope), value: id }, tx);
+    }
+    await this.queueBackfill(scope, { id, after: null }, tx);
+  }
+
+  async backfill(scope: SupportScope, job: z.infer<typeof backfillSchema>, tx: TransactionContext) {
+    const row = await this.kv.get(backfillKey(scope), tx);
+    const current = backfillSchema.safeParse(row?.value);
+    if (!current.success || current.data.id !== job.id || current.data.after !== job.after) {
+      return;
+    }
+    const candidates = await this.state.responseCandidates(
+      scope,
+      job.after,
+      this.clock.now(),
+      backfillBatchSize + 1,
+      tx
+    );
+    const batch = candidates.slice(0, backfillBatchSize);
+    for (const ticketId of batch) {
+      await this.outbox.enqueue(
+        {
+          tenantId: scope.tenantId,
+          eventType: CustomerSupportNoticeRefreshEvent,
+          payload: { workspaceId: scope.workspaceId, ticketId },
+          dispatch: "outbox-only",
+        },
+        tx
+      );
+    }
+    if (candidates.length > backfillBatchSize) {
+      await this.queueBackfill(scope, { id: job.id, after: batch[backfillBatchSize - 1] }, tx);
+    } else {
+      await this.kv.set({ ...backfillKey(scope), value: { complete: true } }, tx);
+    }
   }
 
   async retireRevoked(scope: SupportScope, keepUserIds: string[], tx: TransactionContext) {
@@ -148,6 +223,23 @@ export class CustomerSupportNoticeSchedule {
         eventType: CustomerSupportDigestEvent,
         payload: { workspaceId: scope.workspaceId, ...run },
         availableAt: dueAt,
+        dispatch: "outbox-only",
+      },
+      tx
+    );
+  }
+
+  private async queueBackfill(
+    scope: SupportScope,
+    job: z.infer<typeof backfillSchema>,
+    tx: TransactionContext
+  ) {
+    await this.kv.set({ ...backfillKey(scope), value: job }, tx);
+    await this.outbox.enqueue(
+      {
+        tenantId: scope.tenantId,
+        eventType: CustomerSupportNoticeBackfillEvent,
+        payload: { workspaceId: scope.workspaceId, ...job },
         dispatch: "outbox-only",
       },
       tx

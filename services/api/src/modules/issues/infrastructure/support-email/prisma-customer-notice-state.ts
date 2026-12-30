@@ -13,6 +13,31 @@ export class PrismaCustomerNoticeState {
       .$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
   }
 
+  async responseCandidates(
+    scope: SupportScope,
+    after: string | null,
+    now: Date,
+    limit: number,
+    tx: TransactionContext
+  ): Promise<string[]> {
+    const rows = await getPrismaClient(this.prisma, tx).issue.findMany({
+      where: {
+        tenantId: scope.tenantId,
+        workspaceId: scope.workspaceId,
+        supportKind: "CUSTOMER",
+        status: { in: ["NEW", "IN_PROGRESS", "WAITING", "REOPENED"] },
+        supportClockStartedAt: { not: null },
+        supportRespondedAt: null,
+        ...(after ? { id: { gt: after } } : {}),
+        OR: [{ priority: "URGENT" }, { supportResponseDueAt: { lte: now } }],
+      },
+      select: { id: true },
+      orderBy: { id: "asc" },
+      take: limit,
+    });
+    return rows.map(({ id }) => id);
+  }
+
   openWork(scope: SupportScope, tx?: TransactionContext) {
     return getPrismaClient(this.prisma, tx).issue.findMany({
       where: {

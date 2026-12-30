@@ -14,6 +14,7 @@ import {
 export const CustomerSupportResponseDueEvent = "helpdesk.customer.response-due";
 export const CustomerSupportDigestEvent = "helpdesk.customer.digest";
 export const CustomerSupportNoticeRefreshEvent = "helpdesk.customer.notice-refresh";
+export const CustomerSupportNoticeBackfillEvent = "helpdesk.customer.notice-backfill";
 
 export const CustomerSupportNotificationSettingsSchema = z
   .object({

@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import {
   CUSTOMER_SUPPORT_REVIEW_CHANGED,
   CustomerSupportDigestEvent,
+  CustomerSupportNoticeBackfillEvent,
   CustomerSupportNoticeRefreshEvent,
   CustomerSupportResponseDueEvent,
 } from "@corely/contracts";
@@ -36,6 +37,10 @@ export class CustomerSupportResponseDueHandler implements EventHandler {
       {
         eventType: CustomerSupportNoticeRefreshEvent,
         handle: ({ tenantId, payload }) => this.notices.refreshTicket(tenantId, payload),
+      },
+      {
+        eventType: CustomerSupportNoticeBackfillEvent,
+        handle: ({ tenantId, payload }) => this.notices.backfill(tenantId, payload),
       },
     ];
   }

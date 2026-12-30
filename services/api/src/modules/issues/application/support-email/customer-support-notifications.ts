@@ -21,6 +21,7 @@ import { CustomerSupportAccessService } from "../support/customer-support-access
 import {
   CUSTOMER_NOTICE_STATE,
   CustomerSupportNoticeSchedule,
+  customerNoticeBackfillPayload,
   digestDay,
   type CustomerNoticeState,
 } from "../support/customer-support-notice-schedule";
@@ -74,16 +75,12 @@ export class CustomerSupportNotifications {
       );
       const eligible = active ? await this.access.eligibleReviewers(scope, tx) : [];
       const open = ticket && isSupportTicketOpen(ticket.status);
-      const review = open
-        ? (await this.reviews.stateFor(scope, [ticketId], tx)).get(ticketId)
-        : undefined;
-      const awaiting =
-        review?.ticketVersion === ticket?.version &&
-        (review?.state === "AWAITING_REVIEW" || review?.state === "NEEDS_INVESTIGATION");
+      const review = open ? await this.reviews.pendingNotice(scope, ticketId, tx) : null;
+      const awaiting = review && review.ticketVersion === ticket?.version;
       const reviewPrefix = `${namespace}review:${ticketId}:`;
-      const keepKey = awaiting ? reviewPrefix + review.revision : undefined;
+      const keepKey = awaiting ? reviewPrefix + review.proposalRevision : undefined;
       await this.retire(scope, reviewPrefix, eligible, now, tx, keepKey);
-      if (eligible.length && keepKey && review.revision === reviewRevision) {
+      if (eligible.length && keepKey && review.proposalRevision === reviewRevision) {
         await this.publish(
           scope,
           "review",
@@ -94,7 +91,9 @@ export class CustomerSupportNotifications {
             ? "A support reply is ready for review"
             : "A support conversation needs more investigation",
           now,
-          tx
+          tx,
+          undefined,
+          review.proposalRevision
         );
       }
 
@@ -102,10 +101,12 @@ export class CustomerSupportNotifications {
       const overdue = Boolean(ticket?.responseDueAt && ticket.responseDueAt <= now);
       const urgent = ticket?.priority === "URGENT";
       const pendingResponse = open && !ticket.respondedAt && ticket.clockStartedAt;
-      const responseKey =
-        pendingResponse && (urgent || overdue)
-          ? `${responsePrefix}${pendingResponse.toISOString()}:${overdue ? "overdue" : "urgent"}`
-          : undefined;
+      let responseKey: string | undefined;
+      if (pendingResponse && (urgent || overdue)) {
+        const epoch = await this.schedule.responseEpoch(scope, tx);
+        const level = overdue ? "overdue" : "urgent";
+        responseKey = `${responsePrefix}${pendingResponse.toISOString()}:${level}${epoch ? `:${epoch}` : ""}`;
+      }
       await this.retire(scope, responsePrefix, eligible, now, tx, responseKey);
       if (eligible.length && responseKey) {
         await this.publish(
@@ -120,6 +121,18 @@ export class CustomerSupportNotifications {
           now,
           tx
         );
+      }
+    });
+  }
+
+  async backfill(tenantId: string, raw: unknown) {
+    const { workspaceId, ...job } = customerNoticeBackfillPayload.parse(raw);
+    const scope = supportScope(tenantId, workspaceId);
+    await this.uow.withinTransaction(async (tx) => {
+      await this.schedule.lock(scope, tx);
+      const { notifications } = await this.access.readSettings(scope, tx);
+      if (notifications?.enabled && (await this.access.isEnabled(scope, tx))) {
+        await this.schedule.backfill(scope, job, tx);
       }
     });
   }
@@ -150,7 +163,10 @@ export class CustomerSupportNotifications {
         { ...scope, dedupePrefix: namespace, keepUserIds: eligible, markedAt: now },
         tx
       );
-      if (eligible.length && !(await this.schedule.didRecentlyDeliver(scope, now, tx))) {
+      if (
+        eligible.length &&
+        !(await this.schedule.didDeliverOnDay(scope, day, notifications.timeZone, tx))
+      ) {
         const groups = await this.groups(scope, now, tx);
         const { newWork, ready, investigation, overdue } = groups;
         if (newWork.count || ready.count || investigation.count || overdue.count) {
@@ -180,16 +196,18 @@ export class CustomerSupportNotifications {
     if (target === "queue") {
       return { ticketId: null, groups: await this.groups(scope, this.clock.now()) };
     }
-    const [kind, identifier] = target.includes(":") ? target.split(":", 2) : [undefined, target];
+    const [kind, identifier, episode] = target.includes(":")
+      ? target.split(":")
+      : [undefined, target];
     const ticket = identifier ? await this.tickets.find(scope, identifier) : null;
     if (!ticket || !isSupportTicketOpen(ticket.status)) {
       throw new NotFoundException("This support notice is no longer current");
     }
     if (kind === "review") {
-      const current = (await this.reviews.stateFor(scope, [ticket.id])).get(ticket.id);
+      const current = await this.reviews.pendingNotice(scope, ticket.id);
       if (
         current?.ticketVersion !== ticket.version ||
-        (current.state !== "AWAITING_REVIEW" && current.state !== "NEEDS_INVESTIGATION")
+        (episode !== undefined && String(current.proposalRevision) !== episode)
       ) {
         throw new NotFoundException("This support review notice is no longer current");
       }
@@ -273,8 +291,11 @@ export class CustomerSupportNotifications {
     title: string,
     now: Date,
     tx: TransactionContext,
-    body?: string
+    body?: string,
+    episode?: number
   ) {
+    const target =
+      kind === "digest" ? id : [kind, id, episode].filter((part) => part !== undefined).join(":");
     return this.notifications.execute(
       {
         ...scope,
@@ -289,7 +310,7 @@ export class CustomerSupportNotifications {
           module: "helpdesk",
           entityType: "customer-support-notice",
           entityId: id,
-          url: `/support/customers/notices/${encodeURIComponent(kind === "digest" ? id : `${kind}:${id}`)}`,
+          url: `/support/customers/notices/${encodeURIComponent(target)}`,
         },
       },
       tx
