@@ -8,6 +8,14 @@ import {
   CliGrantScopeSchema,
   CliGrantSchema,
   CliOperationIdSchema,
+  CliScheduledSupportCredentialSchema,
+  CliScheduledSupportGrantInputSchema,
+  CliScheduledSupportGrantSchema,
+  CliScheduledSupportOperationSchema,
+  CliScheduledSupportRenewInputSchema,
+  CliScheduledSupportRunSchema,
+  cliScheduledSupportProof,
+  type CliGrantScope,
 } from "@corely/contracts/identity/sso";
 import { CliError } from "./errors";
 import { readCommandData } from "./command-data";
@@ -20,6 +28,9 @@ type AgentOptions = {
   fingerprint?: string;
   operation?: string[];
   minutes?: string;
+  scheduled?: boolean;
+  days?: string;
+  "run-id"?: string;
   data?: string;
 };
 type Api = (path: string, options: Omit<Parameters<typeof request>[0], "url">) => Promise<unknown>;
@@ -42,10 +53,36 @@ export async function runAgentCommand(
       "Specify --tenant and --workspace with the exact IDs from workspaces list."
     );
   }
+  const scheduledPath = "scheduled-support/";
   const scopeKey = (id: string) =>
-    JSON.stringify([scope.data.tenantId, scope.data.workspaceId, id]);
+    JSON.stringify([
+      scope.data.tenantId,
+      scope.data.workspaceId,
+      id,
+      ...(options.scheduled ? ["scheduled-support"] : []),
+    ]);
   const pathQuery = new URLSearchParams(scope.data).toString();
   const [group, command, operation] = commands;
+  const setsDuration =
+    options.scheduled && group === "grants" && ["create", "renew"].includes(command);
+  if (
+    (options.scheduled && options.minutes !== undefined) ||
+    (options.days !== undefined && !setsDuration)
+  ) {
+    throw new CliError(
+      "USAGE",
+      "Use --days for scheduled grant creation or renewal and --minutes for interactive grants."
+    );
+  }
+  if (
+    options["run-id"] !== undefined &&
+    (!options.scheduled || !["operations", "capabilities"].includes(group))
+  ) {
+    throw new CliError(
+      "USAGE",
+      "--run-id is supported by scheduled capability and operation commands."
+    );
+  }
   if (options.data !== undefined && (group !== "operations" || command !== "run")) {
     throw new CliError("USAGE", "--data is supported by corely operations run.");
   }
@@ -58,12 +95,21 @@ export async function runAgentCommand(
       ...scope.data,
       agentId,
       fingerprint: createHash("sha256")
-        .update(cliAgentProof(scope.data, agentId, secret))
+        .update(
+          (options.scheduled ? cliScheduledSupportProof : cliAgentProof)(
+            scope.data,
+            agentId,
+            secret
+          )
+        )
         .digest("hex"),
     };
   }
 
   if (group === "grants" && commands.length === 2) {
+    if (options.scheduled) {
+      return runScheduledGrantCommand(command, options, scope.data, api, managerToken);
+    }
     if (command === "list") {
       const accessToken = await managerToken();
       return CliGrantSchema.array().parse(await api(`grants?${pathQuery}`, { accessToken }));
@@ -111,6 +157,17 @@ export async function runAgentCommand(
   if (!list && !requested.success) {
     throw new CliError("USAGE", "Specify a valid operation ID.");
   }
+  const run = CliScheduledSupportRunSchema.safeParse(options["run-id"]);
+  if (options.scheduled && !run.success) {
+    throw new CliError("USAGE", "Specify --run-id with the same UUID for the scheduled run.");
+  }
+  const supportAction = CliScheduledSupportOperationSchema.safeParse(operation);
+  if (options.scheduled && !list && !supportAction.success) {
+    throw new CliError(
+      "OPERATION_UNAVAILABLE",
+      "This operation is unavailable to scheduled support agents."
+    );
+  }
   const agentId = requireAgent(options.agent);
   const secret = (await keyring(scopeKey(agentId))).get();
   if (!secret) {
@@ -119,19 +176,33 @@ export async function runAgentCommand(
       "Prepare the agent on this account before running an operation."
     );
   }
-  const accessToken = `corely-agent.${agentId}.${secret}`;
+  const input = execute && options.data !== undefined ? await readCommandData(options.data) : {};
+  const scopeForRequest = { ...scope.data, ...(run.success ? { runId: run.data } : {}) };
+  let accessToken = `corely-agent.${agentId}.${secret}`;
+  let pathPrefix = "";
+  if (options.scheduled) {
+    pathPrefix = scheduledPath;
+    const execution = CliScheduledSupportCredentialSchema.parse(
+      await api(`${pathPrefix}credentials`, {
+        accessToken: `corely-support-agent.${agentId}.${secret}`,
+        method: "POST",
+        body: { ...scopeForRequest, action: execute ? operation : "capabilities" },
+      })
+    );
+    accessToken = `corely-support-run.${agentId}.${execution.secret}`;
+  }
   if (execute && requested.success) {
-    return api(`operations/${requested.data}`, {
+    return api(`${pathPrefix}operations/${requested.data}`, {
       accessToken,
       method: "POST",
       body: {
-        ...scope.data,
-        input: options.data === undefined ? {} : await readCommandData(options.data),
+        ...scopeForRequest,
+        input,
       },
     });
   }
   const capabilities = CliCapabilitySchema.array().parse(
-    await api(`capabilities?${pathQuery}`, { accessToken })
+    await api(`${pathPrefix}capabilities?${new URLSearchParams(scopeForRequest)}`, { accessToken })
   );
   if (list) {
     return capabilities;
@@ -141,6 +212,61 @@ export async function runAgentCommand(
     throw new CliError("OPERATION_UNAVAILABLE", "This operation is not available to the agent.");
   }
   return capability;
+}
+
+async function runScheduledGrantCommand(
+  command: string,
+  options: AgentOptions,
+  scope: CliGrantScope,
+  api: Api,
+  managerToken: () => Promise<string>
+) {
+  const path = "scheduled-support/grants";
+  if (command === "list") {
+    return CliScheduledSupportGrantSchema.array().parse(
+      await api(`${path}?${new URLSearchParams(scope)}`, { accessToken: await managerToken() })
+    );
+  }
+  if (command === "create") {
+    const input = CliScheduledSupportGrantInputSchema.safeParse({
+      ...scope,
+      agentId: options.agent,
+      name: options.name,
+      fingerprint: options.fingerprint,
+      operations: options.operation,
+      durationDays: Number(options.days),
+    });
+    if (!input.success) {
+      throw new CliError(
+        "USAGE",
+        "Specify --agent, --name, --fingerprint, --days (1–30) and one or more eligible support --operation flags."
+      );
+    }
+    return CliScheduledSupportGrantSchema.parse(
+      await api(path, { accessToken: await managerToken(), method: "POST", body: input.data })
+    );
+  }
+  if (command === "renew" || command === "revoke") {
+    const agentId = requireAgent(options.agent);
+    const renewal = CliScheduledSupportRenewInputSchema.safeParse({
+      ...scope,
+      durationDays: Number(options.days),
+    });
+    if (command === "renew" && !renewal.success) {
+      throw new CliError(
+        "USAGE",
+        "Specify --days from 1 to 30 to renew a scheduled support grant."
+      );
+    }
+    return CliScheduledSupportGrantSchema.parse(
+      await api(`${path}/${agentId}/${command}`, {
+        accessToken: await managerToken(),
+        method: "POST",
+        body: command === "renew" && renewal.success ? renewal.data : scope,
+      })
+    );
+  }
+  throw new CliError("USAGE", "Unknown scheduled support grant command. Run corely --help.");
 }
 
 function requireAgent(value?: string) {

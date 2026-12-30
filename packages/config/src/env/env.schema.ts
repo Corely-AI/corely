@@ -322,6 +322,10 @@ export const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  CORELY_CLI_SCHEDULED_SUPPORT_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   CORELY_REMOTE_MCP_TRANSPORT_ENABLED: z
     .enum(["true", "false"])
     .default("false")

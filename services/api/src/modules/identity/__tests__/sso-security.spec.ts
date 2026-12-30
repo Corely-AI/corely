@@ -90,6 +90,17 @@ describe("native SSO security primitives", () => {
     expect(() => security.origin(browser)).toThrow();
     expect(cli.apps).toEqual([]);
     expect(cli.agentGrantsEnabled).toBe(false);
+    expect(cli.scheduledSupportEnabled).toBe(false);
+  });
+  it("can enable scheduled support independently of interactive agent grants", () => {
+    const disabled = config({ CORELY_CLI_SCHEDULED_SUPPORT_ENABLED: "true" });
+    expect(disabled.scheduledSupportEnabled).toBe(false);
+    const enabled = config({
+      CORELY_CLI_AUTH_ENABLED: "true",
+      CORELY_CLI_SCHEDULED_SUPPORT_ENABLED: "true",
+    });
+    expect(enabled.scheduledSupportEnabled).toBe(true);
+    expect(enabled.agentGrantsEnabled).toBe(false);
   });
   it("ignores spoofed forwarded hosts and requires authenticated proxy metadata", () => {
     const security = new SsoHttpSecurity(config(), new SsoCrypto("ab".repeat(32)));

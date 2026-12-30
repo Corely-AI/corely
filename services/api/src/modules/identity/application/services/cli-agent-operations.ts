@@ -14,6 +14,7 @@ export type CliAgentActor = {
   workspaceId: string;
   userId: string;
   agentId: string;
+  runId?: string;
 };
 
 type Authorization = (actor: CliAgentActor, tx: TransactionContext) => Promise<void>;
@@ -27,6 +28,7 @@ export class CliAgentOperations {
   private readonly operations = new Map<
     string,
     {
+      audience?: "scheduled-support";
       capability: { id: string; description: string; inputSchema: Record<string, unknown> };
       authorize: Authorization;
       execute: (input: unknown, actor: CliAgentActor, tx: TransactionContext) => Promise<unknown>;
@@ -35,6 +37,7 @@ export class CliAgentOperations {
 
   register<T>(definition: {
     id: string;
+    audience?: "scheduled-support";
     description: string;
     input: ZodType<T>;
     authorize: Authorization;
@@ -44,6 +47,7 @@ export class CliAgentOperations {
       throw new Error(`CLI agent operation already registered: ${definition.id}`);
     }
     this.operations.set(definition.id, {
+      audience: definition.audience,
       capability: {
         id: definition.id,
         description: definition.description,
@@ -79,7 +83,8 @@ export class CliAgentOperations {
     });
   }
 
-  get(id: string) {
-    return this.operations.get(id);
+  get(id: string, audience?: "scheduled-support") {
+    const operation = this.operations.get(id);
+    return operation?.audience === audience ? operation : undefined;
   }
 }
