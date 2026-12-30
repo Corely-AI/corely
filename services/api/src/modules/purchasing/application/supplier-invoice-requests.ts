@@ -33,7 +33,6 @@ import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import type { VendorBillDocumentsPort } from "../../documents/public";
 import type { SupplierQueryPort } from "./ports/supplier-query.port";
 import type {
-  SupplierInvoiceOrder,
   SupplierInvoiceRequest,
   SupplierInvoiceRequestRepository,
 } from "./ports/supplier-invoice-request.repository";
