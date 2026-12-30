@@ -1,6 +1,8 @@
 import { ForbiddenException, Module } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { DataModule, PrismaExtKvAdapter } from "@corely/data";
+import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
+import { ReceiptSpendSafetyReader } from "./infrastructure/adapters/receipt-spend-safety.reader";
 import { AUDIT_PORT, UNIT_OF_WORK, type AuditPort, type UnitOfWorkPort } from "@corely/kernel";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
 import { ResendAttachmentAdapter } from "../../shared/inbound-email/resend-attachment.adapter";
@@ -34,6 +36,7 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
 
 @Module({
   imports: [
+    SpendSafetyModule,
     DataModule,
     DocumentsModule,
     IdentityModule,
@@ -75,10 +78,14 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
         routing: ReceiptDocumentRouting,
         claimSettings: ExpenseClaimRepository,
         mealCustomers: MealCustomerService,
-        env: EnvService
+        env: EnvService,
+        safety: SpendSafetyService,
+        spendReceipts: ReceiptSpendSafetyReader
       ) =>
         new ExpenseReceiptEmail({
           store,
+          safety,
+          spendReceipts,
           unitOfWork,
           audit,
           documents,
@@ -127,6 +134,8 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
         ExpenseClaimRepository,
         MealCustomerService,
         EnvService,
+        SpendSafetyService,
+        ReceiptSpendSafetyReader,
       ],
     },
   ],

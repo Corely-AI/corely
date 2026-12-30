@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ExtKvPort } from "@corely/data";
+import { expenseReceiptAmountScale } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import { ForbiddenError, NotFoundError } from "@corely/kernel";
 import {
@@ -40,7 +41,11 @@ export class ReceiptDocumentRouting implements FinanceRoutingSourceOwner {
       fields: {
         merchant: draft.merchant,
         expenseDate: draft.expenseDate,
-        amountCents: routingMinorUnits(draft.amountCents, draft.currency, 2),
+        amountCents: routingMinorUnits(
+          draft.amountCents,
+          draft.currency,
+          expenseReceiptAmountScale(draft)
+        ),
         currency: draft.currency,
         category: draft.category,
         supplierPartyId: null,

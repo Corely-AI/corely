@@ -38,7 +38,7 @@ function ScopedClaimPage({ scope }: { scope: ReturnType<typeof useClaimsScope> }
   const { id } = useParams<{ id?: string }>();
   const { copy, locale } = useClaimsCopy();
   const { client, loading, queryKey } = scope;
-  const { activeWorkspace } = useWorkspace();
+  const { activeWorkspace, activeWorkspaceId } = useWorkspace();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -166,6 +166,7 @@ function ScopedClaimPage({ scope }: { scope: ReturnType<typeof useClaimsScope> }
               key={`${claim.id}:${claim.version}`}
               {...{ client, claim, copy, locale, commands }}
               onChanged={changed}
+              workspaceId={activeWorkspaceId ?? ""}
             />
           )}
           {claim?.bookkeeping && (

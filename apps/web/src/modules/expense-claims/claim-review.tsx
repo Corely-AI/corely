@@ -1,3 +1,7 @@
+import {
+  SpendSafetyPanel,
+  useSpendSafety,
+} from "@corely/web-shared/shared/components/spend-safety-panel";
 import { useState } from "react";
 import type { DecideExpenseClaim, ExpenseClaim } from "@corely/contracts";
 import {
@@ -76,8 +80,10 @@ export function ClaimDecision({
   locale,
   commands,
   onChanged,
+  workspaceId,
 }: {
   client: ClaimsClient;
+  workspaceId: string;
   claim: ExpenseClaim;
   copy: ClaimsCopy;
   locale: string;
@@ -87,6 +93,12 @@ export function ClaimDecision({
   const [note, setNote] = useState("");
   const [accepted, setAccepted] = useState<DecideExpenseClaim["acceptedExceptions"]>([]);
   const [confirm, setConfirm] = useState<"APPROVE" | "REJECT" | null>(null);
+  const spendSafety = useSpendSafety(
+    `/expense-claims/${encodeURIComponent(claim.id)}`,
+    workspaceId,
+    String(claim.version)
+  );
+  const held = spendSafety.query.data?.status === "HELD";
   const submission = claim.submissions.at(-1);
   if (!submission) {
     return null;
@@ -101,11 +113,15 @@ export function ClaimDecision({
         note: note.trim() || null,
         acceptedExceptions: decision === "APPROVE" ? accepted : [],
       };
-      onChanged(
-        await commands.withKey(["decide", claim.id, input], (key) =>
-          client.decide(claim.id, input, key)
-        )
-      );
+      try {
+        onChanged(
+          await commands.withKey(["decide", claim.id, input], (key) =>
+            client.decide(claim.id, input, key)
+          )
+        );
+      } finally {
+        void spendSafety.query.refetch();
+      }
       return { APPROVE: copy.approved, RETURN: copy.returned, REJECT: copy.rejected }[decision];
     });
 
@@ -128,7 +144,8 @@ export function ClaimDecision({
         <CardTitle>{copy.decision}</CardTitle>
         <p className="text-sm text-muted-foreground">{copy.decisionHint}</p>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <SpendSafetyPanel {...spendSafety} />
         <fieldset className="space-y-5" disabled={commands.pending}>
           <legend className="sr-only">{copy.decision}</legend>
           {exceptions.length > 0 && (
@@ -173,7 +190,7 @@ export function ClaimDecision({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" onClick={() => choose("APPROVE")}>
+            <Button type="button" disabled={held} onClick={() => choose("APPROVE")}>
               {copy.approve}
             </Button>
             <Button type="button" variant="outline" onClick={() => choose("RETURN")}>

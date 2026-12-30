@@ -4,6 +4,7 @@ import { SupplierTopUpStoreAdapter } from "./infrastructure/adapters/supplier-to
 import { RecurringPurchaseOrdersModule } from "./recurring-purchase-orders.module";
 import { Module } from "@nestjs/common";
 import { DataModule, PrismaExtKvAdapter } from "@corely/data";
+import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
 import { PurchasingController } from "./adapters/http/purchasing.controller";
 import { PurchasingApplication } from "./application/purchasing.application";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
@@ -76,6 +77,7 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
 @Module({
   imports: [
     DataModule,
+    SpendSafetyModule,
     KernelModule,
     IdentityModule,
     PlatformModule,
@@ -163,6 +165,7 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
         outbox: OutboxPort,
         clock: ClockPort,
         documents: VendorBillDocumentRouting,
+        safety: SpendSafetyService,
         topUps: SupplierTopUps
       ) =>
         new VendorBillReviewService({
@@ -177,6 +180,7 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
           outbox,
           clock,
           assertRoutingResolved: (scope, id, tx) => documents.assertResolved(scope, id, tx),
+          safety,
           topUps,
         }),
       inject: [
@@ -191,6 +195,7 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
         OUTBOX_PORT,
         CLOCK_PORT_TOKEN,
         VENDOR_BILL_DOCUMENT_ROUTING,
+        SpendSafetyService,
         SupplierTopUps,
       ],
     },

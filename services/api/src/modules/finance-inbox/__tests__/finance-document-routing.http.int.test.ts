@@ -598,13 +598,20 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       upload
     );
     const vndReceiptPath = "/finance-inbox/documents/RECEIPT_DRAFT/" + vndReceipt.id;
+    await http
+      .patch("/expense-receipts/" + vndReceipt.id)
+      .set(vietnamBuyer)
+      .send({ ...dongFields, amountScale: 0 })
+      .expect(200);
+    const vndPreview = await preview(vndReceiptPath, vietnamBuyer);
+    expect(vndPreview.suggested).toEqual(dongFields);
     const vndBill = await command(
       vndReceiptPath,
       {
-        fields: dongFields,
+        fields: vndPreview.suggested,
         payer: "SUPPLIER_UNPAID",
         idempotencyKey: "create-vnd",
-        revision: (await preview(vndReceiptPath, vietnamBuyer)).revision,
+        revision: vndPreview.revision,
       },
       vietnamBuyer
     ).expect(201);

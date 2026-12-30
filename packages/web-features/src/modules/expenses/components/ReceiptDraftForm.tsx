@@ -1,3 +1,7 @@
+import {
+  SpendSafetyPanel,
+  useSpendSafety,
+} from "@corely/web-shared/shared/components/spend-safety-panel";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { normalizeError } from "@corely/api-client";
@@ -6,6 +10,7 @@ import {
   CurrencyCodeSchema,
   EXPENSE_CLAIM_CATEGORIES,
   currencyMinorUnitDigits,
+  expenseReceiptAmountScale,
   isExpenseMealCategory,
   type ExpenseReceiptDraft,
   type ExpenseReceiptDraftFields,
@@ -75,21 +80,39 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
     expenseDate: draft.expenseDate ?? "",
     category: draft.category ?? "",
   });
+  const spendSafety = useSpendSafety(
+    `/expense-receipts/${encodeURIComponent(draft.id)}`,
+    workspaceId,
+    JSON.stringify([
+      draft.merchant,
+      draft.expenseDate,
+      draft.amountCents,
+      expenseReceiptAmountScale(draft),
+      draft.currency,
+      draft.category,
+      draft.claimantUserId,
+    ])
+  );
   const originalCurrency = draft.currency ?? (companyCapture ? activeWorkspace?.currency : "");
-  const originalCode = CurrencyCodeSchema.safeParse(originalCurrency);
   const currency = fields.currency ?? originalCurrency ?? "";
   const currencyCode = CurrencyCodeSchema.safeParse(currency);
   const amount =
     fields.amount ??
     (draft.amountCents == null
       ? ""
-      : formatMinorUnitDecimal(
-          draft.amountCents,
-          originalCode.success ? currencyMinorUnitDigits(originalCode.data) : 2
-        ));
-  const amountCents = currencyCode.success
-    ? parseMinorUnitDecimal(amount, currencyMinorUnitDigits(currencyCode.data))
-    : undefined;
+      : formatMinorUnitDecimal(draft.amountCents, expenseReceiptAmountScale(draft)));
+  const preserveStoredAmount =
+    fields.amount === undefined && fields.currency === undefined && draft.amountCents !== null;
+  const amountScale = preserveStoredAmount
+    ? draft.amountScale
+    : currencyCode.success
+      ? currencyMinorUnitDigits(currencyCode.data)
+      : undefined;
+  const amountCents = preserveStoredAmount
+    ? (draft.amountCents ?? undefined)
+    : amountScale !== undefined
+      ? parseMinorUnitDecimal(amount, amountScale)
+      : undefined;
   const validAmount = amountCents !== undefined && amountCents > 0 && amountCents <= 2_147_483_647;
   const invalidCurrency = Boolean(currency.trim()) && !currencyCode.success;
   const canSubmit =
@@ -101,6 +124,9 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
   const [assignee, setAssignee] = useState("");
   const [amountError, setAmountError] = useState(false);
   const needsAssignment = !draft.claimantUserId;
+  const held = spendSafety.query.data?.status === "HELD";
+  const reasons = spendSafety.query.data?.reasons;
+  const reviewableHold = held && reasons?.length === 1 && reasons[0] === "POSSIBLE_DUPLICATE";
   const members = useQuery({
     queryKey: ["expense-receipt-claimants", workspaceId],
     queryFn: () => workspacesApi.listMembers(workspaceId),
@@ -110,10 +136,16 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
     mutationFn: ({ input, submit }: { input: ExpenseReceiptDraftFields; submit: boolean }) =>
       expenseReceiptEmailApi.update(draft.id, input, submit),
     onSuccess: onChange,
+    onSettled: () => void spendSafety.query.refetch(),
   });
   const assign = useMutation({
     mutationFn: () => expenseReceiptEmailApi.assign(draft.id, assignee),
     onSuccess: onChange,
+  });
+  const requestReview = useMutation({
+    mutationFn: () => expenseReceiptEmailApi.requestSafetyReview(draft.id),
+    onSuccess: onChange,
+    onSettled: () => void spendSafety.query.refetch(),
   });
   const original = useMutation({ mutationFn: () => expenseReceiptEmailApi.original(draft.id) });
 
@@ -128,7 +160,7 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
     });
   };
   const save = (submit: boolean) => {
-    if (invalidCurrency || (submit && !canSubmit)) {
+    if (invalidCurrency || (submit && (held || !canSubmit))) {
       return;
     }
     if (amount.trim() && !validAmount) {
@@ -142,6 +174,7 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
         merchant: blank(fields.merchant),
         expenseDate: blank(fields.expenseDate),
         amountCents: amountCents ?? null,
+        ...(amountScale !== undefined ? { amountScale } : {}),
         companyReceipt,
         currency: currencyCode.success ? currencyCode.data : null,
         category: blank(fields.category),
@@ -154,7 +187,8 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
       setCompanyReceipt((current) => current && { ...current, mealDetails: undefined });
     }
   };
-  const error = update.error ?? assign.error ?? original.error ?? members.error;
+  const error =
+    update.error ?? assign.error ?? requestReview.error ?? original.error ?? members.error;
 
   return (
     <Card>
@@ -180,6 +214,22 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        <SpendSafetyPanel {...spendSafety} />
+        {reviewableHold &&
+          !needsAssignment &&
+          !draft.submittedExpenseId &&
+          (draft.spendReviewRequested ? (
+            <p role="status">{t("spendSafety.reviewRequested")}</p>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={requestReview.isPending || update.isPending}
+              onClick={() => requestReview.mutate()}
+            >
+              {t("spendSafety.requestReview")}
+            </Button>
+          ))}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {normalizeError(error).detail}
@@ -379,12 +429,12 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
               <Button
                 type="button"
                 variant="outline"
-                disabled={update.isPending || invalidCurrency}
+                disabled={update.isPending || requestReview.isPending || invalidCurrency}
                 onClick={() => save(false)}
               >
                 {t("expenses.receiptEmail.saveDraft")}
               </Button>
-              <Button type="submit" disabled={update.isPending || !canSubmit}>
+              <Button type="submit" disabled={held || update.isPending || !canSubmit}>
                 {t("expenses.receiptEmail.submit")}
               </Button>
             </div>

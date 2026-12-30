@@ -303,7 +303,16 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
     return { items: rows.map(({ value }) => ExpenseClaimExportSummarySchema.parse(value)), total };
   }
 
-  async similar(scope: ClaimScope, exceptId: string, { sha256, facts }: SimilarClaims) {
+  async similar(
+    scope: ClaimScope,
+    exceptId: string,
+    { sha256, facts }: SimilarClaims,
+    {
+      includeApprovedHistory,
+      afterId,
+      tx,
+    }: { includeApprovedHistory?: boolean; afterId?: string; tx?: TransactionContext } = {}
+  ) {
     const matches: Prisma.ExtKvWhereInput[] = [
       ...sha256.flatMap((hash) => [
         contains("receipts", { sha256: hash }),
@@ -324,10 +333,20 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
       return [];
     }
     const { tenantId, scope: kvScope } = keyFor(scope, "records", "");
-    const rows = await this.prisma.extKv.findMany({
-      where: { tenantId, moduleId, scope: kvScope, NOT: { key: exceptId }, OR: matches },
+    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: {
+        tenantId,
+        moduleId,
+        scope: kvScope,
+        ...(includeApprovedHistory && afterId ? { key: { gt: afterId } } : {}),
+        NOT: { key: exceptId },
+        OR: matches,
+        ...(includeApprovedHistory
+          ? { AND: [{ OR: [field("status", "APPROVED"), field("index.approved", true)] }] }
+          : {}),
+      },
       select: { value: true },
-      orderBy: [{ createdAt: "desc" }, { key: "asc" }],
+      orderBy: includeApprovedHistory ? { key: "asc" } : [{ createdAt: "desc" }, { key: "asc" }],
       take: 100,
     });
     return rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord);

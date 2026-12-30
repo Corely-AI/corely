@@ -6,6 +6,7 @@ import {
   VendorBillReviewSchema,
   type ExternalBillSchedule,
   type ExternalBillScheduleCommand,
+  type ClearSpendHold,
   type VendorBillReview,
   type VendorBillReviewCommand,
   type VendorBillReviewEntry,
@@ -25,6 +26,7 @@ import { z } from "zod";
 import type { ApprovalPolicyService } from "../../approvals/public";
 import type { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import type { IdempotencyStoragePort } from "../../../shared/ports/idempotency-storage.port";
+import type { SpendSafetyService } from "../../spend-safety/public";
 import type { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import type { WorkspaceScope } from "./invoice-email-intake";
 import type { VendorBillRepositoryPort } from "./ports/vendor-bill-repository.port";
@@ -64,6 +66,7 @@ export class VendorBillReviewService {
         id: string,
         tx?: TransactionContext
       ) => Promise<void>;
+      safety?: SpendSafetyService;
       topUps: Pick<SupplierTopUps, "assertForApproval" | "reserveApprovedBillNumber">;
     }
   ) {}
@@ -111,6 +114,95 @@ export class VendorBillReviewService {
     ]);
     if (policyId || record.history.at(-1)?.action === "SUBMIT") {
       throw new ConflictError("This bill must be approved through the workspace review flow");
+    }
+    if (this.deps.safety) {
+      if (!tx) {
+        throw new ConflictError("Bill approval requires a spend-safety transaction");
+      }
+      await this.deps.safety.assertClear({ kind: "BILL", id: bill.id }, scope, tx);
+    }
+  }
+
+  async safety(scope: Actor, id: string) {
+    const bill = await this.deps.bills.findById(scope.tenantId, id, scope.workspaceId);
+    if (!bill || !this.deps.safety) {
+      throw new NotFoundError("Vendor bill not found");
+    }
+    if (!bill.workspaceId) {
+      return null;
+    }
+    const [review, record, policy, canWrite] = await Promise.all([
+      this.deps.safety.inspect({ kind: "BILL", id }, scope),
+      this.deps.store.get(scope, id),
+      this.deps.store.route(scope),
+      this.canWrite(scope),
+    ]);
+    const permitted = await this.canClear(scope, bill, record, policy, canWrite);
+    return {
+      ...review,
+      canClear: review.canClear && permitted,
+      clearance: canWrite ? review.clearance : null,
+    };
+  }
+
+  async clearSafety(scope: Actor, id: string, input: ClearSpendHold) {
+    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+      const bill = await this.deps.bills.findByIdForUpdate(
+        scope.tenantId,
+        id,
+        scope.workspaceId,
+        tx
+      );
+      if (!bill || bill.workspaceId !== scope.workspaceId || !this.deps.safety) {
+        throw new NotFoundError("Vendor bill not found");
+      }
+      const [record, policy, canWrite] = await Promise.all([
+        this.deps.store.get(scope, id, tx),
+        this.deps.store.route(scope, tx),
+        this.canWrite(scope, tx),
+      ]);
+      if (!(await this.canClear(scope, bill, record, policy, canWrite, tx))) {
+        throw new ForbiddenError("Only an authorized bill reviewer can clear a hold.");
+      }
+      return this.deps.safety.clear({ kind: "BILL", id }, scope, input, tx);
+    });
+  }
+
+  private async canClear(
+    scope: Actor,
+    bill: VendorBillAggregate,
+    record: BillReviewRecord,
+    policy: string | null,
+    canWrite: boolean,
+    tx?: TransactionContext
+  ) {
+    if (!canWrite || bill.status === "VOID" || bill.status === "PAID") {
+      return false;
+    }
+    const latest = record.history.at(-1);
+    if (!latest) {
+      return !policy || (bill.status !== "DRAFT" && this.isCurrentReviewer(scope, policy, tx));
+    }
+    const assignment =
+      policy || latest.action === "SUBMIT" || latest.action === "APPROVE"
+        ? latest
+        : [...record.history].reverse().find(({ action }) => action === "SUBMIT");
+    return (
+      (assignment?.action === "SUBMIT" || assignment?.action === "APPROVE") &&
+      assignment.reviewerUserId === scope.userId &&
+      (assignment.action === "APPROVE" || assignment.userId !== scope.userId) &&
+      (await this.isCurrentReviewer(scope, assignment.policyId, tx))
+    );
+  }
+
+  private async isCurrentReviewer(scope: Actor, policyId: string, tx?: TransactionContext) {
+    try {
+      return (await this.reviewer(scope, policyId, tx)) === scope.userId;
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        return false;
+      }
+      throw error;
     }
   }
 
@@ -209,6 +301,7 @@ export class VendorBillReviewService {
           if (input.action === "APPROVE") {
             await this.deps.topUps.assertForApproval(bill, tx);
             await this.validateApproval(bill, tx);
+            await this.deps.safety?.assertClear({ kind: "BILL", id }, scope, tx);
             const now = this.deps.clock.now();
             bill.approve(now, now);
             await this.reserveApprovedBillNumber(bill, tx);
@@ -256,6 +349,7 @@ export class VendorBillReviewService {
             "Only approved bills with an outstanding balance can be scheduled"
           );
         }
+        await this.deps.safety?.assertClear({ kind: "BILL", id }, scope, tx);
         const previous = record.schedule;
         const currentRevision = previous ? scheduleRevision(previous) : null;
         if ((input.expectedScheduleRevision ?? null) !== currentRevision) {
@@ -347,7 +441,7 @@ export class VendorBillReviewService {
     });
   }
 
-  private async reviewer(scope: Actor, policyId: string, tx: TransactionContext) {
+  private async reviewer(scope: Actor, policyId: string, tx?: TransactionContext) {
     try {
       const definition = await this.deps.policies.getPolicy(scope.tenantId, policyId, tx);
       const {
