@@ -2,7 +2,6 @@ import { RECURRING_ORDER_INVITATION_DELIVERED } from "./recurring-order-invitati
 import { compareRecurringInvoiceLines } from "../domain/recurring-invoice-comparison";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import {
-  BadRequestException,
   ConflictException,
   NotFoundException,
   ServiceUnavailableException,
@@ -19,6 +18,10 @@ import type {
   SupplierInvoiceSubmission,
 } from "@corely/contracts";
 import {
+  checkSupplierInvoiceAmounts,
+  SupplierInvoicePaymentPrefillSchema,
+} from "@corely/contracts";
+import {
   parseLocalDate,
   type AuditPort,
   type ClockPort,
@@ -33,7 +36,6 @@ import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import type { VendorBillDocumentsPort } from "../../documents/public";
 import type { SupplierQueryPort } from "./ports/supplier-query.port";
 import type {
-  SupplierInvoiceOrder,
   SupplierInvoiceRequest,
   SupplierInvoiceRequestRepository,
 } from "./ports/supplier-invoice-request.repository";
@@ -58,6 +60,12 @@ type Dependencies = {
     details?: SubmittedSupplierInvoice,
     scheduleExceptions?: SupplierInvoiceScheduleExceptions
   ) => Promise<boolean>;
+  latestSubmission: (
+    scope: Pick<
+      SupplierInvoiceRequest,
+      "tenantId" | "workspaceId" | "supplierPartyId" | "recipient"
+    > & { submittedBefore: Date; currency?: string }
+  ) => Promise<SubmittedSupplierInvoice | null>;
   documents: Pick<VendorBillDocumentsPort, "stage" | "register" | "discardUnregisteredAttempt">;
   wholeDongForVnd: (scope: WorkspaceScope, tx: TransactionContext) => Promise<boolean>;
   unitOfWork: UnitOfWorkPort;
@@ -73,6 +81,21 @@ type Dependencies = {
 };
 
 const REQUEST_LIFETIME_MS = 14 * 24 * 60 * 60 * 1_000;
+
+function validateAmounts(input: SubmitSupplierInvoiceInput, currency: string) {
+  const result = checkSupplierInvoiceAmounts(input, currency);
+  if (result) {
+    const message = {
+      amountLimit: "This amount exceeds the limit for the invoice currency.",
+      totalLimit: "The invoice total, including VAT, exceeds the limit for its currency.",
+    }[result.reason];
+    throw new ValidationError(
+      message,
+      [{ message, members: result.path.map(String) }],
+      result.reason
+    );
+  }
+}
 const UPLOAD_LIFETIME_MS = 60 * 60 * 1_000;
 const UPLOAD_CLEANUP_DELAY_MS = 24 * 60 * 60 * 1_000;
 const INVALID_LINK = "This invoice request link is invalid, expired or unavailable.";
@@ -198,10 +221,43 @@ export class SupplierInvoiceRequests {
     if (request.vendorBillId) {
       return { submitted: true };
     }
+    const header = {
+      submitted: false as const,
+      buyerName,
+      orderReference: order.poNumber ?? order.id,
+      currency: order.currency,
+      lineItems: order.lineItems.slice(0, 100),
+    };
     const supplier = await this.deps.suppliers.getSupplierById(
       request.tenantId,
       request.supplierPartyId
     );
+    if (!supplier?.archivedAt && supplier?.email?.trim() === request.recipient) {
+      // Link issuance is a stable upper bound even if email delivery is retried.
+      const prefillScope = {
+        ...request,
+        submittedBefore: new Date(request.expiresAt.getTime() - REQUEST_LIFETIME_MS),
+      };
+      const previous = await this.deps.latestSubmission(prefillScope);
+      if (previous) {
+        const bank =
+          previous.currency === order.currency
+            ? previous
+            : await this.deps.latestSubmission({ ...prefillScope, currency: order.currency });
+        return {
+          ...header,
+          billingPrefilled: true,
+          billingAddress: previous.details.billingAddress,
+          vatId: previous.details.vatId,
+          billingEmail: previous.details.billingEmail,
+          supplierName: previous.details.legalName,
+          bankName: bank?.bankName,
+          payment: bank
+            ? SupplierInvoicePaymentPrefillSchema.parse(bank.details.payment)
+            : undefined,
+        };
+      }
+    }
     const address = supplier?.billingAddress;
     const locality = [address?.postalCode, address?.city].filter(Boolean).join(" ");
     const billingAddress = [address?.line1, address?.line2, locality, address?.country]
@@ -210,15 +266,11 @@ export class SupplierInvoiceRequests {
       .join(", ");
     const vatId = supplier?.vatId?.trim();
     return {
-      submitted: false,
-      buyerName,
-      orderReference: order.poNumber ?? order.id,
-      currency: order.currency,
+      ...header,
       billingAddress: billingAddress && billingAddress.length <= 500 ? billingAddress : undefined,
       vatId: vatId && vatId.length <= 60 ? vatId : undefined,
       billingEmail: request.recipient,
       supplierName: supplier?.displayName,
-      lineItems: order.lineItems.slice(0, 100),
     };
   }
 
@@ -228,7 +280,7 @@ export class SupplierInvoiceRequests {
   ): Promise<SupplierInvoiceSubmission> {
     const { token, ...invoice } = input;
     const initialRequest = await this.authenticatedRequest(token);
-    const { buyerName } = await this.activeOrder(initialRequest);
+    const { buyerName, order: initialOrder } = await this.activeOrder(initialRequest);
     const fingerprint = createHash("sha256")
       .update(
         JSON.stringify([
@@ -248,9 +300,11 @@ export class SupplierInvoiceRequests {
     if (initialRequest.vendorBillId) {
       return completed(initialRequest);
     }
-    if (initialRequest.emailSubject && (!input.details || !original)) {
-      throw new BadRequestException("Enter supplier details and attach the original invoice.");
+    if (initialRequest.emailSubject && !input.details) {
+      const message = "Enter the supplier billing and payment details.";
+      throw new ValidationError(message, [{ message, members: ["details", "legalName"] }]);
     }
+    validateAmounts(input, initialOrder.currency);
     const owner = {
       tenantId: initialRequest.tenantId,
       workspaceId: initialRequest.workspaceId,
@@ -277,6 +331,7 @@ export class SupplierInvoiceRequests {
         if (document && this.deps.clock.now().getTime() >= uploadStartedAt + UPLOAD_LIFETIME_MS) {
           throw new ConflictException("This invoice upload timed out. Please try again.");
         }
+        validateAmounts(input, order.currency);
         const wholeDong =
           order.currency === "VND" &&
           input.lineItems.every(({ unitCostCents }) => unitCostCents % 100 === 0) &&
@@ -410,7 +465,11 @@ export class SupplierInvoiceRequests {
       return await this.deps.documents.stage(owner, { ...file, bytes: original.bytes }, attemptId);
     } catch (error) {
       if (error instanceof ValidationError) {
-        throw new BadRequestException(error.message);
+        throw new ValidationError(
+          error.message,
+          [{ message: error.message, members: ["file"] }],
+          error.code
+        );
       }
       throw error;
     }

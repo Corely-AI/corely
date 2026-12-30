@@ -22,7 +22,7 @@ import {
   PrismaService,
   PrismaExtKvAdapter,
 } from "@corely/data";
-import type { Prisma, VendorBill } from "@prisma/client";
+import { Prisma, type VendorBill } from "@prisma/client";
 import type {
   VendorBillRepositoryPort,
   ListVendorBillsResult,
@@ -34,7 +34,12 @@ import type {
   VendorBillTotals,
   BillPayment,
 } from "../../domain/purchasing.types";
-import { ConflictError, type LocalDate, type TransactionContext } from "@corely/kernel";
+import {
+  ConflictError,
+  ValidationError,
+  type LocalDate,
+  type TransactionContext,
+} from "@corely/kernel";
 
 const toPrismaDate = (localDate: LocalDate | null): Date | null =>
   localDate ? new Date(`${localDate}T00:00:00.000Z`) : null;
@@ -255,6 +260,21 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     details?: SubmittedSupplierInvoice,
     scheduleExceptions?: SupplierInvoiceScheduleExceptions
   ): Promise<boolean> {
+    let totals: ReturnType<typeof storedTotals>;
+    try {
+      totals = storedTotals(bill.totals);
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        const message =
+          "The buyer's system cannot save an invoice of this size yet. Contact the buyer.";
+        throw new ValidationError(
+          message,
+          [{ message, members: ["lineItems"] }],
+          "wideMoneyUnavailable"
+        );
+      }
+      throw error;
+    }
     const client = getPrismaClient(this.prisma, tx);
     const { count } = await client.vendorBill.createMany({
       data: {
@@ -272,7 +292,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         amountScale: bill.amountScale,
         notes: bill.notes,
         status: "DRAFT",
-        ...storedTotals(bill.totals),
+        ...totals,
         createdAt: bill.createdAt,
         updatedAt: bill.updatedAt,
       },
@@ -325,6 +345,45 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     });
     const result = SubmittedSupplierInvoiceSchema.safeParse(bill?.supplierInvoiceDetails);
     return result.success ? result.data : undefined;
+  }
+
+  async findLatestSupplierInvoiceSubmission({
+    tenantId,
+    workspaceId,
+    supplierPartyId,
+    recipient,
+    submittedBefore,
+    currency,
+  }: {
+    tenantId: string;
+    workspaceId: string;
+    supplierPartyId: string;
+    recipient: string;
+    submittedBefore: Date;
+    currency?: string;
+  }): Promise<SubmittedSupplierInvoice | null> {
+    const bill = await this.prisma.vendorBill.findFirst({
+      where: {
+        tenantId,
+        workspaceId,
+        supplierPartyId,
+        createdAt: { lt: submittedBefore },
+        status: { not: "VOID" },
+        supplierInvoiceDetails:
+          currency === undefined
+            ? { not: Prisma.AnyNull }
+            : { path: ["currency"], equals: currency },
+        supplierInvoiceRequest: { is: { tenantId, workspaceId, supplierPartyId, recipient } },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { supplierInvoiceDetails: true },
+    });
+    const parsed = SubmittedSupplierInvoiceSchema.safeParse(bill?.supplierInvoiceDetails);
+    return parsed.success &&
+      parsed.data.supplierPartyId === supplierPartyId &&
+      (currency === undefined || parsed.data.currency === currency)
+      ? parsed.data
+      : null;
   }
 
   async findByIdForUpdate(
