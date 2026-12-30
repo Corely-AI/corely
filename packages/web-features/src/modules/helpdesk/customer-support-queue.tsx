@@ -10,6 +10,7 @@ import {
 } from "./customer-support-client";
 import {
   customerSupportStatusCopy,
+  customerSupportChannelLabel,
   customerSupportCopy,
   formatCustomerAge,
   nextCustomerAction,
@@ -155,7 +156,7 @@ export function CustomerSupportQueue({
                   </Link>
                   <p className="flex flex-wrap gap-2 text-sm text-muted-foreground">
                     <span>{ticket.reference}</span>
-                    <span>{ticket.channel === "EMAIL" ? c.emailChannel : c.manual}</span>
+                    <span>{customerSupportChannelLabel(ticket.channel, c)}</span>
                     <time
                       dateTime={ticket.createdAt}
                       title={formatInstant(ticket.createdAt, locale)}

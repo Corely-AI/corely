@@ -29,6 +29,8 @@ import { PrivateEmailOriginalsAdapter } from "../../documents/infrastructure/pri
 import { SupportTicketDocumentsAdapter } from "../../documents/infrastructure/prisma/support-ticket-documents.adapter";
 import { CustomerSupportAccessService } from "../application/support/customer-support-access.service";
 import { CustomerSupportUseCase } from "../application/support/customer-support.usecase";
+import { CustomerChannelConversations } from "../application/support/customer-channel-conversations";
+import { PrismaCustomerChannelLock } from "../infrastructure/support-channel/prisma-customer-channel-lock";
 import { SupportAttachmentsUseCase } from "../application/support/support-attachments.usecase";
 import { PrismaIssueAttachmentRepositoryAdapter } from "../infrastructure/prisma/prisma-issue-attachment-repository.adapter";
 import { PrismaIssueCommentRepositoryAdapter } from "../infrastructure/prisma/prisma-issue-comment-repository.adapter";
@@ -253,6 +255,235 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       },
     };
   }
+
+  it("isolates anonymous and mobile chat history, deduplicates messages and delivers only explicitly reviewed replies", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const reviewer = h.as(h.users.customerOperator);
+    const settings = {
+      enabled: true,
+      websiteChatEnabled: true,
+      websiteChatSiteId: "synthetic-booking-site",
+      replyProposalsEnabled: true,
+      reviewerUserIds: [reviewer.userId],
+      responseTargetHours: 8,
+    };
+    const channels = new CustomerChannelConversations(
+      h.customers,
+      h.customerTickets,
+      h.repo,
+      new PrismaExtKvAdapter(prisma),
+      new PrismaCustomerChannelLock(prisma),
+      h.uow,
+      h.audit,
+      h.clock
+    );
+    const visitor = {
+      tenantId: h.tenantId,
+      workspaceId: h.workspaceId,
+      channel: "WEB_CHAT" as const,
+      siteId: settings.websiteChatSiteId,
+      subjectId: randomUUID(),
+    };
+    expect(await channels.available(visitor)).toBe(false);
+    await h.customers.updateSettings(settings, admin);
+    expect(await channels.available(visitor)).toBe(true);
+    expect(await channels.available({ ...visitor, siteId: "different-site" })).toBe(false);
+    expect(
+      await channels.matchesWebsiteSite({ ...visitor, workspaceId: randomUUID() }, visitor.siteId)
+    ).toBe(false);
+    const first = {
+      idempotencyKey: randomUUID(),
+      body: "Synthetic question about my booking",
+      screenshot: { contentType: "image/png", base64: "iVBORw0KGgo=" },
+    };
+    const [started, replay] = await Promise.all([
+      channels.start(visitor, first),
+      channels.start(visitor, first),
+    ]);
+    const id = started.thread.id;
+    expect(replay).toEqual(started);
+    expect(started.messages).toHaveLength(1);
+    const screenshotId = started.messages[0].screenshotId!;
+    expect(await channels.attachment(visitor, id, screenshotId)).toHaveProperty("url");
+    for (const other of [
+      { ...visitor, subjectId: randomUUID() },
+      { ...visitor, workspaceId: randomUUID() },
+      { ...visitor, channel: "MOBILE" as const },
+    ]) {
+      await expect(channels.read(other, id, {})).rejects.toMatchObject({ status: 404 });
+      await expect(channels.attachment(other, id, screenshotId)).rejects.toMatchObject({
+        status: 404,
+      });
+      expect((await channels.list(other, {})).threads).toEqual([]);
+    }
+    await expect(
+      channels.start(visitor, { ...first, body: "Different synthetic question" })
+    ).rejects.toMatchObject({ status: 409 });
+    const next = { idempotencyKey: randomUUID(), body: "Additional synthetic details" };
+    await Promise.all([channels.followUp(visitor, id, next), channels.followUp(visitor, id, next)]);
+    const page = await channels.read(visitor, id, { limit: 1 });
+    expect(page.nextAfter).toBe(1);
+    const remainder = await channels.read(visitor, id, { after: page.nextAfter! });
+    expect(remainder.messages.map(({ body }) => body)).toEqual([next.body]);
+    const quarantine = await channels.followUp(visitor, id, {
+      idempotencyKey: randomUUID(),
+      body: "https://one.invalid https://two.invalid https://three.invalid https://four.invalid",
+      screenshot: first.screenshot,
+    });
+    const moderated = quarantine.messages.at(-1)!;
+    expect(moderated).toMatchObject({ state: "PENDING_REVIEW", body: "", screenshotId: null });
+    expect(quarantine.thread.version).toBe(remainder.thread.version);
+    expect(await channels.reviewAnchor(visitor, id)).toEqual({
+      appliedMessages: 2,
+      acceptedReplies: 0,
+    });
+    await expect(channels.attachment(visitor, id, moderated.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(channels.operatorRead(id, {}, h.as(h.users.employee))).rejects.toMatchObject({
+      status: 403,
+    });
+    const answer = {
+      body: "Synthetic reply",
+      idempotencyKey: randomUUID(),
+      version: quarantine.thread.version,
+    };
+    await channels.moderate(id, moderated.id, "release", quarantine.thread.version, reviewer);
+    expect(await channels.reviewAnchor(visitor, id)).toEqual({
+      appliedMessages: 3,
+      acceptedReplies: 0,
+    });
+    expect(await channels.attachment(visitor, id, moderated.id)).toHaveProperty("url");
+    await expect(channels.operatorReply(id, answer, reviewer)).rejects.toMatchObject({
+      status: 409,
+    });
+    const updated = await channels.read(visitor, id, {});
+    const approved = { ...answer, version: updated.thread.version };
+    const [sent, sentReplay] = await Promise.all([
+      channels.operatorReply(id, approved, reviewer),
+      channels.operatorReply(id, approved, reviewer),
+    ]);
+    expect(sent).toEqual(sentReplay);
+    expect((await channels.read(visitor, id, {})).messages.at(-1)).toMatchObject({
+      direction: "OUTBOUND",
+      body: answer.body,
+    });
+    expect(
+      await prisma.outboxEvent.count({
+        where: { tenantId: h.tenantId, eventType: SUPPORT_EMAIL_REPLY_REQUESTED },
+      })
+    ).toBe(0);
+    const newMessage = await channels.followUp(visitor, id, {
+      idempotencyKey: randomUUID(),
+      body: "A new question after the manual reply",
+    });
+    const reviews = new CustomerSupportReviews(
+      h.customers,
+      {} as SupportEmailReplies,
+      h.repo,
+      new PrismaExtKvAdapter(prisma),
+      h.uow,
+      h.audit,
+      h.outbox,
+      h.clock,
+      channels
+    );
+    const proposedText = "Synthetic reply from the reviewed investigation";
+    const proposal = await h.uow.withinTransaction((tx) =>
+      reviews.propose(
+        {
+          ticketId: id,
+          ticketVersion: newMessage.thread.version,
+          idempotencyKey: randomUUID(),
+          outcome: "DRAFT",
+          language: "en",
+          body: proposedText,
+          evidence: {
+            summary: "Private synthetic evidence",
+            confidence: "MEDIUM",
+            missingFacts: [],
+            sourceRevision: "a".repeat(40),
+            investigatedAt: new Date().toISOString(),
+            sources: [],
+          },
+        },
+        { ...reviewer, agentId: "synthetic-channel-agent" },
+        tx
+      )
+    );
+    expect(
+      (await channels.read(visitor, id, {})).messages.some(({ body }) => body === proposedText)
+    ).toBe(false);
+    await reviews.command(
+      id,
+      {
+        action: "approve-channel",
+        reviewRevision: proposal.revision,
+        ticketVersion: newMessage.thread.version,
+        confirmation: {
+          version: newMessage.thread.version,
+          idempotencyKey: randomUUID(),
+          body: proposedText,
+        },
+      },
+      reviewer
+    );
+    expect((await channels.read(visitor, id, {})).messages.at(-1)).toMatchObject({
+      direction: "OUTBOUND",
+      body: proposedText,
+    });
+    expect(JSON.stringify(await channels.read(visitor, id, {}))).not.toContain(
+      "Private synthetic evidence"
+    );
+    const firstHeld = await channels.start(visitor, {
+      idempotencyKey: randomUUID(),
+      body: "https://one.invalid https://two.invalid https://three.invalid https://four.invalid",
+    });
+    const lookup = { ...visitor, kind: "CUSTOMER" as const };
+    expect(await h.repo.find(lookup, firstHeld.thread.id)).toMatchObject({
+      clockStartedAt: null,
+      responseDueAt: null,
+    });
+    await channels.moderate(firstHeld.thread.id, firstHeld.messages[0].id, "release", 0, reviewer);
+    expect(await h.repo.find(lookup, firstHeld.thread.id)).toMatchObject({
+      clockStartedAt: expect.any(Date),
+      responseDueAt: expect.any(Date),
+    });
+    const concurrentThread = await channels.start(visitor, {
+      idempotencyKey: randomUUID(),
+      body: "Can I change my booking?",
+    });
+    const concurrentId = concurrentThread.thread.id;
+    await Promise.all([
+      channels.operatorReply(
+        concurrentId,
+        {
+          idempotencyKey: randomUUID(),
+          version: concurrentThread.thread.version,
+          body: "Open the booking details to see the available changes.",
+        },
+        reviewer
+      ),
+      channels.followUp(visitor, concurrentId, {
+        idempotencyKey: randomUUID(),
+        body: "https://one.invalid https://two.invalid https://three.invalid https://four.invalid",
+      }),
+    ]);
+    expect((await channels.read(visitor, concurrentId, {})).messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ state: "PENDING_REVIEW", direction: "INBOUND" }),
+        expect.objectContaining({ state: "VISIBLE", direction: "OUTBOUND" }),
+      ])
+    );
+    expect((await channels.read(visitor, concurrentId, {})).messages).toHaveLength(3);
+    await h.customers.updateSettings({ ...settings, websiteChatEnabled: false }, admin);
+    expect(await channels.available(visitor)).toBe(false);
+    expect((await channels.read(visitor, id, {})).messages.at(-1)?.body).toBe(proposedText);
+    await expect(
+      channels.followUp(visitor, id, { ...next, idempotencyKey: randomUUID() })
+    ).rejects.toMatchObject({ status: 409 });
+  });
 
   function noticeFixture(
     h: ReturnType<typeof build>,

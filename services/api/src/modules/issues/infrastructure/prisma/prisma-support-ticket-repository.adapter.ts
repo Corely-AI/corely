@@ -28,7 +28,7 @@ const toTicket = (row: IssueRow): SupportTicket => ({
   tenantId: row.tenantId,
   workspaceId: row.workspaceId ?? "",
   category: row.supportCategory as SupportTicketCategory,
-  ...(row.supportKind === "CUSTOMER" && row.supportContactEmail
+  ...(row.supportKind === "CUSTOMER" && row.supportChannel
     ? {
         customer: {
           channel: CustomerSupportChannelSchema.parse(row.supportChannel),
@@ -203,12 +203,13 @@ export class PrismaSupportTicketRepositoryAdapter implements SupportTicketReposi
     scope: SupportScope,
     cursor: string | undefined,
     take: number,
-    tx: TransactionContext
+    tx: TransactionContext,
+    includeDigitalChannels = false
   ) {
     const rows = await getPrismaClient(this.prisma, tx).issue.findMany({
       where: {
         ...scoped({ ...scope, kind: "CUSTOMER" }),
-        supportChannel: "EMAIL",
+        supportChannel: includeDigitalChannels ? { in: ["EMAIL", "WEB_CHAT", "MOBILE"] } : "EMAIL",
         status: { in: [...OPEN_STATUSES] },
         ...(cursor && { id: { gt: cursor } }),
       },

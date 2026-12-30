@@ -35,6 +35,12 @@ export function CustomerSupportSettingsView({
     queryFn: ({ signal }) => client.settings(signal),
   });
   const members = useSupportMembers(scope, loadMembers, settings.isSuccess);
+  const websites = useQuery({
+    ...privateCustomerQuery,
+    queryKey: [...customerSupportKeys.settings(scope), "websites"],
+    queryFn: ({ signal }) => client.websites(signal),
+    enabled: settings.isSuccess,
+  });
   const healthKey = [...customerSupportKeys.settings(scope), "notification-health"];
   const health = useQuery({
     ...privateCustomerQuery,
@@ -184,6 +190,41 @@ export function CustomerSupportSettingsView({
               </select>
               {members.isError && <p role="status">{t.loadFailed}</p>}
             </div>
+            <label className="flex min-h-10 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4"
+                checked={data.websiteChatEnabled ?? false}
+                onChange={(event) => update({ websiteChatEnabled: event.currentTarget.checked })}
+              />
+              {c.websiteChat}
+            </label>
+            {data.websiteChatEnabled && (
+              <div className="grid gap-2">
+                <Label htmlFor="support-chat-site">{c.websiteForChat}</Label>
+                <select
+                  className={selectClass}
+                  id="support-chat-site"
+                  required
+                  value={data.websiteChatSiteId ?? ""}
+                  onChange={(event) =>
+                    update({ websiteChatSiteId: event.currentTarget.value || null })
+                  }
+                >
+                  <option value="">{c.chooseWebsite}</option>
+                  {data.websiteChatSiteId &&
+                    !websites.data?.items.some(({ id }) => id === data.websiteChatSiteId) && (
+                      <option value={data.websiteChatSiteId}>{data.websiteChatSiteId}</option>
+                    )}
+                  {websites.data?.items.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                {websites.isError && <p role="status">{t.loadFailed}</p>}
+              </div>
+            )}
             <fieldset className="grid gap-3 rounded-md border p-3">
               <legend className="px-1 text-sm font-medium">{notices.title}</legend>
               <label className="flex min-h-10 items-center gap-2 text-sm">

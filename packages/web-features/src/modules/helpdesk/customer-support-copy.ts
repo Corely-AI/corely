@@ -6,6 +6,18 @@ export function customerSupportCopy(locale: string) {
   return messages[locale as keyof typeof messages] ?? messages.en;
 }
 
+export function customerSupportChannelLabel(
+  channel: CustomerSupportDetail["ticket"]["channel"],
+  copy: ReturnType<typeof customerSupportCopy>
+) {
+  return {
+    EMAIL: copy.emailChannel,
+    MANUAL: copy.manual,
+    WEB_CHAT: copy.websiteChat,
+    MOBILE: copy.mobileChannel,
+  }[channel];
+}
+
 export function customerSupportStatusCopy(locale: string) {
   const t = helpdeskCopy(locale);
   const c = customerSupportCopy(locale);

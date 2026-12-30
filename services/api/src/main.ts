@@ -7,7 +7,7 @@ import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import * as path from "path";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
-import { json, urlencoded } from "express";
+import { json, urlencoded, type ErrorRequestHandler } from "express";
 import { configureSsoHttpTransport } from "./modules/identity/adapters/http/sso-http-transport";
 import { configureRemoteMcpOAuthTransport } from "./modules/identity/adapters/http/remote-mcp-oauth-transport";
 import cookieParser from "cookie-parser";
@@ -36,6 +36,19 @@ async function bootstrap() {
   configureSsoHttpTransport(app);
   // This public counter accepts only a tiny, uncompressed JSON payload.
   app.use("/auth/signup-metrics", json({ limit: 256, inflate: false }));
+  const supportChatBodyError: ErrorRequestHandler = (error: unknown, _req, res, next) => {
+    const status = (error as { status?: unknown } | null)?.status;
+    if (status === 400 || status === 413 || status === 415) {
+      res.status(status).end();
+    } else {
+      next(error);
+    }
+  };
+  app.use(
+    "/public/support-chat",
+    json({ limit: "300kb", inflate: false, type: () => true }),
+    supportChatBodyError
+  );
 
   app.use(
     json({
