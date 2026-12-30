@@ -211,6 +211,7 @@ export function financeApiProblem(error: HttpError): CliError {
         "INVALID_REQUEST",
         "Corely rejected the finance request. Check the selection and expected input format."
       );
+    case null:
     case 502:
     case 503:
     case 504:

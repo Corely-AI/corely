@@ -327,7 +327,7 @@ test("rejects initiated or reversed evidence before sending anything and never r
     }
   );
   assert.equal(requests, 1);
-  for (const status of [502, 503, 504]) {
+  for (const status of [null, 502, 503, 504]) {
     const failure = financeApiProblem(new HttpError(confirmed.reference, status));
     assert.equal(failure.code, "UPSTREAM_UNAVAILABLE");
     assert.doesNotMatch(failure.message, /PRIVATE REFERENCE/);
