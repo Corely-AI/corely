@@ -7,7 +7,7 @@
 ## Local verification
 
 - `pnpm exec tsx --test apps/cli/src/*.test.ts` passed 65 cases, including seven receipt command cases and six finance document cases. Receipt regression cases include unsupported and oversized files, the existing upload key behavior, and the inbox cursor.
-- The Docker API and PostgreSQL test exercises an Expenses-only workspace and a workspace with Expenses, Purchasing and People. It checks workspace isolation, Purchasing access, protected claimant selection, meal and currency requirements, expense edits, an authorized reviewer submitting another user's draft, duplicate holds in both orderings, and exact-key replay. The browser route still rejects CLI-only request details. The test verifies one expense and preserves the seed originals.
+- The Docker API and PostgreSQL test exercises an Expenses-only workspace and a workspace with Expenses, Purchasing and People. It checks workspace isolation, Purchasing access, protected claimant selection, meal and currency requirements, expense edits, an authorized reviewer submitting another user's draft, duplicate holds in both orderings, and exact-key replay. The browser route still rejects CLI-only request details. The test counts one expense using its workspace owner key in the legacy `Expense.tenantId` column and checks the originals under their tenant key.
 - The native invoice intake integration uses the disposable Docker database and a fake object store. It checks valid synthetic XML and PDF, repeat intake, a single original per bill, and recovery scoped to the uploading workspace.
 - The Web ingress suite covers the allowed method and path pairs, browser header stripping and denial of unlisted paths. The change only affects CLI ingress and terminal commands, so visual evidence is the transcript below.
 - The packed CLI also used its normal OS credential store, the Backoffice SSO middleware, the real Docker API and PostgreSQL on ports 3961 and 6961. The local HTTPS harness mapped the middleware's registered origins to loopback. A seeded synthetic SSO session used the real account endpoint and routing guard. The smoke checked Inbox list and get, workspace denial, payer confirmation, submission, replay, stale revision and session revocation. The temporary OS credential was removed.
@@ -30,6 +30,9 @@ exit 0 · ROUTED · COMPANY_PAID · EXPENSE:<expense-id>
 
 $ echo '{"payer":"COMPANY_PAID"}' | corely finance documents route RECEIPT_DRAFT:<receipt-id> --workspace <owning-workspace> --revision <stale-revision> --data - --yes --json
 exit 1 · CONFLICT
+
+$ corely finance documents preview RECEIPT_DRAFT:<receipt-id> --workspace <owning-workspace> --json
+exit 0 · ROUTED · revision <submit-revision>
 
 $ corely finance documents submit RECEIPT_DRAFT:<receipt-id> --workspace <owning-workspace> --revision <submit-revision> --idempotency-key <submit-key> --yes --json
 exit 0 · SUBMITTED · COMPANY_PAID · EXPENSE:<expense-id>
