@@ -227,6 +227,11 @@ function ExistingFinanceInbox() {
             <Link to="?view=register">{t("financeRegister.title", "Finance register")}</Link>
           </Button>
           <Button asChild variant="outline">
+            <Link to="/finance/workspace-rules" state={{ inboxPath: location.pathname }}>
+              {t("financeRules.title")}
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
             <Link to="?view=follow-ups">{t("financeFollowUps.title", "Finance follow-ups")}</Link>
           </Button>
           {canUpload && (

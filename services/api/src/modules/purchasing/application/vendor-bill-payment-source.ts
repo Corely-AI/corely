@@ -1,6 +1,7 @@
 import { CurrencyCodeSchema } from "@corely/contracts";
 import { Inject, Injectable } from "@nestjs/common";
 import type { TransactionContext } from "@corely/kernel";
+import type { FinanceRuleOwnerFacts } from "../../../shared/finance-inbox/finance-rule-owner";
 import {
   paymentSourceRevision,
   type PaymentBatchActor,
@@ -92,6 +93,32 @@ export class VendorBillPaymentSource implements PaymentSourceReader {
       return null;
     }
     return this.projectBill(bill, tx);
+  }
+
+  async financeRuleFacts(
+    actor: PaymentBatchActor,
+    id: string,
+    tx: TransactionContext
+  ): Promise<FinanceRuleOwnerFacts | null> {
+    const bill = await this.bills.findById(actor.tenantId, id, actor.workspaceId, tx);
+    if (!bill || bill.workspaceId !== actor.workspaceId) return null;
+    const supplier = bill.supplierPartyId
+      ? await this.suppliers.getSupplierById(actor.tenantId, bill.supplierPartyId, tx)
+      : null;
+    if (!supplier || supplier.archivedAt) return null;
+    const categories = new Set(bill.lineItems.map(({ category }) => category));
+    const category = categories.size === 1 ? ([...categories][0] ?? undefined) : undefined;
+    return {
+      sample: {
+        documentKind: "VENDOR_BILL",
+        payer: "SUPPLIER_UNPAID",
+        supplierPartyId: bill.supplierPartyId ?? undefined,
+        category,
+      },
+      revision: bill.updatedAt.toISOString(),
+      settled: bill.status === "PAID",
+      hasPendingReview: bill.status === "DRAFT",
+    };
   }
 
   async reconciliation(

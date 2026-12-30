@@ -556,6 +556,76 @@
       "OTHER": "Other"
     }
   },
+  "financeRules": {
+    "title": "Workspace finance rules",
+    "loadingSettings": "Loading workspace finance rules",
+    "loadingOutcomes": "Loading finance rule actions",
+    "policyEnabled": "Enable workspace rules",
+    "active": "Active",
+    "paused": "Paused",
+    "version": "Version {{version}}",
+    "newRule": "New rule",
+    "ruleName": "Rule name",
+    "ruleEnabled": "Rule enabled",
+    "documentKind": "Document kind",
+    "payer": "Payer",
+    "category": "Category code",
+    "suggestCategory": "Suggested category code",
+    "supplierSearch": "Find a supplier",
+    "supplier": "Supplier",
+    "anySupplier": "Any supplier",
+    "onApproval": "When the owner approves",
+    "action": {
+      "MANUAL": "Manual handling",
+      "REQUEST_ELIGIBLE": "Make available for a payment request",
+      "PREPARE_DRAFT": "Prepare a payment batch draft",
+      "REMIND_REVIEWER": "Remind the reviewer",
+      "SETTLEMENT_FOLLOW_UP": "Notify Finance of settlement",
+      "CREDIT_FOLLOW_UP": "Notify Finance of supplier credit"
+    },
+    "followUp": {
+      "OVERDUE_REVIEW": "Overdue review reminder",
+      "SETTLEMENT": "Settlement follow-up",
+      "SUPPLIER_CREDIT": "Supplier credit follow-up"
+    },
+    "add": "Add rule",
+    "remove": "Remove rule",
+    "save": "Save rules",
+    "reload": "Reload rules",
+    "invalid": "Check the rule fields.",
+    "conflict": "Someone updated the rules. Reload before saving.",
+    "saveError": "Corely could not load or save these rules.",
+    "denied": "A workspace manager can view and change these rules.",
+    "preview": "Dry run",
+    "test": "Preview sample",
+    "previewError": "Corely could not preview this sample.",
+    "previewReason": {
+      "RULE_MATCH": "One rule matched",
+      "POLICY_PAUSED": "Manual review · settings are paused",
+      "PAYER_REQUIRES_REVIEW": "Manual review · payer needs confirmation",
+      "NO_MATCH": "Manual review · no matching rule",
+      "MULTIPLE_MATCHES": "Manual review · multiple rules matched"
+    },
+    "outcomes": "Action history",
+    "noOutcomes": "No rule actions yet.",
+    "outcomeError": "Corely could not load action history.",
+    "retryError": "Corely could not retry this action.",
+    "openBatch": "Open draft",
+    "outcomeStatus": {
+      "SUCCEEDED": "Completed",
+      "SKIPPED": "Skipped",
+      "FAILED": "Needs attention"
+    },
+    "outcomeReason": {
+      "POLICY_CHANGED": "The policy changed or was paused.",
+      "NO_MATCH": "No active rule matched.",
+      "MANUAL_REVIEW": "This item needs manual handling.",
+      "SOURCE_CHANGED": "The source record changed.",
+      "ACCESS_CHANGED": "No authorized operator or recipient is available.",
+      "HELD": "Resolve the spend hold before retrying.",
+      "UNAVAILABLE": "The owner item is unavailable for payment preparation."
+    }
+  },
   "financeInbox": {
     "title": "Finance inbox",
     "back": "Back to finance inbox",

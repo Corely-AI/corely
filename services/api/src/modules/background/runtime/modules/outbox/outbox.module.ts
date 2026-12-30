@@ -85,7 +85,6 @@ import { BookingMeetings } from "../../../../booking/public";
 import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created.handler";
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
-import { FinanceInboxModule } from "../../../../finance-inbox/public/follow-ups";
 import { FinanceFollowUpHandler } from "./finance-follow-up.handler";
 import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
 import { EquipmentReminderHandler } from "./equipment-reminder.handler";
@@ -143,6 +142,11 @@ import {
   PaymentBatchHandoffDeliveredHandler,
   PaymentReconciliationStore,
 } from "../../../../payment-batches/public/handoff-delivered";
+import { FinanceInboxModule } from "../../../../finance-inbox/public";
+import {
+  FinanceWorkspaceRuleHandler,
+  acknowledgeFinanceDraftCreation,
+} from "./finance-workspace-rule.handler";
 
 // ... imports
 
@@ -183,6 +187,7 @@ import {
   providers: [
     PaymentReconciliationStore,
     PaymentBatchHandoffDeliveredHandler,
+    FinanceWorkspaceRuleHandler,
     CrmImportBatchHandler,
     CrmImportExpirationHandler,
     CrmExportRequestedHandler,
@@ -319,7 +324,8 @@ import {
         crmMailboxSync: SyncCrmMailboxUseCase,
         bookingMeetings: BookingMeetings,
         coachingMeetingReady: CoachingMeetingReadyHandler,
-        paymentHandoffDelivered: PaymentBatchHandoffDeliveredHandler
+        paymentHandoffDelivered: PaymentBatchHandoffDeliveredHandler,
+        financeWorkspaceRule: FinanceWorkspaceRuleHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -386,6 +392,8 @@ import {
           coachingPrepFormSubmittedHandler,
           coachingMeetingReady,
           paymentHandoffDelivered,
+          financeWorkspaceRule,
+          acknowledgeFinanceDraftCreation,
           ...createBookingMeetingScheduleHandlers(bookingMeetings),
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
@@ -455,6 +463,7 @@ import {
         BookingMeetings,
         CoachingMeetingReadyHandler,
         PaymentBatchHandoffDeliveredHandler,
+        FinanceWorkspaceRuleHandler,
       ],
     },
   ],

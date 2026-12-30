@@ -13,9 +13,11 @@ import {
   ValidationError,
   type AuditPort,
   type ClockPort,
+  type OutboxPort,
   type TransactionContext,
   type UnitOfWorkPort,
 } from "@corely/kernel";
+import { publishFinanceRuleOwnerEvent } from "../../../shared/finance-inbox/finance-rule-owner";
 import type { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import { activeBillPayments } from "../domain/purchasing.types";
 import type { SupplierQueryPort } from "./ports/supplier-query.port";
@@ -34,6 +36,7 @@ type Dependencies = {
   unitOfWork: UnitOfWorkPort;
   audit: AuditPort;
   clock: ClockPort;
+  outbox?: OutboxPort;
 };
 
 const emptyRecord = (): TopUpRecord => ({
@@ -78,6 +81,17 @@ export class SupplierTopUps {
     );
     const record = (await this.deps.store.getBill(scope, billId)) ?? emptyRecord();
     return this.present(scope, bill, record);
+  }
+
+  async hasFinanceRuleCredit(
+    scope: SupplierTopUpScope,
+    billId: string,
+    creditId: string,
+    tx: TransactionContext
+  ) {
+    await this.deps.store.lock(scope, tx);
+    const record = await this.deps.store.getBill(scope, billId, tx);
+    return record?.credits.some(({ id, reversal }) => id === creditId && !reversal) ?? false;
   }
 
   /** Caller authorizes the bill through the owning Purchasing read before using this projection. */
@@ -286,6 +300,22 @@ export class SupplierTopUps {
         tx
       );
       await this.audit(actor, billId, "VendorBill", "credit-recorded", tx, { creditId: entry.id });
+      if (this.deps.outbox) {
+        await publishFinanceRuleOwnerEvent(
+          this.deps.outbox,
+          actor.tenantId,
+          {
+            workspaceId: actor.workspaceId,
+            actorUserId: actor.userId,
+            source: { kind: "BILL", id: billId },
+            revision: bill.updatedAt.toISOString(),
+            evidenceId: entry.id,
+            occurredAt: now,
+            event: "CREDIT_RECORDED",
+          },
+          tx
+        );
+      }
       return { ...prior, credits: [...prior.credits, entry] };
     });
   }

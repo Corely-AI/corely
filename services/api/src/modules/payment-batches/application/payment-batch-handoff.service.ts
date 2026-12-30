@@ -92,6 +92,12 @@ export class PaymentBatchHandoffService implements CliPaymentHandoffReader {
     return this.store.settings(actor);
   }
 
+  /** Rules can reuse the native Finance assignment without accessing delivery settings or addresses. */
+  async financeAssignment(scope: HandoffScope, tx: TransactionContext) {
+    const settings = await this.store.settings(scope, tx);
+    return { userIds: settings?.senderIds ?? [], language: settings?.language ?? "en" };
+  }
+
   async configure(actor: PaymentBatchActor, input: PaymentBatchHandoffSettings) {
     return this.uow.withinTransaction(async (tx) => {
       await this.store.lock(actor, tx);

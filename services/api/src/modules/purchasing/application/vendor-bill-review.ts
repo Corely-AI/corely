@@ -1,5 +1,6 @@
 import type { SupplierTopUps } from "./supplier-top-ups";
 import { createHash, randomUUID } from "node:crypto";
+import { publishFinanceRuleOwnerEvent } from "../../../shared/finance-inbox/finance-rule-owner";
 import {
   ApprovalPolicyStepSchema,
   ApprovalRulesSchema,
@@ -40,7 +41,7 @@ const policySpec = z.object({
   meta: z.object({
     policy: z.object({
       steps: z.tuple([ApprovalPolicyStepSchema]),
-      rules: ApprovalRulesSchema.optional(),
+      rules: ApprovalRulesSchema.nullish(),
     }),
   }),
 });
@@ -317,6 +318,19 @@ export class VendorBillReviewService {
             bill.approve(now, now);
             await this.reserveApprovedBillNumber(bill, tx);
             await this.deps.bills.save(scope.tenantId, bill, tx);
+            await publishFinanceRuleOwnerEvent(
+              this.deps.outbox,
+              scope.tenantId,
+              {
+                workspaceId: scope.workspaceId,
+                actorUserId: scope.userId,
+                source: { kind: "BILL", id },
+                revision: bill.updatedAt.toISOString(),
+                occurredAt: now.toISOString(),
+                event: "APPROVED",
+              },
+              tx
+            );
           }
         }
         const entry: VendorBillReviewEntry = {

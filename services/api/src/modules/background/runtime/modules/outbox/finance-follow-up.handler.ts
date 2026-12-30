@@ -25,7 +25,7 @@ export class FinanceFollowUpHandler implements EventHandler {
           recipientUserIds: [reminder.userId],
           type: "finance.follow-up",
           severity: "info",
-          title: "A finance item needs attention",
+          title: reminder.title ?? "A finance item needs attention",
           resource: {
             module: "finance-inbox",
             entityType: "follow-ups",

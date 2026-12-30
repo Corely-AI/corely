@@ -29,6 +29,8 @@ import {
 } from "../statutory-ledger-context";
 import type { PaymentDeps } from "./purchasing-payment.deps";
 import type { BillPayment } from "../../domain/purchasing.types";
+import type { VendorBillAggregate } from "../../domain/vendor-bill.aggregate";
+import { publishFinanceRuleOwnerEvent } from "../../../../shared/finance-inbox/finance-rule-owner";
 
 @RequireTenant()
 export class RecordBillPaymentUseCase extends BaseUseCase<
@@ -231,6 +233,7 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
 
         await this.services.paymentRepo.create(tenantId, payment, tx);
         await this.services.billRepo.save(tenantId, bill, tx);
+        await this.publishSettlement(bill, userId, tx);
         await this.services.audit.log(
           {
             tenantId,
@@ -347,6 +350,7 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
       bill.addExternalPayment(payment, now);
       await this.services.paymentRepo.create(tenantId, payment, tx);
       await this.services.billRepo.save(tenantId, bill, tx);
+      await this.publishSettlement(bill, userId, tx);
       await this.services.audit.log(
         {
           tenantId,
@@ -363,5 +367,26 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
       return result;
     };
     return transaction ? record(transaction) : this.services.unitOfWork.withinTransaction(record);
+  }
+
+  private async publishSettlement(
+    bill: VendorBillAggregate,
+    actorUserId: string,
+    tx?: TransactionContext
+  ) {
+    if (!tx || !this.services.outbox || !bill.workspaceId || bill.status !== "PAID") return;
+    await publishFinanceRuleOwnerEvent(
+      this.services.outbox,
+      bill.tenantId,
+      {
+        workspaceId: bill.workspaceId,
+        actorUserId,
+        source: { kind: "BILL", id: bill.id },
+        revision: bill.updatedAt.toISOString(),
+        occurredAt: this.services.clock.now().toISOString(),
+        event: "SETTLEMENT_RECORDED",
+      },
+      tx
+    );
   }
 }

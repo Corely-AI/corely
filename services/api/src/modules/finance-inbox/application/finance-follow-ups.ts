@@ -29,6 +29,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { z } from "zod";
 import { CLOCK_PORT_TOKEN } from "../../../shared/ports/clock.port";
@@ -48,6 +49,7 @@ import {
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { VendorBillReviewService } from "../../purchasing/payment-reconciliation.public";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
+import { ExecuteFinanceWorkspaceRule } from "./execute-finance-workspace-rule";
 import {
   FinanceFollowUpFacts,
   followUpId,
@@ -65,7 +67,12 @@ import {
 } from "./finance-follow-up-store";
 
 type Actor = FinanceFollowUpScope & UseCaseContext & { userId: string };
-type Notification = FinanceFollowUpScope & { userId: string; key: string; createdAt: string };
+type Notification = FinanceFollowUpScope & {
+  userId: string;
+  key: string;
+  createdAt: string;
+  title?: string;
+};
 const replaySchema = z.object({ fingerprint: z.string() });
 const hour = 3_600_000;
 const externalDraft =
@@ -97,7 +104,8 @@ export class FinanceFollowUps {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Inject(IDEMPOTENCY_STORAGE_PORT_TOKEN) private readonly replays: IdempotencyStoragePort
+    @Inject(IDEMPOTENCY_STORAGE_PORT_TOKEN) private readonly replays: IdempotencyStoragePort,
+    @Optional() private readonly workspaceRules?: ExecuteFinanceWorkspaceRule
   ) {}
 
   async list(query: FinanceFollowUpQuery, ctx: UseCaseContext): Promise<FinanceFollowUpList> {
@@ -290,12 +298,40 @@ export class FinanceFollowUps {
       }
       const attempts = current.attempts + 1;
       const tracked = attempts < settings.maximumAttempts;
+      const key = `finance.follow-up:${id}:${version}:${attempts}`;
+      const createdAt = now.toISOString();
+      const reference = current.reference;
+      let title: string | undefined;
+      if (reference.kind === "RECORD" && reference.purpose === "REVIEW" && this.workspaceRules) {
+        const review = await this.workspaceRules.applyScheduledReview(
+          actor,
+          { kind: reference.source === "VENDOR_BILL" ? "BILL" : "CLAIM", id: reference.id },
+          { revision: fact.revision, key, createdAt },
+          async () => {
+            const latest = await this.readRecipient(actor, settings, reference, tx);
+            return latest?.active === true && latest.revision === fact.revision;
+          },
+          tx
+        );
+        if (!review.send) {
+          await this.resolve(
+            actor,
+            id,
+            current,
+            "The owner changed, resolved, or restricted the item.",
+            tx
+          );
+          return;
+        }
+        title = review.title;
+      }
       await notify(
         {
           ...scope,
           userId: actor.userId,
-          key: `finance.follow-up:${id}:${version}:${attempts}`,
-          createdAt: now.toISOString(),
+          key,
+          createdAt,
+          title,
         },
         tx
       );
