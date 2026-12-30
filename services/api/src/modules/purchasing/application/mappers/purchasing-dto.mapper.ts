@@ -63,6 +63,7 @@ export const toBillPaymentDto = (payment: BillPayment): BillPaymentDto => ({
 export const toVendorBillDto = (bill: VendorBillAggregate): VendorBillDto => ({
   id: bill.id,
   tenantId: bill.tenantId,
+  workspaceId: bill.workspaceId,
   billNumber: bill.billNumber,
   internalBillRef: bill.internalBillRef ?? undefined,
   status: bill.status,
