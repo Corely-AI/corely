@@ -21,6 +21,7 @@ describe("payment batch supplier bill candidates", () => {
       mock<VendorBillAggregate>({
         id,
         currency,
+        amountScale: null,
         status: "APPROVED",
         supplierPartyId: "supplier-1",
         dueDate: null,
@@ -39,9 +40,8 @@ describe("payment batch supplier bill candidates", () => {
       mock<WorkspaceExperienceResolverService>()
     );
     const result = await reader.list(actor);
-    expect(suppliers.getSupplierNames).toHaveBeenCalledExactlyOnceWith(actor.tenantId, [
-      "supplier-1",
-    ]);
+    expect(suppliers.getSupplierNames).toHaveBeenCalledTimes(1);
+    expect(suppliers.getSupplierNames).toHaveBeenCalledWith(actor.tenantId, ["supplier-1"]);
     expect(suppliers.getSupplierById).not.toHaveBeenCalled();
     for (const invalid of result.lines.slice(0, 2)) {
       expect(invalid).toMatchObject({ currency: null, scale: null, issue: "INVALID_CURRENCY" });

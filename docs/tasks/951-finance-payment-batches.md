@@ -22,6 +22,8 @@ The rebuilt Docker API returned HTTP 200 from `/health` and HTTP 401 to anonymou
 
 After integrating Finance Documents, the payment-batch cases and both browser viewports passed again. The adjacent Finance Documents browser case opened a supplier invoice original and a recorded payment PDF using synthetic responses. The packaged API exposed both routes and rejected anonymous requests to each with HTTP 401.
 
+After integrating the Finance Register and addressing review, 12 focused checks passed. The PostgreSQL cases cover live authorization and stale balances on a retried write, a draft that changes from mixed to Claims-only, claim pagination after an anchor becomes ineligible, and invalid legacy claim data. The bill projection test verifies a single supplier lookup for the page and keeps invalid currencies out of selectable lines. The rebuilt Docker API returned 200 from health and 401 for anonymous requests to payment batches and the Finance Register. Six packaged Backoffice cases passed across desktop and phone, including both Purchasing link-permission variants, hold explanations, and both currency subtotals.
+
 ## UI evidence
 
 The desktop and phone cases selected a bill and reimbursement, previewed separate EUR and JPY subtotals, saved the draft, reopened it after a mocked partial payment, removed the stale line, and cancelled it with a reason.

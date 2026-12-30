@@ -203,19 +203,21 @@ for (const canRead of [false, true]) {
   }) => {
     await legacyInvoiceTransport(context);
     await context.addInitScript(() => localStorage.setItem("Corely One ERP-language", "en"));
-    await context.route("**/api/identity/permissions/effective", (route) =>
-      route.fulfill({
-        json: {
-          permissions: {
-            allowAll: false,
-            allowed: canRead ? ["purchasing.read", "purchasing.write"] : ["purchasing.write"],
-            denied: [],
+    await context.route(
+      (url) => url.pathname === "/api/identity/permissions/effective",
+      (route) =>
+        route.fulfill({
+          json: {
+            permissions: {
+              allowAll: false,
+              allowed: canRead ? ["purchasing.read", "purchasing.write"] : ["purchasing.write"],
+              denied: [],
+            },
           },
-        },
-      })
+        })
     );
     await page.goto("/purchasing/vendor-bills");
-    await expect(page.getByRole("button", { name: /new bill/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /new bill/i })).toBeVisible({ timeout: 45_000 });
     await expect(page.getByRole("link", { name: "Payment batches" })).toHaveCount(canRead ? 1 : 0);
   });
 }

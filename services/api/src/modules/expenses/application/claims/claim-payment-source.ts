@@ -1,5 +1,9 @@
 import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
-import { ExpenseClaimCurrencySchema, currencyMinorUnitDigits } from "@corely/contracts";
+import {
+  CurrencyCodeSchema,
+  ExpenseClaimCurrencySchema,
+  currencyMinorUnitDigits,
+} from "@corely/contracts";
 import { z } from "zod";
 import type { TransactionContext } from "@corely/kernel";
 import {
@@ -60,7 +64,10 @@ export class ClaimPaymentSource implements PaymentSourceReader {
 
   private project(claim: ExpenseClaimRecord): PaymentSourceLine {
     const { outstandingCents, currency: storedCurrency } = reimbursementBalance(claim);
-    const currency = ExpenseClaimCurrencySchema.safeParse(storedCurrency).data ?? null;
+    const candidateCurrency = CurrencyCodeSchema.safeParse(storedCurrency).data;
+    const currency = candidateCurrency
+      ? (ExpenseClaimCurrencySchema.safeParse(candidateCurrency).data ?? null)
+      : null;
     const amountMinor = Math.max(outstandingCents, 0);
     const payee = claim.employeeName.trim() || null;
     return {
