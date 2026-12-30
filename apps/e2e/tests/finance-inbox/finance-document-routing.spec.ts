@@ -127,11 +127,6 @@ test("confirms a hold from the supplier queue and preserves manual details", asy
     "href",
     /link=2$/
   );
-  await page.screenshot({
-    path: testInfo.outputPath("document-routing-desktop.png"),
-    animations: "disabled",
-  });
-
   await page.getByRole("radio", { name: "Supplier is still owed" }).check();
   const search = page.getByRole("searchbox", { name: "Search suppliers" });
   await search.fill("Harbor");
@@ -141,6 +136,10 @@ test("confirms a hold from the supplier queue and preserves manual details", asy
   await search.fill("Other");
   await nextSearch;
   await expect(supplier).toHaveValue("harbor-supplier");
+  await page.screenshot({
+    path: testInfo.outputPath("document-routing-desktop.png"),
+    animations: "disabled",
+  });
 
   await page.getByRole("radio", { name: "Mixed payment" }).check();
   await page.getByLabel("Document date").fill("2026-03-20");
