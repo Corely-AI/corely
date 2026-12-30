@@ -71,6 +71,12 @@ export class PrismaSupportEmailInbox implements SupportEmailInboxStore {
     return rows.map(toReceipt);
   }
 
+  appliedMessageCount(scope: SupportEmailScope, ticketId: string, tx?: TransactionContext) {
+    return getPrismaClient(this.prisma, tx).supportEmailReceipt.count({
+      where: { ...scoped(scope), ticketId, status: "APPLIED" },
+    });
+  }
+
   async conversation(scope: SupportEmailScope, ticketId: string, tx?: TransactionContext) {
     const rows = await getPrismaClient(this.prisma, tx).supportEmailReceipt.findMany({
       where: { ...scoped(scope), ticketId, status: "APPLIED" },

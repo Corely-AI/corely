@@ -114,6 +114,7 @@ export const CustomerSupportReviewViewSchema = z
     submissionsEnabled: z.boolean(),
     ticketVersion: revision,
     stale: z.boolean(),
+    retired: z.literal(true).optional(),
     review: CustomerSupportReviewRevisionSchema.nullable(),
   })
   .strict();

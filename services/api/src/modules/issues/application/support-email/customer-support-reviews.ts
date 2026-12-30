@@ -45,6 +45,14 @@ const receiptSchema = z.object({
   revision: z.number(),
   replyId: z.string().optional(),
 });
+const anchorSchema = z
+  .object({
+    appliedMessages: z.number().int().nonnegative(),
+    acceptedReplies: z.number().int().nonnegative(),
+  })
+  .strict();
+type ReviewAnchor = z.infer<typeof anchorSchema>;
+type StoredRevision = CustomerSupportReviewRevision & { anchor?: ReviewAnchor };
 const confidentialPattern =
   /\x60{3}|-----BEGIN [^-]+PRIVATE KEY-----|\bBearer\s+[A-Za-z0-9._~+/-]{12,}|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16})\b/i;
 
@@ -103,18 +111,35 @@ export class CustomerSupportReviews {
     };
   }
 
+  async isCurrent(scope: SupportScope, id: string, ticketVersion: number, tx?: TransactionContext) {
+    const review = await this.current(scope, id, tx);
+    if (!review) {
+      return false;
+    }
+    const anchor = review.anchor
+      ? await this.replies.reviewAnchor({ ...scope, ticketId: id }, tx)
+      : undefined;
+    return this.freshness(review, ticketVersion, anchor) === "CURRENT";
+  }
+
   async view(id: string, ctx: UseCaseContext): Promise<CustomerSupportReviewView> {
     const { scope, userId } = await this.access.requireOperator(ctx);
     const ticket = await this.ticket(scope, id);
     const canReview = await this.access.canReview(scope, userId);
     const settings = await this.access.readSettings(scope);
-    const review = canReview ? await this.current(scope, id) : null;
+    const stored = canReview ? await this.current(scope, id) : null;
+    const { anchor, ...review } = stored ?? {};
+    const currentAnchor = anchor
+      ? await this.replies.reviewAnchor({ ...scope, ticketId: id })
+      : undefined;
+    const freshness = stored ? this.freshness(stored, ticket.version, currentAnchor) : "CURRENT";
     return {
       canReview,
       submissionsEnabled: settings.replyProposalsEnabled ?? false,
       ticketVersion: ticket.version,
-      stale: !!review && review.ticketVersion !== ticket.version,
-      review,
+      stale: freshness !== "CURRENT",
+      ...(freshness === "ANSWERED" ? { retired: true } : {}),
+      review: stored ? CustomerSupportReviewRevisionSchema.parse(review) : null,
     };
   }
 
@@ -158,12 +183,18 @@ export class CustomerSupportReviews {
       throw staleTicket();
     }
     const previous = await this.current(scope, id, tx);
-    if (previous?.ticketVersion === ticket.version && previous.state !== "RETURNED") {
+    const anchor = await this.replies.reviewAnchor({ ...scope, ticketId: id }, tx);
+    const freshness = previous ? this.freshness(previous, ticket.version, anchor) : "CURRENT";
+    if (
+      previous &&
+      (freshness === "ANSWERED" || (freshness === "CURRENT" && previous.state !== "RETURNED"))
+    ) {
       throw new ConflictException(
         "The current conversation already has a review decision or draft"
       );
     }
-    const next: CustomerSupportReviewRevision = {
+    const next: StoredRevision = {
+      anchor,
       revision: (previous?.revision ?? 0) + 1,
       ticketVersion: ticket.version,
       state: input.outcome === "DRAFT" ? "AWAITING_REVIEW" : "NEEDS_INVESTIGATION",
@@ -177,9 +208,7 @@ export class CustomerSupportReviews {
         reason: input.outcome === "NEEDS_INVESTIGATION" ? input.reason : null,
       },
       instructions: previous?.state === "RETURNED" ? previous.instructions : null,
-      ...(previous?.state === "RETURNED" && previous.ccOverride !== undefined
-        ? { ccOverride: previous.ccOverride }
-        : {}),
+      ...(previous?.ccOverride !== undefined ? { ccOverride: previous.ccOverride } : {}),
       replyId: null,
       disposition: null,
     };
@@ -228,17 +257,19 @@ export class CustomerSupportReviews {
       ) {
         throw staleTicket();
       }
-      const proposalReady =
-        current.state === "AWAITING_REVIEW" && current.ticketVersion === ticket.version;
+      const anchor = await this.replies.reviewAnchor({ ...scope, ticketId: id }, tx);
+      const freshness = this.freshness(current, ticket.version, anchor);
+      const proposalReady = current.state === "AWAITING_REVIEW" && freshness === "CURRENT";
       if ((input.action === "edit" || input.action === "approve") && !proposalReady) {
         throw staleTicket();
       }
-      if (current.state === "APPROVED" && current.ticketVersion === ticket.version) {
+      if (freshness === "ANSWERED" || (current.state === "APPROVED" && freshness === "CURRENT")) {
         throw new ConflictException("This review was already approved");
       }
 
       const next = {
         ...current,
+        ...(current.anchor === undefined && freshness === "CURRENT" ? { anchor } : {}),
         revision: current.revision + 1,
         ticketVersion: ticket.version,
         updatedAt: this.clock.now().toISOString(),
@@ -328,8 +359,24 @@ export class CustomerSupportReviews {
     revision: number,
     tx?: TransactionContext
   ) {
-    const item = await this.kv.get(revisionKey(scope, id, `revision:${revision}`), tx);
-    return CustomerSupportReviewRevisionSchema.parse(item?.value);
+    const [item, anchor] = await Promise.all([
+      this.kv.get(revisionKey(scope, id, `revision:${revision}`), tx),
+      this.kv.get(revisionKey(scope, id, `anchor:${revision}`), tx),
+    ]);
+    return {
+      ...CustomerSupportReviewRevisionSchema.parse(item?.value),
+      ...(anchor ? { anchor: anchorSchema.parse(anchor.value) } : {}),
+    };
+  }
+
+  private freshness(review: StoredRevision, ticketVersion: number, current?: ReviewAnchor) {
+    if (!review.anchor || !current) {
+      return review.ticketVersion === ticketVersion ? "CURRENT" : "NEW_MESSAGE";
+    }
+    if (review.anchor.appliedMessages !== current.appliedMessages) {
+      return "NEW_MESSAGE";
+    }
+    return review.anchor.acceptedReplies === current.acceptedReplies ? "CURRENT" : "ANSWERED";
   }
 
   private pointer(review: CustomerSupportReviewRevision): CustomerSupportReviewPointer {
@@ -340,16 +387,23 @@ export class CustomerSupportReviews {
   private async save(
     scope: SupportScope,
     id: string,
-    review: CustomerSupportReviewRevision,
+    review: StoredRevision,
     userId: string,
     action: string,
     tx: TransactionContext,
     agentId?: string
   ) {
+    const { anchor, ...revision } = review;
     await this.kv.set(
-      { ...revisionKey(scope, id, `revision:${review.revision}`), value: review },
+      { ...revisionKey(scope, id, `revision:${review.revision}`), value: revision },
       tx
     );
+    if (anchor) {
+      await this.kv.set(
+        { ...revisionKey(scope, id, `anchor:${review.revision}`), value: anchor },
+        tx
+      );
+    }
     await this.kv.set({ ...currentKey(scope, id), value: this.pointer(review) }, tx);
     await this.audit.log(
       {

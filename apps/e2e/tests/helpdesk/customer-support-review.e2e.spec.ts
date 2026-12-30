@@ -166,6 +166,13 @@ test("review, recover a stale draft, return for investigation and confirm the ex
             key: "revision:1",
             value,
           },
+          {
+            tenantId,
+            moduleId: "issues",
+            scope: `workspace:${workspaceId}:helpdesk:review:${ticket.id}`,
+            key: "anchor:1",
+            value: { appliedMessages: 1, acceptedReplies: 0 },
+          },
         ],
       }),
     ]);
@@ -202,8 +209,11 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   const returned = await prisma.extKv.findFirstOrThrow({
     where: { tenantId, moduleId: "issues", scope: revisionScope, key: "revision:2" },
   });
-  const prior = CustomerSupportReviewRevisionSchema.parse(returned.value);
-  expect(prior.ccOverride).toEqual([]);
+  expect(returned.value).toMatchObject({ ccOverride: [] });
+  const reviewPath = `${queue}/tickets/${booking.id}/review`;
+  const prior = CustomerSupportReviewRevisionSchema.parse(
+    (await fixture.call(reviewer.auth, "GET", reviewPath)).body.review
+  );
   const nextPointer = {
     revision: 3,
     ticketVersion: booking.version,
@@ -223,6 +233,15 @@ test("review, recover a stale draft, return for investigation and confirm the ex
           ...nextPointer,
           proposal: { ...prior.proposal, originalBody: regenerated },
         },
+      },
+    }),
+    prisma.extKv.create({
+      data: {
+        tenantId,
+        moduleId: "issues",
+        scope: revisionScope,
+        key: "anchor:3",
+        value: { appliedMessages: 1, acceptedReplies: 0 },
       },
     }),
     prisma.extKv.updateMany({
@@ -251,7 +270,15 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   await cc.fill(reviewerCc);
   await cc.press("Enter");
   await draft.fill("My unsaved booking instructions.");
-  const reviewPath = `${queue}/tickets/${booking.id}/review`;
+  const unsavedManual = emailReplies.getByLabel("Reply text");
+  await unsavedManual.fill("Unsaved manual reply.");
+  await page.getByLabel("Private note", { exact: true }).fill("Synthetic internal note.");
+  await page.getByRole("button", { name: "Add note" }).click();
+  await expect(page.getByText("Synthetic internal note.", { exact: true })).toBeVisible();
+  await expect(draft).toHaveValue("My unsaved booking instructions.");
+  await expect(unsavedManual).toHaveValue("Unsaved manual reply.");
+  await expect(emailReplies.getByText(reviewerCc, { exact: true })).toBeVisible();
+  await expect(proposal.getByRole("button", { name: "Save draft" })).toBeEnabled();
   const reviewed = CustomerSupportReviewViewSchema.parse(
     (await fixture.call(otherReviewer.auth, "GET", reviewPath)).body
   );
@@ -326,7 +353,31 @@ test("review, recover a stale draft, return for investigation and confirm the ex
   await draft.fill(edited);
   await proposal.getByRole("button", { name: "Save draft" }).click();
   await expect(proposal.getByText("Review updated.")).toBeVisible();
-  await prisma.issue.update({ where: { id: followup.id }, data: { version: { increment: 1 } } });
+  await prisma.$transaction([
+    prisma.supportEmailReceipt.create({
+      data: {
+        tenantId,
+        workspaceId,
+        ticketId: followup.id,
+        providerEmailId: randomUUID(),
+        status: "APPLIED",
+        originalMessage: false,
+        payload: {
+          from: { email: customer },
+          sentAt: new Date().toISOString(),
+          subject: "New synthetic customer message",
+          body: "I have an update about the booking.",
+          senderVerified: true,
+          messageId: `<${randomUUID()}@example.invalid>`,
+          references: [],
+          referenced: true,
+          quarantineReason: null,
+          attachments: [],
+        },
+      },
+    }),
+    prisma.issue.update({ where: { id: followup.id }, data: { version: { increment: 1 } } }),
+  ]);
   await page.reload();
   await expect(
     proposal.getByText("The conversation changed. The previous draft is available for reference.")

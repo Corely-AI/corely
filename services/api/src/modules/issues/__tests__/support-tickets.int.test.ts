@@ -760,7 +760,10 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         replyTo: "support@example.invalid",
       },
       dispatchEnabled: true,
-      sendEmail: vi.fn<SupportEmailReplyProvider["sendEmail"]>(),
+      sendEmail: vi.fn<SupportEmailReplyProvider["sendEmail"]>(async () => ({
+        provider: "resend",
+        providerMessageId: "synthetic-manual-acceptance",
+      })),
       lookup: async () => null,
     };
     const replies = new SupportEmailReplies(
@@ -899,17 +902,87 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     await submit({ ...submission, ticketVersion: 1, idempotencyKey: randomUUID() });
     expect(await reviews.view(ticketId, reviewer)).toMatchObject({ review: { ccOverride: [] } });
     expect(await reviews.workState(reviewer, ticketId)).not.toHaveProperty("ccOverride");
-    await reviews.command(ticketId, { ...edit, ticketVersion: 1, reviewRevision: 6 }, reviewer);
+    await prisma.issue.update({
+      where: { id: ticketId },
+      data: { priority: "HIGH", version: { increment: 1 } },
+    });
+    expect(await reviews.view(ticketId, reviewer)).toMatchObject({
+      stale: false,
+      ticketVersion: 2,
+    });
+    expect(await reviews.isCurrent(reviewer, ticketId, 2)).toBe(true);
+    await expect(
+      submit({ ...submission, ticketVersion: 2, idempotencyKey: randomUUID() })
+    ).rejects.toMatchObject({ status: 409 });
+    const manualView = await replies.list(ticketId, reviewer);
+    const manual = await replies.approve(
+      ticketId,
+      {
+        ...manualView.addressing,
+        version: 2,
+        body: "Synthetic manual reply",
+        idempotencyKey: randomUUID(),
+      },
+      reviewer
+    );
+    const delivery = await prisma.outboxEvent.findFirstOrThrow({
+      where: { tenantId: h.tenantId, eventType: SUPPORT_EMAIL_REPLY_REQUESTED },
+    });
+    await replies.dispatch(h.tenantId, JSON.parse(delivery.payloadJson));
+    expect(await reviews.view(ticketId, reviewer)).toMatchObject({
+      retired: true,
+      stale: true,
+      review: { ccOverride: [] },
+    });
+    await expect(
+      reviews.command(ticketId, { ...edit, ticketVersion: 2, reviewRevision: 6 }, reviewer)
+    ).rejects.toMatchObject({ status: 409 });
+    const manualReference = `<${randomUUID()}@example.invalid>`;
+    await replies.recordProviderEvent(manual.replyId, {
+      providerId: "synthetic-manual-acceptance",
+      messageId: manualReference,
+      from: "support@example.invalid",
+      to: [manualView.addressing!.to],
+      status: "delivered",
+    });
+    provider.sendEmail.mockClear();
+    const newMessage = randomUUID();
+    fixture.inbound.set(newMessage, {
+      ...testEmail(`<${newMessage}@example.invalid>`),
+      references: [manualReference],
+      referenced: true,
+    });
+    await fixture.deliver(newMessage);
+    await fixture.process(newMessage);
+    const stale = await reviews.view(ticketId, reviewer);
+    const currentVersion = stale.ticketVersion;
+    expect(stale).toMatchObject({ stale: true, review: { ccOverride: [] } });
+    expect(stale.retired).toBeUndefined();
+    await submit({ ...submission, ticketVersion: currentVersion, idempotencyKey: randomUUID() });
+    expect(await reviews.view(ticketId, reviewer)).toMatchObject({
+      stale: false,
+      review: { ccOverride: [] },
+    });
+    await reviews.command(
+      ticketId,
+      { ...edit, ticketVersion: currentVersion, reviewRevision: 7 },
+      reviewer
+    );
     const { addressing } = await replies.list(ticketId, reviewer);
     expect(addressing).not.toBeNull();
     const confirmation = {
       ...addressing,
       body: edit.body,
       cc: ["reviewer-copy@example.invalid"],
-      version: 1,
+      version: currentVersion,
       idempotencyKey: randomUUID(),
     };
-    const approve = { action: "approve", ticketVersion: 1, reviewRevision: 7, confirmation };
+    const approve = {
+      action: "approve",
+      ticketVersion: currentVersion,
+      reviewRevision: 8,
+      confirmation,
+    };
     await expect(
       reviews.command(
         ticketId,
@@ -931,14 +1004,16 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     expect(await reviews.view(ticketId, reviewer)).toMatchObject({
       review: { disposition: "EDITED" },
     });
-    expect(await store.list({ ...reviewer, ticketId })).toEqual([
+    expect(
+      (await store.list({ ...reviewer, ticketId })).filter(({ status }) => status === "PENDING")
+    ).toEqual([
       expect.objectContaining({ body: edit.body, cc: confirmation.cc, status: "PENDING" }),
     ]);
     expect(provider.sendEmail).not.toHaveBeenCalled();
     const events = await prisma.outboxEvent.findMany({
       where: { tenantId: h.tenantId, eventType: CUSTOMER_SUPPORT_REVIEW_CHANGED },
     });
-    expect(events).toHaveLength(6);
+    expect(events).toHaveLength(7);
     expect(JSON.stringify(events)).not.toContain("Synthetic evidence");
     h.grants.set(reviewer.userId, [CustomerSupportPermissions.manage]);
     expect((await reviews.view(ticketId, reviewer)).review).toBeNull();

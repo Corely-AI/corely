@@ -91,6 +91,15 @@ export class SupportEmailReplies {
     private readonly routing: SupportEmailRouting
   ) {}
 
+  async reviewAnchor(scope: ReplyScope, tx?: TransactionContext) {
+    const appliedMessages = await this.inbox.appliedMessageCount(scope, scope.ticketId, tx);
+    const replies = await this.store.list(scope, tx);
+    const acceptedReplies = replies.filter(
+      (reply) => reply.providerId || reply.status === "ACCEPTED" || reply.status === "SENT"
+    ).length;
+    return { appliedMessages, acceptedReplies };
+  }
+
   async list(ticketId: string, ctx: UseCaseContext, includeDetails = true) {
     const operator = await this.access.requireOperator(ctx);
     const scope = { ...operator.scope, ticketId };

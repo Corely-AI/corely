@@ -62,7 +62,7 @@ export function CustomerSupportProposal({
   if (!query.data?.canReview || (!query.data.submissionsEnabled && !query.data.review)) {
     return null;
   }
-  const { review, stale, ticketVersion } = query.data;
+  const { review, stale, retired, ticketVersion } = query.data;
   if (!review) {
     return (
       <section aria-label={t.title} className="space-y-2 border-b pb-4">
@@ -77,7 +77,7 @@ export function CustomerSupportProposal({
   const current = version === ticketVersion;
   const hasNewerEdit = draft !== undefined && draft.revision !== revision;
   const editable = current && !stale && state === "AWAITING_REVIEW";
-  const reviewable = current && (stale || state !== "APPROVED");
+  const reviewable = current && !retired && (stale || state !== "APPROVED");
   const base = { ticketVersion, reviewRevision: revision };
   function submit(command: CustomerSupportReviewCommand) {
     setNotice("");
@@ -89,7 +89,8 @@ export function CustomerSupportProposal({
         <h3 className="font-semibold">{t.title}</h3>
         <span className="text-sm">{t[state]}</span>
       </div>
-      {(stale || !current) && <p role="status">{t.stale}</p>}
+      {retired && <p role="status">{t.retired}</p>}
+      {!retired && stale && <p role="status">{t.stale}</p>}
       <details className="grid min-w-0 gap-2 rounded-md border p-3 text-sm">
         <summary className="cursor-pointer font-semibold">{t.investigation}</summary>
         <dl className="grid gap-2 pt-2">
@@ -215,6 +216,7 @@ export function CustomerSupportProposal({
           <Textarea
             id="support-investigation-instructions"
             value={instructions}
+            readOnly={update.isPending}
             maxLength={2000}
             onChange={(event) => setInstructions(event.currentTarget.value)}
           />

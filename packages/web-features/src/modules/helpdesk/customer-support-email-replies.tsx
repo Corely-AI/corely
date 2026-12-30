@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertDialog,
@@ -32,12 +32,14 @@ export function CustomerSupportEmailReplies({
   id,
   locale,
   version,
+  conversationReady,
 }: {
   client: CustomerSupportClient;
   scope: string;
   id: string;
   locale: string;
   version: number;
+  conversationReady: boolean;
 }) {
   const t = catalogs[resolveCorelyLocale(locale)] ?? copy.en;
   const cache = useQueryClient();
@@ -56,6 +58,18 @@ export function CustomerSupportEmailReplies({
     queryKey: customerSupportKeys.review(scope, id),
     queryFn: ({ signal }) => client.review(id, signal),
   });
+  const versions = useRef({ ticket: version, replies: query.data?.replies });
+  useEffect(() => {
+    const ticketChanged = versions.current.ticket !== version;
+    const repliesChanged = versions.current.replies !== query.data?.replies;
+    versions.current = { ticket: version, replies: query.data?.replies };
+    if (ticketChanged) {
+      void cache.invalidateQueries({ queryKey: customerSupportKeys.emailReplies(scope, id) });
+    }
+    if (ticketChanged || repliesChanged) {
+      void cache.invalidateQueries({ queryKey: customerSupportKeys.review(scope, id) });
+    }
+  }, [cache, scope, id, version, query.data?.replies]);
   const [body, setBody] = useState("");
   const [ccOverride, setCcOverride] = useState<string[]>();
   const [ccPending, setCcPending] = useState(false);
@@ -121,7 +135,7 @@ export function CustomerSupportEmailReplies({
       </p>
     );
   }
-  if (query.isError) {
+  if (!query.data && query.isError) {
     return (
       <div className="space-y-2">
         <p role="alert">{t.loadFailed}</p>
@@ -133,7 +147,7 @@ export function CustomerSupportEmailReplies({
   }
 
   const { addressing, paused, replies, version: actualVersion } = query.data;
-  const savedCc = proposalQuery.data?.stale ? undefined : proposalQuery.data?.review?.ccOverride;
+  const savedCc = proposalQuery.data?.review?.ccOverride;
   const cc = ccOverride ?? savedCc ?? query.data.defaultCc ?? [];
   const blocked = replies.some(
     ({ status, reason, to }) =>
@@ -143,7 +157,7 @@ export function CustomerSupportEmailReplies({
       (to === addressing?.to && (reason === "BOUNCED" || reason === "COMPLAINED"))
   );
   const fresh = version === actualVersion;
-  const canSend = fresh && addressing && !paused && !blocked;
+  const canSend = conversationReady && fresh && addressing && !paused && !blocked;
   const displayedStatus = replies.some((reply) => reply.status === "SENT") ? t.nextAction : null;
 
   function openConfirmation(replyBody: string, revision?: number) {
