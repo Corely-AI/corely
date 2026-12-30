@@ -81,6 +81,7 @@ export const CustomerSupportSettingsSchema = SupportSettingsSchema.extend({
   enabled: z.boolean(),
   replyProposalsEnabled: z.boolean().optional(),
   websiteChatEnabled: z.boolean().optional(),
+  websiteChatSiteId: z.string().min(1).max(160).nullable().optional(),
   notifications: CustomerSupportNotificationSettingsSchema.optional(),
   reviewerUserIds: z.array(z.string().min(1).max(160)).max(25),
 }).strict();

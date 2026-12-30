@@ -15,6 +15,7 @@ import {
 } from "./customer-support-client";
 import {
   customerSupportCopy,
+  customerSupportChannelLabel,
   customerSupportStatusCopy,
   formatCustomerAge,
   nextCustomerAction,
@@ -183,13 +184,15 @@ export function CustomerSupportDetailView({
                   {formatInstant(ticket.createdAt, locale)}
                 </time>
               </div>
-              {ticket.contact.name && (
+              {ticket.contact.name && ticket.contact.email && (
                 <p className="break-all text-sm text-muted-foreground">{ticket.contact.email}</p>
               )}
             </div>
-            <p className="whitespace-pre-wrap break-words text-sm">
-              {originalEmail?.body || ticket.description}
-            </p>
+            {(ticket.channel === "EMAIL" || ticket.channel === "MANUAL") && (
+              <p className="whitespace-pre-wrap break-words text-sm">
+                {originalEmail?.body || ticket.description}
+              </p>
+            )}
             {ticket.channel === "EMAIL" && email.isPending && (
               <LoadingSkeleton variant="list" label={t.loading} />
             )}
@@ -311,7 +314,7 @@ export function CustomerSupportDetailView({
             <dl className="grid gap-2 text-sm">
               <div className="flex flex-wrap justify-between gap-2">
                 <dt>{c.channel}</dt>
-                <dd>{ticket.channel === "EMAIL" ? c.emailChannel : c.manual}</dd>
+                <dd>{customerSupportChannelLabel(ticket.channel, c)}</dd>
               </div>
               <div className="flex flex-wrap justify-between gap-2">
                 <dt>{c.age}</dt>

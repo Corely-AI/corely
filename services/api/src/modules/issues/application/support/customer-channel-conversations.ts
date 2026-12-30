@@ -43,6 +43,7 @@ import { staleTicket, supportId } from "./support-projection";
 export type CustomerChannelPrincipal = SupportScope & {
   channel: CustomerChannel;
   subjectId: string;
+  siteId?: string;
 };
 export const CUSTOMER_CHANNEL_LOCK = Symbol("CUSTOMER_CHANNEL_LOCK");
 export interface CustomerChannelLock {
@@ -92,14 +93,21 @@ export class CustomerChannelConversations {
   ) {}
 
   async available(
-    actor: Pick<CustomerChannelPrincipal, "tenantId" | "workspaceId" | "channel">,
+    actor: Pick<CustomerChannelPrincipal, "tenantId" | "workspaceId" | "channel" | "siteId">,
     tx?: TransactionContext
   ) {
     const settings = await this.access.readSettings(actor, tx);
     return (
-      (actor.channel !== "WEB_CHAT" || settings.websiteChatEnabled === true) &&
+      (actor.channel !== "WEB_CHAT" ||
+        (settings.websiteChatEnabled === true &&
+          Boolean(actor.siteId) &&
+          settings.websiteChatSiteId === actor.siteId)) &&
       (await this.access.isEnabled(actor, tx))
     );
+  }
+
+  async matchesWebsiteSite(scope: SupportScope, siteId: string) {
+    return (await this.access.readSettings(scope)).websiteChatSiteId === siteId;
   }
 
   async start(actor: CustomerChannelPrincipal, raw: unknown) {

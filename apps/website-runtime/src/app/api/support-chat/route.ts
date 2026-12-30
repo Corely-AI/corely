@@ -3,9 +3,25 @@ import { resolvePublicApiBaseUrl } from "@corely/public-api-client";
 const maxBytes = 300 * 1024;
 const failure = (status: number) => new Response(null, { status });
 
-export async function POST(request: Request) {
+function browserOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin || new URL(request.url).origin !== origin) return failure(403);
+  if (!origin) return null;
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (fetchSite && fetchSite !== "same-origin") return null;
+  try {
+    const url = new URL(origin);
+    // Next may normalize Request.url to the internal bind address.
+    const host = request.headers.get("host");
+    if (url.origin === origin && url.host === host) return origin;
+  } catch {
+    // A malformed Origin gets the same response as a missing Origin.
+  }
+  return null;
+}
+
+export async function POST(request: Request) {
+  const origin = browserOrigin(request);
+  if (!origin) return failure(403);
   if (request.headers.get("content-type") !== "application/json" || !request.body)
     return failure(415);
   let length = 0;

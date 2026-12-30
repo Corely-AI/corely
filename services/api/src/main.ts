@@ -36,7 +36,7 @@ async function bootstrap() {
   configureSsoHttpTransport(app);
   // This public counter accepts only a tiny, uncompressed JSON payload.
   app.use("/auth/signup-metrics", json({ limit: 256, inflate: false }));
-  app.use("/public/support-chat", json({ limit: "300kb", inflate: false }));
+  app.use("/public/support-chat", json({ limit: "300kb", inflate: false, type: () => true }));
 
   app.use(
     json({

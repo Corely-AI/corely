@@ -54,14 +54,9 @@ export class WebsiteSupportChatController {
     if (!parsed.success) throw new BadRequestException("Check the chat request");
     const input = parsed.data;
     const origin = this.origin(req);
-    this.limit(
-      supportId([
-        origin.hostname,
-        req.ip ?? req.socket.remoteAddress ?? "unknown",
-        input.action === "open" ? "open" : "request",
-      ]),
-      input.action === "open" ? 20 : 180
-    );
+    const peer = req.ip ?? req.socket.remoteAddress ?? "unknown";
+    // Protect the resolver without charging a site's new-session quota to other sites.
+    this.limit(supportId([origin.hostname, peer, "resolve"]), 2400);
     const site = await this.website.resolvePublicPage.resolveSupportChatScope(
       origin.hostname,
       input.path,
@@ -73,15 +68,27 @@ export class WebsiteSupportChatController {
       tenantId: site.tenantId,
       workspaceId: site.workspaceId,
       channel: "WEB_CHAT" as const,
+      siteId: site.siteId,
     };
+    if (!(await this.channels.matchesWebsiteSite(scope, site.siteId))) {
+      if (input.action === "status") return { accepting: false, returning: false };
+      throw new NotFoundException("Support chat is unavailable");
+    }
     const cookie = "corely_support_chat_" + supportId([site.workspaceId, site.siteId]).slice(0, 16);
     const token = req.cookies?.[cookie];
     const record = await this.session(site, origin.origin, token);
+    const siteKey = [site.tenantId, site.workspaceId, site.siteId];
+    if (record) {
+      this.limit(supportId([...siteKey, record.subjectId, "session"]), 90);
+    } else {
+      this.limit(supportId([...siteKey, peer, "preview"]), 180);
+    }
     const accepting = await this.channels.available(scope);
     if (input.action === "status") return { accepting, returning: Boolean(record) };
     if (input.action === "open") {
       if (!accepting && !record) throw new NotFoundException("Support chat is unavailable");
       if (!record) {
+        this.limit(supportId([...siteKey, peer, "new-session"]), 20);
         const created = randomBytes(32).toString("base64url");
         await this.kv.set({
           ...this.key(site, created),
@@ -104,7 +111,7 @@ export class WebsiteSupportChatController {
     if (!record) throw new ForbiddenException("The chat session expired");
     const actor: CustomerChannelPrincipal = { ...scope, subjectId: record.subjectId };
     if (input.action === "start" || input.action === "follow-up") {
-      this.limit(supportId([site.tenantId, site.workspaceId, record.subjectId, "write"]), 8);
+      this.limit(supportId([...siteKey, record.subjectId, "write"]), 8);
     }
     switch (input.action) {
       case "start":

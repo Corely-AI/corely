@@ -188,11 +188,18 @@ export class CustomerSupportAccessService {
       }
       const proposalsEnabled = settings.replyProposalsEnabled ?? current.replyProposalsEnabled;
       const notifications = settings.notifications ?? current.notifications;
+      const websiteChatEnabled = settings.websiteChatEnabled ?? current.websiteChatEnabled;
+      const websiteChatSiteId =
+        settings.websiteChatSiteId === undefined
+          ? current.websiteChatSiteId
+          : settings.websiteChatSiteId;
+      if (websiteChatEnabled && !websiteChatSiteId) {
+        throw new BadRequestException("Select the website for this workspace's support chat");
+      }
       const saved = {
         ...settings,
-        ...((settings.websiteChatEnabled ?? current.websiteChatEnabled) === undefined
-          ? {}
-          : { websiteChatEnabled: settings.websiteChatEnabled ?? current.websiteChatEnabled }),
+        ...(websiteChatEnabled === undefined ? {} : { websiteChatEnabled }),
+        ...(websiteChatSiteId === undefined ? {} : { websiteChatSiteId }),
         ...(proposalsEnabled === undefined ? {} : { replyProposalsEnabled: proposalsEnabled }),
         ...(notifications === undefined ? {} : { notifications }),
       };

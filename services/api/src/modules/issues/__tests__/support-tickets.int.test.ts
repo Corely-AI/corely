@@ -263,6 +263,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const settings = {
       enabled: true,
       websiteChatEnabled: true,
+      websiteChatSiteId: "synthetic-booking-site",
       replyProposalsEnabled: true,
       reviewerUserIds: [reviewer.userId],
       responseTargetHours: 8,
@@ -281,11 +282,16 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       tenantId: h.tenantId,
       workspaceId: h.workspaceId,
       channel: "WEB_CHAT" as const,
+      siteId: settings.websiteChatSiteId,
       subjectId: randomUUID(),
     };
     expect(await channels.available(visitor)).toBe(false);
     await h.customers.updateSettings(settings, admin);
     expect(await channels.available(visitor)).toBe(true);
+    expect(await channels.available({ ...visitor, siteId: "different-site" })).toBe(false);
+    expect(
+      await channels.matchesWebsiteSite({ ...visitor, workspaceId: randomUUID() }, visitor.siteId)
+    ).toBe(false);
     const first = {
       idempotencyKey: randomUUID(),
       body: "Synthetic question about my booking",

@@ -61,7 +61,17 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
   }, [siteId, locale]);
 
   useEffect(() => {
-    if (open) title.current?.focus();
+    if (!open) return;
+    title.current?.focus();
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        setOpen(false);
+        launcher.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
   }, [open]);
 
   const act = async (operation: () => Promise<void>) => {
@@ -195,13 +205,7 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
       {open && (
         <section
           aria-labelledby="website-support-title"
-          className="grid max-h-[75dvh] w-96 max-w-full gap-3 overflow-y-auto rounded-lg border bg-background p-4 text-foreground shadow-lg"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              close();
-            }
-          }}
+          className="grid max-h-[calc(100dvh-5rem)] w-96 max-w-full gap-3 overflow-y-auto rounded-lg border bg-background p-4 text-foreground shadow-lg"
         >
           <div className="flex items-center justify-between gap-2">
             <h2
@@ -217,7 +221,7 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
             </Button>
           </div>
           <p className="text-sm">Leave us a question and return here for a reply.</p>
-          {!available && (
+          {!available && !error && (
             <p role="status">New messages are paused. You can still read your conversations.</p>
           )}
           {error && <p role="alert">{error}</p>}
@@ -308,6 +312,15 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
           ) : (
             returning && (
               <div className="grid gap-2">
+                {!threads && !loading && (
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={() => void act(() => loadList())}
+                  >
+                    Retry loading conversations
+                  </Button>
+                )}
                 {threads?.threads.map((thread, index) => (
                   <Button
                     variant="outline"

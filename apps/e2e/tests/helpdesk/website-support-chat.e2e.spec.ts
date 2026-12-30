@@ -1,11 +1,49 @@
 import { randomUUID } from "node:crypto";
 import { CustomerSupportPermissions, CustomerThreadPageSchema } from "@corely/contracts";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Browser, type TestInfo } from "@playwright/test";
 import { getPrisma } from "../directory/helpers/db";
-import { helpdeskFixture } from "./helpdesk-fixture";
+import { helpdeskFixture, type Actor } from "./helpdesk-fixture";
 
 test.skip(!process.env.SUPPORT_WEBSITE_CHAT_E2E, "Requires the isolated website and API fixture");
 const loopback = new Set(["127.0.0.1", "localhost"]);
+
+async function approveInBackoffice(
+  browser: Browser,
+  origin: string,
+  viewport: { width: number; height: number },
+  reviewer: Actor,
+  ticketId: string,
+  body: string,
+  testInfo: TestInfo
+) {
+  const context = await browser.newContext({ baseURL: origin, viewport, locale: "en" });
+  try {
+    const page = await context.newPage();
+    await page.goto("/auth/login");
+    await page.locator('input[type="email"]').fill(reviewer.credentials.email);
+    await page.locator('input[type="password"]').fill(reviewer.credentials.password);
+    await page.locator('button[type="submit"]').click();
+    await expect(page).not.toHaveURL(/\/auth\/login/);
+    await page.goto("/support/customers/" + ticketId);
+    const conversation = page.getByRole("region", { name: "Customer conversation" });
+    await conversation.getByLabel("Reply in the conversation").fill(body);
+    await conversation.getByRole("button", { name: "Review reply", exact: true }).click();
+    const confirmation = page.getByRole("alertdialog", { name: "Confirm conversation reply" });
+    await expect(confirmation.getByText(body, { exact: true })).toBeVisible();
+    // Capture only the dialog, excluding actor identity and workspace navigation.
+    await confirmation.screenshot({
+      path: testInfo.outputPath(viewport.width < 500 ? "review-phone.jpg" : "review-desktop.jpg"),
+      type: "jpeg",
+      quality: 85,
+      animations: "disabled",
+    });
+    await confirmation.getByRole("button", { name: "Confirm", exact: true }).click();
+    await expect(confirmation).toBeHidden();
+    await expect(conversation.getByText(body, { exact: true })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+}
 
 for (const viewport of [
   { width: 1440, height: 900 },
@@ -16,11 +54,14 @@ for (const viewport of [
     async ({ browser, request, baseURL }, testInfo) => {
       const api = process.env.API_URL;
       const database = process.env.DATABASE_URL;
+      const backoffice = process.env.SUPPORT_WEBSITE_CHAT_BACKOFFICE_ORIGIN;
       if (
         !api ||
         !database ||
         !baseURL ||
-        ![api, database, baseURL].every((target) => loopback.has(new URL(target).hostname)) ||
+        ![api, database, baseURL, ...(backoffice ? [backoffice] : [])].every((target) =>
+          loopback.has(new URL(target).hostname)
+        ) ||
         new URL(database).pathname !== "/helpdesk_test_997"
       ) {
         throw new Error("Chat browser tests require the isolated loopback #997 stack");
@@ -46,15 +87,6 @@ for (const viewport of [
           effect: "ALLOW" as const,
         })),
       });
-      const settings = {
-        enabled: true,
-        reviewerUserIds: [reviewer.userId],
-        responseTargetHours: 8,
-        websiteChatEnabled: true,
-      };
-      expect(
-        (await h.call(h.agent.auth, "PUT", "/support/customers/settings", settings)).status
-      ).toBe(200);
       const site = await prisma.websiteSite.create({
         data: {
           tenantId,
@@ -64,6 +96,16 @@ for (const viewport of [
           isDefault: true,
         },
       });
+      const settings = {
+        enabled: true,
+        reviewerUserIds: [reviewer.userId],
+        responseTargetHours: 8,
+        websiteChatEnabled: true,
+        websiteChatSiteId: site.id,
+      };
+      expect(
+        (await h.call(h.agent.auth, "PUT", "/support/customers/settings", settings)).status
+      ).toBe(200);
       const landing = await prisma.websitePage.create({
         data: {
           tenantId,
@@ -88,6 +130,25 @@ for (const viewport of [
         },
       });
       const path = "/w/" + workspace.slug + "/help";
+      const sibling = await prisma.workspace.create({
+        data: {
+          tenantId,
+          legalEntityId: workspace.legalEntityId,
+          name: "Synthetic sibling workspace",
+          slug: "sibling-" + randomUUID(),
+          publicEnabled: true,
+        },
+      });
+      const siblingStatus = await request.post(baseURL + "/api/support-chat", {
+        headers: { origin: baseURL, "content-type": "application/json" },
+        data: { action: "status", path: "/w/" + sibling.slug + "/help", siteId: site.id },
+      });
+      expect(await siblingStatus.json()).toEqual({ accepting: false, returning: false });
+      const oversized = await request.post(api + "/public/support-chat", {
+        headers: { origin: baseURL, "content-type": "text/plain" },
+        data: "x".repeat(300 * 1024 + 1),
+      });
+      expect(oversized.status()).toBe(413);
       const first = await browser.newContext({ viewport, locale: "en" });
       const second = await browser.newContext({ viewport, locale: "en" });
       const page = await first.newPage();
@@ -101,6 +162,17 @@ for (const viewport of [
         const panel = page.getByRole("region", { name: "Customer support" });
         await expect(panel.getByRole("heading")).toBeFocused();
         await panel.getByLabel("Your message").fill(question);
+        const chatSession = (await first.cookies()).find(({ name }) =>
+          name.startsWith("corely_support_chat_")
+        );
+        expect(chatSession).toMatchObject({
+          httpOnly: true,
+          sameSite: "Strict",
+          path: "/api/support-chat",
+        });
+        const expiresIn = (chatSession?.expires ?? 0) - Date.now() / 1000;
+        expect(expiresIn).toBeGreaterThan(7 * 86400 - 60);
+        expect(expiresIn).toBeLessThanOrEqual(7 * 86400);
         const sending = page.waitForRequest(
           (call) =>
             call.url().endsWith("/api/support-chat") && call.postDataJSON()?.action === "start"
@@ -139,10 +211,25 @@ for (const viewport of [
           version: thread.thread.version,
           idempotencyKey: randomUUID(),
         };
-        expect((await h.call(reviewer.auth, "POST", replyPath, reply)).status).toBeLessThan(300);
+        if (backoffice) {
+          await approveInBackoffice(
+            browser,
+            backoffice,
+            viewport,
+            reviewer,
+            thread.thread.id,
+            answer,
+            testInfo
+          );
+        } else {
+          const response = await h.call(reviewer.auth, "POST", replyPath, reply);
+          expect(response.status, JSON.stringify(response.body)).toBeLessThan(300);
+        }
         await page.reload();
         await page.getByRole("button", { name: "Contact support" }).click();
-        await panel.getByRole("button", { name: "Conversation 1 · Open" }).click();
+        const returningThread = panel.getByRole("button", { name: "Conversation 1 · Open" });
+        await expect(returningThread).toBeVisible({ timeout: 30_000 });
+        await returningThread.click();
         await expect(panel.getByText(answer, { exact: true })).toBeVisible();
         await expect(visitor.getByText(answer, { exact: true })).toHaveCount(0);
         await expect(panel.getByText(question, { exact: true })).toHaveCount(1);

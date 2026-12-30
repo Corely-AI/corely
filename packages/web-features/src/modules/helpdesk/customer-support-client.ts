@@ -12,6 +12,7 @@ import {
   SupportEmailReviewListSchema,
   SupportEmailRepliesSchema,
   CustomerSupportReviewViewSchema,
+  ListWebsiteSitesOutputSchema,
   type CustomerSupportReviewCommand,
   type ConfirmSupportEmailReply,
   type CustomerChannelPageQuery,
@@ -45,6 +46,14 @@ export function createCustomerSupportClient(api: Pick<ApiClient, "request">, wor
       CustomerSupportAccessSchema.parse(await read("access", signal)),
     settings: async (signal?: AbortSignal) =>
       CustomerSupportSettingsSchema.parse(await read("settings", signal)),
+    websites: async (signal?: AbortSignal) =>
+      ListWebsiteSitesOutputSchema.parse(
+        await api.request(
+          "/website/sites?pageSize=100",
+          { cache: "no-store" },
+          { workspaceId, signal }
+        )
+      ),
     notificationHealth: async (signal?: AbortSignal) =>
       CustomerSupportNotificationHealthSchema.parse(await read("notification-health", signal)),
     noticeLanding: async (target: string, signal?: AbortSignal) =>
