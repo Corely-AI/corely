@@ -22,7 +22,7 @@ import supertest from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
 import { SupplierInvoiceRequestedHandler } from "../../background/runtime/modules/outbox/supplier-invoice-requested.handler";
-import { PublicSupplierInvoiceRequestController } from "../adapters/http/supplier-invoice-request.controller";
+import { PublicSupplierInvoiceRequestController } from "../adapters/http/public-supplier-invoice-request.controller";
 import {
   SUPPLIER_INVOICE_REQUESTED,
   COMPOSED_SUPPLIER_INVOICE_REQUESTED,

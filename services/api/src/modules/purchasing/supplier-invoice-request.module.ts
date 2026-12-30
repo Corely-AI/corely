@@ -20,10 +20,8 @@ import { PlatformModule } from "../platform";
 import { TenantEntitlementService } from "../platform/public";
 import { WorkspacesModule } from "../workspaces";
 import { WORKSPACE_REPOSITORY_PORT, type WorkspaceRepositoryPort } from "../workspaces/public";
-import {
-  ManageSupplierInvoiceRequestController,
-  PublicSupplierInvoiceRequestController,
-} from "./adapters/http/supplier-invoice-request.controller";
+import { ManageSupplierInvoiceRequestController } from "./adapters/http/supplier-invoice-request.controller";
+import { PublicSupplierInvoiceRequestController } from "./adapters/http/public-supplier-invoice-request.controller";
 import {
   COMPOSED_SUPPLIER_INVOICE_REQUESTED,
   SupplierInvoiceRequests,
