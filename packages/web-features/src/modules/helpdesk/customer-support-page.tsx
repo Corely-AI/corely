@@ -9,6 +9,8 @@ import { customerSupportPath, type CustomerSupportClient } from "./customer-supp
 import { useCustomerSupportAccess } from "./use-customer-support-access";
 import { customerSupportCopy, customerSupportStatusCopy } from "./customer-support-copy";
 import { CustomerSupportDetailView } from "./customer-support-detail";
+import { CustomerSupportEmailIntake } from "./customer-support-email-intake";
+import { customerEmailCopy } from "./customer-support-email-copy";
 import { LogCustomerSupportQuestion } from "./customer-support-log";
 import { CustomerSupportQueue } from "./customer-support-queue";
 import { CustomerSupportSettingsView } from "./customer-support-settings";
@@ -22,7 +24,7 @@ export type CustomerSupportViewProps = {
   loadMembers: () => Promise<SupportMember[]>;
 };
 
-export type CustomerSupportView = "queue" | "detail" | "new" | "settings";
+export type CustomerSupportView = "queue" | "detail" | "new" | "settings" | "email-intake";
 
 function useCustomerSupport() {
   const { activeWorkspaceId } = useWorkspace();
@@ -70,7 +72,12 @@ export function CustomerSupportPage({ view }: { view: CustomerSupportView }) {
   const { locale, scope } = shared;
   const c = customerSupportCopy(locale);
   const t = customerSupportStatusCopy(locale);
-  const title = view === "settings" ? c.settings : c.title;
+  const title =
+    view === "settings"
+      ? c.settings
+      : view === "email-intake"
+        ? customerEmailCopy(locale).title
+        : c.title;
 
   if (access.isPending || access.isError) {
     return (
@@ -114,5 +121,7 @@ export function CustomerSupportPage({ view }: { view: CustomerSupportView }) {
       return <CustomerSupportDetailView key={`${scope}:${id}`} {...shared} id={id} />;
     case "new":
       return <LogCustomerSupportQuestion key={scope} {...shared} />;
+    case "email-intake":
+      return <CustomerSupportEmailIntake key={scope} {...shared} />;
   }
 }

@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
   AddCustomerSupportNoteSchema,
+  CustomerSupportEmailReceivedPayloadSchema,
   CustomerSupportListQuerySchema,
   CustomerSupportResponseDueEvent,
   LogCustomerSupportQuestionSchema,
+  SupportAttachmentCleanupEvent,
   SupportNotificationTypes,
   SupportResponseDuePayloadSchema,
   SupportTicketCommandSchema,
@@ -22,6 +25,7 @@ import {
   type UnitOfWorkPort,
   type UseCaseContext,
 } from "@corely/kernel";
+import { SUPPORT_TICKET_DOCUMENT_PREFIX } from "@corely/domain";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "@/shared/ports/clock.port";
 import {
   isSupportTicketOpen,
@@ -46,6 +50,7 @@ import {
 import { CustomerSupportAccessService } from "./customer-support-access.service";
 import { staleTicket, supportId, toHistory, toMessage } from "./support-projection";
 import { planTicketCommand } from "./support-ticket-commands";
+import type { SupportEmailImage } from "../support-email/support-email-inbox.port";
 
 type Operator = Awaited<ReturnType<CustomerSupportAccessService["requireOperator"]>>;
 type CustomerTicket = SupportTicket & { customer: NonNullable<SupportTicket["customer"]> };
@@ -157,6 +162,7 @@ export class CustomerSupportUseCase {
     input: Omit<LogCustomerSupportQuestion, "idempotencyKey"> & {
       id: string;
       channel: CustomerSupportChannel;
+      receivedAt?: Date;
     },
     actorUserId: string | null,
     tx: TransactionContext
@@ -166,6 +172,7 @@ export class CustomerSupportUseCase {
     }
     const { responseTargetHours } = await this.access.readSettings(scope, tx);
     const now = this.clock.now();
+    const createdAt = input.receivedAt && input.receivedAt < now ? input.receivedAt : now;
     const ticket: CustomerTicket = {
       id: input.id,
       tenantId: scope.tenantId,
@@ -179,11 +186,11 @@ export class CustomerSupportUseCase {
       version: 0,
       requesterUserId: null,
       assigneeUserId: null,
-      clockStartedAt: now,
-      responseDueAt: responseDueAt(now, responseTargetHours),
+      clockStartedAt: createdAt,
+      responseDueAt: responseDueAt(createdAt, responseTargetHours),
       respondedAt: null,
       resolvedAt: null,
-      createdAt: now,
+      createdAt,
       updatedAt: now,
     };
     if (!(await this.repo.insert(ticket, tx))) {
@@ -196,7 +203,7 @@ export class CustomerSupportUseCase {
         id: ticket.id,
         event: "CREATED",
         actorUserId,
-        createdAt: now,
+        createdAt,
       },
       tx
     );
@@ -213,6 +220,90 @@ export class CustomerSupportUseCase {
     );
     await this.enqueueResponseDue(ticket, tx);
     return true;
+  }
+
+  async emailParticipant(scope: SupportScope, id: string, tx?: TransactionContext) {
+    const lookup = customerScope(scope);
+    const ticket = tx
+      ? await this.repo.findForUpdate(lookup, id, tx)
+      : await this.repo.find(lookup, id);
+    return ticket?.customer?.contact.email ?? null;
+  }
+
+  async noteIncomingEmail(scope: SupportScope, id: string, tx: TransactionContext) {
+    const lookup = customerScope(scope);
+    const ticket = asCustomerTicket(await this.repo.findForUpdate(lookup, id, tx));
+    const now = this.clock.now();
+    const reopen = !isSupportTicketOpen(ticket.status);
+    const patch = {
+      updatedAt: now,
+      ...(ticket.status === "WAITING" ? { status: "IN_PROGRESS" as const } : {}),
+      ...(reopen
+        ? {
+            status: "REOPENED" as const,
+            resolvedAt: null,
+            resolvedByUserId: null,
+            closedAt: null,
+            respondedAt: null,
+            clockStartedAt: now,
+            responseDueAt: responseDueAt(
+              now,
+              (await this.access.readSettings(scope, tx)).responseTargetHours
+            ),
+          }
+        : {}),
+    };
+    if (!(await this.repo.update(lookup, id, ticket.version, patch, tx))) {
+      throw staleTicket();
+    }
+    if (reopen) {
+      await this.enqueueResponseDue({ ...ticket, ...patch }, tx);
+    }
+    return ticket.version + 1;
+  }
+
+  async stageIncomingImage(scope: SupportScope, ticketId: string, image: SupportEmailImage) {
+    const attemptId = randomUUID();
+    const expiresAt = new Date(this.clock.now().getTime() + 60 * 60_000);
+    await this.outbox.enqueue({
+      tenantId: scope.tenantId,
+      eventType: SupportAttachmentCleanupEvent,
+      payload: { workspaceId: scope.workspaceId, ticketId, attemptId, kind: "CUSTOMER" },
+      availableAt: expiresAt,
+    });
+    const staged = await this.files.stage({ ...scope, id: ticketId }, image, attemptId);
+    return { staged, expiresAt };
+  }
+
+  async registerIncomingImage(
+    scope: SupportScope,
+    ticketId: string,
+    id: string,
+    image: Awaited<ReturnType<CustomerSupportUseCase["stageIncomingImage"]>>,
+    tx: TransactionContext
+  ) {
+    if (image.expiresAt <= this.clock.now()) {
+      throw staleTicket();
+    }
+    const documentId = `${SUPPORT_TICKET_DOCUMENT_PREFIX}${ticketId}-${id.slice(0, 32)}`;
+    await this.files.register({ ...scope, id: ticketId }, image.staged, tx, documentId);
+    await this.attachments.createMany(
+      [
+        {
+          id,
+          issueId: ticketId,
+          tenantId: scope.tenantId,
+          commentId: null,
+          documentId,
+          kind: "IMAGE",
+          mimeType: image.staged.contentType,
+          sizeBytes: image.staged.sizeBytes,
+          createdAt: this.clock.now(),
+          createdByUserId: null,
+        },
+      ],
+      tx
+    );
   }
 
   async command(id: string, raw: unknown, ctx: UseCaseContext) {
@@ -379,6 +470,30 @@ export class CustomerSupportUseCase {
           tx
         );
       }
+    });
+  }
+
+  async deliverIncomingEmailNotice(tenantId: string, raw: unknown) {
+    const { workspaceId, ticketId, receiptId } =
+      CustomerSupportEmailReceivedPayloadSchema.parse(raw);
+    const scope = customerScope({ tenantId, workspaceId });
+    await this.uow.withinTransaction(async (tx) => {
+      const ticket = await this.repo.findForUpdate(scope, ticketId, tx);
+      if (
+        !ticket?.assigneeUserId ||
+        !(await this.access.canWorkQueue(scope, ticket.assigneeUserId, tx))
+      ) {
+        return;
+      }
+      await this.notify(
+        scope,
+        ticketId,
+        ticket.assigneeUserId,
+        SupportNotificationTypes.requesterReply,
+        "A customer replied to a support conversation",
+        `customer-support:email:${receiptId}`,
+        tx
+      );
     });
   }
 

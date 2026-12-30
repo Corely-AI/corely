@@ -24,7 +24,7 @@ import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-im
 import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
 import { SupplierInvoiceRequestModule } from "../../../../purchasing";
 import { SupplierInvoiceRequestedHandler } from "./supplier-invoice-requested.handler";
-import { IssuesModule } from "../../../../issues";
+import { IssuesModule, SupportEmailModule } from "../../../../issues";
 import { IssueClientUpdateHandler } from "../issues/issue-client-update.handler";
 import { IdentityModule } from "../../../../identity";
 import {
@@ -80,6 +80,10 @@ import { OperationalRequestReminderHandler } from "./operational-request-reminde
 import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
 import { EquipmentReminderHandler } from "./equipment-reminder.handler";
 import { CustomerSupportResponseDueHandler } from "../issues/customer-support-response-due.handler";
+import {
+  CustomerSupportEmailReceivedHandler,
+  SupportEmailIntakeHandler,
+} from "../issues/support-email-intake.handler";
 import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
 import { SupportAttachmentCleanupHandler } from "../issues/support-attachment-cleanup.handler";
 import { OutboxPollerService } from "./outbox-poller.service";
@@ -142,6 +146,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     AccountingWorkerModule,
     IssuesWorkerModule,
     IssuesModule,
+    SupportEmailModule,
     InvoicesWorkerModule,
     TaxWorkerModule,
     FormsWorkerModule,
@@ -183,6 +188,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
     CustomerSupportResponseDueHandler,
+    SupportEmailIntakeHandler,
+    CustomerSupportEmailReceivedHandler,
     SupportAttachmentCleanupHandler,
     {
       provide: ID_GENERATOR_TOKEN,
@@ -289,6 +296,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         shiftsRosterPublished: ShiftsRosterPublishedHandler,
         supportResponseDue: SupportResponseDueHandler,
         customerSupportResponseDue: CustomerSupportResponseDueHandler,
+        supportEmailIntake: SupportEmailIntakeHandler,
+        customerSupportEmailReceived: CustomerSupportEmailReceivedHandler,
         supportAttachmentCleanup: SupportAttachmentCleanupHandler,
         crmMailBatches: MailBatchService,
         crmNoReplyReminders: CrmNoReplyReminderService,
@@ -363,6 +372,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           shiftsRosterPublished,
           supportResponseDue,
           customerSupportResponseDue,
+          supportEmailIntake,
+          customerSupportEmailReceived,
           supportAttachmentCleanup,
           new CrmMailBatchDispatchHandler(crmMailBatches),
           new CrmNoReplyReminderHandler(crmNoReplyReminders, publishNotification, crmMailboxSync),
@@ -416,6 +427,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         ShiftsRosterPublishedHandler,
         SupportResponseDueHandler,
         CustomerSupportResponseDueHandler,
+        SupportEmailIntakeHandler,
+        CustomerSupportEmailReceivedHandler,
         SupportAttachmentCleanupHandler,
         MailBatchService,
         CrmNoReplyReminderService,

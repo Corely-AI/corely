@@ -102,7 +102,31 @@ export class SupportEmailRouting {
     recipients: readonly string[],
     tx?: TransactionContext
   ): Promise<SupportEmailScope | null> {
-    return (await this.resolve(recipients, tx))?.scope ?? null;
+    const route = await this.resolveCurrent(recipients, tx);
+    return route?.settings.enabled ? route.scope : null;
+  }
+
+  /** Delivery admission needs to distinguish temporary pause from an invalid destination. */
+  async classifyDelivery(recipients: readonly string[], tx: TransactionContext) {
+    const route = await this.resolveCurrent(recipients, tx);
+    return route && { scope: route.scope, paused: !route.settings.enabled };
+  }
+
+  /** Accepted receipts retain scope across rotation. Processing still honors the current pause. */
+  async canProcess(scope: SupportEmailScope, tx?: TransactionContext) {
+    if (!this.deps.available) {
+      return false;
+    }
+    if (tx) {
+      await this.deps.store.lock(scope, tx);
+    }
+    const settings = await this.deps.store.get(scope, tx);
+    return Boolean(
+      settings?.enabled &&
+      settings.routeId &&
+      (await this.deps.activeWorkspace(scope, tx)) &&
+      (await this.deps.appEnabled(scope.tenantId, tx))
+    );
   }
 
   /** Reserved setup messages never become customer tickets, even on a replay or expired probe. */
@@ -114,10 +138,10 @@ export class SupportEmailRouting {
       return false;
     }
     await this.deps.unitOfWork.withinTransaction(async (tx) => {
-      const route = await this.resolve(recipients, tx);
+      const route = await this.resolveCurrent(recipients, tx);
       const now = this.deps.clock.now();
       if (
-        !route ||
+        !route?.settings.enabled ||
         route.settings.pendingTest?.subject !== subject ||
         Date.parse(route.settings.pendingTest.expiresAt) <= now.getTime()
       ) {
@@ -135,7 +159,7 @@ export class SupportEmailRouting {
     return true;
   }
 
-  private async resolve(recipients: readonly string[], tx?: TransactionContext) {
+  private async resolveCurrent(recipients: readonly string[], tx?: TransactionContext) {
     const localParts = new Set(
       recipients
         .map((address) => address.trim().toLowerCase())
@@ -159,8 +183,7 @@ export class SupportEmailRouting {
     }
     const settings = await this.deps.store.get(scope, tx);
     if (
-      !settings?.enabled ||
-      settings.routeId !== routeId ||
+      settings?.routeId !== routeId ||
       !(await this.deps.activeWorkspace(scope, tx)) ||
       !(await this.deps.appEnabled(scope.tenantId, tx))
     ) {

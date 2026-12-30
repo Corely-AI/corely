@@ -5,10 +5,13 @@ import {
   CustomerSupportListSchema,
   CustomerSupportSettingsSchema,
   SupportAttachmentDownloadSchema,
+  SupportEmailConversationSchema,
+  SupportEmailReviewListSchema,
   type AddCustomerSupportNote,
   type CustomerSupportSettings,
   type LogCustomerSupportQuestion,
   type SupportTicketCommand,
+  type SupportEmailReviewCommand,
 } from "@corely/contracts";
 
 export const privateCustomerQuery = { meta: { persist: false }, gcTime: 0, retry: false } as const;
@@ -50,6 +53,12 @@ export function createCustomerSupportClient(api: Pick<ApiClient, "request">, wor
       SupportAttachmentDownloadSchema.parse(
         await read(`${ticket(id)}/attachments/${encodeURIComponent(attachmentId)}/download`)
       ).url,
+    emailConversation: async (id: string, signal?: AbortSignal) =>
+      SupportEmailConversationSchema.parse(await read(`${ticket(id)}/email`, signal)),
+    emailIntake: async (page: number, signal?: AbortSignal) =>
+      SupportEmailReviewListSchema.parse(await read(`email-intake?page=${page}`, signal)),
+    reviewEmail: (id: string, body: SupportEmailReviewCommand) =>
+      send("POST", `email-intake/${encodeURIComponent(id)}`, body),
   };
 }
 
@@ -62,4 +71,7 @@ export const customerSupportKeys = {
   detail: (scope: string, id: string) =>
     [...customerSupportKeys.scope(scope), "detail", id] as const,
   settings: (scope: string) => [...customerSupportKeys.scope(scope), "settings"] as const,
+  emailIntake: (scope: string) => [...customerSupportKeys.scope(scope), "email-intake"] as const,
+  emailConversation: (scope: string, id: string) =>
+    [...customerSupportKeys.scope(scope), "email", id] as const,
 };
