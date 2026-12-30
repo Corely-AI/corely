@@ -200,12 +200,25 @@ for (const viewport of [
         const expiresIn = (chatSession?.expires ?? 0) - Date.now() / 1000;
         expect(expiresIn).toBeGreaterThan(7 * 86400 - 60);
         expect(expiresIn).toBeLessThanOrEqual(7 * 86400);
+        const screenshot = {
+          name: "synthetic-booking.png",
+          mimeType: "image/png",
+          buffer: Buffer.from("iVBORw0KGgo=", "base64"),
+        };
+        const chooser = panel.getByLabel("Screenshot (PNG or JPEG, up to 192 KB)");
+        await chooser.setInputFiles(screenshot);
+        await expect(panel.getByRole("button", { name: "Remove screenshot" })).toBeVisible();
+        await panel.getByRole("button", { name: "Close", exact: true }).click();
+        await launcher.click();
+        await expect(panel.getByLabel("Your message")).toHaveValue(question);
+        await expect(panel.getByRole("button", { name: "Remove screenshot" })).toBeHidden();
         const sending = page.waitForRequest(
           (call) =>
             call.url().endsWith("/api/support-chat") && call.postDataJSON()?.action === "start"
         );
         await panel.getByRole("button", { name: "Send message" }).click();
         const submitted = (await sending).postDataJSON();
+        expect(submitted.message.screenshot).toBeUndefined();
         await expect(panel.getByText(question, { exact: true })).toBeVisible();
         const replay = await page.evaluate(async (input) => {
           const response = await fetch("/api/support-chat", {
@@ -303,6 +316,35 @@ for (const viewport of [
         await panel.getByRole("button", { name: "Retry message" }).click();
         expect((await retried).postDataJSON()).toEqual(held);
         await expect(panel.getByText(draft, { exact: true })).toHaveCount(1);
+
+        // The PostgreSQL channel suite exercises the capacity error and transaction.
+        // Inject its response here to test recovery without writing screenshot blobs.
+        const recoverable = "Synthetic follow-up at the screenshot limit";
+        await page.route("**/api/support-chat", async (route) => {
+          const input = route.request().postDataJSON();
+          if (input?.action === "follow-up" && input.message.screenshot) {
+            await route.fulfill({ status: 422, body: "" });
+          } else {
+            await route.continue();
+          }
+        });
+        await panel.getByLabel("Your message").fill(recoverable);
+        await chooser.setInputFiles(screenshot);
+        await panel.getByRole("button", { name: "Send message" }).click();
+        await expect(panel.getByRole("alert")).toContainText(
+          "send your message without a screenshot"
+        );
+        await expect(panel.getByLabel("Your message")).toBeEditable();
+        await expect(panel.getByLabel("Your message")).toHaveValue(recoverable);
+        await expect(panel.getByRole("button", { name: "Remove screenshot" })).toBeHidden();
+        await expect(panel.getByRole("button", { name: "Conversations" })).toBeEnabled();
+        await panel.screenshot({
+          path: testInfo.outputPath("chat-screenshot-limit-" + viewport.width + ".jpg"),
+          type: "jpeg",
+          quality: 85,
+        });
+        await panel.getByRole("button", { name: "Send message" }).click();
+        await expect(panel.getByText(recoverable, { exact: true })).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(page.getByRole("button", { name: "Contact support" })).toBeFocused();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

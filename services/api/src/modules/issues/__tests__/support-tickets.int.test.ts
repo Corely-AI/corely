@@ -368,7 +368,14 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     await expect(channels.operatorReply(id, answer, reviewer)).rejects.toMatchObject({
       status: 409,
     });
-    const updated = await channels.read(visitor, id, {});
+    const delayedBody = "https://a.invalid https://b.invalid https://c.invalid https://d.invalid";
+    const updated = await channels.followUp(visitor, id, {
+      idempotencyKey: randomUUID(),
+      body: delayedBody,
+      screenshot: first.screenshot,
+    });
+    const delayed = updated.messages.at(-1)!;
+    expect(delayed.state).toBe("PENDING_REVIEW");
     const approved = { ...answer, version: updated.thread.version };
     const [sent, sentReplay] = await Promise.all([
       channels.operatorReply(id, approved, reviewer),
@@ -384,10 +391,31 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         where: { tenantId: h.tenantId, eventType: SUPPORT_EMAIL_REPLY_REQUESTED },
       })
     ).toBe(0);
-    const newMessage = await channels.followUp(visitor, id, {
-      idempotencyKey: randomUUID(),
-      body: "A new question after the manual reply",
-    });
+    const investigate = () =>
+      h.uow.withinTransaction((tx) => channels.investigationMessages(visitor, id, 1, tx));
+    expect(await investigate()).toEqual([]);
+    const current = await channels.read(visitor, id, {});
+    await channels.moderate(id, delayed.id, "release", current.thread.version, reviewer);
+    expect(await investigate()).toMatchObject([{ direction: "INBOUND", body: delayedBody }]);
+    const released = await channels.read(visitor, id, {});
+    expect(released.messages.at(-2)?.id).toBe(delayed.id);
+    expect(released.messages.at(-1)?.direction).toBe("OUTBOUND");
+
+    for (let count = 0; count < 2; count++) {
+      await channels.followUp(visitor, id, {
+        idempotencyKey: randomUUID(),
+        body: delayedBody,
+        screenshot: first.screenshot,
+      });
+    }
+    const beforeLimit = await channels.read(visitor, id, {});
+    const capacity = { idempotencyKey: randomUUID(), body: "Follow-up without room for an image" };
+    await expect(
+      channels.followUp(visitor, id, { ...capacity, screenshot: first.screenshot })
+    ).rejects.toMatchObject({ status: 422 });
+    expect(await channels.read(visitor, id, {})).toEqual(beforeLimit);
+    const newMessage = await channels.followUp(visitor, id, capacity);
+    expect(await investigate()).toMatchObject([{ direction: "INBOUND", body: capacity.body }]);
     const reviews = new CustomerSupportReviews(
       h.customers,
       {} as SupportEmailReplies,

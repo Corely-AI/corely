@@ -23,6 +23,21 @@ const ui = {
 };
 let active: ReturnType<typeof support> | null = null;
 let threadId: string | null = null;
+let loadSequence = 0;
+
+async function allPages<T>(
+  fetchPage: (after?: number) => Promise<{ items: T[]; nextAfter: number | null }>
+) {
+  const items: T[] = [];
+  let after: number | undefined;
+  for (;;) {
+    const page = await fetchPage(after);
+    items.push(...page.items);
+    if (page.nextAfter === null) return items;
+    if (page.nextAfter <= (after ?? 0)) throw new Error("Invalid support page cursor");
+    after = page.nextAfter;
+  }
+}
 
 function support(session: DemoSession) {
   let credential = session;
@@ -80,21 +95,30 @@ function signedOut() {
 async function load(id: string | null = threadId) {
   const current = active;
   if (!current) return;
-  const [status, list, page, pending] = await Promise.all([
+  const sequence = ++loadSequence;
+  const [status, conversations, messages, pending] = await Promise.all([
     current.client.status(),
-    current.client.list(),
-    id ? current.client.read(id) : null,
+    allPages(async (after) => {
+      const { threads, nextAfter } = await current.client.list({ after });
+      return { items: threads, nextAfter };
+    }),
+    id
+      ? allPages(async (after) => {
+          const { messages, nextAfter } = await current.client.read(id, { after });
+          return { items: messages, nextAfter };
+        })
+      : [],
     current.outbox.list(),
   ]);
-  if (active !== current) return;
+  if (active !== current || sequence !== loadSequence) return;
   threadId = id;
   ui.new.disabled = !status.accepting;
   ui.retry.hidden = pending.length === 0;
   ui.message.disabled = !status.accepting;
   ui.composer.querySelector<HTMLButtonElement>("button[type=submit]")!.disabled = !status.accepting;
-  ui.emptyHistory.hidden = list.threads.length > 0;
+  ui.emptyHistory.hidden = conversations.length > 0;
   ui.history.replaceChildren(
-    ...list.threads.map((thread, index) => {
+    ...conversations.map((thread, index) => {
       const button = document.createElement("button");
       button.className = "secondary";
       button.type = "button";
@@ -106,7 +130,7 @@ async function load(id: string | null = threadId) {
     })
   );
   ui.messages.replaceChildren(
-    ...(page?.messages ?? []).map((message) => {
+    ...messages.map((message) => {
       const item = document.createElement("li");
       item.dataset.direction = message.direction;
       const author = document.createElement("strong");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CustomerThreadListSchema,
   CustomerThreadPageSchema,
@@ -9,7 +9,7 @@ import {
   type CustomerChannelMessageInput,
 } from "@corely/contracts";
 import { Button } from "@/components/ui/button";
-import { z } from "zod";
+import { type z } from "zod";
 
 type Threads = z.infer<typeof CustomerThreadListSchema>;
 type Page = z.infer<typeof CustomerThreadPageSchema>;
@@ -22,7 +22,9 @@ async function post(siteId: string, locale: string, command: object) {
     body: JSON.stringify({ siteId, locale, path: window.location.pathname, ...command }),
     signal: AbortSignal.timeout(20_000),
   });
-  if (!response.ok) throw new Error(String(response.status));
+  if (!response.ok) {
+    throw new Error(String(response.status));
+  }
   return response.json();
 }
 
@@ -39,6 +41,7 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
   const [pending, setPending] = useState<{
     message: CustomerChannelMessageInput;
     threadId?: string;
+    screenshotName?: string;
   }>();
   const launcher = useRef<HTMLButtonElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -60,19 +63,32 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
     };
   }, [siteId, locale]);
 
+  const clearAttachment = useCallback(() => {
+    setAttachment(undefined);
+    if (file.current) {
+      file.current.value = "";
+    }
+  }, []);
+  const close = useCallback(() => {
+    clearAttachment();
+    setOpen(false);
+    launcher.current?.focus();
+  }, [clearAttachment]);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      return;
+    }
     title.current?.focus();
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
-        setOpen(false);
-        launcher.current?.focus();
+        close();
       }
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [open]);
+  }, [open, close]);
 
   const act = async (operation: () => Promise<void>) => {
     setLoading(true);
@@ -92,6 +108,12 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
             ? "Support intake is paused. Your draft is still here."
             : "The conversation could not accept this message. Refresh and retry."
         );
+      } else if (caught instanceof Error && caught.message === "422") {
+        setPending(undefined);
+        clearAttachment();
+        setError(
+          "This conversation has reached its screenshot limit. You can send your message without a screenshot."
+        );
       } else if (caught instanceof Error && caught.message === "403") {
         setError(
           "Your support session has expired. Open support again to start a new conversation."
@@ -100,6 +122,7 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
         setConversation(undefined);
         setThreads(undefined);
         setPending(undefined);
+        clearAttachment();
       } else if (caught instanceof Error && caught.message === "429") {
         setError("Too many messages. Wait a minute before retrying.");
       } else if (caught instanceof Error && ["400", "413", "415"].includes(caught.message)) {
@@ -149,6 +172,9 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
     );
   };
   const begin = () => {
+    if (loading) {
+      return;
+    }
     setOpen(true);
     void act(async () => {
       const status = WebsiteSupportChatStatusSchema.parse(
@@ -159,10 +185,7 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
       await loadList();
     });
   };
-  const close = () => {
-    setOpen(false);
-    launcher.current?.focus();
-  };
+
   const send = () =>
     void act(async () => {
       let queued = pending;
@@ -171,11 +194,14 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
         if (attachment && (attachment.type === "image/png" || attachment.type === "image/jpeg")) {
           const content = new Uint8Array(await attachment.arrayBuffer());
           let binary = "";
-          for (const byte of content) binary += String.fromCharCode(byte);
+          for (const byte of content) {
+            binary += String.fromCharCode(byte);
+          }
           screenshot = { contentType: attachment.type, base64: btoa(binary) };
         }
         queued = {
           threadId: conversation?.thread.id,
+          screenshotName: screenshot ? attachment?.name : undefined,
           message: {
             idempotencyKey: crypto.randomUUID(),
             body: text,
@@ -194,12 +220,15 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
       setConversation(CustomerThreadPageSchema.parse(result));
       setPending(undefined);
       setText("");
-      setAttachment(undefined);
-      if (file.current) file.current.value = "";
-      if (!available) await refreshStatus();
+      clearAttachment();
+      if (!available) {
+        await refreshStatus();
+      }
     });
 
-  if (!available && !returning && !open) return null;
+  if (!available && !returning && !open) {
+    return null;
+  }
   return (
     <aside className="fixed bottom-4 right-4 z-40 flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2">
       {open && (
@@ -236,6 +265,7 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
                   disabled={loading || Boolean(pending)}
                   onClick={() =>
                     void act(async () => {
+                      clearAttachment();
                       setConversation(undefined);
                       await loadList();
                     })
@@ -326,7 +356,12 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
                     variant="outline"
                     key={thread.id}
                     disabled={loading || Boolean(pending)}
-                    onClick={() => void act(() => loadThread(thread.id))}
+                    onClick={() =>
+                      void act(async () => {
+                        await loadThread(thread.id);
+                        clearAttachment();
+                      })
+                    }
                   >
                     Conversation {index + 1} · {thread.status === "OPEN" ? "Open" : "Resolved"}
                   </Button>
@@ -373,7 +408,7 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
                 id="website-support-screenshot"
                 type="file"
                 accept="image/png,image/jpeg"
-                disabled={Boolean(pending)}
+                disabled={loading || Boolean(pending)}
                 onChange={(event) => {
                   const chosen = event.currentTarget.files?.[0];
                   if (
@@ -389,6 +424,21 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
                   }
                 }}
               />
+              {pending?.screenshotName && (
+                <p className="text-sm break-all">
+                  Screenshot queued for retry: {pending.screenshotName}
+                </p>
+              )}
+              {attachment && !pending && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={clearAttachment}
+                  disabled={loading}
+                >
+                  Remove screenshot
+                </Button>
+              )}
               <Button type="submit" disabled={loading || !text.trim()}>
                 {pending ? "Retry message" : "Send message"}
               </Button>
@@ -396,7 +446,13 @@ export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale:
           )}
         </section>
       )}
-      <Button ref={launcher} type="button" onClick={open ? close : begin} aria-expanded={open}>
+      <Button
+        ref={launcher}
+        type="button"
+        onClick={open ? close : begin}
+        aria-expanded={open}
+        aria-disabled={!open && loading}
+      >
         {open ? "Hide support" : "Contact support"}
       </Button>
     </aside>
