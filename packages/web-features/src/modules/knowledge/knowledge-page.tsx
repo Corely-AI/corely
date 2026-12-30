@@ -31,7 +31,9 @@ type Mode = "list" | "search" | "published" | "new" | "detail" | "edit" | "ask";
 type ScopeKey = readonly unknown[];
 type Action = "publish" | "archive";
 type FormValues = Pick<UpdateProcedure, "title" | "reviewDate" | "content">;
-type Request = { path: string; method: "POST" | "PATCH"; body: unknown };
+type Request =
+  | { path: string; method: "POST" | "PATCH"; body: unknown }
+  | { support: { id: string; revision: number } };
 
 function statusCode(error: unknown) {
   return error && typeof error === "object" && "status" in error ? Number(error.status) : undefined;
@@ -449,6 +451,13 @@ function ProcedureDetailView({
       if (lastRequest.current?.signature !== signature) {
         lastRequest.current = { signature, key: crypto.randomUUID() };
       }
+      if ("support" in request) {
+        return client.publishSupport(
+          request.support.id,
+          request.support.revision,
+          lastRequest.current.key
+        );
+      }
       return client.command(request.path, request.method, request.body, lastRequest.current.key);
     },
     onSuccess: (record) => {
@@ -473,7 +482,13 @@ function ProcedureDetailView({
   const hasConflict = statusCode(mutation.error) === 409;
   const actionError = mutation.isError && (
     <p role="alert" className="text-sm text-destructive">
-      {hasConflict ? copy.conflict : copy.changeFailed}
+      {record?.requiresSupportApproval && statusCode(mutation.error) === 400
+        ? copy.supportPrivate
+        : action === "publish" && record?.requiresSupportApproval
+          ? copy.supportUnavailable
+          : hasConflict
+            ? copy.conflict
+            : copy.changeFailed}
       {hasConflict && (
         <Button
           variant="link"
@@ -518,6 +533,7 @@ function ProcedureDetailView({
               initial={displayed ?? undefined}
               cancelPath={record ? `${basePath}/${record.id}` : basePath}
               pending={mutation.isPending}
+              pageOnly={record?.requiresSupportApproval}
               onSave={save}
             />
           </>
@@ -564,6 +580,9 @@ function ProcedureDetailView({
             </div>
           )}
           {!action && actionError}
+          {record.draft && record.requiresSupportApproval && (
+            <p className="text-sm text-muted-foreground">{copy.supportDraft}</p>
+          )}
           {record.draft && (
             <ContentView
               fields={record.draft}
@@ -600,7 +619,11 @@ function ProcedureDetailView({
                   {action === "archive" ? copy.archiveTitle : copy.publishTitle}
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  {action === "archive" ? copy.archiveDescription : copy.publishDescription}
+                  {action === "archive"
+                    ? copy.archiveDescription
+                    : record.requiresSupportApproval
+                      ? copy.supportPublish
+                      : copy.publishDescription}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               {actionError}
@@ -610,7 +633,9 @@ function ProcedureDetailView({
                   disabled={mutation.isPending || hasConflict}
                   onClick={(event) => {
                     event.preventDefault();
-                    if (action) {
+                    if (action === "publish" && record.requiresSupportApproval) {
+                      mutation.mutate({ support: { id: record.id, revision: record.revision } });
+                    } else if (action) {
                       mutation.mutate({
                         method: "POST",
                         path: `/${record.id}/${action}`,

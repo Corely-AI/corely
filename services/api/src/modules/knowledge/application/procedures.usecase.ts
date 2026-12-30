@@ -36,6 +36,7 @@ import {
 } from "../../identity/public";
 import { TenantEntitlementService } from "../../platform/public";
 import { publishProcedure, type ProcedureRecord } from "../domain/procedure";
+import { containsRestrictedSupportArticleText } from "../domain/support-article-privacy";
 import { findProcedurePassages } from "../domain/procedure-passages";
 import {
   PROCEDURE_REPOSITORY,
@@ -43,6 +44,10 @@ import {
   type ProcedureScope,
 } from "./ports/procedure-repository.port";
 import type { PublishedProcedureReader } from "./ports/published-procedure-reader.port";
+import type {
+  SupportPublicationPolicy,
+  SupportKnowledgeWorkflow,
+} from "./ports/support-knowledge-workflow.port";
 
 type Command = "create" | "edit" | "publish" | "archive";
 type Input = ReturnType<typeof UpdateProcedureSchema.parse>;
@@ -82,7 +87,7 @@ function commandId(values: unknown) {
 }
 
 @Injectable()
-export class ProceduresUseCase implements PublishedProcedureReader {
+export class ProceduresUseCase implements PublishedProcedureReader, SupportKnowledgeWorkflow {
   constructor(
     @Inject(PROCEDURE_REPOSITORY) private readonly repo: ProcedureRepository,
     @Inject(PROCEDURE_DOCUMENTS) private readonly files: ProcedureDocuments,
@@ -121,9 +126,17 @@ export class ProceduresUseCase implements PublishedProcedureReader {
     return record;
   }
 
-  private view(record: ProcedureRecord, canManage: boolean): ProcedureDetail {
+  private view(
+    record: ProcedureRecord,
+    canManage: boolean,
+    supportLinked = false
+  ): ProcedureDetail {
     if (canManage) {
-      return { ...record, canManage };
+      return {
+        ...record,
+        canManage,
+        ...(supportLinked ? { requiresSupportApproval: true as const } : {}),
+      };
     }
     if (record.archivedAt || !record.published) {
       throw new NotFoundException("Procedure not found");
@@ -158,7 +171,12 @@ export class ProceduresUseCase implements PublishedProcedureReader {
 
   async detail(id: string, ctx: UseCaseContext) {
     const { scope, canManage } = await this.authorize(ctx);
-    return this.view(await this.record(scope, id), canManage);
+    const record = await this.record(scope, id);
+    return this.view(
+      record,
+      canManage,
+      canManage && Boolean(await this.repo.supportSource(scope, id))
+    );
   }
 
   async searchPublished(
@@ -288,7 +306,8 @@ export class ProceduresUseCase implements PublishedProcedureReader {
     id: string | undefined,
     body: unknown,
     key: string | undefined,
-    ctx: UseCaseContext
+    ctx: UseCaseContext,
+    supportPolicy?: SupportPublicationPolicy
   ) {
     const initial = await this.authorize(ctx);
     if (!initial.canManage) {
@@ -311,15 +330,32 @@ export class ProceduresUseCase implements PublishedProcedureReader {
       if (!canManage) {
         throw new ForbiddenException("Knowledge management required");
       }
+      const previous = id ? await this.record(scope, id, tx) : null;
+      const supportSource = id ? await this.repo.supportSource(scope, id, tx) : null;
+      if (kind === "publish" && supportSource) {
+        if (!supportPolicy) {
+          throw new ConflictException("Review the current support source before publishing");
+        }
+      } else if (supportPolicy) {
+        throw new NotFoundException("Support article not found");
+      }
       const replay = await this.repo.getReplay(scope, commandKey, tx);
       if (replay) {
         if (replay.fingerprint !== fingerprint) {
           throw new ConflictException("Idempotency key already used");
         }
-        return this.view(await this.record(scope, replay.procedureId, tx), true);
+        await supportPolicy?.authorizeReplay(tx);
+        return this.view(
+          await this.record(scope, replay.procedureId, tx),
+          true,
+          Boolean(supportSource)
+        );
       }
 
-      const previous = id ? await this.record(scope, id, tx) : null;
+      if (supportSource && supportPolicy) {
+        await supportPolicy.validate(supportSource, previous?.draft ?? null, tx);
+      }
+
       if (
         previous &&
         (previous.archivedAt || !("revision" in input) || previous.revision !== input.revision)
@@ -330,17 +366,18 @@ export class ProceduresUseCase implements PublishedProcedureReader {
       const now = new Date();
       const record: ProcedureRecord = previous
         ? { ...previous, revision: previous.revision + 1 }
-        : {
-            id: procedureId,
-            ownerUserId: userId,
-            ownerName: (await this.users.findById(userId, tx))?.getName() ?? null,
-            revision: 1,
-            draft: null,
-            published: null,
-            archivedAt: null,
-          };
+        : await this.newRecord(procedureId, userId, tx);
 
       if ("content" in input) {
+        if (
+          supportSource &&
+          (input.content.kind !== "page" ||
+            containsRestrictedSupportArticleText(`${input.title}\n${input.content.text}`))
+        ) {
+          throw new BadRequestException(
+            "Use a plain-text article without private details or links"
+          );
+        }
         const fileId = commandId([procedureId, commandKey, fingerprint]);
         record.draft = {
           title: input.title,
@@ -351,6 +388,17 @@ export class ProceduresUseCase implements PublishedProcedureReader {
         if (!record.draft) {
           throw new ConflictException("Save a draft before publishing");
         }
+        if (
+          supportSource &&
+          (record.draft.content.kind !== "page" ||
+            containsRestrictedSupportArticleText(
+              `${record.draft.title}\n${record.draft.content.text}`
+            ))
+        ) {
+          throw new BadRequestException(
+            "Remove private details and links before sharing this article"
+          );
+        }
         record.published = publishProcedure(record.draft, record.published, now);
         record.draft = null;
         await this.repo.saveVersion(scope, procedureId, record.published, tx);
@@ -358,39 +406,112 @@ export class ProceduresUseCase implements PublishedProcedureReader {
         record.archivedAt = now.toISOString();
       }
 
-      await this.repo.save(scope, record, tx);
       await this.repo.saveReplay(scope, commandKey, { fingerprint, procedureId }, tx);
-      await this.audit.log(
+      await this.saveCommand(kind, scope, userId, record, ctx.correlationId, tx);
+      return this.view(record, true, Boolean(supportSource));
+    });
+  }
+
+  async createSupportDraft(
+    ctx: UseCaseContext,
+    prepare: Parameters<SupportKnowledgeWorkflow["createSupportDraft"]>[1]
+  ) {
+    const initial = await this.authorize(ctx);
+    if (!initial.canManage) {
+      throw new ForbiddenException("Knowledge management required");
+    }
+    return this.repo.transaction(initial.scope, async (tx) => {
+      const { scope, userId, canManage } = await this.authorize(ctx, tx);
+      if (!canManage) {
+        throw new ForbiddenException("Knowledge management required");
+      }
+      const { source, draft } = await prepare(tx);
+      const id = commandId([
+        scope,
+        "approved-support-reply",
+        source.ticketId,
+        source.reviewRevision,
+        source.replyId,
+      ]);
+      const existing = await this.repo.get(scope, id, tx);
+      if (existing?.archivedAt) {
+        throw new ConflictException("This support article has been archived");
+      }
+      if (existing) {
+        return this.view(existing, true, true);
+      }
+      const record = await this.newRecord(id, userId, tx);
+      record.draft = draft;
+      await this.repo.saveSupportSource(scope, id, source, tx);
+      await this.saveCommand("create", scope, userId, record, ctx.correlationId, tx);
+      return this.view(record, true, true);
+    });
+  }
+
+  publishSupportDraft(
+    id: string,
+    revision: number,
+    key: string | undefined,
+    ctx: UseCaseContext,
+    policy: SupportPublicationPolicy
+  ) {
+    return this.command("publish", id, { revision }, key, ctx, policy);
+  }
+
+  private async newRecord(
+    id: string,
+    userId: string,
+    tx: TransactionContext
+  ): Promise<ProcedureRecord> {
+    return {
+      id,
+      ownerUserId: userId,
+      ownerName: (await this.users.findById(userId, tx))?.getName() ?? null,
+      revision: 1,
+      draft: null,
+      published: null,
+      archivedAt: null,
+    };
+  }
+
+  private async saveCommand(
+    kind: Command,
+    scope: ProcedureScope,
+    userId: string,
+    record: ProcedureRecord,
+    correlationId: string | undefined,
+    tx: TransactionContext
+  ) {
+    await this.repo.save(scope, record, tx);
+    await this.audit.log(
+      {
+        tenantId: scope.tenantId,
+        userId,
+        action: `knowledge.procedure.${kind}`,
+        entityType: "Procedure",
+        entityId: record.id,
+        metadata: {
+          workspaceId: scope.workspaceId,
+          revision: record.revision,
+          version: record.published?.version ?? null,
+        },
+      },
+      tx
+    );
+    if (kind === "publish" || kind === "archive") {
+      await this.outbox.enqueue(
         {
           tenantId: scope.tenantId,
-          userId,
-          action: `knowledge.procedure.${kind}`,
-          entityType: "Procedure",
-          entityId: procedureId,
-          metadata: {
+          eventType: `knowledge.procedure.${kind}`,
+          correlationId,
+          payload: {
             workspaceId: scope.workspaceId,
-            revision: record.revision,
+            procedureId: record.id,
             version: record.published?.version ?? null,
           },
         },
         tx
       );
-      if (kind === "publish" || kind === "archive") {
-        await this.outbox.enqueue(
-          {
-            tenantId: scope.tenantId,
-            eventType: `knowledge.procedure.${kind}`,
-            correlationId: ctx.correlationId,
-            payload: {
-              workspaceId: scope.workspaceId,
-              procedureId,
-              version: record.published?.version ?? null,
-            },
-          },
-          tx
-        );
-      }
-      return this.view(record, true);
-    });
+    }
   }
 }

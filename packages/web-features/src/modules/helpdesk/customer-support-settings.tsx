@@ -11,6 +11,7 @@ import {
 } from "./customer-support-client";
 import { customerProposalCopy } from "./customer-support-proposal";
 import { supportNoticeCopy } from "./customer-support-notice-copy";
+import { CustomerSupportInsightSettingsPanel } from "./customer-support-insight-settings-panel";
 import { customerSupportCopy, customerSupportStatusCopy } from "./customer-support-copy";
 import type { CustomerSupportViewProps } from "./customer-support-page";
 import { fill } from "./helpdesk-copy";
@@ -308,6 +309,9 @@ export function CustomerSupportSettingsView({
             </div>
           </fieldset>
         </form>
+      )}
+      {settings.isSuccess && (
+        <CustomerSupportInsightSettingsPanel client={client} scope={scope} locale={locale} />
       )}
     </PageLayout>
   );

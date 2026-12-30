@@ -82,6 +82,7 @@ export const ProcedureDetailSchema = identity
     published: PublishedProcedureSchema.nullable(),
     archivedAt: z.string().datetime().nullable(),
     canManage: z.boolean(),
+    requiresSupportApproval: z.literal(true).optional(),
   })
   .strict();
 export const ProcedureListSchema = z

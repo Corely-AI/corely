@@ -20,6 +20,8 @@ import { customerEmailCopy } from "./customer-support-email-copy";
 import { LogCustomerSupportQuestion } from "./customer-support-log";
 import { CustomerSupportQueue } from "./customer-support-queue";
 import { CustomerSupportSettingsView } from "./customer-support-settings";
+import { CustomerSupportInsightsView } from "./customer-support-insights-view";
+import { supportInsightCopy } from "./support-insight-copy";
 import { type SupportMember } from "./helpdesk-copy";
 import { isDenied } from "./ticket-list-shared";
 
@@ -36,7 +38,8 @@ export type CustomerSupportView =
   | "new"
   | "settings"
   | "email-intake"
-  | "notice";
+  | "notice"
+  | "reports";
 
 function useCustomerSupport() {
   const { activeWorkspaceId } = useWorkspace();
@@ -89,7 +92,9 @@ export function CustomerSupportPage({ view }: { view: CustomerSupportView }) {
       ? c.settings
       : view === "email-intake"
         ? customerEmailCopy(locale).title
-        : c.title;
+        : view === "reports"
+          ? supportInsightCopy(locale).title
+          : c.title;
 
   if (access.isPending || access.isError) {
     return (
@@ -137,6 +142,8 @@ export function CustomerSupportPage({ view }: { view: CustomerSupportView }) {
       return <LogCustomerSupportQuestion key={scope} {...shared} />;
     case "email-intake":
       return <CustomerSupportEmailIntake key={scope} {...shared} />;
+    case "reports":
+      return <CustomerSupportInsightsView key={scope} {...shared} />;
   }
 }
 

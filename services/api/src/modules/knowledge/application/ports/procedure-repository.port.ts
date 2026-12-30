@@ -1,6 +1,7 @@
 import type { PublishedProcedure } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import type { ProcedureRecord } from "../../domain/procedure";
+import type { SupportKnowledgeSource } from "./support-knowledge-workflow.port";
 
 export type ProcedureScope = { tenantId: string; workspaceId: string };
 export type ProcedureReplay = { fingerprint: string; procedureId: string };
@@ -11,6 +12,17 @@ export interface ProcedureRepository {
   list(scope: ProcedureScope): Promise<ProcedureRecord[]>;
   get(scope: ProcedureScope, id: string, tx?: TransactionContext): Promise<ProcedureRecord | null>;
   save(scope: ProcedureScope, record: ProcedureRecord, tx: TransactionContext): Promise<void>;
+  supportSource(
+    scope: ProcedureScope,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<SupportKnowledgeSource | null>;
+  saveSupportSource(
+    scope: ProcedureScope,
+    id: string,
+    source: SupportKnowledgeSource,
+    tx: TransactionContext
+  ): Promise<void>;
   saveVersion(
     scope: ProcedureScope,
     id: string,

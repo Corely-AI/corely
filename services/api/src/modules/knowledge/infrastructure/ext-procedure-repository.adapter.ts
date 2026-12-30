@@ -4,13 +4,21 @@ import { ProcedureDetailSchema, type PublishedProcedure } from "@corely/contract
 import type { TransactionContext } from "@corely/kernel";
 import { z } from "zod";
 import type { ProcedureRecord } from "../domain/procedure";
+import type { SupportKnowledgeSource } from "../application/ports/support-knowledge-workflow.port";
 import type {
   ProcedureReplay,
   ProcedureRepository,
   ProcedureScope,
 } from "../application/ports/procedure-repository.port";
 
-const recordSchema = ProcedureDetailSchema.omit({ canManage: true });
+const recordSchema = ProcedureDetailSchema.omit({ canManage: true, requiresSupportApproval: true });
+const supportSourceSchema = z
+  .object({
+    ticketId: z.string().min(1),
+    reviewRevision: z.number().int().positive(),
+    replyId: z.string().min(1),
+  })
+  .strict();
 const replaySchema = z.object({ fingerprint: z.string(), procedureId: z.string().uuid() }).strict();
 const keyFor = (scope: ProcedureScope, kind: string, key: string) => ({
   tenantId: scope.tenantId,
@@ -52,6 +60,24 @@ export class ExtProcedureRepository implements ProcedureRepository {
 
   async save(scope: ProcedureScope, record: ProcedureRecord, tx: TransactionContext) {
     await this.kv.set({ ...keyFor(scope, "procedures", record.id), value: record }, tx);
+  }
+
+  async supportSource(scope: ProcedureScope, id: string, tx?: TransactionContext) {
+    const row = await this.kv.get(keyFor(scope, "support-sources", id), tx);
+    if (!row) {
+      return null;
+    }
+    const { ticketId, reviewRevision, replyId } = supportSourceSchema.parse(row.value);
+    return { ticketId, reviewRevision, replyId };
+  }
+
+  async saveSupportSource(
+    scope: ProcedureScope,
+    id: string,
+    source: SupportKnowledgeSource,
+    tx: TransactionContext
+  ) {
+    await this.kv.set({ ...keyFor(scope, "support-sources", id), value: source }, tx);
   }
 
   async saveVersion(
