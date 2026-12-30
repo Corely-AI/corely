@@ -3,6 +3,7 @@ import { ExpenseMealDetailsSchema, isExpenseMealCategory } from "./deductibility
 import { EntityDimensionAssignmentSchema } from "../common/customization/custom-attributes";
 import { CurrencyCodeSchema } from "../money/currency.schema";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
+import { PaymentEvidenceMethodSchema } from "../shared/payment-evidence-method.schema";
 
 /**
  * Employee expense claims (#342). A claim asks the company to pay back money an employee spent.
@@ -174,9 +175,11 @@ export const ExpenseClaimReimbursementSchema = z.object({
   currency: z.string(),
   paidOn: localDateSchema,
   reference: z.string(),
+  method: PaymentEvidenceMethodSchema.optional(),
   note: z.string().nullable(),
   recordedAt: utcInstantSchema,
   recordedByName: z.string().nullable(),
+  recordedByUserId: z.string().optional(),
   voided: z
     .object({ at: utcInstantSchema, reason: z.string(), byName: z.string().nullable() })
     .nullable(),
@@ -304,6 +307,7 @@ export const RecordExpenseClaimReimbursementSchema = ExpenseClaimVersionSchema.e
   paidOn: localDateSchema,
   /** For example the bank transfer or payroll run. */
   reference: z.string().trim().min(1).max(160),
+  method: PaymentEvidenceMethodSchema.optional(),
   note: z.string().trim().max(500).nullable().default(null),
 });
 export const ExpenseClaimReasonSchema = ExpenseClaimVersionSchema.extend({

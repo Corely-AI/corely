@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaExtKvAdapter, PrismaService } from "@corely/data";
 import { describe, expect, it } from "vitest";
 import { mock } from "vitest-mock-extended";
+import type { ExpenseReceiptDocumentsPort } from "../../../documents/public";
 import type { ClaimAccessService } from "../../application/claims/claim-access.service";
 import { ClaimPaymentSource } from "../../application/claims/claim-payment-source";
 import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
@@ -22,7 +23,11 @@ describe.skipIf(!database)("payment batch claim candidates", () => {
     const prisma = new PrismaService();
     const repo = new ExtExpenseClaimRepository(prisma, new PrismaExtKvAdapter(prisma));
     const actor = { tenantId: randomUUID(), workspaceId: randomUUID(), userId: "bookkeeper" };
-    const reader = new ClaimPaymentSource(repo, mock<ClaimAccessService>());
+    const reader = new ClaimPaymentSource(
+      repo,
+      mock<ClaimAccessService>(),
+      mock<ExpenseReceiptDocumentsPort>()
+    );
     const now = new Date().toISOString();
     const facts = {
       merchant: "Synthetic merchant",

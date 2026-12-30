@@ -22,6 +22,8 @@ import {
 } from "../crm/crm-mail-batch.handlers";
 import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-import.handlers";
 import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
+import { PaymentBatchModule } from "../../../../payment-batches/public";
+import { PaymentBatchHandoffHandler } from "./payment-batch-handoff.handler";
 import { RecurringPurchaseOrderHandler } from "./recurring-purchase-order.handler";
 import {
   RecurringPurchaseOrdersModule,
@@ -172,6 +174,7 @@ import { FinanceWorkspaceRuleHandler } from "./finance-workspace-rule.handler";
     WorkspacesModule,
     SignModule,
     SupplierInvoiceRequestModule,
+    PaymentBatchModule,
     RecurringPurchaseOrdersModule,
     ShiftsModule,
     AssetsFollowUpModule,
@@ -197,6 +200,7 @@ import { FinanceWorkspaceRuleHandler } from "./finance-workspace-rule.handler";
     SignCollectedHandler,
     SignInvitationHandler,
     SupplierInvoiceRequestedHandler,
+    PaymentBatchHandoffHandler,
     RecurringPurchaseOrderHandler,
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
@@ -297,6 +301,7 @@ import { FinanceWorkspaceRuleHandler } from "./finance-workspace-rule.handler";
         appointmentDeliveryHandler: AppointmentDeliveryHandler,
         openBukBookingCreatedHandler: OpenBukBookingCreatedHandler,
         supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler,
+        paymentBatchHandoffHandler: PaymentBatchHandoffHandler,
         recurringPurchaseOrderHandler: RecurringPurchaseOrderHandler,
         crmImportBatch: CrmImportBatchHandler,
         crmImportExpiration: CrmImportExpirationHandler,
@@ -322,6 +327,7 @@ import { FinanceWorkspaceRuleHandler } from "./finance-workspace-rule.handler";
           appointmentDeliveryHandler,
           openBukBookingCreatedHandler,
           supplierInvoiceRequestedHandler,
+          paymentBatchHandoffHandler,
           recurringPurchaseOrderHandler,
           recurringPurchaseOrderHandler.reminderHandler(),
           recurringPurchaseOrderHandler.invitationHandler(),
@@ -430,6 +436,7 @@ import { FinanceWorkspaceRuleHandler } from "./finance-workspace-rule.handler";
         AppointmentDeliveryHandler,
         OpenBukBookingCreatedHandler,
         SupplierInvoiceRequestedHandler,
+        PaymentBatchHandoffHandler,
         RecurringPurchaseOrderHandler,
         CrmImportBatchHandler,
         CrmImportExpirationHandler,

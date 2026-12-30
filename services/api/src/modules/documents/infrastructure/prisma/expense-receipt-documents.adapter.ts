@@ -81,6 +81,14 @@ export class ExpenseReceiptDocumentsAdapter implements ExpenseReceiptDocumentsPo
     );
   }
 
+  hasRegisteredOriginal(owner: ExpenseReceiptDocumentOwner, tx: TransactionContext) {
+    return this.originals.hasRegisteredOriginal(
+      { ...owner, id: owner.receiptId },
+      `${EXPENSE_RECEIPT_DOCUMENT_PREFIX}${owner.receiptId}`,
+      tx
+    );
+  }
+
   downloadUrl(owner: ExpenseReceiptDocumentOwner) {
     return this.originals.downloadUrl(
       { ...owner, id: owner.receiptId },
