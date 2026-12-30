@@ -124,8 +124,8 @@ export async function mountMobileSupportReference(
       res.sendStatus(403);
       return;
     }
+    res.once("finish", finished);
     res.sendStatus(204);
-    finished();
   });
   app.use("/fixture", router);
   return { done };

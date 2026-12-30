@@ -538,7 +538,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
           { provide: CustomerChannelConversations, useValue: channels },
         ],
       }).compile();
-      const app = module.createNestApplication({ logger: false });
+      const app = module.createNestApplication({ logger: false, forceCloseConnections: true });
       configureMobileSupportTransport(app);
       const referenceBundle = process.env.HELPDESK_MOBILE_REFERENCE_BUNDLE;
       let waitForReference: Promise<void> | undefined;
