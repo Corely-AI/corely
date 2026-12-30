@@ -23,6 +23,8 @@ import {
   type FinanceInboxSourcePage,
 } from "../../../../shared/finance-inbox/finance-inbox-source";
 
+import { FinanceRoutingJournal } from "../../../../shared/finance-inbox/finance-document-owner";
+
 const moduleId = "expenses.receipt-email";
 const settingsKey = (scope: ReceiptWorkspace) => ({
   tenantId: scope.tenantId,
@@ -45,10 +47,14 @@ const tokenKey = (scope: ReceiptWorkspace, key: string) => ({
 
 @Injectable()
 export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore {
+  private readonly routing: FinanceRoutingJournal;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly kv: PrismaExtKvAdapter
-  ) {}
+  ) {
+    this.routing = new FinanceRoutingJournal(kv, "expenses");
+  }
 
   async enabled(scope: ReceiptWorkspace, tx?: TransactionContext) {
     return (await this.kv.get(settingsKey(scope), tx))?.value === true;
@@ -134,9 +140,16 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
         select: { key: true, value: true, createdAt: true, updatedAt: true },
       });
     });
+    const routed = await this.routing.routedIds(
+      actor,
+      rows.map(({ key }) => key)
+    );
     return rows.map(({ key, value, createdAt, updatedAt }) => {
-      const draft = ExpenseReceiptDraftSchema.parse(value);
       const position = inboxPosition(key, createdAt);
+      if (!register && routed.has(key)) {
+        return { position, item: null };
+      }
+      const draft = ExpenseReceiptDraftSchema.parse(value);
       const item: FinanceInboxItem = {
         source: "RECEIPT_DRAFT",
         id: draft.id,
@@ -162,6 +175,7 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
         item: null,
         record: {
           ...item,
+          nextAction: routed.has(key) ? null : item.nextAction,
           register: registerDetails(createdAt, "DRAFT", {
             reference: draft.filename,
             submittedBy: draft.claimantUserId,

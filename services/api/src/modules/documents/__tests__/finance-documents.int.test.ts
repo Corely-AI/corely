@@ -37,6 +37,10 @@ import {
   type FinanceEvidenceDocumentsPort,
 } from "../application/ports/finance-evidence-documents.port";
 import {
+  FINANCE_ORIGINALS,
+  type FinanceOriginalsPort,
+} from "../application/ports/finance-originals.port";
+import {
   INVOICE_PDF_PUBLICATION,
   type InvoicePdfPublicationPort,
 } from "../application/ports/invoice-pdf-publication.port";
@@ -535,9 +539,18 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       await expect(expense.read(legacyReceipt)).resolves.toEqual(bytes);
       await vendor.downloadUrl(legacyVendor);
       await expense.downloadUrl(legacyReceipt);
+      const routingOriginals = module.get<FinanceOriginalsPort>(FINANCE_ORIGINALS);
+      const legacySource = { kind: "VENDOR_BILL", id: legacyBillId } as const;
+      await expect(routingOriginals.downloadSource(scope, legacySource)).resolves.toMatchObject({
+        url: expect.stringContaining(earlierBill),
+      });
+      await expect(
+        routingOriginals.downloadSource({ ...scope, workspaceId: secondary }, legacySource)
+      ).resolves.toBeNull();
       expect(signLegacy.mock.calls.map(([args]) => args.objectKey)).toEqual([
         earlierBill,
         earlierReceipt,
+        earlierBill,
       ]);
       await vendor.downloadUrl({ ...scope, billId: bill.id });
       expect(signActive.mock.calls[0]?.[0].objectKey).toContain(`/bill-originals/${bill.id}/`);

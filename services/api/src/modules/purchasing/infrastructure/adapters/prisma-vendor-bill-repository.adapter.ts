@@ -515,6 +515,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         id: bill.id,
         revision: bill.updatedAt.toISOString(),
         outstandingMinor,
+        canRouteDocument: Boolean(bill.sourceFilename),
         label: bill.billNumber ?? bill.internalBillRef ?? bill.sourceFilename,
         counterparty: null,
         date: fromPrismaDate(bill.billDate) ?? bill.createdAt.toISOString().slice(0, 10),

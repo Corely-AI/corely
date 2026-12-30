@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { FINANCE_ROUTED_EXPENSE_PREFIX } from "../../expenses/domain/finance-routed-expense";
 import { ssoHash, ssoSecret } from "../../identity/infrastructure/security/sso-crypto";
 import {
   ListFinanceInboxOutputSchema,
@@ -530,6 +531,32 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         .expect(200);
       expect(ListFinanceInboxOutputSchema.parse(expenseResponse.body).items).toMatchObject([
         { id: approvedExpense.id, outstandingMinor: 3200, paymentStatus: "OUTSTANDING" },
+      ]);
+      const routedExpense = await prisma.expense.create({
+        data: {
+          id: FINANCE_ROUTED_EXPENSE_PREFIX + randomUUID(),
+          tenantId: receipts.workspaceId,
+          merchantName: "Already paid synthetic expense",
+          currency: "EUR",
+          status: "APPROVED",
+          expenseDate: createdAt,
+          totalAmountCents: 3200,
+          createdAt,
+        },
+      });
+      const routedResponse = await http
+        .get("/finance-inbox")
+        .query({ source: "EXPENSE", recordId: routedExpense.id })
+        .set(cli)
+        .set(scope)
+        .expect(200);
+      expect(ListFinanceInboxOutputSchema.parse(routedResponse.body).items).toMatchObject([
+        {
+          id: routedExpense.id,
+          outstandingMinor: null,
+          paymentStatus: null,
+          nextAction: "RECONCILE",
+        },
       ]);
       await http
         .get("/finance-inbox")

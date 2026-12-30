@@ -1,8 +1,8 @@
 import { ForbiddenException, Module } from "@nestjs/common";
 import { EnvService } from "@corely/config";
+import { DataModule, PrismaExtKvAdapter } from "@corely/data";
 import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
 import { ReceiptSpendSafetyReader } from "./infrastructure/adapters/receipt-spend-safety.reader";
-import { DataModule } from "@corely/data";
 import { AUDIT_PORT, UNIT_OF_WORK, type AuditPort, type UnitOfWorkPort } from "@corely/kernel";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
 import { ResendAttachmentAdapter } from "../../shared/inbound-email/resend-attachment.adapter";
@@ -25,9 +25,14 @@ import { TransitionExpenseUseCase } from "./application/use-cases/transition-exp
 import { ExpenseReceiptCollectionController } from "./http/expense-receipt-collection.controller";
 import { ExpenseReceiptEmailController } from "./http/expense-receipt-email.controller";
 import { ExpenseReceiptAccess } from "./http/expense-receipt-http";
-import { RECEIPT_FINANCE_INBOX_READER } from "./public/finance-inbox-readers";
+import {
+  RECEIPT_DOCUMENT_ROUTING,
+  RECEIPT_FINANCE_INBOX_READER,
+} from "./public/finance-inbox-readers";
 import { ExpenseReceiptWebhookController } from "./http/expense-receipt-webhook.controller";
 import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma-expense-receipt-draft-store";
+
+import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
 
 @Module({
   imports: [
@@ -50,6 +55,12 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
     ExpenseReceiptAccess,
     MealCustomerService,
     PrismaExpenseReceiptDraftStore,
+    {
+      provide: RECEIPT_DOCUMENT_ROUTING,
+      useFactory: (drafts: PrismaExpenseReceiptDraftStore, kv: PrismaExtKvAdapter) =>
+        new ReceiptDocumentRouting(drafts, kv),
+      inject: [PrismaExpenseReceiptDraftStore, PrismaExtKvAdapter],
+    },
     { provide: RECEIPT_FINANCE_INBOX_READER, useExisting: PrismaExpenseReceiptDraftStore },
     ResendAttachmentAdapter,
     {
@@ -64,6 +75,7 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
         provider: ResendAttachmentAdapter,
         create: CreateExpenseUseCase,
         transition: TransitionExpenseUseCase,
+        routing: ReceiptDocumentRouting,
         claimSettings: ExpenseClaimRepository,
         mealCustomers: MealCustomerService,
         env: EnvService,
@@ -102,6 +114,7 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
           validateMealCustomer: (actor, partyId, tx) =>
             mealCustomers.assertReferenceAllowed(partyId, actor, tx),
           download: (emailId, attachmentId) => provider.download(emailId, attachmentId),
+          routingState: (actor, id, tx) => routing.journal.state(actor, id, tx),
           submit: async (actor, input, tx) => {
             const expense = await create.createFromReceipt(input, actor, tx);
             await transition.submitFromReceipt(expense, actor, tx);
@@ -117,6 +130,7 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
         ResendAttachmentAdapter,
         CreateExpenseUseCase,
         TransitionExpenseUseCase,
+        RECEIPT_DOCUMENT_ROUTING,
         ExpenseClaimRepository,
         MealCustomerService,
         EnvService,
@@ -125,6 +139,6 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
       ],
     },
   ],
-  exports: [ExpenseReceiptEmail, RECEIPT_FINANCE_INBOX_READER],
+  exports: [ExpenseReceiptEmail, RECEIPT_FINANCE_INBOX_READER, RECEIPT_DOCUMENT_ROUTING],
 })
 export class ExpenseReceiptEmailModule {}

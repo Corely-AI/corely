@@ -46,6 +46,7 @@ export const FinanceInboxItemSchema = z.object({
   source: FinanceInboxSourceSchema,
   id: z.string(),
   revision: z.string().min(1).optional(),
+  canRouteDocument: z.boolean().optional(),
   label: z.string().nullable(),
   counterparty: z.string().nullable(),
   date: localDateSchema,
