@@ -167,6 +167,9 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
     if (status) {
       conditions.push(field("status", status));
     }
+    if (filter.excludeClaimant) {
+      conditions.push({ NOT: field("claimantUserId", filter.excludeClaimant) });
+    }
     const where: Prisma.ExtKvWhereInput = { tenantId, moduleId, scope: kvScope, AND: conditions };
     const [rows, total] = await Promise.all([
       this.prisma.extKv.findMany({
@@ -182,6 +185,37 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
       items: rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord),
       total,
     };
+  }
+
+  async listPayableClaims(
+    claimScope: ClaimScope,
+    bookkeeperId: string,
+    take: number,
+    afterId?: string
+  ) {
+    const { tenantId, scope } = keyFor(claimScope, "records", "");
+    // Resolve the anchor independently of current eligibility and keep its timestamp in PostgreSQL.
+    const seek = afterId
+      ? Prisma.sql`AND (claim."createdAt", claim.key) < (
+          SELECT anchor."createdAt", anchor.key
+          FROM ext."ExtKv" anchor
+          WHERE anchor."tenantId" = ${tenantId} AND anchor."moduleId" = ${moduleId}
+            AND anchor.scope = ${scope} AND anchor.key = ${afterId}
+        )`
+      : Prisma.empty;
+    const rows = await this.prisma.$queryRaw<Array<{ value: Prisma.JsonValue }>>`
+      SELECT claim.value
+      FROM ext."ExtKv" claim
+      WHERE claim."tenantId" = ${tenantId} AND claim."moduleId" = ${moduleId}
+        AND claim.scope = ${scope}
+        AND claim.value #> '{index,approved}' = 'true'::jsonb
+        AND claim.value #> '{index,openReimbursement}' = 'true'::jsonb
+        AND claim.value->>'status' = 'APPROVED'
+        AND claim.value->>'claimantUserId' <> ${bookkeeperId}
+        ${seek}
+      ORDER BY claim."createdAt" DESC, claim.key DESC
+      LIMIT ${take}`;
+    return rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord);
   }
 
   private audienceConditions(audience: ClaimListFilter["audience"]): Prisma.ExtKvWhereInput[] {

@@ -18,6 +18,7 @@ export type ClaimListFilter = {
   /** Bookkeeping work that is still open. */
   open?: "reimbursement" | "export";
   status?: ExpenseClaimStatus;
+  excludeClaimant?: string;
   page: number;
   pageSize: number;
 };
@@ -67,6 +68,12 @@ export abstract class ExpenseClaimRepository {
     scope: ClaimScope,
     filter: ClaimListFilter
   ): Promise<{ items: ExpenseClaimRecord[]; total: number }>;
+  abstract listPayableClaims(
+    scope: ClaimScope,
+    bookkeeperId: string,
+    take: number,
+    afterId?: string
+  ): Promise<ExpenseClaimRecord[]>;
   abstract listFinanceInboxClaims(
     scope: ClaimScope,
     audiences: ClaimListFilter["audience"][],

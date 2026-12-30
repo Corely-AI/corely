@@ -20,6 +20,7 @@
     "playwright.assets.config.ts",
     "playwright.helpdesk.config.ts",
     "playwright.expense-claims.config.ts",
+    "playwright.payment-batches.config.ts",
     "playwright.finance-documents.config.ts",
     "playwright.finance-inbox.config.ts",
     "playwright.pilot-accessibility.config.ts",

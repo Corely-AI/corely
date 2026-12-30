@@ -3,6 +3,7 @@ import { getPrismaClient, PrismaService } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import type {
   SupplierQueryPort,
+  SupplierNameQuery,
   ListSuppliersResult,
 } from "../../application/ports/supplier-query.port";
 import type { PartyDto, PartyRoleType } from "@corely/contracts";
@@ -38,7 +39,7 @@ const toPartyDto = (row: any): PartyDto => {
 };
 
 @Injectable()
-export class PrismaSupplierQueryAdapter implements SupplierQueryPort {
+export class PrismaSupplierQueryAdapter implements SupplierQueryPort, SupplierNameQuery {
   constructor(private readonly prisma: PrismaService) {}
 
   async getSupplierById(
