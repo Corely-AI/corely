@@ -33,6 +33,22 @@ export const expensesAppManifest: AppManifest = {
       order: 20,
     },
     {
+      id: "expenses-finance-inbox",
+      scope: "web",
+      section: "expenses",
+      labelKey: "financeInbox.title",
+      defaultLabel: "Finance inbox",
+      route: "/expenses/finance-inbox",
+      icon: "Inbox",
+      order: 24,
+      accessAnyOf: [
+        { permission: "expenses.read" },
+        { permission: EXPENSE_CLAIM_PERMISSIONS.submit, app: "people" },
+        { permission: EXPENSE_CLAIM_PERMISSIONS.review, app: "people" },
+        { permission: EXPENSE_CLAIM_PERMISSIONS.bookkeeping, app: "people" },
+      ],
+    },
+    {
       id: "expense-claims",
       scope: "web",
       section: "expenses",

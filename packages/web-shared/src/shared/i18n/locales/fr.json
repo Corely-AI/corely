@@ -1,4 +1,78 @@
 {
+  "financeInbox": {
+    "title": "Boîte de réception financière",
+    "back": "Retour à la boîte de réception financière",
+    "search": "Rechercher des dossiers",
+    "filterSource": "Source",
+    "allSources": "Toutes les sources",
+    "actionHeading": "Prochaine action",
+    "allActions": "Toutes les actions",
+    "fromDate": "Date de début",
+    "toDate": "Date de fin",
+    "apply": "Appliquer les filtres",
+    "unavailable": "Sources indisponibles pour cet espace ou ce rôle : {{sources}}",
+    "loading": "Chargement de la boîte de réception financière",
+    "denied": "Vous n’avez accès à aucune source financière dans cet espace.",
+    "partial": "Impossible de charger ces sources : {{sources}}. Les autres dossiers sont affichés ci-dessous.",
+    "error": "Impossible de charger la boîte de réception financière.",
+    "retry": "Réessayer",
+    "invalid": "Vérifiez les dates et les filtres.",
+    "clear": "Effacer les filtres",
+    "open": "Ouvrir",
+    "openRecord": "Ouvrir {{record}}",
+    "record": "Dossier",
+    "date": "Date",
+    "amount": "Montant",
+    "status": "Statut",
+    "overdue": "En retard",
+    "selectWorkspace": "Choisissez un espace de travail pour ouvrir la boîte de réception financière.",
+    "pageEmpty": "Aucun résultat sur cette page. D’autres dossiers sont disponibles.",
+    "sourceUnavailable": "Cette source est indisponible.",
+    "empty": "Aucun dossier en attente ne correspond à ces filtres.",
+    "pages": "Pages de la boîte de réception financière",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "source": {
+      "VENDOR_BILL": "Facture fournisseur",
+      "RECEIPT_DRAFT": "Brouillon de justificatif",
+      "EXPENSE": "Dépense",
+      "CLAIM": "Demande de remboursement"
+    },
+    "action": {
+      "COMPLETE_DRAFT": "Compléter le brouillon",
+      "REVIEW": "Examiner",
+      "CORRECT": "Corriger",
+      "POST_BILL": "Comptabiliser la facture",
+      "RECORD_PAYMENT": "Enregistrer le paiement",
+      "RECONCILE": "Rapprocher",
+      "EXPORT": "Exporter"
+    },
+    "role": {
+      "OPERATOR": "Gestionnaire",
+      "REVIEWER": "Responsable de la validation",
+      "SUBMITTER": "Demandeur",
+      "FINANCE": "Finance"
+    },
+    "indicator": {
+      "review": "Examen",
+      "payment": "Paiement",
+      "filing": "Export comptable"
+    },
+    "indicatorValue": {
+      "DRAFT": "Brouillon",
+      "PENDING": "En attente",
+      "CORRECTION_REQUIRED": "À corriger",
+      "APPROVED": "Approuvé",
+      "NOT_DUE": "Non échu",
+      "OUTSTANDING": "À payer",
+      "PARTIAL": "Partiellement réglé",
+      "SETTLED": "Réglé",
+      "EXCEPTION": "À vérifier",
+      "NOT_EXPORTED": "Non exporté",
+      "EXPORTED": "Exporté",
+      "CHANGED": "Modifié depuis l’export"
+    }
+  },
   "customerWorkspace": {
     "description": "Organisez les informations clients dans vos applications professionnelles.",
     "allTypes": "Tous les types",

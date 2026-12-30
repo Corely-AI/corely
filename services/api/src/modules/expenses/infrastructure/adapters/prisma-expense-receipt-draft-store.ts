@@ -1,3 +1,5 @@
+import { ExpiredFinanceInboxCursor } from "../../../../shared/finance-inbox/finance-inbox-source";
+import { readFinanceInboxStoragePage } from "../../../../shared/infrastructure/read-finance-inbox-storage-page";
 import { Injectable } from "@nestjs/common";
 import { getPrismaClient, PrismaExtKvAdapter, PrismaService } from "@corely/data";
 import { ExpenseReceiptDraftSchema, type ExpenseReceiptDraft } from "@corely/contracts";
@@ -8,6 +10,12 @@ import type {
   ReceiptActor,
   ReceiptWorkspace,
 } from "../../application/expense-receipt-draft-store";
+
+import {
+  inboxPosition,
+  type FinanceInboxCandidate,
+  type FinanceInboxSourcePage,
+} from "../../../../shared/finance-inbox/finance-inbox-source";
 
 const moduleId = "expenses.receipt-email";
 const settingsKey = (scope: ReceiptWorkspace) => ({
@@ -80,6 +88,68 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
 
   async save(scope: ReceiptWorkspace, draft: ExpenseReceiptDraft, tx: TransactionContext) {
     await this.kv.set({ ...draftKey(scope, draft.id), value: draft }, tx);
+  }
+
+  async listFinanceInboxReceipts(
+    actor: Omit<ReceiptActor, "canWrite">,
+    { snapshotAt, after, take }: FinanceInboxSourcePage
+  ): Promise<FinanceInboxCandidate[]> {
+    const { tenantId, scope } = draftKey(actor, "");
+    const assigned: Prisma.ExtKvWhereInput = {
+      value: { path: ["claimantUserId"], equals: actor.userId },
+    };
+    const unassigned: Prisma.ExtKvWhereInput = {
+      value: { path: ["claimantUserId"], equals: Prisma.JsonNull },
+    };
+    const rows = await readFinanceInboxStoragePage(this.prisma, after, async (client) => {
+      const key = after ? { tenantId, moduleId, scope, key: after.id } : null;
+      if (
+        key &&
+        !(await client.extKv.findUnique({
+          where: { tenantId_moduleId_scope_key: key },
+          select: { id: true },
+        }))
+      ) {
+        throw new ExpiredFinanceInboxCursor();
+      }
+      return client.extKv.findMany({
+        where: {
+          tenantId,
+          moduleId,
+          scope,
+          createdAt: { lte: snapshotAt },
+          value: { path: ["submittedExpenseId"], equals: Prisma.JsonNull },
+          key: after ? { not: after.id } : undefined,
+          OR: actor.canReview ? [assigned, unassigned] : [assigned],
+        },
+        orderBy: [{ createdAt: "desc" }, { key: "desc" }],
+        ...(key ? { cursor: { tenantId_moduleId_scope_key: key } } : {}),
+        take,
+        select: { key: true, value: true, createdAt: true },
+      });
+    });
+    return rows.map(({ key, value, createdAt }) => {
+      const draft = ExpenseReceiptDraftSchema.parse(value);
+      return {
+        position: inboxPosition(key, createdAt),
+        item: {
+          source: "RECEIPT_DRAFT",
+          id: draft.id,
+          label: draft.filename,
+          counterparty: draft.merchant,
+          date: draft.expenseDate ?? draft.receivedAt.slice(0, 10),
+          amountMinor: draft.amountCents,
+          currency: draft.currency,
+          amountScale: 2,
+          nextAction: "COMPLETE_DRAFT",
+          responsibleRole: draft.claimantUserId ? "SUBMITTER" : "REVIEWER",
+          overdue: null,
+          reviewStatus: "DRAFT",
+          paymentStatus: "NOT_DUE",
+          filingStatus: null,
+        },
+      };
+    });
   }
 
   async list(actor: ReceiptActor, after?: string) {

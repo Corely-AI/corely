@@ -39,6 +39,17 @@ export const purchasingAppManifest: AppManifest = {
       requiresPermissions: ["purchasing.read"],
     },
     {
+      id: "purchasing-finance-inbox",
+      scope: "web",
+      section: "purchase-orders",
+      labelKey: "financeInbox.title",
+      defaultLabel: "Finance inbox",
+      route: "/purchasing/finance-inbox",
+      icon: "Inbox",
+      order: 23,
+      requiresPermissions: ["purchasing.read"],
+    },
+    {
       id: "purchasing-settings",
       scope: "web",
       section: "purchasing",

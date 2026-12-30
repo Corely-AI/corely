@@ -1,5 +1,6 @@
 import { expect, type Browser, type BrowserContext, type Route } from "@playwright/test";
 import type {
+  CorelyLocale,
   DecideExpenseClaim,
   ExpenseClaim,
   ExpenseClaimAllocationOption,
@@ -486,7 +487,7 @@ export async function open(
   browser: Browser,
   state: ClaimsApiState,
   role: Role,
-  { language = "en", mobile = false }: { language?: "en" | "de" | "vi"; mobile?: boolean } = {}
+  { language = "en", mobile = false }: { language?: CorelyLocale; mobile?: boolean } = {}
 ) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 720 },

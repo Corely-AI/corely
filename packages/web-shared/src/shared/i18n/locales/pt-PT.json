@@ -1,4 +1,78 @@
 {
+  "financeInbox": {
+    "title": "Caixa de entrada financeira",
+    "back": "Voltar à caixa de entrada financeira",
+    "search": "Pesquisar registos",
+    "filterSource": "Origem",
+    "allSources": "Todas as origens",
+    "actionHeading": "Próxima ação",
+    "allActions": "Todas as ações",
+    "fromDate": "Data inicial",
+    "toDate": "Data final",
+    "apply": "Aplicar filtros",
+    "unavailable": "Origens indisponíveis neste espaço ou para esta função: {{sources}}",
+    "loading": "A carregar a caixa de entrada financeira",
+    "denied": "Não tem acesso às origens da caixa de entrada financeira neste espaço de trabalho.",
+    "partial": "Não foi possível carregar estas origens: {{sources}}. Os outros registos são apresentados abaixo.",
+    "error": "Não foi possível carregar a caixa de entrada financeira.",
+    "retry": "Tentar novamente",
+    "invalid": "Verifique o intervalo de datas e os filtros.",
+    "clear": "Limpar filtros",
+    "open": "Abrir",
+    "openRecord": "Abrir {{record}}",
+    "record": "Registo",
+    "date": "Data",
+    "amount": "Montante",
+    "status": "Estado",
+    "overdue": "Em atraso",
+    "selectWorkspace": "Selecione um espaço de trabalho para abrir a caixa de entrada financeira.",
+    "pageEmpty": "Sem resultados nesta página. Existem mais registos disponíveis.",
+    "sourceUnavailable": "Esta origem está indisponível.",
+    "empty": "Nenhum registo pendente corresponde aos filtros.",
+    "pages": "Páginas da caixa de entrada financeira",
+    "previous": "Anterior",
+    "next": "Seguinte",
+    "source": {
+      "VENDOR_BILL": "Fatura de fornecedor",
+      "RECEIPT_DRAFT": "Rascunho de recibo",
+      "EXPENSE": "Despesa",
+      "CLAIM": "Pedido de reembolso"
+    },
+    "action": {
+      "COMPLETE_DRAFT": "Completar rascunho",
+      "REVIEW": "Rever",
+      "CORRECT": "Corrigir",
+      "POST_BILL": "Contabilizar fatura",
+      "RECORD_PAYMENT": "Registar pagamento",
+      "RECONCILE": "Reconciliar",
+      "EXPORT": "Exportar"
+    },
+    "role": {
+      "OPERATOR": "Operador",
+      "REVIEWER": "Revisor",
+      "SUBMITTER": "Requerente",
+      "FINANCE": "Finanças"
+    },
+    "indicator": {
+      "review": "Revisão",
+      "payment": "Pagamento",
+      "filing": "Exportação contabilística"
+    },
+    "indicatorValue": {
+      "DRAFT": "Rascunho",
+      "PENDING": "Pendente",
+      "CORRECTION_REQUIRED": "A corrigir",
+      "APPROVED": "Aprovado",
+      "NOT_DUE": "Ainda não vencido",
+      "OUTSTANDING": "Por pagar",
+      "PARTIAL": "Parcialmente pago",
+      "SETTLED": "Liquidado",
+      "EXCEPTION": "A verificar",
+      "NOT_EXPORTED": "Não exportado",
+      "EXPORTED": "Exportado",
+      "CHANGED": "Alterado após a exportação"
+    }
+  },
   "customerWorkspace": {
     "description": "Organize os dados dos clientes nas suas aplicações de negócio.",
     "allTypes": "Todos os tipos",
