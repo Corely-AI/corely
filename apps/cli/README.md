@@ -59,3 +59,18 @@ corely finance documents submit RECEIPT_DRAFT:<id> --workspace demo-team --revis
 Open a fresh preview after routing to obtain the revision for submission. Use `--data -` to read JSON from standard input. The routing command saves a draft or records a hold. Submission starts the owner's existing review workflow.
 
 Purchasing accepts supported invoice XML, PDF, PNG and JPEG up to 10 MiB. An upload prints its content-based recovery key on stderr. Use `recover` with that key if the server response is lost. For receipt uploads, repeat the existing command with the same file and `--upload-key`. Finance commands return exit status 0 on success, 2 for usage errors and 1 for other failures. With `--json`, stdout contains one JSON result and retry keys stay on stderr.
+
+### Finance inbox
+
+Use the workspace you want to inspect and the returned source-qualified reference.
+
+```sh
+corely finance inbox list --workspace synthetic-purchasing --source vendor-bill --action record-payment --from-date 2026-03-01 --to-date 2026-03-31 --json
+corely finance inbox get vendor-bill:synthetic-01 --workspace synthetic-purchasing --json
+```
+
+The list returns the source availability, scoped summaries, and an opaque `nextCursor`. Pass that value with the same workspace and filters to continue. A partial response identifies a failed source. An unavailable source is disabled or outside the current role's access. Sometimes a filtered page is empty and still has a continuation.
+
+A detail read returns only the summary visible in the selected workspace's current inbox. References distinguish vendor bills, receipt drafts, expenses and claims. Revisions identify the owner's current record. The summary includes explicit currency, amount scale, next action, and review, payment, and filing states where available. Overdue hints come from the same inbox. The separate `corely expenses receipts list` still shows your personal receipt inbox.
+
+For automation, `--json` emits one JSON value on stdout. Exit code 0 is success, 2 is invalid command usage, and 1 is an authentication, permission, missing record, cursor, or upstream error. A server without CLI finance inbox support returns an unsupported server error. The commands require compatible server and ingress support before an upgraded client can use them.

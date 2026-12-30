@@ -312,6 +312,40 @@ describe("Corely production CLI sign-in ingress", () => {
     expect(upload.headers.get("origin")).toBeNull();
   });
 
+  it("only maps the exact finance inbox GET collection for scoped CLI requests", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const upstream = vi.fn(async (_url: URL, _options: RequestInit) => Response.json({}));
+    vi.stubGlobal("fetch", upstream);
+    const headers = {
+      authorization: "Bearer cli-fixture",
+      "x-tenant-id": "synthetic-tenant",
+      "x-workspace-id": "synthetic-workspace",
+      cookie: "browser-session=not-forwarded",
+    };
+    await middleware(
+      new Request(`${origin}/sso/cli/finance-inbox?source=VENDOR_BILL&recordId=synthetic`, {
+        headers,
+      })
+    );
+    const [target, forwarded] = upstream.mock.calls[0];
+    expect(target.href).toBe(
+      "https://api.corely.one/finance-inbox?source=VENDOR_BILL&recordId=synthetic"
+    );
+    expect(new Headers(forwarded.headers).get("x-workspace-id")).toBe("synthetic-workspace");
+    expect(new Headers(forwarded.headers).get("cookie")).toBeNull();
+
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "HEAD"]) {
+      const denied = await middleware(
+        new Request(`${origin}/sso/cli/finance-inbox`, { method, headers })
+      );
+      expect(denied?.status).toBe(405);
+      expect(denied?.headers.get("allow")).toBe("GET");
+    }
+    expect(upstream).toHaveBeenCalledTimes(1);
+    await middleware(new Request(`${origin}/sso/cli/finance-inbox/private`, { headers }));
+    expect(upstream.mock.calls[1][0].pathname).toBe("/sso/cli/finance-inbox/private");
+  });
+
   it("never rewrites CLI paths that could leave the CRM routes", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
     const targets: string[] = [];

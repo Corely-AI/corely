@@ -425,7 +425,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     tenantId: string,
     workspaceId: string,
     today: string,
-    { after, snapshotAt, take, register }: FinanceInboxSourcePage
+    { after, snapshotAt, take, recordId, register }: FinanceInboxSourcePage
   ): Promise<
     Array<
       FinanceInboxCandidate & {
@@ -450,7 +450,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
           tenantId,
           workspaceId,
           createdAt: { lte: snapshotAt },
-          id: register?.recordId ?? (anchor ? { not: anchor.id } : undefined),
+          id: recordId ?? (anchor ? { not: anchor.id } : undefined),
           OR: register
             ? undefined
             : [
@@ -505,11 +505,16 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     });
     return bills.map((bill) => {
       const draft = bill.status === "DRAFT";
+      const voided = bill.status === "VOID";
+      const due = moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents);
+      const outstandingMinor = draft || voided || !bill.currency ? null : Math.max(due, 0);
       const incomplete = !bill.supplierPartyId || !bill.billDate || !bill.dueDate || !bill.currency;
       const needsPosting = bill.status === "APPROVED" && bill.amountScale === 0;
       const item: FinanceInboxItem = {
         source: "VENDOR_BILL",
         id: bill.id,
+        revision: bill.updatedAt.toISOString(),
+        outstandingMinor,
         canRouteDocument: Boolean(bill.sourceFilename),
         label: bill.billNumber ?? bill.internalBillRef ?? bill.sourceFilename,
         counterparty: null,
@@ -547,9 +552,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
           item,
         };
       }
-      const due = moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents);
       const paid = bill.status === "PAID";
-      const voided = bill.status === "VOID";
       const latestPayment = bill.payments?.[0];
       const firstLine = bill.lines?.[0];
       return {
@@ -577,7 +580,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
             dueDate: fromPrismaDate(bill.dueDate),
             description: firstLine?.description ?? null,
             category: firstLine?.category ?? null,
-            outstandingMinor: draft || voided ? null : Math.max(due, 0),
+            outstandingMinor,
             submittedBy: draft ? null : bill.createdByUserId,
             paymentMethod: latestPayment?.method ?? null,
             paymentDate: latestPayment ? fromPrismaDate(latestPayment.paymentDate) : null,

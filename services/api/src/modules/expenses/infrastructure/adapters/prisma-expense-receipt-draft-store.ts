@@ -104,7 +104,7 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
 
   async listFinanceInboxReceipts(
     actor: Omit<ReceiptActor, "canWrite">,
-    { snapshotAt, after, take, register }: FinanceInboxSourcePage
+    { snapshotAt, after, take, recordId, register }: FinanceInboxSourcePage
   ): Promise<FinanceInboxCandidate[]> {
     const { tenantId, scope } = draftKey(actor, "");
     const assigned: Prisma.ExtKvWhereInput = {
@@ -131,20 +131,20 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
           scope,
           createdAt: { lte: snapshotAt },
           value: { path: ["submittedExpenseId"], equals: Prisma.JsonNull },
-          key: register?.recordId ?? (after ? { not: after.id } : undefined),
+          key: recordId ?? (after ? { not: after.id } : undefined),
           OR: actor.canReview ? [assigned, unassigned] : [assigned],
         },
         orderBy: [{ createdAt: register?.order ?? "desc" }, { key: register?.order ?? "desc" }],
         ...(key ? { cursor: { tenantId_moduleId_scope_key: key } } : {}),
         take,
-        select: { key: true, value: true, createdAt: true },
+        select: { key: true, value: true, createdAt: true, updatedAt: true },
       });
     });
     const routed = await this.routing.routedIds(
       actor,
       rows.map(({ key }) => key)
     );
-    return rows.map(({ key, value, createdAt }) => {
+    return rows.map(({ key, value, createdAt, updatedAt }) => {
       const position = inboxPosition(key, createdAt);
       if (!register && routed.has(key)) {
         return { position, item: null };
@@ -153,6 +153,7 @@ export class PrismaExpenseReceiptDraftStore implements ExpenseReceiptDraftStore 
       const item: FinanceInboxItem = {
         source: "RECEIPT_DRAFT",
         id: draft.id,
+        revision: updatedAt.toISOString(),
         label: draft.filename,
         counterparty: draft.merchant,
         date: draft.expenseDate ?? draft.receivedAt.slice(0, 10),
