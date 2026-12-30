@@ -15,3 +15,4 @@ export * from "./customer-support-review.schema";
 export * from "./support-ticket.schema";
 export * from "./support-email-intake.schema";
 export * from "./support-email-reply.schema";
+export * from "./support-agent.schema";

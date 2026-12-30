@@ -85,6 +85,22 @@ export class PrismaSupportEmailInbox implements SupportEmailInboxStore {
     return rows.map(toReceipt);
   }
 
+  async latestApplied(
+    scope: SupportEmailScope,
+    ticketId: string,
+    take: number,
+    tx: TransactionContext
+  ) {
+    const rows = await getPrismaClient(this.prisma, tx).supportEmailReceipt.findMany({
+      where: { ...scoped(scope), ticketId, status: "APPLIED" },
+      // The final receipt update commits with the conversation change. A delayed
+      // receipt can become visible after a later-arriving one has been answered.
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take,
+    });
+    return rows.map(toReceipt);
+  }
+
   references(scope: SupportEmailScope, messageIds: readonly string[], tx?: TransactionContext) {
     return getPrismaClient(this.prisma, tx).supportEmailThreadReference.findMany({
       where: { ...scoped(scope), messageId: { in: [...messageIds] } },

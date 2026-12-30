@@ -30,6 +30,7 @@ import {
 import { z } from "zod";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
 import { isSupportTicketOpen } from "../../domain/support-ticket.rules";
+import type { SupportTicket } from "../../domain/support-ticket.rules";
 import {
   SUPPORT_TICKET_REPOSITORY,
   type SupportScope,
@@ -144,7 +145,12 @@ export class CustomerSupportReviews {
   }
 
   /** Called by the authenticated, scoped CLI operation within its grant transaction. */
-  async propose(raw: unknown, actor: ProposalActor, tx: TransactionContext) {
+  async propose(
+    raw: unknown,
+    actor: ProposalActor,
+    tx: TransactionContext,
+    authorizeNew?: (ticket: SupportTicket) => Promise<void>
+  ) {
     const parsed = ProposeCustomerSupportReplySchema.safeParse(raw);
     if (!parsed.success) {
       throw new BadRequestException("Check the proposal and its private evidence");
@@ -182,6 +188,7 @@ export class CustomerSupportReviews {
     if (!isSupportTicketOpen(ticket.status) || ticket.version !== input.ticketVersion) {
       throw staleTicket();
     }
+    await authorizeNew?.(ticket);
     const previous = await this.current(scope, id, tx);
     const anchor = await this.replies.reviewAnchor({ ...scope, ticketId: id }, tx);
     const freshness = previous ? this.freshness(previous, ticket.version, anchor) : "CURRENT";
