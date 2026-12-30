@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ConfirmSupportEmailReplySchema } from "./support-email-reply.schema";
 import { SupportEmailCcSchema } from "./support-email-settings.schema";
+import { CustomerChannelReviewReplySchema } from "./customer-support-channel.schema";
 
 const revision = z.number().int().nonnegative();
 const shortText = z.string().trim().min(1).max(2000);
@@ -77,6 +78,10 @@ export const CustomerSupportReviewCommandSchema = z.discriminatedUnion("action",
   command.extend({ action: z.literal("discard") }),
   command.extend({ action: z.literal("manual") }),
   command.extend({ action: z.literal("approve"), confirmation: ConfirmSupportEmailReplySchema }),
+  command.extend({
+    action: z.literal("approve-channel"),
+    confirmation: CustomerChannelReviewReplySchema,
+  }),
 ]);
 export type CustomerSupportReviewCommand = z.infer<typeof CustomerSupportReviewCommandSchema>;
 

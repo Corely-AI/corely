@@ -41,7 +41,7 @@ import { CmsModule } from "./modules/cms";
 import { FormsModule } from "./modules/forms";
 import { RentalsModule } from "./modules/rentals";
 import { PortfolioModule } from "./modules/portfolio";
-import { IssuesModule, SupportEmailModule } from "./modules/issues";
+import { IssuesModule, SupportEmailModule, WebsiteSupportChatModule } from "./modules/issues";
 import { AiRichTextModule } from "./modules/ai-richtext";
 import { WebsiteModule } from "./modules/website";
 import { ClassesModule } from "./modules/classes";
@@ -150,6 +150,7 @@ import { SignModule } from "./modules/sign/sign.module";
     PortfolioModule,
     IssuesModule,
     SupportEmailModule,
+    WebsiteSupportChatModule,
     WorkflowModule,
     AutomationModule,
     ReportingModule,

@@ -7,3 +7,7 @@ export { SupportAttachmentsUseCase } from "../application/support/support-attach
 export { SupportEmailInbox } from "../application/support-email/support-email-inbox";
 export { CustomerSupportReviews } from "../application/support-email/customer-support-reviews";
 export { SupportEmailReplies } from "../application/support-email/support-email-replies";
+export {
+  CustomerChannelConversations,
+  type CustomerChannelPrincipal,
+} from "../application/support/customer-channel-conversations";

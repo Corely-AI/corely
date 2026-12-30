@@ -8,6 +8,7 @@ import { PublicSiteLayout } from "@/components/website/public-site-layout";
 import { TemplateDefault } from "@/components/website/template-default";
 import { renderWebsiteBlock } from "@/modules/website/blocks/block-registry";
 import { TemplateRegistry } from "@/modules/website/templates/template-registry";
+import { WebsiteSupportChat } from "@/components/website/support-chat";
 
 export const WebsitePublicPageScreen = ({
   page,
@@ -70,6 +71,7 @@ export const WebsitePublicPageScreen = ({
       basePath={basePath}
     >
       {templateRender}
+      {!previewMode && <WebsiteSupportChat siteId={page.siteId} locale={page.locale} />}
     </PublicSiteLayout>
   );
 };

@@ -81,6 +81,56 @@ export class ResolveWebsitePublicPageUseCase extends BaseUseCase<
     super({ logger: deps.logger });
   }
 
+  /** Resolve only a published page on a publicly resolved workspace/site pair. */
+  async resolveSupportChatScope(
+    host: string,
+    browserPath: string,
+    siteId: string,
+    locale?: string
+  ) {
+    const workspace = await this.deps.publicWorkspaceResolver.resolveFromRequest({
+      host,
+      path: browserPath,
+    });
+    const sharedHost =
+      host === "corely.one" ||
+      host === "my.corely.one" ||
+      (process.env.NODE_ENV !== "production" && ["localhost", "127.0.0.1"].includes(host));
+    if (workspace.resolutionMethod === "path" && !sharedHost) return null;
+    const workspacePath = "/w/" + workspace.workspaceSlug;
+    const path =
+      browserPath === workspacePath
+        ? "/"
+        : browserPath.startsWith(workspacePath + "/")
+          ? browserPath.slice(workspacePath.length)
+          : browserPath;
+    const lookupHost = workspace.resolutionMethod === "path" ? workspace.workspaceSlug : host;
+    const segments = path.split("/").filter(Boolean);
+    // Locale segments may appear directly after the host or after a named site.
+    const localized =
+      locale && segments.findIndex((part) => part.toLowerCase() === locale.toLowerCase());
+    const paths =
+      typeof localized === "number" && localized >= 0 && localized <= 1
+        ? [path, "/" + segments.filter((_, index) => index !== localized).join("/")]
+        : [path];
+    for (const candidate of paths) {
+      const resolved = await resolvePublicWebsiteSiteRef(this.deps, {
+        host: lookupHost,
+        path: candidate,
+        locale,
+      });
+      if (
+        resolved?.page?.status === "PUBLISHED" &&
+        resolved.site.id === siteId &&
+        resolved.site.tenantId === workspace.tenantId &&
+        (await this.deps.snapshotRepo.findLatest(workspace.tenantId, resolved.page.id))
+      ) {
+        return { tenantId: workspace.tenantId, workspaceId: workspace.workspaceId, siteId };
+      }
+    }
+    return null;
+  }
+
   protected validate(input: ResolveWebsitePublicInput): ResolveWebsitePublicInput {
     if (!input.host?.trim()) {
       throw new ValidationError("host is required", undefined, "Website:InvalidHost");
