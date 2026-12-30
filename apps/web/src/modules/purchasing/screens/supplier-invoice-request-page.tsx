@@ -320,7 +320,7 @@ function InvoiceForm({
   return (
     <form
       ref={formRef}
-      className="space-y-5"
+      className="space-y-5 [&_[aria-invalid=true]]:!border-red-700 dark:[&_[aria-invalid=true]]:!border-red-400"
       noValidate
       onSubmit={(event) => void submit(event)}
       onChange={(event) => {
@@ -496,7 +496,7 @@ function InvoiceForm({
         </div>
       </fieldset>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
           {t(`purchasing.supplierInvoice.errors.${error}`)}
         </p>
       )}

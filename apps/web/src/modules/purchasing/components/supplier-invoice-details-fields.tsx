@@ -15,7 +15,7 @@ export function invoiceErrorProps(id: string, message?: string, hintId?: string)
 
 export function InvoiceFieldError({ id, message }: { id: string; message?: string | undefined }) {
   return message ? (
-    <p id={`${id}-error`} className="text-sm text-destructive">
+    <p id={`${id}-error`} className="text-sm text-red-700 dark:text-red-300">
       {message}
     </p>
   ) : null;

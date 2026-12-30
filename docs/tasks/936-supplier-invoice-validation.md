@@ -20,3 +20,10 @@ For composed requests, the database accepts a completed submission with its fing
 | `pnpm --filter @corely/data exec prisma migrate deploy` against disposable Docker PostgreSQL                                                                                                           | Optional-original migration applied.                                                                                                                        |
 | `pnpm exec vitest run src/modules/purchasing/__tests__/supplier-invoice-request.int.test.ts src/modules/purchasing/application/validate-vendor-bill-original.spec.ts` from the API workspace in Docker | 15 passed. Covered HTTP field paths, corrupt files, attachment-free retries, unchanged EUR limits, and exact VND storage with and without expanded columns. |
 | `pnpm arch:check`                                                                                                                                                                                      | Passed.                                                                                                                                                     |
+
+## UI/UX evidence
+
+The local Docker Backoffice served `/supplier/invoice-request` with synthetic review and submit responses. The browser checks covered the first-error focus, accessible field descriptions, amount formatting, service period, bank transfer guidance, and removing a rejected file before succeeding without it.
+
+- [Bank details and keyboard focus](./936-assets/bank-errors-en-desktop.png) on English desktop, 1440 × 900.
+- [Price and service-period errors](./936-assets/price-and-service-errors-de-mobile.png) and [optional upload rejection](./936-assets/original-error-de-mobile.png) on German mobile, 390 × 844.
