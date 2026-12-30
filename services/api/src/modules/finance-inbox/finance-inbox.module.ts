@@ -21,6 +21,12 @@ import { ExecuteFinanceWorkspaceRule } from "./application/execute-finance-works
 import { PaymentBatchModule } from "../payment-batches/public";
 import { ClaimPaymentSourceModule } from "../expenses/claim-payment-source.public";
 import { VendorBillPaymentSourceModule } from "../purchasing/vendor-bill-payment-source.public";
+import { FinanceFollowUpsController } from "./http/finance-follow-ups.controller";
+import { FinanceFollowUps } from "./application/finance-follow-ups";
+import { FinanceFollowUpFacts } from "./application/finance-follow-up-facts";
+import { FinanceFollowUpStore } from "./application/finance-follow-up-store";
+import { ExtFinanceFollowUpStore } from "./infrastructure/ext-finance-follow-up.store";
+import { PaymentReconciliationModule } from "../payment-batches/public/reconciliation";
 
 import { DocumentsModule } from "../documents";
 import { RouteFinanceDocument } from "./application/route-finance-document";
@@ -44,15 +50,20 @@ import {
     PaymentBatchModule,
     ClaimPaymentSourceModule,
     VendorBillPaymentSourceModule,
+    PaymentReconciliationModule,
   ],
   controllers: [
     FinanceInboxController,
     FinanceWorkspaceRulesController,
     FinanceDocumentRoutingController,
     CliFinanceDocumentRoutingController,
+    FinanceFollowUpsController,
   ],
   providers: [
     ListFinanceInbox,
+    FinanceFollowUps,
+    FinanceFollowUpFacts,
+    { provide: FinanceFollowUpStore, useClass: ExtFinanceFollowUpStore },
     RouteFinanceDocument,
     ManageFinanceWorkspaceRules,
     ExecuteFinanceWorkspaceRule,
@@ -65,6 +76,6 @@ import {
       inject: [CLOCK_PORT_TOKEN, PrismaTenantTimeZoneAdapter],
     },
   ],
-  exports: [ExecuteFinanceWorkspaceRule],
+  exports: [ExecuteFinanceWorkspaceRule, FinanceFollowUps],
 })
 export class FinanceInboxModule {}

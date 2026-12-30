@@ -280,6 +280,7 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
                     register: {
                       ...record.register,
                       submittedBy: lastSubmission?.userId ?? record.register.submittedBy,
+                      reviewSubmittedAt: lastSubmission?.at,
                       assignedReviewer:
                         latest?.action === "WITHDRAW"
                           ? null

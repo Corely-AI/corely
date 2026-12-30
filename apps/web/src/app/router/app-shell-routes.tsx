@@ -45,6 +45,7 @@ import { PaymentBatchHandoffPage } from "../../modules/payment-batches/payment-b
 import { PaymentReconciliationPage } from "../../modules/payment-batches/payment-reconciliation-page";
 import { FinanceDocumentsPage } from "../../modules/finance-documents/finance-documents-page";
 import { FinanceWorkspaceRulesPage } from "../../modules/finance-inbox/finance-workspace-rules-page";
+import { FinanceFollowUpsPage } from "../../modules/finance-inbox/finance-follow-ups-page";
 import { expenseRoutes } from "./app-shell-expense-routes";
 import { CmsPostsPage, CmsPostEditorPage, CmsCommentsPage } from "../../modules/cms";
 import {
@@ -326,6 +327,7 @@ export const appShellRoutes = (
           </RequireSurface>
         }
       />
+      <Route path="/finance/follow-ups" element={<FinanceFollowUpsPage />} />
       {expenseRoutes}
       <Route
         path="/finance/payment-batches"

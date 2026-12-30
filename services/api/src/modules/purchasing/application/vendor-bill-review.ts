@@ -196,6 +196,17 @@ export class VendorBillReviewService {
     );
   }
 
+  async canReceiveReviewReminder(scope: Actor, id: string, tx?: TransactionContext) {
+    const review = await this.view(scope, id, tx);
+    const submission = review.history.at(-1);
+    return (
+      review.actions.includes("APPROVE") &&
+      submission?.action === "SUBMIT" &&
+      submission.userId !== scope.userId &&
+      (await this.isCurrentReviewer(scope, submission.policyId, tx))
+    );
+  }
+
   private async isCurrentReviewer(scope: Actor, policyId: string, tx?: TransactionContext) {
     try {
       return (await this.reviewer(scope, policyId, tx)) === scope.userId;

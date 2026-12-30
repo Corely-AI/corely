@@ -85,6 +85,8 @@ import { BookingMeetings } from "../../../../booking/public";
 import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created.handler";
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
+import { FinanceInboxModule } from "../../../../finance-inbox/public/follow-ups";
+import { FinanceFollowUpHandler } from "./finance-follow-up.handler";
 import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
 import { EquipmentReminderHandler } from "./equipment-reminder.handler";
 import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
@@ -167,6 +169,7 @@ import {
     NotificationsModule,
     NotificationApplicationModule,
     OperationalRequestsModule,
+    FinanceInboxModule,
     CoachingEngagementsModule,
     BookingModule,
     PartyModule,
@@ -193,6 +196,7 @@ import {
     CrmExportExpirationHandler,
     CrmExportCleanupHandler,
     OperationalRequestReminderHandler,
+    FinanceFollowUpHandler,
     EquipmentReminderHandler,
     IssueClientUpdateHandler,
     AppointmentDeliveryHandler,
@@ -282,6 +286,7 @@ import {
         directoryLeadCreatedHandler: DirectoryLeadCreatedHandler,
         notificationIntentHandler: NotificationIntentHandler,
         requestReminderHandler: OperationalRequestReminderHandler,
+        financeFollowUpHandler: FinanceFollowUpHandler,
         equipmentReminderHandler: EquipmentReminderHandler,
         coachingBookingRequestedHandler: CoachingBookingRequestedHandler,
         coachingPaymentCapturedHandler: CoachingPaymentCapturedHandler,
@@ -375,6 +380,7 @@ import {
           directoryLeadCreatedHandler,
           notificationIntentHandler,
           requestReminderHandler,
+          financeFollowUpHandler,
           equipmentReminderHandler,
           coachingBookingRequestedHandler,
           coachingPaymentCapturedHandler,
@@ -418,6 +424,7 @@ import {
         DirectoryLeadCreatedHandler,
         NotificationIntentHandler,
         OperationalRequestReminderHandler,
+        FinanceFollowUpHandler,
         EquipmentReminderHandler,
         CoachingBookingRequestedHandler,
         CoachingPaymentCapturedHandler,

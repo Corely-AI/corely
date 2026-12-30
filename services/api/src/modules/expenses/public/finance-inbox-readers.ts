@@ -1,4 +1,4 @@
-import type { UseCaseContext } from "@corely/kernel";
+import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 import type {
   FinanceInboxCandidate,
   FinanceInboxSourcePage,
@@ -23,6 +23,12 @@ export interface ReceiptFinanceInboxReader {
 }
 
 export interface ClaimFinanceInboxReader {
+  canReceiveFinanceFollowUp(
+    ctx: UseCaseContext,
+    id: string,
+    purpose: "REVIEW" | "PAYMENT",
+    tx?: TransactionContext
+  ): Promise<boolean>;
   openFinanceInboxClaims(
     ctx: UseCaseContext
   ): Promise<((page: FinanceInboxSourcePage) => Promise<FinanceInboxCandidate[]>) | null>;
