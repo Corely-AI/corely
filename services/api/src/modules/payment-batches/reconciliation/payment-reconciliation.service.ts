@@ -1,10 +1,13 @@
 import {
+  EXPENSE_RECEIPT_UPLOAD_MAX_BYTES,
   PaymentReconciliationLineSchema,
   type PaymentBatchReconciliation,
   type PaymentBatchSource,
   type PaymentReconciliationAction,
   type PaymentReconciliationLine,
   type PaymentReconciliationResult,
+  type PaymentReconciliationEvidence,
+  type PaymentSupportingFileSchema,
   type ReconcilePaymentBatch,
 } from "@corely/contracts";
 import {
@@ -34,6 +37,12 @@ import {
   paymentSourceRevision,
   type PaymentBatchActor,
 } from "../../../shared/payment-batches/payment-source";
+import { matchesReceiptAttachment } from "../../../shared/inbound-email/receipt-attachment";
+import {
+  FINANCE_EVIDENCE_DOCUMENTS,
+  type FinanceEvidenceDocumentsPort,
+  type FinanceEvidenceOwner,
+} from "../../documents/public";
 import { ClaimPaymentSource } from "../../expenses/claim-payment-source.public";
 import { ClaimReimbursementUseCase } from "../../expenses/payment-reconciliation.public";
 import { VendorBillPaymentSource } from "../../purchasing/vendor-bill-payment-source.public";
@@ -52,6 +61,16 @@ import {
 } from "./payment-reconciliation";
 
 const replaySchema = z.object({ fingerprint: z.string() });
+const documentOwner = (
+  actor: PaymentBatchActor,
+  kind: PaymentBatchSource["kind"],
+  id: string
+): FinanceEvidenceOwner => ({
+  tenantId: actor.tenantId,
+  workspaceId: actor.workspaceId,
+  kind: kind === "BILL" ? "VENDOR_BILL_PAYMENT" : "CLAIM_REIMBURSEMENT",
+  id,
+});
 
 @Injectable()
 export class PaymentReconciliationService {
@@ -73,7 +92,10 @@ export class PaymentReconciliationService {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Optional()
     @Inject(PAYMENT_RECONCILIATION_CREDIT_READER)
-    private readonly credits?: PaymentReconciliationCreditReader
+    private readonly credits?: PaymentReconciliationCreditReader,
+    @Optional()
+    @Inject(FINANCE_EVIDENCE_DOCUMENTS)
+    private readonly documents?: FinanceEvidenceDocumentsPort
   ) {}
 
   async get(id: string, ctx: UseCaseContext): Promise<PaymentBatchReconciliation> {
@@ -97,7 +119,54 @@ export class PaymentReconciliationService {
           ]
         : []
     );
-    return { batchId: id, version: batch.version, cancelled, deliveredAt, lines };
+    return {
+      batchId: id,
+      version: batch.version,
+      cancelled,
+      cancellationReason: batch.cancellation?.reason ?? null,
+      evidenceDocumentsAvailable: Boolean(this.documents),
+      deliveredAt,
+      lines: this.documents
+        ? await Promise.all(
+            lines.map(async (line) => ({
+              ...line,
+              evidence: await this.listEvidenceDocuments(actor, line.source.kind, line.evidence),
+            }))
+          )
+        : lines,
+    };
+  }
+
+  async downloadEvidence(
+    id: string,
+    source: PaymentBatchSource,
+    paymentId: string,
+    fileId: string,
+    ctx: UseCaseContext
+  ) {
+    const actor = this.actor(ctx);
+    const batch = await this.batches.reconciliationManifest(id, actor);
+    if (
+      !this.documents ||
+      !batch.lines.some((line) => paymentSourceKey(line.source) === paymentSourceKey(source))
+    ) {
+      throw new NotFoundError("Payment evidence not found.");
+    }
+    const owner = await (source.kind === "BILL" ? this.bills : this.claims).reconciliation(
+      actor,
+      source.id
+    );
+    if (!owner?.evidence.some((payment) => payment.id === paymentId)) {
+      throw new NotFoundError("Payment evidence not found.");
+    }
+    const download = await this.documents.downloadUrl(
+      documentOwner(actor, source.kind, paymentId),
+      fileId
+    );
+    if (!download) {
+      throw new NotFoundError("Payment evidence not found.");
+    }
+    return download;
   }
 
   async reconcile(
@@ -146,6 +215,18 @@ export class PaymentReconciliationService {
       ? (bill.externalSchedule?.scheduledDate ?? null)
       : progress.scheduledOn;
     const canConfirm = owner.canConfirm && owner.outstandingMinor > 0;
+    const { closure, evidence, ...ownerFacts } = owner;
+    // Keep an outstanding preview valid when only its presentation fields change.
+    const revisionEvidence = evidence.map(
+      ({ id, amountMinor, currency, paidOn, reversedAt, reversalReason }) => ({
+        id,
+        amountMinor,
+        currency,
+        paidOn,
+        reversedAt,
+        reversalReason,
+      })
+    );
     const line: PaymentReconciliationLine = {
       source,
       payee: owner.payee,
@@ -154,8 +235,13 @@ export class PaymentReconciliationService {
       scale: owner.scale,
       outstandingMinor: owner.outstandingMinor,
       settledMinor: owner.settledMinor,
-      revision: paymentSourceRevision([owner, progress, bill?.externalSchedule?.revision]),
+      revision: paymentSourceRevision([
+        { ...ownerFacts, evidence: revisionEvidence, ...(closure && { closure }) },
+        progress,
+        bill?.externalSchedule?.revision,
+      ]),
       state: reconciliationState(owner, progress, scheduledOn, deliveredAt),
+      ownerClosure: closure ?? null,
       canConfirm,
       canSchedule:
         Boolean(owner.payee) &&
@@ -192,7 +278,8 @@ export class PaymentReconciliationService {
       sourceKey,
     ]);
     const fingerprint = paymentSourceRevision([version, command]);
-    return this.unitOfWork.withinTransaction(async (tx) => {
+    let discardStaged: (() => Promise<void>) | undefined;
+    const outcome = this.unitOfWork.withinTransaction(async (tx) => {
       // The receipt lock is private to this operation and acquired before the shared owner/batch locks.
       await this.idempotency.lock?.(actionKey, actor.tenantId, key, tx);
       await this.batches.reconciliationManifest(id, actor, tx);
@@ -219,6 +306,7 @@ export class PaymentReconciliationService {
       const ctx = { ...actor, transaction: tx };
       const ownerKey = paymentSourceRevision([actionKey, key]);
       let evidenceId: string | undefined;
+      let documentId: string | undefined;
       let changed = progress;
       switch (command.action) {
         case "SCHEDULE": {
@@ -269,7 +357,7 @@ export class PaymentReconciliationService {
           break;
         }
         case "FAIL":
-          if (!line.outstandingMinor) {
+          if (!line.outstandingMinor || line.ownerClosure) {
             throw new ConflictError("This item has no outstanding balance.");
           }
           changed = { ...progress, failureReason: command.reason };
@@ -285,6 +373,7 @@ export class PaymentReconciliationService {
             );
           }
           this.checkConfirmedDate(command.date);
+          const supportingFile = this.validateSupportingFile(command.supportingFile);
           await this.safety.assertClear({ kind: source.kind, id: source.id }, actor, tx);
           if (bill) {
             const result = await this.purchasing.recordBillPayment.execute(
@@ -293,8 +382,9 @@ export class PaymentReconciliationService {
                 amountCents: command.amountMinor,
                 currency: command.currency,
                 paymentDate: command.date,
-                method: "OTHER",
+                method: command.method ?? "OTHER",
                 reference: command.reference,
+                notes: command.note,
                 confirmedExternally: true,
                 idempotencyKey: ownerKey,
               },
@@ -314,6 +404,8 @@ export class PaymentReconciliationService {
                 paidOn: command.date,
                 amountCents: command.amountMinor,
                 reference: command.reference,
+                method: command.method,
+                note: command.note,
               },
               ownerKey,
               ctx
@@ -328,6 +420,22 @@ export class PaymentReconciliationService {
           }
           if (!evidenceId) {
             throw new ConflictError("The owner payment evidence could not be linked.");
+          }
+          const documents = this.documents;
+          if (supportingFile && documents) {
+            const scope = { tenantId: actor.tenantId, workspaceId: actor.workspaceId };
+            const staged = await documents.stage(scope, ownerKey, supportingFile);
+            discardStaged = async () => documents.discardStaged?.(scope, ownerKey, staged);
+            documentId = await documents.register(scope, ownerKey, staged, tx);
+            if (
+              !(await documents.attachExisting(
+                documentOwner(actor, source.kind, evidenceId),
+                documentId,
+                tx
+              ))
+            ) {
+              throw new ConflictError("Could not link the supporting document to the payment.");
+            }
           }
           changed = { ...progress, failureReason: null };
           break;
@@ -378,7 +486,7 @@ export class PaymentReconciliationService {
           action: `finance.payment-reconciliation.${command.action.toLowerCase()}`,
           entityType: "PaymentBatch",
           entityId: id,
-          metadata: { workspaceId: actor.workspaceId, version, source, evidenceId },
+          metadata: { workspaceId: actor.workspaceId, version, source, evidenceId, documentId },
         },
         tx
       );
@@ -402,6 +510,48 @@ export class PaymentReconciliationService {
       await this.idempotency.store(actionKey, actor.tenantId, key, { body: { fingerprint } }, tx);
       return "RECORDED" as const;
     });
+    return outcome.finally(async () => {
+      try {
+        await discardStaged?.();
+      } catch {
+        this.logger.warn("Could not discard staged payment evidence.");
+      }
+    });
+  }
+
+  private validateSupportingFile(upload: z.infer<typeof PaymentSupportingFileSchema> | undefined) {
+    if (!upload) {
+      return null;
+    }
+    if (!this.documents) {
+      throw new ConflictError(
+        "Supporting file upload is currently unavailable. Try again when document storage is ready."
+      );
+    }
+    const bytes = Buffer.from(upload.base64 ?? "", "base64");
+    if (
+      !upload.fileName ||
+      !upload.contentType ||
+      !bytes.length ||
+      bytes.length > EXPENSE_RECEIPT_UPLOAD_MAX_BYTES ||
+      !matchesReceiptAttachment(upload.contentType, bytes)
+    ) {
+      throw new ValidationError("Choose a PDF, JPEG or PNG of at most 2 MiB.");
+    }
+    return { filename: upload.fileName, contentType: upload.contentType, bytes };
+  }
+
+  private listEvidenceDocuments(
+    actor: PaymentBatchActor,
+    kind: PaymentBatchSource["kind"],
+    evidence: PaymentReconciliationEvidence[]
+  ) {
+    return Promise.all(
+      evidence.map(async (entry) => ({
+        ...entry,
+        documents: await this.documents?.list(documentOwner(actor, kind, entry.id)),
+      }))
+    );
   }
 
   private checkConfirmedDate(date: string) {

@@ -8,13 +8,14 @@ import {
 import { Test } from "@nestjs/testing";
 import { PrismaUnitOfWork } from "@corely/data";
 import { NoopLogger, parseLocalDate } from "@corely/kernel";
-import type { PaymentReconciliationAction } from "@corely/contracts";
+import { FinanceDocumentFileSchema, type PaymentReconciliationAction } from "@corely/contracts";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mock, mockDeep } from "vitest-mock-extended";
 import { PrismaIdempotencyStorageAdapter } from "../../../shared/infrastructure/persistence/prisma-idempotency-storage.adapter";
 import type { ContextAwareRequest } from "../../../shared/request-context";
 import type { PaymentBatchActor } from "../../../shared/payment-batches/payment-source";
+import type { FinanceEvidenceDocumentsPort, FinanceEvidenceOwner } from "../../documents/public";
 import {
   claimDatabase,
   claimDraft,
@@ -72,7 +73,7 @@ function confirmation(
   amountMinor: number,
   currency = "EUR",
   reference = randomUUID()
-): PaymentReconciliationAction {
+): Extract<PaymentReconciliationAction, { action: "CONFIRM" }> {
   return { action: "CONFIRM", source, revision, date, reference, amountMinor, currency };
 }
 
@@ -83,6 +84,9 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
   let bills: PrismaVendorBillRepository;
   let app: INestApplication;
   let service: PaymentReconciliationService;
+  let nativeOnly: PaymentReconciliationService;
+  let rejectAttachment: boolean;
+  let evidenceSteps: string[];
   let batchService: PaymentBatchService;
   let delivery: PaymentBatchHandoffDeliveredHandler;
   let record: RecordBillPaymentUseCase;
@@ -193,22 +197,109 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
       f.outbox
     );
     const progress = new PaymentReconciliationStore(f.kv, f.prisma);
-    service = new PaymentReconciliationService(
-      batchService,
-      progress,
-      billSource,
-      claimSource,
-      owner,
-      reviews,
-      f.payments,
-      safety,
-      tx,
-      idem,
-      f.audit,
-      f.outbox,
-      f.clock,
-      { read: async () => "MATCHED" }
-    );
+    rejectAttachment = false;
+    evidenceSteps = [];
+    const fileKey = (owner: FinanceEvidenceOwner) => ({
+      tenantId: owner.tenantId,
+      moduleId: "test.payment-evidence",
+      scope: owner.workspaceId,
+      key: `${owner.kind}:${owner.id}`,
+    });
+    const documents: FinanceEvidenceDocumentsPort = {
+      async stage(scope, id, { filename, contentType, bytes }) {
+        evidenceSteps.push("stage");
+        return {
+          filename,
+          contentType,
+          sizeBytes: bytes.length,
+          objectKey: `${scope.workspaceId}/${id}`,
+        };
+      },
+      async discardStaged(scope, id, staged) {
+        const registered = await f.kv.get({
+          tenantId: scope.tenantId,
+          moduleId: "test.payment-evidence",
+          scope: scope.workspaceId,
+          key: id,
+        });
+        evidenceSteps.push(
+          staged.objectKey === `${scope.workspaceId}/${id}`
+            ? `discard:${registered ? "committed" : "rolled back"}`
+            : "discard:wrong attempt"
+        );
+        throw new Error("Synthetic cleanup failure");
+      },
+      async register(scope, id, { filename }, tx) {
+        evidenceSteps.push("register");
+        await f.kv.set(
+          {
+            tenantId: scope.tenantId,
+            moduleId: "test.payment-evidence",
+            scope: scope.workspaceId,
+            key: id,
+            value: { filename },
+          },
+          tx
+        );
+        return id;
+      },
+      async attachExisting(owner, id, tx) {
+        evidenceSteps.push("attach");
+        if (rejectAttachment) {
+          return false;
+        }
+        const found = await f.kv.get({ ...fileKey(owner), key: id }, tx);
+        if (!found) {
+          return false;
+        }
+        await f.kv.set(
+          {
+            ...fileKey(owner),
+            value: {
+              id,
+              title: "Synthetic confirmation.pdf",
+              contentType: "application/pdf",
+              sizeBytes: 32,
+              kind: "evidence",
+              recordedAt: f.clock.now().toISOString(),
+              revision: 1,
+              current: true,
+            },
+          },
+          tx
+        );
+        return true;
+      },
+      async list(owner) {
+        const file = await f.kv.get(fileKey(owner));
+        return file ? [FinanceDocumentFileSchema.parse(file.value)] : [];
+      },
+      async downloadUrl(owner, id) {
+        return (await this.list(owner)).some((file) => file.id === id)
+          ? { url: "https://example.invalid/synthetic-payment-proof" }
+          : null;
+      },
+    };
+    const buildService = (evidence?: FinanceEvidenceDocumentsPort) =>
+      new PaymentReconciliationService(
+        batchService,
+        progress,
+        billSource,
+        claimSource,
+        owner,
+        reviews,
+        f.payments,
+        safety,
+        tx,
+        idem,
+        f.audit,
+        f.outbox,
+        f.clock,
+        { read: async () => "MATCHED" },
+        evidence
+      );
+    nativeOnly = buildService();
+    service = buildService(documents);
     delivery = new PaymentBatchHandoffDeliveredHandler(progress, tx);
     const registrations = mock<SsoRegistrationService>({ loginOrigin: cliOrigin, proxyKey });
     const crypto = mock<SsoCryptoPort>();
@@ -317,6 +408,217 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
     });
     return (await batchService.create(selections, randomUUID(), scope)).manifest;
   }
+
+  const supportingFile = {
+    fileName: "Synthetic confirmation.pdf",
+    contentType: "application/pdf" as const,
+    base64: Buffer.from("%PDF-1.7\nSynthetic proof\n%%EOF\n").toString("base64"),
+  };
+
+  it("keeps manual confirmation available without Documents and never drops submitted proof", async () => {
+    const source = await createBill();
+    const draft = await batch([source]);
+    const detail = await nativeOnly.get(draft.id, actor);
+    expect(detail.evidenceDocumentsAvailable).toBe(false);
+    const proof = {
+      ...confirmation(source, detail.lines[0].revision, 1200),
+      action: "CONFIRM" as const,
+      method: "CARD" as const,
+      note: "Synthetic card confirmation",
+    };
+    const unavailable = await nativeOnly.reconcile(
+      draft.id,
+      { version: draft.version, actions: [{ ...proof, supportingFile }] },
+      "manual-proof",
+      actor
+    );
+    expect(unavailable.results[0]).toMatchObject({
+      outcome: "REJECTED",
+      error: expect.stringContaining("unavailable"),
+    });
+    expect((await nativeOnly.get(draft.id, actor)).lines[0]).toMatchObject({
+      state: "OPEN",
+      outstandingMinor: 5000,
+      evidence: [],
+    });
+    const recorded = await nativeOnly.reconcile(
+      draft.id,
+      { version: draft.version, actions: [proof] },
+      "manual-proof",
+      actor
+    );
+    expect(recorded.results[0].outcome).toBe("RECORDED");
+    expect((await nativeOnly.get(draft.id, actor)).lines[0]).toMatchObject({
+      outstandingMinor: 3800,
+      state: "PARTIAL",
+      evidence: [
+        {
+          method: "CARD",
+          note: proof.note,
+          reference: proof.reference,
+          recordedAt: f.clock.now().toISOString(),
+          recordedByUserId: actor.userId,
+        },
+      ],
+    });
+  });
+
+  it("links private proof atomically to the reimbursing owner and authorizes downloads by its immutable evidence ID", async () => {
+    const approved = await f.approve(await f.submitted("anna", { amountCents: 5000 }));
+    const source = { kind: "CLAIM" as const, id: approved.id };
+    const draft = await batch([source]);
+    const [line] = (await service.get(draft.id, actor)).lines;
+    const action = {
+      ...confirmation(source, line.revision, 2500),
+      action: "CONFIRM" as const,
+      method: "BANK_TRANSFER" as const,
+      note: "Synthetic transfer receipt",
+      supportingFile,
+    };
+    rejectAttachment = true;
+    expect(
+      (
+        await service.reconcile(
+          draft.id,
+          { version: draft.version, actions: [action] },
+          "proof",
+          actor
+        )
+      ).results[0]
+    ).toMatchObject({
+      outcome: "REJECTED",
+      error: "Could not link the supporting document to the payment.",
+    });
+    expect(evidenceSteps).toEqual(["stage", "register", "attach", "discard:rolled back"]);
+    expect((await service.get(draft.id, actor)).lines[0]).toMatchObject({
+      outstandingMinor: 5000,
+      evidence: [],
+    });
+    expect(
+      await f.prisma.extKv.count({
+        where: { tenantId: actor.tenantId, moduleId: "test.payment-evidence" },
+      })
+    ).toBe(0);
+    rejectAttachment = false;
+    expect(
+      (
+        await service.reconcile(
+          draft.id,
+          { version: draft.version, actions: [action] },
+          "proof",
+          actor
+        )
+      ).results[0].outcome
+    ).toBe("RECORDED");
+    expect(
+      (
+        await service.reconcile(
+          draft.id,
+          { version: draft.version, actions: [action] },
+          "proof",
+          actor
+        )
+      ).results[0].outcome
+    ).toBe("REPLAYED");
+    expect(evidenceSteps).toEqual([
+      "stage",
+      "register",
+      "attach",
+      "discard:rolled back",
+      "stage",
+      "register",
+      "attach",
+      "discard:committed",
+    ]);
+    const [reimbursement] = (await service.get(draft.id, actor)).lines[0].evidence;
+    expect(reimbursement).toMatchObject({
+      method: "BANK_TRANSFER",
+      note: action.note,
+      recordedByName: "bea Example",
+      recordedByUserId: "bea",
+    });
+    const file = reimbursement.documents?.[0];
+    if (!file) {
+      throw new Error("Expected linked payment evidence");
+    }
+    const url = `/finance/payment-batches/${draft.id}/reconciliation/CLAIM/${source.id}/evidence/${reimbursement.id}/files/${file.id}`;
+    const server = request(app.getHttpServer());
+    expect((await server.get(url)).status).toBe(401);
+    expect(
+      (await server.get(url).set("x-workspace-id", actor.workspaceId).set("x-test-user", "anna"))
+        .status
+    ).toBe(403);
+    expect(
+      (
+        await server
+          .get(url)
+          .set("x-workspace-id", other.workspaceId)
+          .set("x-test-user", actor.userId)
+      ).status
+    ).toBe(404);
+    expect(
+      (
+        await server
+          .get(`${url}-unknown`)
+          .set("x-workspace-id", actor.workspaceId)
+          .set("x-test-user", actor.userId)
+      ).status
+    ).toBe(404);
+    const download = await server
+      .get(url)
+      .set("x-workspace-id", actor.workspaceId)
+      .set("x-test-user", actor.userId);
+    expect(download.headers["cache-control"]).toContain("no-store");
+    expect(download.body).toEqual({ url: "https://example.invalid/synthetic-payment-proof" });
+    const audit = await f.prisma.auditLog.findFirst({
+      where: {
+        tenantId: actor.tenantId,
+        entityId: draft.id,
+        action: "finance.payment-reconciliation.confirm",
+      },
+    });
+    expect(audit).toBeTruthy();
+    expect(
+      (await f.claims.detail(approved.id, f.ctx("anna"))).bookkeeping?.reimbursements[0]
+    ).not.toHaveProperty("recordedByUserId");
+  });
+
+  it("keeps a voided source distinct from a cancelled batch and blocks further confirmation", async () => {
+    const source = await createBill();
+    const draft = await batch([source]);
+    const owner = await bills.findById(actor.tenantId, source.id, actor.workspaceId);
+    if (!owner) {
+      throw new Error("Missing synthetic bill");
+    }
+    owner.void(f.clock.now(), f.clock.now());
+    await bills.save(actor.tenantId, owner);
+    const open = await service.get(draft.id, actor);
+    expect(open.lines[0]).toMatchObject({
+      state: "CLOSED",
+      ownerClosure: "VOIDED",
+      outstandingMinor: 0,
+      canConfirm: false,
+    });
+    const cancelReason = "Synthetic duplicate payment request";
+    await batchService.cancel(
+      draft.id,
+      { version: draft.version, reason: cancelReason },
+      "cancel",
+      actor
+    );
+    const cancelled = await service.get(draft.id, actor);
+    expect(cancelled).toMatchObject({ cancelled: true, cancellationReason: cancelReason });
+    const result = await service.reconcile(
+      draft.id,
+      {
+        version: cancelled.version,
+        actions: [confirmation(source, cancelled.lines[0].revision, 1)],
+      },
+      "closed",
+      actor
+    );
+    expect(result.results[0].outcome).toBe("REJECTED");
+  });
 
   it("keeps mixed results, scopes HTTP access and replays successful items only", async () => {
     const bill = await createBill();

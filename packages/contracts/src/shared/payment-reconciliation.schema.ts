@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { localDateSchema, utcInstantSchema } from "./local-date.schema";
 import { PaymentBatchSourceSchema } from "./payment-batch.schema";
+import { PaymentEvidenceMethodSchema } from "./payment-evidence-method.schema";
+import { UploadExpenseReceiptSchema } from "../expenses/expense-receipt-email.schema";
+import { FinanceDocumentFileSchema } from "../documents/finance-document-file.schema";
 
 export const PaymentReconciliationStateSchema = z.enum([
   "OPEN",
@@ -12,7 +15,9 @@ export const PaymentReconciliationStateSchema = z.enum([
   "FAILED",
   "REVERSED",
   "REOPENED",
+  "CLOSED",
 ]);
+export const PaymentReconciliationOwnerClosureSchema = z.enum(["VOIDED", "REJECTED", "WITHDRAWN"]);
 export const PaymentReconciliationEvidenceSchema = z.object({
   id: z.string(),
   amountMinor: z.number().safe().int().positive(),
@@ -20,6 +25,13 @@ export const PaymentReconciliationEvidenceSchema = z.object({
   paidOn: localDateSchema,
   reversedAt: utcInstantSchema.nullable(),
   reversalReason: z.string().nullable(),
+  method: PaymentEvidenceMethodSchema.nullable().optional(),
+  reference: z.string().nullable().optional(),
+  note: z.string().nullable().optional(),
+  recordedAt: utcInstantSchema.optional(),
+  recordedByUserId: z.string().nullable().optional(),
+  recordedByName: z.string().nullable().optional(),
+  documents: z.array(FinanceDocumentFileSchema).optional(),
 });
 export const PaymentReconciliationCreditVerificationSchema = z.enum([
   "UNRECORDED",
@@ -38,6 +50,7 @@ export const PaymentReconciliationLineSchema = z.object({
   outstandingMinor: z.number().int().safe().nonnegative(),
   settledMinor: z.number().int().safe().nonnegative(),
   state: PaymentReconciliationStateSchema,
+  ownerClosure: PaymentReconciliationOwnerClosureSchema.nullable().optional(),
   canConfirm: z.boolean(),
   canSchedule: z.boolean(),
   scheduledOn: localDateSchema.nullable(),
@@ -59,11 +72,24 @@ export const ConfirmPaymentReconciliationSchema = sourceCommand.extend({
   amountMinor: z.number().int().safe().positive(),
   currency: z.string().regex(/^[A-Za-z]{3}$/),
 });
+export const PaymentSupportingFileSchema = UploadExpenseReceiptSchema.omit({
+  idempotencyKey: true,
+});
+export const PaymentEvidenceDownloadSchema = z.object({
+  url: z
+    .string()
+    .url()
+    .refine((value) => /^https?:\/\//i.test(value)),
+});
 export const PaymentReconciliationActionSchema = z.discriminatedUnion("action", [
   sourceCommand.extend({ action: z.literal("SCHEDULE"), date: localDateSchema, reference }),
   sourceCommand.extend({ action: z.literal("INITIATE"), date: localDateSchema, reference }),
   sourceCommand.extend({ action: z.literal("FAIL"), reason }),
-  ConfirmPaymentReconciliationSchema,
+  ConfirmPaymentReconciliationSchema.extend({
+    method: PaymentEvidenceMethodSchema.optional(),
+    note: z.string().trim().max(500).optional(),
+    supportingFile: PaymentSupportingFileSchema.optional(),
+  }),
   sourceCommand.extend({
     action: z.literal("REVERSE"),
     evidenceId: z.string().trim().min(1).max(150),
@@ -85,6 +111,8 @@ export const PaymentBatchReconciliationSchema = z.object({
   batchId: z.string().uuid(),
   version: z.number().int().positive(),
   cancelled: z.boolean(),
+  cancellationReason: z.string().nullable().optional(),
+  evidenceDocumentsAvailable: z.boolean().optional(),
   deliveredAt: utcInstantSchema.nullable(),
   lines: z.array(PaymentReconciliationLineSchema),
 });

@@ -1,6 +1,7 @@
 import { DataModule } from "@corely/data";
 import { Module } from "@nestjs/common";
 import { KernelModule } from "../../../shared/kernel/kernel.module";
+import { DocumentsModule } from "../../documents/documents.module";
 import { ClaimPaymentSourceModule } from "../../expenses/claim-payment-source.public";
 import { ExpenseClaimsModule } from "../../expenses/payment-reconciliation.public";
 import { IdentityModule } from "../../identity";
@@ -18,6 +19,7 @@ import { PaymentReconciliationStore } from "../infrastructure/payment-reconcilia
   imports: [
     DataModule,
     KernelModule,
+    DocumentsModule,
     PaymentBatchModule,
     ClaimPaymentSourceModule,
     ExpenseClaimsModule,

@@ -1,8 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.EXPENSE_CLAIMS_WEB_PORT ?? 5226);
-const externalUrl = process.env.EXPENSE_CLAIMS_WEB_URL;
-const baseURL = externalUrl ?? `http://127.0.0.1:${port}`;
+const webOrigin = process.env.EXPENSE_CLAIMS_WEB_URL ?? process.env.EXPENSE_CLAIMS_WEB_ORIGIN;
+const baseURL = webOrigin ?? `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: "./tests/expense-claims",
@@ -10,8 +10,8 @@ export default defineConfig({
   reporter: "list",
   workers: 1,
   retries: 0,
-  timeout: 60_000,
-  expect: { timeout: 15_000 },
+  timeout: webOrigin ? 180_000 : 60_000,
+  expect: { timeout: webOrigin ? 85_000 : 15_000 },
   use: {
     ...devices["Desktop Chrome"],
     viewport: { width: 1280, height: 720 },
@@ -21,7 +21,7 @@ export default defineConfig({
     actionTimeout: 10_000,
     screenshot: "only-on-failure",
   },
-  webServer: externalUrl
+  webServer: webOrigin
     ? undefined
     : {
         cwd: "../web",
