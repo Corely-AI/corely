@@ -30,7 +30,7 @@ Older fixtures now supply the outbox dependency or assert the separate workspace
 
 ## Local verification
 
-Apply current Prisma migrations to the disposable databases. Use the existing PostgreSQL and API URL settings in each HTTP suite. The recurring test uses `RECURRING_SUPPLIER_ACCEPTANCE_DATABASE_URL` against a migrated local `corely_944_recurring_test` database.
+Apply current Prisma migrations to the disposable databases. Use the existing PostgreSQL and API URL settings in each HTTP suite. The recurring test uses `RECURRING_SUPPLIER_ACCEPTANCE_DATABASE_URL` against a migrated local `corely_944_recurring_test` database on port 6959. Set a synthetic `JWT_SECRET` when running the full AppModule.
 
 ```sh
 pnpm --filter @corely/api exec vitest run src/modules/purchasing/__tests__/recurring-supplier-invoice-acceptance.http.int.test.ts --maxWorkers=1 --minWorkers=1
@@ -40,4 +40,23 @@ pnpm exec tsx --test "apps/cli/src/*.test.ts"
 pnpm exec vitest run apps/web/src/app/corely-sso-ingress.spec.ts --maxWorkers=1 --minWorkers=1
 ```
 
-The browser suites exercise a packaged Backoffice on desktop and phone with synthetic API responses. The HTTP and PostgreSQL tests check actual application behavior and persisted state. Optional email uses a synthetic transport. Changes are confined to tests and this acceptance record.
+## Run evidence
+
+The acceptance run used production code from `054ddaa0f` with the updated tests on this branch. All 57 packaged Backoffice browser checks passed across ten configs. Claims PostgreSQL passed 37 cases and the repaired Purchasing and reconciliation suites passed 16. The connected recurring invoice, 14 supplier request cases and 11 recurring schedule cases passed on the migrated fixtures.
+
+The API and PostgreSQL checks used real application behavior and persisted owner state. The browser suites used synthetic API responses. Both optional email modes were exercised. The disabled mode sent the Finance request inside Corely. The enabled mode used the real mail adapter with a loopback capture, sent once across a retry and produced a Backoffice link whose API required authorization.
+
+- [Saved claim with its original on desktop](944-assets/claim-draft-desktop.png), 1280 × 720, English.
+- [Payment reversal visible to the claimant on a phone](944-assets/claim-payment-employee-vi-mobile.png), 390 × 844, Vietnamese.
+
+The packed CLI passed 21 real invocations against Backoffice ingress and the Docker API. It also passed the two-workspace Documents fixture. All 78 CLI command cases and 16 ingress cases passed. These excerpts use abbreviated synthetic identifiers.
+
+```text
+$ corely finance batches get <batch> --workspace <expenses-workspace> --json
+{"ok":false,"error":{"code":"FINANCE_UNAVAILABLE","message":"The batch is unavailable in this workspace."}}
+
+$ corely expenses receipts list --workspace <expenses-workspace> --json
+{"ok":false,"error":{"code":"AUTH_REQUIRED","message":"Sign-in expired. Run corely auth login again."}}
+```
+
+In the settlement run, an intentionally lost response returned `OUTCOME_UNKNOWN`. Retrying with the same key returned `REPLAYED` for the successful payment and retained the unresolved item. The owner still held one payment. Revoking the Finance grant returned `ACCESS_DENIED`; revoking the CLI session produced the final receipt-list response above.
