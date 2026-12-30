@@ -2,14 +2,17 @@ import {
   NOTIFICATION_EVENTS,
   type FinanceRuleOutcome,
   type FinanceRuleOwnerEvent,
+  type FinanceRulePreview,
   type NotificationIntentPayload,
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
   OUTBOX_PORT,
   UNIT_OF_WORK,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
+  ValidationError,
   type AuditPort,
   type ClockPort,
   type OutboxPort,
@@ -20,6 +23,7 @@ import {
 import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import { CLOCK_PORT_TOKEN } from "../../../shared/ports/clock.port";
+import type { FinanceRuleOwnerFacts } from "../../../shared/finance-inbox/finance-rule-owner";
 import {
   computeEffectivePermissionSet,
   hasPermission,
@@ -27,8 +31,10 @@ import {
 import type { PaymentBatchActor } from "../../../shared/payment-batches/payment-source";
 import { ClaimPaymentSource } from "../../expenses/claim-payment-source.public";
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
-import { PaymentBatchService } from "../../payment-batches/public";
+import { PaymentBatchHandoffService, PaymentBatchService } from "../../payment-batches/public";
+import { TenantEntitlementService } from "../../platform/public";
 import { VendorBillPaymentSource } from "../../purchasing/vendor-bill-payment-source.public";
+import { SupplierTopUps, VendorBillReviewService } from "../../purchasing/public";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import { evaluateFinanceWorkspaceRules } from "../domain/finance-workspace-rules";
 import { FinanceWorkspaceRuleStore, type FinanceRuleScope } from "./finance-workspace-rule-store";
@@ -36,14 +42,35 @@ import { ManageFinanceWorkspaceRules } from "./manage-finance-workspace-rules";
 
 const actionId = (input: FinanceRuleOwnerEvent) =>
   createHash("sha256")
-    .update(JSON.stringify([input.source.kind, input.source.id, input.revision, input.event]))
+    .update(
+      JSON.stringify([
+        input.source.kind,
+        input.source.id,
+        input.revision,
+        input.event,
+        input.evidenceId,
+      ])
+    )
     .digest("hex");
 
 const notificationCopy = {
-  REMIND_REVIEWER: "A finance review is overdue",
-  SETTLEMENT_FOLLOW_UP: "A finance settlement was recorded",
-  CREDIT_FOLLOW_UP: "A supplier credit was recorded",
+  en: {
+    REMIND_REVIEWER: "A finance review is overdue",
+    SETTLEMENT_FOLLOW_UP: "A finance settlement was recorded",
+    CREDIT_FOLLOW_UP: "A supplier credit was recorded",
+  },
+  de: {
+    REMIND_REVIEWER: "Eine Finanzprüfung ist überfällig",
+    SETTLEMENT_FOLLOW_UP: "Eine Zahlung wurde erfasst",
+    CREDIT_FOLLOW_UP: "Eine Lieferantengutschrift wurde erfasst",
+  },
+  vi: {
+    REMIND_REVIEWER: "Có một hồ sơ tài chính quá hạn duyệt",
+    SETTLEMENT_FOLLOW_UP: "Đã ghi nhận một khoản thanh toán",
+    CREDIT_FOLLOW_UP: "Đã ghi nhận tín dụng từ nhà cung cấp",
+  },
 } as const;
+type FollowUpAction = keyof (typeof notificationCopy)["en"];
 
 @Injectable()
 export class ExecuteFinanceWorkspaceRule {
@@ -52,9 +79,13 @@ export class ExecuteFinanceWorkspaceRule {
     private readonly manage: ManageFinanceWorkspaceRules,
     private readonly workspaces: AuthorizeWorkspaceUseCase,
     private readonly permissions: GetWorkspacePermissionsUseCase,
+    private readonly entitlements: TenantEntitlementService,
     private readonly bills: VendorBillPaymentSource,
+    private readonly billReviews: VendorBillReviewService,
+    private readonly topUps: SupplierTopUps,
     private readonly claims: ClaimPaymentSource,
     private readonly batches: PaymentBatchService,
+    private readonly handoff: PaymentBatchHandoffService,
     @Inject(UNIT_OF_WORK) private readonly work: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
@@ -62,30 +93,89 @@ export class ExecuteFinanceWorkspaceRule {
   ) {}
 
   async list(ctx: UseCaseContext) {
-    return { items: await this.store.outcomes(await this.manage.authorize(ctx)) };
+    const actor = await this.manage.authorize(ctx);
+    const items = await this.store.outcomes(actor);
+    const [bills, claims] = await Promise.all([
+      this.bills.canAccess(actor),
+      this.claims.canAccess(actor),
+    ]);
+    const visible = await Promise.all(
+      items.map(async (outcome) => {
+        const { source } = outcome;
+        const owner = source.kind === "BILL" ? this.bills : this.claims;
+        const allowed = source.kind === "BILL" ? bills : claims;
+        return allowed && (await owner.find(actor, source.id)) ? outcome : null;
+      })
+    );
+    return { items: visible.filter((item) => item !== null) };
   }
 
   handle(tenantId: string, input: FinanceRuleOwnerEvent) {
-    return this.work.withinTransaction((tx) =>
-      this.execute({ tenantId, workspaceId: input.workspaceId }, input, tx)
-    );
+    return this.run({ tenantId, workspaceId: input.workspaceId }, input);
   }
 
   async retry(id: string, ctx: UseCaseContext) {
     const actor = await this.manage.authorize(ctx);
-    return this.work.withinTransaction(async (tx) => {
-      await this.store.lock(actor, tx);
-      const previous = await this.store.receipt(actor, id, tx);
-      if (!previous) throw new NotFoundError("Finance rule action not found");
-      if (previous.outcome.status !== "FAILED") return previous.outcome;
-      return this.execute(actor, previous.input, tx, actor.userId);
-    });
+    const previous = await this.store.receipt(actor, id);
+    if (!previous) throw new NotFoundError("Finance rule action not found");
+    const { source } = previous.input;
+    const owner = source.kind === "BILL" ? this.bills : this.claims;
+    if (!(await owner.canAccess(actor)) || !(await owner.find(actor, source.id))) {
+      throw new NotFoundError("Finance rule action not found");
+    }
+    if (previous.outcome.status !== "FAILED") return previous.outcome;
+    return this.run(actor, previous.input, actor.userId);
+  }
+
+  private async run(scope: FinanceRuleScope, input: FinanceRuleOwnerEvent, retryUserId?: string) {
+    const attempt: { outcome?: FinanceRuleOutcome } = {};
+    try {
+      return await this.work.withinTransaction((tx) =>
+        this.execute(
+          scope,
+          input,
+          tx,
+          (outcome) => {
+            attempt.outcome = outcome;
+          },
+          retryUserId
+        )
+      );
+    } catch (error) {
+      const knownFailure =
+        error instanceof ConflictError ||
+        error instanceof ForbiddenError ||
+        error instanceof ForbiddenException ||
+        error instanceof NotFoundError ||
+        error instanceof ValidationError;
+      const failed = attempt.outcome;
+      if (!failed || !knownFailure) throw error;
+
+      // The owner transaction rolled back. Store only its failed attempt in a new transaction.
+      return this.work.withinTransaction(async (tx) => {
+        await this.store.lock(scope, tx);
+        const current = await this.store.receipt(scope, failed.id, tx);
+        if (current && current.outcome.attempts >= failed.attempts) return current.outcome;
+        const outcome: FinanceRuleOutcome = {
+          ...failed,
+          status: "FAILED",
+          reason:
+            error instanceof ForbiddenError || error instanceof ForbiddenException
+              ? "ACCESS_CHANGED"
+              : "UNAVAILABLE",
+          batchId: null,
+        };
+        await this.recordOutcome(scope, input, outcome, retryUserId ?? input.actorUserId, tx);
+        return outcome;
+      });
+    }
   }
 
   private async execute(
     scope: FinanceRuleScope,
     input: FinanceRuleOwnerEvent,
     tx: TransactionContext,
+    observeAttempt: (outcome: FinanceRuleOutcome) => void,
     retryUserId?: string
   ) {
     await this.store.lock(scope, tx);
@@ -97,7 +187,11 @@ export class ExecuteFinanceWorkspaceRule {
     if (!previous && (!policy.enabled || !policy.updatedAt || policy.updatedAt > input.occurredAt))
       return null;
 
-    const actor = { ...scope, userId: retryUserId ?? input.actorUserId };
+    const actor = {
+      tenantId: scope.tenantId,
+      workspaceId: scope.workspaceId,
+      userId: retryUserId ?? input.actorUserId,
+    };
     const outcome: FinanceRuleOutcome = {
       id,
       rule: null,
@@ -129,66 +223,35 @@ export class ExecuteFinanceWorkspaceRule {
           outcome.reason = match.reason === "NO_MATCH" ? "NO_MATCH" : "MANUAL_REVIEW";
         } else {
           outcome.rule = match.matches[0];
-          if (input.event === "APPROVED" && match.onApproval !== "MANUAL") {
-            outcome.action = match.onApproval;
-            if (!(await owner.canAccess(actor, tx))) {
-              outcome.status = "FAILED";
-              outcome.reason = "ACCESS_CHANGED";
-            } else {
-              const eligible = await this.batches.requireRuleSelection(input.source, actor, tx);
-              if (eligible.state === "READY" && eligible.revision) {
-                if (match.onApproval === "PREPARE_DRAFT") {
-                  const batch = await this.batches.create(
-                    [{ source: input.source, revision: eligible.revision }],
-                    id,
-                    { ...actor, transaction: tx }
-                  );
-                  outcome.batchId = batch.manifest.id;
-                }
-                outcome.status = "SUCCEEDED";
-              } else {
-                outcome.status = "FAILED";
-                outcome.reason = eligible.state === "HELD" ? "HELD" : "UNAVAILABLE";
-              }
-            }
-          } else {
-            const followUp =
-              input.event === "REVIEW_OVERDUE" &&
-              current.hasPendingReview &&
-              current.reviewerUserId &&
-              match.followUps.includes("OVERDUE_REVIEW")
-                ? { action: "REMIND_REVIEWER" as const, recipient: current.reviewerUserId }
-                : input.event === "SETTLEMENT_RECORDED" &&
-                    current.settled &&
-                    match.followUps.includes("SETTLEMENT")
-                  ? { action: "SETTLEMENT_FOLLOW_UP" as const, recipient: input.actorUserId }
-                  : input.event === "CREDIT_RECORDED" && match.followUps.includes("SUPPLIER_CREDIT")
-                    ? { action: "CREDIT_FOLLOW_UP" as const, recipient: input.actorUserId }
-                    : null;
-            if (followUp) {
-              outcome.action = followUp.action;
-              if (await this.canUseOwner({ ...actor, userId: followUp.recipient }, input, tx)) {
-                await this.notify(scope, outcome, followUp.action, followUp.recipient, tx);
-                outcome.status = "SUCCEEDED";
-              } else {
-                outcome.status = "FAILED";
-                outcome.reason = "ACCESS_CHANGED";
-              }
-            } else {
-              outcome.reason = "MANUAL_REVIEW";
-            }
-          }
+          const trackAction = (action: FinanceRuleOutcome["action"]) =>
+            observeAttempt({ ...outcome, action });
+          const result =
+            input.event === "APPROVED"
+              ? await this.applyApproval(actor, input, match, outcome.id, tx, trackAction)
+              : await this.applyFollowUp(actor, input, current, match, outcome, tx, trackAction);
+          Object.assign(outcome, result);
         }
       }
     }
 
+    await this.recordOutcome(scope, input, outcome, actor.userId, tx);
+    return outcome;
+  }
+
+  private async recordOutcome(
+    scope: FinanceRuleScope,
+    input: FinanceRuleOwnerEvent,
+    outcome: FinanceRuleOutcome,
+    userId: string,
+    tx: TransactionContext
+  ) {
     await this.store.saveReceipt(scope, { outcome, input }, tx);
     await this.audit.log(
       {
         tenantId: scope.tenantId,
-        userId: actor.userId,
+        userId,
         entityType: "FinanceWorkspaceRuleAction",
-        entityId: id,
+        entityId: outcome.id,
         action: "finance.workspace-rules.action-recorded",
         metadata: {
           workspaceId: scope.workspaceId,
@@ -200,7 +263,118 @@ export class ExecuteFinanceWorkspaceRule {
       },
       tx
     );
-    return outcome;
+  }
+
+  private async applyApproval(
+    actor: PaymentBatchActor,
+    input: FinanceRuleOwnerEvent,
+    match: FinanceRulePreview,
+    id: string,
+    tx: TransactionContext,
+    trackAction: (action: FinanceRuleOutcome["action"]) => void
+  ): Promise<Partial<FinanceRuleOutcome>> {
+    const action = match.onApproval;
+    if (action === "MANUAL") return { reason: "MANUAL_REVIEW" };
+    trackAction(action);
+
+    const owner = input.source.kind === "BILL" ? this.bills : this.claims;
+    const configured =
+      action === "REQUEST_ELIGIBLE"
+        ? (await this.handoff.financeAssignment(actor, tx)).userIds
+        : [];
+    let operator: PaymentBatchActor | undefined;
+    for (const userId of new Set([...configured, actor.userId])) {
+      const candidate = { ...actor, userId };
+      if (
+        (await this.canUseOwner(candidate, input, tx)) &&
+        (await owner.canAccess(candidate, tx))
+      ) {
+        operator = candidate;
+        break;
+      }
+    }
+    if (!operator) return { action, status: "FAILED", reason: "ACCESS_CHANGED" };
+
+    const eligible = await this.batches.requireRuleSelection(input.source, operator, tx);
+    if (eligible.state !== "READY" || !eligible.revision) {
+      return {
+        action,
+        status: "FAILED",
+        reason: eligible.state === "HELD" ? "HELD" : "UNAVAILABLE",
+      };
+    }
+    if (action === "REQUEST_ELIGIBLE") return { action, status: "SUCCEEDED" };
+
+    const batch = await this.batches.create(
+      [{ source: input.source, revision: eligible.revision }],
+      id,
+      { ...actor, transaction: tx }
+    );
+    return { action, status: "SUCCEEDED", batchId: batch.manifest.id };
+  }
+
+  private async applyFollowUp(
+    actor: PaymentBatchActor,
+    input: FinanceRuleOwnerEvent,
+    current: FinanceRuleOwnerFacts,
+    match: FinanceRulePreview,
+    outcome: FinanceRuleOutcome,
+    tx: TransactionContext,
+    trackAction: (action: FinanceRuleOutcome["action"]) => void
+  ): Promise<Partial<FinanceRuleOutcome>> {
+    let action: FollowUpAction;
+    let users: string[];
+    const finance = await this.handoff.financeAssignment(actor, tx);
+    if (
+      input.event === "REVIEW_OVERDUE" &&
+      current.hasPendingReview &&
+      match.followUps.includes("OVERDUE_REVIEW")
+    ) {
+      const reviewer =
+        input.source.kind === "BILL"
+          ? await this.billReviews.financeRuleReviewer(actor, input.source.id, input.revision, tx)
+          : current.reviewerUserId;
+      action = "REMIND_REVIEWER";
+      users = reviewer ? [reviewer] : [];
+    } else if (
+      input.event === "SETTLEMENT_RECORDED" &&
+      current.settled &&
+      match.followUps.includes("SETTLEMENT")
+    ) {
+      action = "SETTLEMENT_FOLLOW_UP";
+      users = finance.userIds;
+    } else if (
+      input.event === "CREDIT_RECORDED" &&
+      input.source.kind === "BILL" &&
+      input.evidenceId &&
+      match.followUps.includes("SUPPLIER_CREDIT")
+    ) {
+      if (!(await this.topUps.hasFinanceRuleCredit(actor, input.source.id, input.evidenceId, tx))) {
+        return { reason: "SOURCE_CHANGED" };
+      }
+      action = "CREDIT_FOLLOW_UP";
+      users = finance.userIds;
+    } else {
+      return { reason: "MANUAL_REVIEW" };
+    }
+
+    trackAction(action);
+    const owner = input.source.kind === "BILL" ? this.bills : this.claims;
+    const recipients: string[] = [];
+    for (const userId of new Set(users)) {
+      const recipient = { ...actor, userId };
+      if (!(await this.canUseOwner(recipient, input, tx))) continue;
+      if (
+        action === "REMIND_REVIEWER" ||
+        ((await owner.canAccess(recipient, tx)) &&
+          (await owner.find(recipient, input.source.id, tx)))
+      ) {
+        recipients.push(userId);
+      }
+    }
+    if (!recipients.length) return { action, status: "FAILED", reason: "ACCESS_CHANGED" };
+    await this.notify(actor, outcome, action, recipients, finance.language, tx);
+    return { action, status: "SUCCEEDED" };
   }
 
   private async canUseOwner(
@@ -209,7 +383,15 @@ export class ExecuteFinanceWorkspaceRule {
     tx: TransactionContext
   ) {
     try {
-      await this.workspaces.execute(actor);
+      await this.workspaces.execute(actor, tx);
+      if (
+        !(await this.entitlements.isAppEnabled(
+          actor.tenantId,
+          input.source.kind === "BILL" ? "purchasing" : "expenses",
+          tx
+        ))
+      )
+        return false;
       const { permissions } = await this.permissions.execute(actor, tx);
       const grants = computeEffectivePermissionSet([
         ...(permissions.allowAll ? [{ key: "*", effect: "ALLOW" as const }] : []),
@@ -234,16 +416,18 @@ export class ExecuteFinanceWorkspaceRule {
   private async notify(
     scope: FinanceRuleScope,
     outcome: FinanceRuleOutcome,
-    action: keyof typeof notificationCopy,
-    recipient: string,
+    action: FollowUpAction,
+    recipients: string[],
+    language: keyof typeof notificationCopy,
     tx: TransactionContext
   ) {
     const payload: NotificationIntentPayload = {
-      ...scope,
-      recipientUserIds: [recipient],
+      tenantId: scope.tenantId,
+      workspaceId: scope.workspaceId,
+      recipientUserIds: recipients,
       type: `finance.workspace-rule.${action.toLowerCase()}`,
       severity: action === "REMIND_REVIEWER" ? "warning" : "info",
-      title: notificationCopy[action],
+      title: notificationCopy[language][action],
       resource: {
         module: "finance-inbox",
         entityType: outcome.source.kind,

@@ -8,6 +8,7 @@ export {
 export { VendorBillLinkAccess } from "../application/vendor-bill-link-access";
 export { PurchasingApplication } from "../application/purchasing.application";
 export { SupplierTopUps } from "../application/supplier-top-ups";
+export { VendorBillReviewService } from "../application/vendor-bill-review";
 export {
   GENERATE_RECURRING_PURCHASE_ORDER,
   REMIND_RECURRING_PURCHASE_ORDER,

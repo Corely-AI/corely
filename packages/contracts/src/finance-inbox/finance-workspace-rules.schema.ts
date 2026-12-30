@@ -147,6 +147,7 @@ export const FinanceRuleOwnerEventSchema = z
     actorUserId: reference,
     source: PaymentBatchSourceSchema,
     revision: reference,
+    evidenceId: z.string().uuid().optional(),
     occurredAt: z.string().datetime(),
     event: z.enum(["APPROVED", "REVIEW_OVERDUE", "SETTLEMENT_RECORDED", "CREDIT_RECORDED"]),
   })

@@ -16,8 +16,8 @@ import {
 
 const moduleId = "finance-inbox.workspace-rules";
 const receiptSchema = z.object({
-  outcome: FinanceRuleOutcomeSchema,
-  input: FinanceRuleOwnerEventSchema,
+  outcome: z.unknown(),
+  input: z.unknown(),
 });
 const keyFor = (scope: FinanceRuleScope, key: string) => ({
   tenantId: scope.tenantId,
@@ -54,7 +54,12 @@ export class ExtFinanceWorkspaceRuleStore implements FinanceWorkspaceRuleStore {
 
   async receipt(scope: FinanceRuleScope, id: string, tx?: TransactionContext) {
     const row = await this.kv.get(keyFor(scope, `action:${id}`), tx);
-    return row ? receiptSchema.parse(row.value) : null;
+    if (!row) return null;
+    const stored = receiptSchema.parse(row.value);
+    return {
+      outcome: FinanceRuleOutcomeSchema.parse(stored.outcome),
+      input: FinanceRuleOwnerEventSchema.parse(stored.input),
+    };
   }
 
   async saveReceipt(
@@ -73,6 +78,8 @@ export class ExtFinanceWorkspaceRuleStore implements FinanceWorkspaceRuleStore {
       take: 30,
       select: { value: true },
     });
-    return rows.map(({ value }) => receiptSchema.parse(value).outcome);
+    return rows.map(({ value }) =>
+      FinanceRuleOutcomeSchema.parse(receiptSchema.parse(value).outcome)
+    );
   }
 }

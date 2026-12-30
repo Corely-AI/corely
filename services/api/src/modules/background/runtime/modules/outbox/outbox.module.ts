@@ -142,7 +142,10 @@ import {
   PaymentReconciliationStore,
 } from "../../../../payment-batches/public/handoff-delivered";
 import { FinanceInboxModule } from "../../../../finance-inbox/public";
-import { FinanceWorkspaceRuleHandler } from "./finance-workspace-rule.handler";
+import {
+  FinanceWorkspaceRuleHandler,
+  acknowledgeFinanceDraftCreation,
+} from "./finance-workspace-rule.handler";
 
 // ... imports
 
@@ -386,6 +389,7 @@ import { FinanceWorkspaceRuleHandler } from "./finance-workspace-rule.handler";
           coachingMeetingReady,
           paymentHandoffDelivered,
           financeWorkspaceRule,
+          acknowledgeFinanceDraftCreation,
           ...createBookingMeetingScheduleHandlers(bookingMeetings),
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,

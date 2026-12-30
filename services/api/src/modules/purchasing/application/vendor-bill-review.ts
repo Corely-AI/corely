@@ -523,6 +523,14 @@ export class VendorBillReviewService {
     }
   }
 
+  async financeRuleReviewer(scope: Actor, id: string, revision: string, tx: TransactionContext) {
+    const pending = (await this.deps.store.get(scope, id, tx)).history.at(-1);
+    if (pending?.action !== "SUBMIT" || pending.billRevision !== revision) return null;
+    return (await this.reviewer(scope, pending.policyId, tx)) === pending.reviewerUserId
+      ? pending.reviewerUserId
+      : null;
+  }
+
   private async audit(
     scope: Actor,
     id: string,

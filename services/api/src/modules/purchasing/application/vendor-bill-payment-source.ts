@@ -102,6 +102,10 @@ export class VendorBillPaymentSource implements PaymentSourceReader {
   ): Promise<FinanceRuleOwnerFacts | null> {
     const bill = await this.bills.findById(actor.tenantId, id, actor.workspaceId, tx);
     if (!bill || bill.workspaceId !== actor.workspaceId) return null;
+    const supplier = bill.supplierPartyId
+      ? await this.suppliers.getSupplierById(actor.tenantId, bill.supplierPartyId, tx)
+      : null;
+    if (!supplier || supplier.archivedAt) return null;
     const categories = new Set(bill.lineItems.map(({ category }) => category));
     const category = categories.size === 1 ? ([...categories][0] ?? undefined) : undefined;
     return {

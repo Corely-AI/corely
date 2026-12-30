@@ -104,7 +104,8 @@ export class ManageFinanceWorkspaceRules {
   ) {
     const distinct = new Set(ids.filter((id): id is string => Boolean(id)));
     for (const id of distinct) {
-      if (!(await this.suppliers.getSupplierById(scope.tenantId, id, tx))) {
+      const supplier = await this.suppliers.getSupplierById(scope.tenantId, id, tx);
+      if (!supplier || supplier.archivedAt) {
         throw new ValidationError("Choose a supplier available to this workspace");
       }
     }
