@@ -5100,6 +5100,39 @@
       "save": "Prüfung speichern"
     },
     "supplierInvoice": {
+      "validation": {
+        "billNumber": "Geben Sie eine Rechnungsnummer mit höchstens 100 Zeichen ein.",
+        "billDate": "Geben Sie ein gültiges Rechnungsdatum ein.",
+        "dueDate": "Geben Sie ein gültiges Fälligkeitsdatum ab dem Rechnungsdatum ein.",
+        "notes": "Geben Sie höchstens 2.000 Zeichen für die Notizen ein.",
+        "bankName": "Geben Sie höchstens 160 Zeichen für den Banknamen ein.",
+        "legalName": "Geben Sie den rechtlichen Namen des Lieferanten mit höchstens 200 Zeichen ein.",
+        "billingAddress": "Geben Sie eine Rechnungsadresse mit höchstens 500 Zeichen ein.",
+        "billingEmail": "Geben Sie eine gültige Rechnungs-E-Mail ein, z. B. rechnung@example.com.",
+        "vatId": "Geben Sie höchstens 60 Zeichen für die USt-IdNr. ein.",
+        "serviceFrom": "Geben Sie ein gültiges Startdatum bis zum Ende des Leistungszeitraums ein.",
+        "serviceTo": "Geben Sie ein gültiges Enddatum ab dem Beginn des Leistungszeitraums ein.",
+        "decimal": "Geben Sie einen Betrag ab null ohne Tausendertrennzeichen ein, z. B. 25000000 oder 1234,56. Verwenden Sie höchstens zwei Nachkommastellen.",
+        "paymentMethod": "Wählen Sie eine Zahlungsmethode aus.",
+        "bankCountry": "Geben Sie das Land der Bank mit höchstens 80 Zeichen ein.",
+        "accountHolder": "Geben Sie den Namen des Kontoinhabers mit höchstens 160 Zeichen ein.",
+        "iban": "Geben Sie eine gültige IBAN ein. Wenn Sie eine lokale Kontonummer haben, wählen Sie Banküberweisung als Zahlungsmethode.",
+        "swiftBic": "Geben Sie einen SWIFT/BIC mit 8 oder 11 Zeichen ein, z. B. DEUTDEFF.",
+        "reference": "Geben Sie höchstens 140 Zeichen für die Zahlungsreferenz ein.",
+        "accountNumber": "Geben Sie die lokale Kontonummer mit höchstens 64 Zeichen ein.",
+        "routingCode": "Geben Sie höchstens 64 Zeichen für die Bankleitzahl ein.",
+        "instructions": "Geben Sie Zahlungsanweisungen mit höchstens 500 Zeichen ein.",
+        "description": "Geben Sie eine Positionsbeschreibung mit höchstens 500 Zeichen ein.",
+        "quantity": "Geben Sie eine ganze Menge zwischen 1 und 1.000.000 ein.",
+        "amountLimit": "Geben Sie einen Betrag von höchstens {{limit}} ein.",
+        "totalLimit": "Der Rechnungsbetrag einschließlich USt. darf höchstens {{limit}} betragen.",
+        "wideMoneyUnavailable": "Das System des Käufers kann Rechnungen in dieser Höhe noch nicht speichern. Kontaktieren Sie den Käufer.",
+        "originalSize": "Wählen Sie eine nicht leere Datei mit höchstens 10 MiB oder entfernen Sie den Anhang.",
+        "originalFormat": "Wählen Sie eine gültige PDF-, JPEG-, PNG-, UBL-Invoice-XML- oder CII-XML-Datei aus.",
+        "originalUnreadable": "Die PDF- oder Bilddatei konnte nicht gelesen werden. Wählen Sie eine vollständige Datei oder entfernen Sie den Anhang.",
+        "originalXml": "Wählen Sie eine wohlgeformte UTF-8-Rechnungs-XML-Datei oder entfernen Sie den Anhang.",
+        "originalXmlFormat": "Wählen Sie eine UBL-Invoice- oder CII-XML-Datei oder entfernen Sie den Anhang."
+      },
       "details": {
         "billingTitle": "Rechnungsdaten",
         "legalName": "Rechtlicher Name des Lieferanten",
@@ -5112,7 +5145,8 @@
         "declaredVatInput": "Umsatzsteuerbetrag ({{currency}}, optional)",
         "declaredVat": "Vom Lieferanten angegebene Umsatzsteuer",
         "declaredTotal": "Vom Lieferanten angegebener Rechnungsbetrag",
-        "original": "Originalrechnung hochladen",
+        "original": "Originalrechnung hochladen (optional)",
+        "removeOriginal": "Anhang entfernen",
         "originalHint": "PDF, JPEG, PNG oder Rechnungs-XML, bis zu 10 MiB.",
         "paymentTitle": "Zahlungsanweisungen",
         "paymentMethod": "Zahlungsmethode",
@@ -5179,7 +5213,7 @@
       "errors": {
         "unavailable": "Öffnen Sie den Link aus der neuesten Anfrage-E-Mail. Falls er abgelaufen ist, bitten Sie den Käufer um einen neuen Link.",
         "network": "Corely ist nicht erreichbar. Versuchen Sie es erneut.",
-        "invalid": "Prüfen Sie die Rechnungsdaten, Mengen und Beträge und versuchen Sie es erneut.",
+        "invalid": "Der Server konnte die Einreichung nicht lesen. Öffnen Sie den Link in Ihrer Einladung erneut und versuchen Sie es noch einmal.",
         "duplicate": "Es gibt bereits eine Rechnung mit dieser Nummer. Kontaktieren Sie den Käufer."
       }
     },

@@ -19,7 +19,11 @@ export async function validateVendorBillOriginal(input: {
   bytes: Buffer;
 }) {
   if (!input.bytes.length || input.bytes.length > MAX_INBOUND_ATTACHMENT_BYTES) {
-    throw new ValidationError("The original must be between 1 byte and 10 MiB");
+    throw new ValidationError(
+      "The original must be between 1 byte and 10 MiB",
+      undefined,
+      "originalSize"
+    );
   }
   if (/\.xml$/i.test(input.filename)) {
     validateInvoiceXml(input.bytes);
@@ -36,7 +40,11 @@ export async function validateVendorBillOriginal(input: {
     "invoice"
   );
   if (!file || !matchesReceiptAttachment(file.contentType, input.bytes)) {
-    throw new ValidationError("Upload a valid PDF, JPEG, PNG, UBL Invoice or CII XML file");
+    throw new ValidationError(
+      "Upload a valid PDF, JPEG, PNG, UBL Invoice or CII XML file",
+      undefined,
+      "originalFormat"
+    );
   }
   try {
     if (file.contentType === "application/pdf") {
@@ -57,7 +65,11 @@ export async function validateVendorBillOriginal(input: {
         .toBuffer();
     }
   } catch {
-    throw new ValidationError("The PDF or image could not be read. Upload a complete original.");
+    throw new ValidationError(
+      "The PDF or image could not be read. Upload a complete original.",
+      undefined,
+      "originalUnreadable"
+    );
   }
   return file;
 }
@@ -81,9 +93,17 @@ function validateInvoiceXml(bytes: Buffer) {
   try {
     parser.write(new TextDecoder("utf-8", { fatal: true }).decode(bytes)).close();
   } catch {
-    throw new ValidationError("Upload a well-formed UTF-8 invoice XML file");
+    throw new ValidationError(
+      "Upload a well-formed UTF-8 invoice XML file",
+      undefined,
+      "originalXml"
+    );
   }
   if (!matchesRoot) {
-    throw new ValidationError("Only UBL Invoice and CII XML files are supported");
+    throw new ValidationError(
+      "Only UBL Invoice and CII XML files are supported",
+      undefined,
+      "originalXmlFormat"
+    );
   }
 }

@@ -137,7 +137,7 @@ export class PublicSupplierInvoiceRequestController {
     }
     const input = SubmitSupplierInvoiceSchema.safeParse(payload);
     if (!input.success) {
-      throw new BadRequestException("Check the invoice details and try again.");
+      throw input.error;
     }
     return this.requests.submit(
       input.data,

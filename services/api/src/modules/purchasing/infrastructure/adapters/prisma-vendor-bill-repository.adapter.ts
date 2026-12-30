@@ -32,7 +32,12 @@ import type {
   VendorBillTotals,
   BillPayment,
 } from "../../domain/purchasing.types";
-import { ConflictError, type LocalDate, type TransactionContext } from "@corely/kernel";
+import {
+  ConflictError,
+  ValidationError,
+  type LocalDate,
+  type TransactionContext,
+} from "@corely/kernel";
 
 const toPrismaDate = (localDate: LocalDate | null): Date | null =>
   localDate ? new Date(`${localDate}T00:00:00.000Z`) : null;
@@ -253,6 +258,21 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     details?: SubmittedSupplierInvoice,
     scheduleExceptions?: SupplierInvoiceScheduleExceptions
   ): Promise<boolean> {
+    let totals: ReturnType<typeof storedTotals>;
+    try {
+      totals = storedTotals(bill.totals);
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        const message =
+          "The buyer's system cannot save an invoice of this size yet. Contact the buyer.";
+        throw new ValidationError(
+          message,
+          [{ message, members: ["lineItems"] }],
+          "wideMoneyUnavailable"
+        );
+      }
+      throw error;
+    }
     const client = getPrismaClient(this.prisma, tx);
     const { count } = await client.vendorBill.createMany({
       data: {
@@ -270,7 +290,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         amountScale: bill.amountScale,
         notes: bill.notes,
         status: "DRAFT",
-        ...storedTotals(bill.totals),
+        ...totals,
         createdAt: bill.createdAt,
         updatedAt: bill.updatedAt,
       },

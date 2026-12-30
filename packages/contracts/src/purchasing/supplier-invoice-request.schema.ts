@@ -6,6 +6,7 @@ import {
   SupplierInvoiceBankNameSchema,
   SupplierInvoiceDetailsSchema,
 } from "./supplier-invoice-details.schema";
+import { supplierInvoiceAmountLimit, SUPPLIER_INVOICE_VND_LIMIT } from "./supplier-invoice-amounts";
 
 export const SupplierInvoiceAccessSchema = z
   .object({ token: z.string().regex(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/) })
@@ -19,7 +20,7 @@ const SupplierInvoiceLineSchema = VendorBillLineInputSchema.pick({
   .extend({
     description: z.string().trim().min(1).max(500),
     quantity: z.number().int().min(1).max(1_000_000),
-    unitCostCents: z.number().int().min(0).max(2_000_000_000),
+    unitCostCents: z.number().int().min(0).max(SUPPLIER_INVOICE_VND_LIMIT),
   })
   .strict();
 
@@ -50,14 +51,27 @@ export const SubmitSupplierInvoiceSchema = SupplierInvoiceAccessSchema.extend({
       details?.payment.method === "IBAN" ||
       details?.payment.method === "LOCAL",
     { path: ["bankName"], message: "A bank name applies to bank transfers." }
-  )
-  .refine(
-    ({ lineItems, details }) =>
-      lineItems.reduce((total, line) => total + line.unitCostCents * line.quantity, 0) +
-        (details?.declaredVatCents ?? 0) <=
-      2_000_000_000,
-    { path: ["lineItems"], message: "The invoice amount is too large." }
   );
+
+export function checkSupplierInvoiceAmounts(
+  { lineItems, details }: Pick<SubmitSupplierInvoiceInput, "lineItems" | "details">,
+  currency: string
+) {
+  const limit = supplierInvoiceAmountLimit(currency);
+  const vat = details?.declaredVatCents ?? 0;
+  if (vat > limit) {
+    return { path: ["details", "declaredVatCents"], reason: "amountLimit" } as const;
+  }
+  const oversizedLine = lineItems.findIndex(({ unitCostCents }) => unitCostCents > limit);
+  if (oversizedLine >= 0) {
+    return { path: ["lineItems", oversizedLine, "unitCostCents"], reason: "amountLimit" } as const;
+  }
+  const net = lineItems.reduce((total, line) => total + line.unitCostCents * line.quantity, 0);
+  if (net + vat > limit) {
+    return { path: ["lineItems"], reason: "totalLimit" } as const;
+  }
+  return undefined;
+}
 
 export const SupplierInvoiceRequestStatusSchema = z.object({
   request: z

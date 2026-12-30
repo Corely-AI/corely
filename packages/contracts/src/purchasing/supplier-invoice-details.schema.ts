@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { localDateSchema } from "../shared/local-date.schema";
+import { SUPPLIER_INVOICE_VND_LIMIT } from "./supplier-invoice-amounts";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 export const SupplierInvoiceBankNameSchema = text(160);
@@ -43,15 +44,19 @@ export const SupplierInvoiceDetailsSchema = z
     vatId: text(60).optional(),
     serviceFrom: localDateSchema.optional(),
     serviceTo: localDateSchema.optional(),
-    declaredVatCents: z.number().int().min(0).max(2_000_000_000).optional(),
+    declaredVatCents: z.number().int().min(0).max(SUPPLIER_INVOICE_VND_LIMIT).optional(),
     payment: SupplierInvoicePaymentSchema,
   })
   .strict()
-  .refine(
-    ({ serviceFrom, serviceTo }) =>
-      (!serviceFrom && !serviceTo) || Boolean(serviceFrom && serviceTo && serviceTo >= serviceFrom),
-    { path: ["serviceTo"], message: "Enter a complete service period in date order." }
-  );
+  .superRefine(({ serviceFrom, serviceTo }, ctx) => {
+    if ((serviceFrom || serviceTo) && (!serviceFrom || !serviceTo || serviceTo < serviceFrom)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [serviceFrom ? "serviceTo" : "serviceFrom"],
+        message: "Enter a complete service period in date order.",
+      });
+    }
+  });
 
 export const SendSupplierInvoiceRequestSchema = z
   .object({
@@ -73,7 +78,7 @@ export const SubmittedSupplierInvoiceSchema = z.object({
   bankName: SupplierInvoiceBankNameSchema.optional(),
   supplierPartyId: z.string().min(1),
   currency: z.string().length(3),
-  netCents: z.number().int().min(0).max(2_000_000_000),
+  netCents: z.number().int().min(0).max(SUPPLIER_INVOICE_VND_LIMIT),
   scheduleExceptions: SupplierInvoiceScheduleExceptionsSchema.optional(),
 });
 

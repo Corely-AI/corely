@@ -5111,6 +5111,39 @@
       "save": "Lưu kết quả"
     },
     "supplierInvoice": {
+      "validation": {
+        "billNumber": "Nhập số hóa đơn dài tối đa 100 ký tự.",
+        "billDate": "Nhập ngày hóa đơn hợp lệ.",
+        "dueDate": "Nhập ngày đến hạn hợp lệ, bằng hoặc sau ngày hóa đơn.",
+        "notes": "Nhập ghi chú dài tối đa 2.000 ký tự.",
+        "bankName": "Nhập tên ngân hàng dài tối đa 160 ký tự.",
+        "legalName": "Nhập tên pháp lý của nhà cung cấp, tối đa 200 ký tự.",
+        "billingAddress": "Nhập địa chỉ lập hóa đơn, tối đa 500 ký tự.",
+        "billingEmail": "Nhập email lập hóa đơn hợp lệ, ví dụ ketoan@example.com.",
+        "vatId": "Nhập mã số thuế GTGT dài tối đa 60 ký tự.",
+        "serviceFrom": "Nhập ngày bắt đầu hợp lệ, bằng hoặc trước ngày kết thúc dịch vụ.",
+        "serviceTo": "Nhập ngày kết thúc hợp lệ, bằng hoặc sau ngày bắt đầu dịch vụ.",
+        "decimal": "Nhập số tiền không âm, không có dấu phân cách hàng nghìn, ví dụ 25000000 hoặc 1234,56. Dùng tối đa hai chữ số thập phân.",
+        "paymentMethod": "Chọn phương thức thanh toán.",
+        "bankCountry": "Nhập quốc gia của ngân hàng, tối đa 80 ký tự.",
+        "accountHolder": "Nhập tên chủ tài khoản, tối đa 160 ký tự.",
+        "iban": "Nhập IBAN hợp lệ. Nếu dùng số tài khoản nội địa, hãy chọn Chuyển khoản ngân hàng trong mục Phương thức thanh toán.",
+        "swiftBic": "Nhập mã SWIFT/BIC gồm 8 hoặc 11 ký tự, ví dụ DEUTDEFF.",
+        "reference": "Nhập nội dung chuyển khoản dài tối đa 140 ký tự.",
+        "accountNumber": "Nhập số tài khoản ngân hàng nội địa, tối đa 64 ký tự.",
+        "routingCode": "Nhập mã định tuyến dài tối đa 64 ký tự.",
+        "instructions": "Nhập hướng dẫn thanh toán, tối đa 500 ký tự.",
+        "description": "Nhập mô tả dòng hàng, tối đa 500 ký tự.",
+        "quantity": "Nhập số lượng nguyên từ 1 đến 1.000.000.",
+        "amountLimit": "Nhập số tiền không vượt quá {{limit}}.",
+        "totalLimit": "Tổng số tiền hóa đơn, bao gồm thuế GTGT, không được vượt quá {{limit}}.",
+        "wideMoneyUnavailable": "Hệ thống của bên mua chưa thể lưu hóa đơn có giá trị này. Hãy liên hệ với bên mua.",
+        "originalSize": "Chọn tệp có nội dung và dung lượng tối đa 10 MiB hoặc xóa tệp đính kèm.",
+        "originalFormat": "Chọn tệp PDF, JPEG, PNG, XML UBL Invoice hoặc XML CII hợp lệ.",
+        "originalUnreadable": "Không đọc được tệp PDF hoặc ảnh. Hãy chọn tệp đầy đủ hoặc xóa tệp đính kèm.",
+        "originalXml": "Chọn tệp XML hóa đơn UTF-8 đúng cú pháp hoặc xóa tệp đính kèm.",
+        "originalXmlFormat": "Chọn tệp XML UBL Invoice hoặc CII, hoặc xóa tệp đính kèm."
+      },
       "details": {
         "billingTitle": "Thông tin lập hóa đơn",
         "legalName": "Tên pháp lý của nhà cung cấp",
@@ -5123,7 +5156,8 @@
         "declaredVatInput": "Tiền thuế GTGT ({{currency}}, không bắt buộc)",
         "declaredVat": "Thuế GTGT do nhà cung cấp khai",
         "declaredTotal": "Tổng tiền hóa đơn do nhà cung cấp khai",
-        "original": "Tải lên hóa đơn gốc",
+        "original": "Tải hóa đơn gốc lên (không bắt buộc)",
+        "removeOriginal": "Xóa tệp đính kèm",
         "originalHint": "PDF, JPEG, PNG hoặc XML hóa đơn, tối đa 10 MiB.",
         "paymentTitle": "Hướng dẫn thanh toán",
         "paymentMethod": "Phương thức thanh toán",
@@ -5190,7 +5224,7 @@
       "errors": {
         "unavailable": "Mở liên kết trong email yêu cầu mới nhất. Nếu liên kết đã hết hạn, hãy yêu cầu bên mua gửi liên kết mới.",
         "network": "Không thể kết nối với Corely. Vui lòng thử lại.",
-        "invalid": "Kiểm tra ngày, số lượng và số tiền trên hóa đơn rồi thử lại.",
+        "invalid": "Máy chủ không đọc được nội dung gửi. Hãy mở lại liên kết trong email mời và thử lại.",
         "duplicate": "Đã có hóa đơn mang số này. Vui lòng liên hệ với bên mua."
       }
     },

@@ -2,6 +2,113 @@ import { expect, test } from "@playwright/test";
 import type { PurchaseOrderDto } from "@corely/contracts";
 import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
 
+test("explains invalid fields and accepts a large VND invoice after removing a rejected file", async ({
+  page,
+}, info) => {
+  const origin = process.env.PURCHASING_E2E_ORIGIN ?? "http://127.0.0.1:5192";
+  const locale = info.project.name;
+  await page.addInitScript(
+    (language) => localStorage.setItem("Corely One ERP-language", language),
+    locale
+  );
+  await page.setViewportSize(
+    locale === "en" ? { width: 1440, height: 900 } : { width: 390, height: 844 }
+  );
+  const token = `00000000-0000-4000-8000-000000000936.${"a".repeat(43)}`;
+  let submissions = 0;
+  await page.route("**/public/supplier-invoice-requests/review", (route) =>
+    route.fulfill({
+      json: {
+        submitted: false,
+        buyerName: "Example Buyer",
+        orderReference: "PO-936",
+        currency: "VND",
+        billingAddress: "1 Example Street",
+        supplierName: "Example Supplier",
+        billingEmail: "billing@example.invalid",
+        lineItems: [{ description: "Service", quantity: 1, unitCostCents: 0 }],
+      },
+    })
+  );
+  await page.route("**/public/supplier-invoice-requests/submit", async (route) => {
+    const body = route.request().postData() ?? "";
+    expect(body).toContain('"unitCostCents":2500000000');
+    expect(body).toContain('"declaredVatCents":250000000');
+    if (++submissions === 1) {
+      expect(body).toContain('filename="broken.pdf"');
+      await route.fulfill({
+        status: 400,
+        json: { code: "originalUnreadable", validationErrors: [{ members: ["file"] }] },
+      });
+    } else {
+      expect(body).not.toContain('name="file"');
+      await route.fulfill({ json: { submitted: true } });
+    }
+  });
+  await page.goto(`${origin}/supplier/invoice-request#${token}`);
+  const submit = page.locator('button[type="submit"]');
+  const billNumber = page.locator("#supplier-bill-number");
+  await submit.press("Enter");
+  await expect(billNumber).toBeFocused();
+  await expect(billNumber).toHaveAttribute("aria-invalid", "true");
+  await billNumber.fill("VND-936");
+  await page.locator("#supplier-bill-date").fill("2026-12-01");
+  await page.locator("#supplier-due-date").fill("2026-12-30");
+  const price = page.locator('input[id^="price-"]');
+  await price.fill("25,000,000");
+  await page.locator("#declaredVat").fill("2500000");
+  const serviceStart = page.locator("#serviceFrom");
+  await page.locator("#serviceTo").fill("2026-11-30");
+  await page.locator("#bankCountry").fill("Vietnam");
+  await page.locator("#accountHolder").fill("Example Supplier");
+  const iban = page.locator("#iban");
+  await iban.fill("0034567890");
+  const bic = page.locator("#swiftBic");
+  await bic.fill("ABC123");
+  await submit.click();
+  await expect(price).toBeFocused();
+  await expect(price).toHaveAccessibleDescription(/25000000/);
+  await expect(serviceStart).toHaveAttribute("aria-invalid", "true");
+  await expect(iban).toHaveAccessibleDescription(/IBAN/);
+  await expect(bic).toHaveAccessibleDescription(/DEUTDEFF/);
+  expect(submissions).toBe(0);
+  await page.screenshot({
+    path: info.outputPath("price-and-service-errors.png"),
+    animations: "disabled",
+  });
+
+  await price.fill("25000000");
+  await serviceStart.fill("2026-11-01");
+  await submit.click();
+  await expect(iban).toBeFocused();
+  await page.screenshot({ path: info.outputPath("bank-errors.png"), animations: "disabled" });
+  await page.locator("#payment-method").selectOption("LOCAL");
+  await page.locator("#accountNumber").fill("0034567890");
+  await bic.fill("DEUTDEFF");
+  const file = page.locator("#supplier-original");
+  await file.setInputFiles({
+    name: "broken.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("not a PDF"),
+  });
+  await submit.click();
+  await expect(file).toBeFocused();
+  await expect(file).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#supplier-original-error")).toContainText("PDF");
+  await page.screenshot({ path: info.outputPath("original-error.png"), animations: "disabled" });
+  await page
+    .getByRole("button", { name: /Remove attachment|Anhang entfernen|Xóa tệp đính kèm/ })
+    .click();
+  await expect(file).toBeFocused();
+  await expect(file).toHaveValue("");
+  await expect(file).not.toHaveAttribute("aria-invalid", "true");
+  await submit.click();
+  await expect(page.getByRole("status")).toContainText(
+    /invoice was submitted|Rechnung wurde eingereicht|hóa đơn của bạn đã được gửi/i
+  );
+  expect(submissions).toBe(2);
+});
+
 test("shows the vendor recipient and queues the reviewed invoice request", async ({
   page,
   context,

@@ -16,8 +16,13 @@ import {
   PrismaUnitOfWork,
 } from "@corely/data";
 import type { OutboxPort, SendEmailRequest } from "@corely/kernel";
+import type { INestApplication } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import supertest from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
 import { SupplierInvoiceRequestedHandler } from "../../background/runtime/modules/outbox/supplier-invoice-requested.handler";
+import { PublicSupplierInvoiceRequestController } from "../adapters/http/supplier-invoice-request.controller";
 import {
   SUPPLIER_INVOICE_REQUESTED,
   COMPOSED_SUPPLIER_INVOICE_REQUESTED,
@@ -42,6 +47,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
   let prisma: PrismaService;
   let bills: PrismaVendorBillRepository;
   let requests: SupplierInvoiceRequests;
+  let app: INestApplication;
   let now: Date;
   const sendEmail = vi.fn(async (_email: SendEmailRequest) => ({
     provider: "test",
@@ -123,9 +129,17 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       signingSecret: "test-signing-key",
       backofficeUrl: "https://backoffice.example.invalid",
     });
+    const module = await Test.createTestingModule({
+      controllers: [PublicSupplierInvoiceRequestController],
+      providers: [{ provide: SupplierInvoiceRequests, useValue: requests }],
+    }).compile();
+    app = module.createNestApplication();
+    app.useGlobalFilters(new ProblemDetailsExceptionFilter());
+    await app.init();
   });
 
   afterAll(async () => {
+    await app?.close();
     if (prisma) {
       await prisma.supplierInvoiceRequest.deleteMany({ where: { tenantId } });
       await prisma.vendorBill.deleteMany({ where: { tenantId } });
@@ -136,6 +150,11 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       await prisma.onModuleDestroy();
     }
   });
+
+  const submitMultipart = (input: unknown) =>
+    supertest(app.getHttpServer())
+      .post("/public/supplier-invoice-requests/submit")
+      .field("invoice", JSON.stringify(input));
 
   async function createOrder(
     status: "APPROVED" | "DRAFT" = "APPROVED",
@@ -391,14 +410,25 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       bankName: " Example Bank ",
       notes: "Development <December>",
     });
-    await expect(requests.submit(input)).rejects.toThrow("attach the original");
-    await expect(
-      requests.submit(input, {
+    await expect(requests.submit(base)).rejects.toThrow(
+      "Enter the supplier billing and payment details"
+    );
+    const invalidDate = await submitMultipart({ ...input, dueDate: "2026-01-01" }).expect(400);
+    expect(invalidDate.body).toMatchObject({
+      validationErrors: [{ members: ["dueDate"] }],
+    });
+    const invalidFile = await submitMultipart(input)
+      .attach("file", Buffer.from("Not a PDF"), {
         filename: "invalid.pdf",
         contentType: "application/pdf",
-        bytes: Buffer.from("Not a PDF"),
       })
-    ).rejects.toThrow("Upload a valid PDF");
+      .expect(400);
+    expect(invalidFile.body).toMatchObject({
+      code: "originalFormat",
+      validationErrors: [
+        { members: ["file"], message: expect.stringContaining("Upload a valid PDF") },
+      ],
+    });
     const pdf = await PDFDocument.create();
     pdf.addPage();
     const original = {
@@ -691,6 +721,79 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       lineItems: [{ unitCostCents: 25 }],
     });
   });
+
+  it.each([
+    { currency: "VND", unitCostCents: 2_500_000_000, amountScale: 0 },
+    { currency: "VND", unitCostCents: 1_900_000_000, amountScale: 0 },
+    { currency: "VND", unitCostCents: 2_500_000_001, amountScale: null },
+    { currency: "EUR", unitCostCents: 2_500_000_000, amountScale: null },
+  ])(
+    "applies the $currency limit to $unitCostCents and supports submissions without an original",
+    async ({ currency, unitCostCents, amountScale }) => {
+      const order = await createOrder("APPROVED", currency);
+      await requests.request(buyer, order.id, {
+        recipient: supplierEmail,
+        subject: "Large invoice",
+        message: "Please submit your invoice.",
+      });
+      await requests.deliver(tenantId, (await eventFor(order.id)).payload, { sendEmail });
+      const input = SubmitSupplierInvoiceSchema.parse({
+        ...invoice(latestToken(), `LARGE-${currency}-${unitCostCents}`),
+        details: {
+          legalName: "Example Supplier",
+          billingAddress: "1 Test Street",
+          billingEmail: supplierEmail,
+          declaredVatCents: 250_000_000,
+          payment: { method: "OTHER", instructions: "Contact accounts payable." },
+        },
+        lineItems: [{ description: "Service", quantity: 1, unitCostCents }],
+      });
+
+      if (currency === "EUR") {
+        const rejectedPrice = await submitMultipart(input).expect(400);
+        expect(rejectedPrice.body).toMatchObject({
+          code: "amountLimit",
+          validationErrors: [{ members: ["lineItems", "0", "unitCostCents"] }],
+        });
+        const rejectedTotal = await submitMultipart({
+          ...input,
+          lineItems: [{ description: "Service", quantity: 1, unitCostCents: 1_900_000_000 }],
+        }).expect(400);
+        expect(rejectedTotal.body).toMatchObject({ code: "totalLimit" });
+        expect((await requests.status(buyer, order.id)).request?.vendorBillId).toBeNull();
+        return;
+      }
+
+      const previousWideWrites = process.env.CORELY_ENABLE_WIDE_MONEY;
+      try {
+        vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "false");
+        if (amountScale === null) {
+          await expect(requests.submit(input)).rejects.toMatchObject({
+            code: "wideMoneyUnavailable",
+          });
+          vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
+        }
+        await submitMultipart(input).expect(201, { submitted: true });
+        await submitMultipart(input).expect(201, { submitted: true });
+      } finally {
+        vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", previousWideWrites);
+      }
+      const request = await prisma.supplierInvoiceRequest.findUniqueOrThrow({
+        where: { purchaseOrderId: order.id },
+      });
+      expect(request.completedWithOriginal).toBe(false);
+      const storedAmount = amountScale === 0 ? unitCostCents / 100 : unitCostCents;
+      expect(await bills.findById(tenantId, request.vendorBillId!, workspaceId)).toMatchObject({
+        currency: "VND",
+        amountScale,
+        totals: { totalCents: storedAmount },
+        lineItems: [{ unitCostCents: storedAmount }],
+      });
+      expect(
+        await bills.findSupplierInvoiceDetails(tenantId, workspaceId, request.vendorBillId!)
+      ).toMatchObject({ netCents: unitCostCents, details: { declaredVatCents: 250_000_000 } });
+    }
+  );
 
   it("preserves fractional dong unit prices and the order link on verified VND drafts", async () => {
     const order = await createOrder("APPROVED", "VND", 10_001, 1);
