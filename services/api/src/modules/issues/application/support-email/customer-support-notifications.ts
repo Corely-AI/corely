@@ -163,11 +163,14 @@ export class CustomerSupportNotifications {
       if (current?.id !== id || current.dueAt !== dueAt || Date.parse(dueAt) > now.getTime()) {
         return;
       }
-      const { notifications } = await this.access.readSettings(scope, tx);
-      if (!notifications?.enabled || !(await this.access.isEnabled(scope, tx))) {
+      const { enabled, notifications } = await this.access.readSettings(scope, tx);
+      if (!enabled || !notifications?.enabled) {
         return;
       }
-      if (formatInTimeZone(now, notifications.timeZone, "HH:mm") < notifications.digestTime) {
+      if (
+        !(await this.access.isEnabled(scope, tx)) ||
+        formatInTimeZone(now, notifications.timeZone, "HH:mm") < notifications.digestTime
+      ) {
         await this.schedule.configure(scope, notifications, tx);
         return;
       }
