@@ -8,6 +8,7 @@ import {
   FinanceFollowUpResultSchema,
   FinanceFollowUpSettingsSchema,
   FinanceFollowUpStateSchema,
+  WorkspaceMembershipRoleSchema,
   type FinanceFollowUpAction,
   type FinanceFollowUpItem,
   type FinanceFollowUpSettings,
@@ -179,7 +180,6 @@ function FinanceFollowUps({ workspaceId, userId }: { workspaceId: string; userId
                   item={item}
                   members={members.data ?? []}
                   canManage={result.data.canManage}
-                  remindersActive={result.data.remindersActive}
                   externalDraftsAvailable={result.data.externalDraftsAvailable}
                   pending={actions.isPending}
                   act={actions.mutateAsync}
@@ -247,6 +247,7 @@ function ReminderSettings({
     const until = String(form.get("quiet-until") ?? "");
     const rule = (purpose: keyof FinanceFollowUpSettings["rules"]) => ({
       offsetDays: Number(form.get(`offset-${purpose}`)),
+      recipientRole: String(form.get(`role-${purpose}`) ?? "") || null,
       recipientUserId: String(form.get(`member-${purpose}`) ?? "") || null,
     });
     const parsed = FinanceFollowUpSettingsSchema.safeParse({
@@ -296,7 +297,7 @@ function ReminderSettings({
           {FinanceFollowUpPurposeSchema.options.map((purpose) => (
             <div
               key={purpose}
-              className="grid items-end gap-3 sm:grid-cols-[minmax(8rem,1fr)_8rem_minmax(10rem,1fr)]"
+              className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(8rem,1fr)_8rem_repeat(2,minmax(9rem,1fr))]"
             >
               <span className="text-sm">
                 {t(`financeFollowUps.purpose.${purpose}`, purposes[purpose])}
@@ -311,6 +312,23 @@ function ReminderSettings({
                   required
                   defaultValue={settings.rules[purpose].offsetDays}
                 />
+              </label>
+              <label className="text-sm">
+                {t("financeFollowUps.role", "Workspace role")}
+                <select
+                  className={selectClass}
+                  name={`role-${purpose}`}
+                  defaultValue={settings.rules[purpose].recipientRole ?? ""}
+                >
+                  <option value="">{t("financeFollowUps.anyRole", "Any eligible role")}</option>
+                  {WorkspaceMembershipRoleSchema.options.map((role) => (
+                    <option key={role} value={role}>
+                      {t(`financeFollowUps.role.${role}`, {
+                        defaultValue: role.charAt(0) + role.slice(1).toLowerCase(),
+                      })}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="text-sm">
                 {t("financeFollowUps.recipient", "Recipient")}
@@ -389,7 +407,6 @@ function FollowUpCard({
   item,
   members,
   canManage,
-  remindersActive,
   externalDraftsAvailable,
   pending,
   act,
@@ -397,7 +414,6 @@ function FollowUpCard({
   item: FinanceFollowUpItem;
   members: WorkspaceMemberDto[];
   canManage: boolean;
-  remindersActive: boolean;
   externalDraftsAvailable: boolean;
   pending: boolean;
   act: (action: FinanceFollowUpAction) => Promise<{ draft: string | null }>;
@@ -493,7 +509,7 @@ function FollowUpCard({
         )}
         {item.state !== "RESOLVED" && (
           <div className="flex flex-wrap gap-2">
-            {remindersActive && !item.nextReminderAt && (
+            {item.canTrack && (
               <Button
                 variant="outline"
                 size="sm"

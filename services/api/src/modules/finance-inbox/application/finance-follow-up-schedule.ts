@@ -1,7 +1,9 @@
 import type { FinanceFollowUpSettings } from "@corely/contracts";
 
 function localParts(instant: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("sv-SE", {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    calendar: "gregory",
+    numberingSystem: "latn",
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -9,13 +11,13 @@ function localParts(instant: Date, timeZone: string) {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  })
-    .format(instant)
-    .match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})$/);
-  if (!parts) {
-    throw new Error("Cannot determine workspace local time");
-  }
-  return { date: parts[1], minutes: Number(parts[2]) * 60 + Number(parts[3]) };
+  }).formatToParts(instant);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value;
+  return {
+    date: `${value("year")}-${value("month")}-${value("day")}`,
+    minutes: Number(value("hour")) * 60 + Number(value("minute")),
+  };
 }
 
 export function localFollowUpDate(instant: Date, timeZone: string) {

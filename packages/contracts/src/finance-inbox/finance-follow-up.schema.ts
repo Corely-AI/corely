@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
 import { PaymentBatchSourceSchema } from "../shared/payment-batch.schema";
+import { WorkspaceMembershipRoleSchema } from "../workspaces/workspace.types";
 
 export const FinanceFollowUpPurposeSchema = z.enum(["REVIEW", "PAYMENT", "CREDIT"]);
 export const FinanceFollowUpChannelSchema = z.enum(["IN_APP", "EXTERNAL_DRAFT"]);
@@ -21,6 +22,7 @@ const timeZone = z
 
 const rule = z.object({
   offsetDays: z.number().int().min(0).max(90),
+  recipientRole: WorkspaceMembershipRoleSchema.nullable().default(null),
   recipientUserId: userId.nullable(),
 });
 
@@ -44,24 +46,31 @@ export const FinanceFollowUpSettingsSchema = z
   })
   .strict();
 
-export const FinanceFollowUpReferenceSchema = z.discriminatedUnion("kind", [
-  z
-    .object({
-      kind: z.literal("RECORD"),
-      source: z.enum(["VENDOR_BILL", "CLAIM"]),
-      id: z.string().min(1).max(256),
-      purpose: z.enum(["REVIEW", "PAYMENT"]),
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal("BATCH"),
-      batchId: z.string().uuid(),
-      source: PaymentBatchSourceSchema,
-      purpose: z.enum(["PAYMENT", "CREDIT"]),
-    })
-    .strict(),
-]);
+export const FinanceFollowUpReferenceSchema = z
+  .discriminatedUnion("kind", [
+    z
+      .object({
+        kind: z.literal("RECORD"),
+        source: z.enum(["VENDOR_BILL", "CLAIM"]),
+        id: z.string().min(1).max(256),
+        purpose: FinanceFollowUpPurposeSchema,
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal("BATCH"),
+        batchId: z.string().uuid(),
+        source: PaymentBatchSourceSchema,
+        purpose: z.literal("PAYMENT"),
+      })
+      .strict(),
+  ])
+  .refine(
+    (reference) =>
+      reference.kind !== "RECORD" ||
+      reference.source === "VENDOR_BILL" ||
+      reference.purpose !== "CREDIT"
+  );
 
 export const FinanceFollowUpQuerySchema = z
   .object({
@@ -109,6 +118,7 @@ export const FinanceFollowUpItemSchema = z.object({
   nextReminderAt: utcInstantSchema.nullable(),
   snoozedUntil: localDateSchema.nullable(),
   attempts: z.number().int().nonnegative(),
+  canTrack: z.boolean(),
   recipientUserId: userId.nullable(),
   history: z.array(FinanceFollowUpHistorySchema),
 });

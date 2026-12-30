@@ -70,7 +70,7 @@ const replaySchema = z.object({ fingerprint: z.string() });
 const hour = 3_600_000;
 const externalDraft =
   "Hello, could you share an update on the open finance item via our usual channel? Thank you.";
-const initialRule = { offsetDays: 0, recipientUserId: null };
+const initialRule = { offsetDays: 0, recipientRole: null, recipientUserId: null };
 const defaultSettings: FinanceFollowUpSettings = {
   version: 0,
   active: false,
@@ -110,7 +110,7 @@ export class FinanceFollowUps {
         if (!current && (!fact.active || fact.dueOn > today)) {
           return null;
         }
-        const item = this.item(fact, current, actor, Boolean(canManage));
+        const item = this.item(fact, current, settings, actor, Boolean(canManage));
         return query.state && item.state !== query.state ? null : item;
       })
     );
@@ -133,11 +133,17 @@ export class FinanceFollowUps {
       if (current.version !== input.version) {
         throw new ConflictException("The follow-up settings changed. Refresh and retry.");
       }
-      for (const recipient of new Set(
-        Object.values(input.rules).map((rule) => rule.recipientUserId)
-      )) {
-        if (recipient) {
-          await this.workspaces.execute(this.recipient(actor, recipient), tx);
+      for (const rule of Object.values(input.rules)) {
+        if (rule.recipientUserId) {
+          const membership = await this.workspaces.execute(
+            this.recipient(actor, rule.recipientUserId),
+            tx
+          );
+          if (rule.recipientRole && rule.recipientRole !== membership.role) {
+            throw new BadRequestException(
+              "The selected recipient does not have the configured workspace role."
+            );
+          }
         }
       }
       const next = { ...input, version: current.version + 1 };
@@ -170,7 +176,7 @@ export class FinanceFollowUps {
           throw new ConflictException("This request key is in use.");
         }
         return {
-          item: this.item(fact, current, actor, Boolean(membership.canManage)),
+          item: this.item(fact, current, settings, actor, Boolean(membership.canManage)),
           draft:
             input.action === "DRAFT_EXTERNAL" && settings.channels.includes("EXTERNAL_DRAFT")
               ? externalDraft
@@ -209,7 +215,7 @@ export class FinanceFollowUps {
       );
       await this.replays.store(replayScope, actor.tenantId, key, { body: { fingerprint } }, tx);
       return {
-        item: this.item(fact, next, actor, Boolean(membership.canManage)),
+        item: this.item(fact, next, settings, actor, Boolean(membership.canManage)),
         draft: input.action === "DRAFT_EXTERNAL" ? externalDraft : null,
       };
     });
@@ -304,6 +310,13 @@ export class FinanceFollowUps {
   ): Promise<StoredFinanceFollowUp> {
     const now = this.clock.now();
     const previous = current?.sourceRevision === fact.revision ? current : null;
+    if (input.action === "DRAFT_EXTERNAL" && previous) {
+      return {
+        ...previous,
+        version: previous.version + 1,
+        history: this.history(previous, input.action, now),
+      };
+    }
     const recipientUserId =
       input.action === "REASSIGN"
         ? input.recipientUserId
@@ -324,10 +337,20 @@ export class FinanceFollowUps {
     const starting = input.action === "TRACK" || input.action === "REASSIGN";
     const snoozedUntil =
       input.action === "SNOOZE" ? input.until : starting ? null : (previous?.snoozedUntil ?? null);
-    if (snoozedUntil && snoozedUntil <= localFollowUpDate(now, settings.timeZone)) {
+    if (input.action === "SNOOZE" && input.until <= localFollowUpDate(now, settings.timeZone)) {
       throw new BadRequestException("Choose a snooze date after today.");
     }
-    const attempts = starting ? 0 : (previous?.attempts ?? 0);
+    const attempts = previous?.settingsVersion === settings.version ? previous.attempts : 0;
+    if (
+      input.action === "TRACK" &&
+      (!settings.active ||
+        !settings.channels.includes("IN_APP") ||
+        attempts >= settings.maximumAttempts)
+    ) {
+      throw new ConflictException(
+        "In-app reminders are disabled or have reached their attempt limit."
+      );
+    }
     const tracked =
       input.action !== "DISMISS" &&
       (input.action === "TRACK" || Boolean(previous?.tracked)) &&
@@ -370,7 +393,11 @@ export class FinanceFollowUps {
     tx: TransactionContext
   ) {
     try {
-      await this.workspaces.execute(actor, tx);
+      const membership = await this.workspaces.execute(actor, tx);
+      const { recipientRole } = settings.rules[reference.purpose];
+      if (recipientRole && recipientRole !== membership.role) {
+        return null;
+      }
       if (!(await this.canReceive(actor, reference, tx))) {
         return null;
       }
@@ -424,20 +451,28 @@ export class FinanceFollowUps {
   private item(
     fact: FinanceFollowUpFact,
     current: StoredFinanceFollowUp | null,
+    settings: FinanceFollowUpSettings,
     actor: Actor,
     canManage: boolean
   ): FinanceFollowUpItem {
-    const same = current?.sourceRevision === fact.revision;
+    const same = current?.sourceRevision === fact.revision ? current : null;
+    const scheduled = fact.active && same?.settingsVersion === settings.version ? same : null;
     return {
       reference: fact.reference,
       label: fact.label,
       sourceRevision: fact.revision,
       version: current?.version ?? 0,
       dueOn: fact.dueOn,
-      state: !fact.active ? "RESOLVED" : same ? current.state : "DUE",
-      nextReminderAt: same ? current.nextReminderAt : null,
-      snoozedUntil: same ? current.snoozedUntil : null,
-      attempts: same ? current.attempts : 0,
+      state: !fact.active ? "RESOLVED" : same && same.state !== "RESOLVED" ? same.state : "DUE",
+      nextReminderAt: scheduled?.nextReminderAt ?? null,
+      snoozedUntil: same?.snoozedUntil ?? null,
+      attempts: same?.attempts ?? 0,
+      canTrack:
+        fact.active &&
+        settings.active &&
+        settings.channels.includes("IN_APP") &&
+        !scheduled?.nextReminderAt &&
+        (scheduled?.attempts ?? 0) < settings.maximumAttempts,
       recipientUserId:
         canManage || current?.recipientUserId === actor.userId
           ? (current?.recipientUserId ?? null)

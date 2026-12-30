@@ -297,4 +297,60 @@ describe.skipIf(!database)("supplier top-ups against disposable PostgreSQL", () 
       expect.anything()
     );
   });
+
+  it("uses the last unreversed owner payment date for a confirmed top-up with no batch", async () => {
+    const id = await draft();
+    await service.confirmPurpose(actor, id, purpose("CREDIT-WITHOUT-BATCH"));
+    await prisma.vendorBill.update({
+      where: { id },
+      data: { status: "PAID", paidCents: 0, paidMinor: "10000", dueCents: 0, dueMinor: "0" },
+    });
+    expect(await service.financeCreditFollowUp(actor, id)).toBeNull();
+    await prisma.billPayment.createMany({
+      data: [
+        {
+          tenantId,
+          vendorBillId: id,
+          amountCents: 5000,
+          currency: "CAD",
+          paymentDate: now,
+          method: "OTHER",
+        },
+        {
+          tenantId,
+          vendorBillId: id,
+          amountCents: 5000,
+          currency: "CAD",
+          paymentDate: new Date("2026-04-06T12:00:00Z"),
+          method: "OTHER",
+        },
+        {
+          tenantId,
+          vendorBillId: id,
+          amountCents: 10000,
+          currency: "CAD",
+          paymentDate: new Date("2026-04-08T12:00:00Z"),
+          method: "OTHER",
+          reversedAt: new Date("2026-04-09T12:00:00Z"),
+        },
+      ],
+    });
+    const before = await service.financeCreditFollowUp(actor, id);
+    expect(before).toMatchObject({ anchor: "2026-04-06", active: true });
+    expect(await service.financeCreditFollowUp(otherWorkspace, id)).toBeNull();
+    await service.credit(actor, id, {
+      action: "RECORD",
+      expectedVersion: 1,
+      commandId: randomUUID(),
+      creditDate: day,
+      amountMinor: 10000,
+      amountScale: 2,
+      currency: "CAD",
+      externalReference: "credit-owner-date",
+      supportingEvidence: "Synthetic supplier statement.",
+    });
+    const after = await service.financeCreditFollowUp(actor, id);
+    expect(after).toMatchObject({ anchor: "2026-04-06", active: false });
+    expect(after?.revision).not.toBe(before?.revision);
+  });
 });
