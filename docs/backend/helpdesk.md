@@ -1,4 +1,4 @@
-# Helpdesk — one internal IT support queue
+# Helpdesk
 
 Corely Helpdesk lets employees raise an IT support ticket and lets one support team work
 a shared queue. It is delivered under [EP-HELPDESK / #294](https://github.com/Corely-AI/corely/issues/294)
@@ -8,6 +8,7 @@ with children [#349](https://github.com/Corely-AI/corely/issues/349),
 [#352](https://github.com/Corely-AI/corely/issues/352).
 
 **Status:** implemented under a bounded maintainer exception, disabled by default.
+The internal IT queue is independent of the [customer support queue](#customer-support-queue).
 Demand is not validated and no pilot ticket volume was measured. See the
 [promotion criteria](../products/corely/p2-promotion-criteria.md#ep-helpdesk--294) and
 the [function decision](../tasks/349-helpdesk-support-function-intake.md).
@@ -18,9 +19,8 @@ the [function decision](../tasks/349-helpdesk-support-function-intake.md).
 - Employee intake, the requester's own tickets, an agent queue, requester-visible
   replies, internal notes, one response target, a queue report and reviewable reply
   drafts from published Knowledge.
-- Not a customer-service CRM, not a generic ticket platform, and not a replacement for
-  Tasks or operational Requests. Service requests in Issues (`/issues/requests`) stay
-  as they are.
+- This section covers internal IT. Service requests in Issues (`/issues/requests`),
+  Tasks and operational Requests keep their own workflows.
 
 ## Ownership and reuse
 
@@ -230,6 +230,62 @@ How it stays grounded:
   service levels.
 - Asset links, ticket merging, canned responses, satisfaction surveys.
 - Images on replies, images added by agents, and file types other than PNG and JPEG.
+
+## Customer support queue
+
+Issue [#987](https://github.com/Corely-AI/corely/issues/987) adds a separate
+Backoffice queue at `/support/customers` for customer questions. It uses the same
+Issues-owned ticket repository and private Documents adapter. The Helpdesk app
+must be enabled for the tenant, and each workspace opts in independently.
+Workspace owners and admins can access customer support settings from Workspace
+Settings. They can set the first-response target and designate reviewers.
+
+Role settings expose two independent grants. `helpdesk.customer.manage` lets an
+operator access and work the customer queue. `helpdesk.customer.review` makes an
+operator eligible for designation as a reviewer. Designation needs both grants
+and current workspace access. Future review commands must check designation and
+both grants again on execution. Existing roles do not receive new grants
+automatically. Neither grant supplies access to the IT queue.
+
+Authorized operators can log a question with the customer's email and optional
+name, assign the conversation to an eligible workspace operator, set its priority,
+add private notes, and move it through new, in progress, waiting for customer,
+resolved and reopened. Logging records the initial question. It does not create
+an authenticated requester. Ticket searches match subject and question only.
+The customer contact and private notes appear only on authorized customer
+details, and downloads validate the same scope before issuing a short-lived URL.
+There is no customer-facing route or external reply command in this slice.
+
+Each command rechecks access inside its transaction. Assignment, status,
+priority and note changes check the current ticket version. Notes are private
+and do not stop the first-response clock. An exact retry of a manual log or note
+returns the existing result. Changes, history, audit and relevant outbox intents
+commit together. The due reminder goes to the current assignee while a
+conversation remains open and unanswered. It contains a fixed title and private
+link. Resolving a conversation makes its reminder obsolete without fabricating a
+response. Reopening starts a new response clock. Review decisions will be separate
+from the customer conversation lifecycle.
+
+### Storage and rollback
+
+Migration `20261230145400_customer_helpdesk_queue` adds nullable
+`supportKind`, `supportChannel`, `supportContactEmail` and
+`supportContactName` columns to `crm.Issue`, a shape check and a queue index.
+Existing tickets keep `supportKind = NULL` and continue to belong to IT.
+Customer records have `supportKind = CUSTOMER` and no employee requester. Generic
+Issues omit all Helpdesk rows as before. Workspace settings use the existing
+`ext.kv` Helpdesk workspace scope with the key `customer-settings`.
+
+Turn off the customer queue in the affected workspace to withdraw customer
+access without deleting or reclassifying records. Keep the additive migration
+and records in place. A pre-#987 build treats every Helpdesk row as IT. If an
+application rollback must go that far, disable the entire Helpdesk entitlement
+for every affected tenant before switching builds, stop customer intake, and
+quiesce pending customer response reminders. Verify denial for IT and customer
+list, detail and download routes against the rollback candidate with retained
+records. Keep the entitlement disabled until a build with queue isolation is
+restored and verified. If access isolation cannot be guaranteed, stop the
+rollback and use a build with the isolation fix intact.
 
 ## Tests
 

@@ -9,4 +9,5 @@ export * from "./reopen-issue.schema";
 export * from "./assign-issue.schema";
 export * from "./issue-events.schema";
 export * from "./service-request.schema";
+export * from "./customer-support.schema";
 export * from "./support-ticket.schema";

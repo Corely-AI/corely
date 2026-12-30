@@ -3,6 +3,11 @@ export { createHelpdeskClient, type HelpdeskClient } from "./helpdesk-client";
 export { helpdeskCopy, type HelpdeskCopy, type SupportMember } from "./helpdesk-copy";
 export { MyTickets } from "./my-tickets";
 export { SupportQueue } from "./support-queue";
+export {
+  CustomerSupportPage,
+  CustomerSupportSettingsEntry,
+  type CustomerSupportView,
+} from "./customer-support-page";
 export { SupportReportView } from "./support-report";
 export { TicketDetail } from "./ticket-detail";
 export { TicketForm } from "./ticket-form";

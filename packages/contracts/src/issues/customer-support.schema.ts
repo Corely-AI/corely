@@ -1,0 +1,93 @@
+import { z } from "zod";
+import {
+  PostSupportMessageSchema,
+  SubmitSupportTicketSchema,
+  SupportSettingsSchema,
+  SupportTicketAttachmentSchema,
+  SupportTicketHistoryEntrySchema,
+  SupportTicketListQuerySchema,
+  SupportTicketMessageSchema,
+  SupportTicketQueueFieldsSchema,
+  SupportTicketSummarySchema,
+} from "./support-ticket.schema";
+
+export const CustomerSupportResponseDueEvent = "helpdesk.customer.response-due";
+
+export const CustomerSupportPermissions = {
+  manage: "helpdesk.customer.manage",
+  review: "helpdesk.customer.review",
+} as const;
+
+export const CustomerSupportContactSchema = z
+  .object({
+    email: z.string().trim().email().max(254),
+    name: z.string().trim().min(1).max(160).optional(),
+  })
+  .strict();
+export type CustomerSupportContact = z.infer<typeof CustomerSupportContactSchema>;
+
+export const CustomerSupportChannelSchema = z.enum(["MANUAL", "EMAIL"]);
+export type CustomerSupportChannel = z.infer<typeof CustomerSupportChannelSchema>;
+
+export const CustomerSupportSettingsSchema = SupportSettingsSchema.extend({
+  enabled: z.boolean(),
+  reviewerUserIds: z.array(z.string().min(1).max(160)).max(25),
+}).strict();
+export type CustomerSupportSettings = z.infer<typeof CustomerSupportSettingsSchema>;
+
+export const CustomerSupportAccessSchema = z
+  .object({
+    enabled: z.boolean(),
+    canManage: z.boolean(),
+    canConfigure: z.boolean(),
+  })
+  .strict();
+
+export const LogCustomerSupportQuestionSchema = SubmitSupportTicketSchema.omit({ category: true })
+  .extend({ contact: CustomerSupportContactSchema })
+  .strict();
+export type LogCustomerSupportQuestion = z.infer<typeof LogCustomerSupportQuestionSchema>;
+
+export const CustomerSupportListQuerySchema = SupportTicketListQuerySchema.omit({
+  view: true,
+  category: true,
+}).strict();
+
+const customerTicket = SupportTicketSummarySchema.omit({ category: true })
+  .extend({
+    kind: z.literal("CUSTOMER"),
+    channel: CustomerSupportChannelSchema,
+    queue: SupportTicketQueueFieldsSchema.omit({ requesterUserId: true }),
+  })
+  .strict();
+
+export const CustomerSupportListSchema = z
+  .object({
+    items: z.array(customerTicket),
+    total: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+  })
+  .strict();
+export type CustomerSupportList = z.infer<typeof CustomerSupportListSchema>;
+
+export const CustomerSupportDetailSchema = z
+  .object({
+    ticket: customerTicket.extend({
+      description: z.string(),
+      contact: CustomerSupportContactSchema,
+    }),
+    messages: z.array(SupportTicketMessageSchema),
+    attachments: z.array(SupportTicketAttachmentSchema),
+    history: z.array(SupportTicketHistoryEntrySchema),
+  })
+  .strict();
+export type CustomerSupportDetail = z.infer<typeof CustomerSupportDetailSchema>;
+
+export const AddCustomerSupportNoteSchema = PostSupportMessageSchema.pick({
+  body: true,
+  idempotencyKey: true,
+})
+  .extend({ version: z.number().int().nonnegative() })
+  .strict();
+export type AddCustomerSupportNote = z.infer<typeof AddCustomerSupportNoteSchema>;

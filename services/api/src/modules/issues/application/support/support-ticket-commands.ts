@@ -96,8 +96,10 @@ export async function planTicketCommand(
   if (input.status === "RESOLVED") {
     patch.resolvedAt = now;
     patch.resolvedByUserId = auth.userId;
-    // Resolution ends the response clock, which also makes a pending reminder obsolete.
-    patch.respondedAt = ticket.respondedAt ?? now;
+    // IT resolution ends its legacy clock. A customer clock records actual replies only.
+    if (!ticket.customer) {
+      patch.respondedAt = ticket.respondedAt ?? now;
+    }
     if (ticket.requesterUserId) {
       notify = {
         userId: ticket.requesterUserId,
