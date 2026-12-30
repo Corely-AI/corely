@@ -19,7 +19,10 @@ const keyFor = (actor: FinanceFollowUpScope, key: string) => ({
 
 @Injectable()
 export class ExtFinanceFollowUpStore extends FinanceFollowUpStore {
-  constructor(private readonly kv: PrismaExtKvAdapter, private readonly prisma: PrismaService) {
+  constructor(
+    private readonly kv: PrismaExtKvAdapter,
+    private readonly prisma: PrismaService
+  ) {
     super();
   }
 
@@ -34,7 +37,11 @@ export class ExtFinanceFollowUpStore extends FinanceFollowUpStore {
     return row ? FinanceFollowUpSettingsSchema.parse(row.value) : null;
   }
 
-  async saveSettings(scope: FinanceFollowUpScope, settings: FinanceFollowUpSettings, tx: TransactionContext) {
+  async saveSettings(
+    scope: FinanceFollowUpScope,
+    settings: FinanceFollowUpSettings,
+    tx: TransactionContext
+  ) {
     await this.kv.set({ ...keyFor(scope, "settings"), value: settings }, tx);
   }
 
@@ -43,7 +50,12 @@ export class ExtFinanceFollowUpStore extends FinanceFollowUpStore {
     return row ? StoredFinanceFollowUpSchema.parse(row.value) : null;
   }
 
-  async save(scope: FinanceFollowUpScope, id: string, value: StoredFinanceFollowUp, tx: TransactionContext) {
+  async save(
+    scope: FinanceFollowUpScope,
+    id: string,
+    value: StoredFinanceFollowUp,
+    tx: TransactionContext
+  ) {
     await this.kv.set({ ...keyFor(scope, `item:${id}`), value }, tx);
   }
 }

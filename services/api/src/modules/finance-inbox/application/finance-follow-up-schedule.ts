@@ -9,7 +9,9 @@ function localParts(instant: Date, timeZone: string) {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).format(instant).match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})$/);
+  })
+    .format(instant)
+    .match(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})$/);
   if (!parts) {
     throw new Error("Cannot determine workspace local time");
   }
@@ -32,19 +34,26 @@ const minutesOf = (time: string) => {
   return hours * 60 + minutes;
 };
 
-export function dayStartForFollowUp(date: string, timeZone: string) {
-  // Start at 09:00 workspace time, which avoids ambiguous overnight clock changes.
-  const target = Date.parse(`${date}T09:00:00.000Z`);
+function atLocalMinute(date: string, minutes: number, timeZone: string) {
+  const target = Date.parse(`${date}T00:00:00.000Z`) + minutes * minuteMs;
   let instant = new Date(target);
-  for (let attempt = 0; attempt < 3; attempt++) {
+  let afterGap: Date | null = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
     const local = localParts(instant, timeZone);
     const localAsUtc = Date.parse(`${local.date}T00:00:00.000Z`) + local.minutes * minuteMs;
     if (localAsUtc === target) {
       return instant;
     }
+    if (localAsUtc > target) {
+      afterGap = instant;
+    }
     instant = new Date(instant.getTime() + target - localAsUtc);
   }
-  return instant;
+  return afterGap ?? instant;
+}
+
+export function dayStartForFollowUp(date: string, timeZone: string) {
+  return atLocalMinute(date, 9 * 60, timeZone);
 }
 
 export function outsideFollowUpQuietHours(instant: Date, settings: FinanceFollowUpSettings) {
@@ -57,13 +66,19 @@ export function outsideFollowUpQuietHours(instant: Date, settings: FinanceFollow
   // Reevaluate at the adjusted instant because a local clock change can alter the wall time.
   let candidate = instant;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const local = localParts(candidate, settings.timeZone).minutes;
-    const quiet = from < until ? local >= from && local < until : local >= from || local < until;
+    const { date, minutes } = localParts(candidate, settings.timeZone);
+    const quiet =
+      from < until ? minutes >= from && minutes < until : minutes >= from || minutes < until;
     if (!quiet) {
       return candidate;
     }
-    const wait = (until - local + 1440) % 1440;
-    candidate = new Date(candidate.getTime() + wait * minuteMs);
+    const endDate = from > until && minutes >= from ? followUpDueOn(date, 1) : date;
+    const next = atLocalMinute(endDate, until, settings.timeZone);
+    // A repeated local time may resolve to an occurrence that has already passed.
+    candidate =
+      next > candidate
+        ? next
+        : new Date(candidate.getTime() + ((until - minutes + 1440) % 1440) * minuteMs);
   }
   return candidate;
 }

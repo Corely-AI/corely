@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   type PaymentBatchDetail,
@@ -486,6 +487,7 @@ function BatchesIndex({ workspaceId }: { workspaceId: string }) {
 }
 
 function BatchDetail({ workspaceId, id }: { workspaceId: string; id: string }) {
+  const { t } = useTranslation();
   const { copy: reconciliationCopy } = usePaymentReconciliationCopy();
   const { copy } = usePaymentBatchCopy();
   const cache = useQueryClient();
@@ -652,6 +654,11 @@ function BatchDetail({ workspaceId, id }: { workspaceId: string; id: string }) {
               <Button asChild size="sm" variant="outline">
                 <Link to={`${route}/${encodeURIComponent(id)}/reconciliation`}>
                   {reconciliationCopy.title}
+                </Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link to={`/finance/follow-ups?batchId=${encodeURIComponent(id)}`}>
+                  {t("financeFollowUps.title", "Finance follow-ups")}
                 </Link>
               </Button>
               {askCancel && active && (

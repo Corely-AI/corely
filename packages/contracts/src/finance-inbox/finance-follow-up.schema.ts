@@ -7,55 +7,70 @@ export const FinanceFollowUpChannelSchema = z.enum(["IN_APP", "EXTERNAL_DRAFT"])
 export const FinanceFollowUpStateSchema = z.enum(["DUE", "SNOOZED", "DISMISSED", "RESOLVED"]);
 const userId = z.string().trim().min(1).max(128);
 const clockTime = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
-const timeZone = z.string().max(80).refine((value) => {
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
-}, "Choose a valid time zone");
+const timeZone = z
+  .string()
+  .max(80)
+  .refine((value) => {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Choose a valid time zone");
 
 const rule = z.object({
   offsetDays: z.number().int().min(0).max(90),
   recipientUserId: userId.nullable(),
 });
 
-export const FinanceFollowUpSettingsSchema = z.object({
-  version: z.number().int().nonnegative(),
-  active: z.boolean(),
-  timeZone,
-  quietHours: z
-    .object({ from: clockTime, until: clockTime })
-    .refine(({ from, until }) => from !== until, "Quiet hours must differ")
-    .nullable(),
-  rules: z.object({ REVIEW: rule, PAYMENT: rule, CREDIT: rule }),
-  channels: z.array(FinanceFollowUpChannelSchema).min(1).max(2)
-    .refine((channels) => new Set(channels).size === channels.length),
-  maximumAttempts: z.number().int().min(1).max(5),
-  repeatAfterHours: z.number().int().min(12).max(168),
-}).strict();
+export const FinanceFollowUpSettingsSchema = z
+  .object({
+    version: z.number().int().nonnegative(),
+    active: z.boolean(),
+    timeZone,
+    quietHours: z
+      .object({ from: clockTime, until: clockTime })
+      .refine(({ from, until }) => from !== until, "Quiet hours must differ")
+      .nullable(),
+    rules: z.object({ REVIEW: rule, PAYMENT: rule, CREDIT: rule }),
+    channels: z
+      .array(FinanceFollowUpChannelSchema)
+      .min(1)
+      .max(2)
+      .refine((channels) => new Set(channels).size === channels.length),
+    maximumAttempts: z.number().int().min(1).max(5),
+    repeatAfterHours: z.number().int().min(12).max(168),
+  })
+  .strict();
 
 export const FinanceFollowUpReferenceSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("RECORD"),
-    source: z.enum(["VENDOR_BILL", "CLAIM"]),
-    id: z.string().min(1).max(256),
-    purpose: z.enum(["REVIEW", "PAYMENT"]),
-  }).strict(),
-  z.object({
-    kind: z.literal("BATCH"),
-    batchId: z.string().uuid(),
-    source: PaymentBatchSourceSchema,
-    purpose: z.enum(["PAYMENT", "CREDIT"]),
-  }).strict(),
+  z
+    .object({
+      kind: z.literal("RECORD"),
+      source: z.enum(["VENDOR_BILL", "CLAIM"]),
+      id: z.string().min(1).max(256),
+      purpose: z.enum(["REVIEW", "PAYMENT"]),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("BATCH"),
+      batchId: z.string().uuid(),
+      source: PaymentBatchSourceSchema,
+      purpose: z.enum(["PAYMENT", "CREDIT"]),
+    })
+    .strict(),
 ]);
 
-export const FinanceFollowUpQuerySchema = z.object({
-  batchId: z.string().uuid().optional(),
-  cursor: z.string().min(1).max(4000).optional(),
-  state: FinanceFollowUpStateSchema.optional(),
-}).strict().refine(({ batchId, cursor }) => !batchId || !cursor);
+export const FinanceFollowUpQuerySchema = z
+  .object({
+    batchId: z.string().uuid().optional(),
+    cursor: z.string().min(1).max(4000).optional(),
+    state: FinanceFollowUpStateSchema.optional(),
+  })
+  .strict()
+  .refine(({ batchId, cursor }) => !batchId || !cursor);
 
 const change = z.object({
   reference: FinanceFollowUpReferenceSchema,
@@ -72,7 +87,15 @@ export const FinanceFollowUpActionSchema = z.discriminatedUnion("action", [
 ]);
 
 export const FinanceFollowUpHistorySchema = z.object({
-  action: z.enum(["TRACK", "SNOOZE", "REASSIGN", "DISMISS", "DRAFT_EXTERNAL", "REMINDER", "RESOLVED"]),
+  action: z.enum([
+    "TRACK",
+    "SNOOZE",
+    "REASSIGN",
+    "DISMISS",
+    "DRAFT_EXTERNAL",
+    "REMINDER",
+    "RESOLVED",
+  ]),
   at: utcInstantSchema,
   reason: z.string().nullable(),
 });

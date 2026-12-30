@@ -43,6 +43,7 @@ import {
 } from "../../modules/payment-batches/payment-batches-page";
 import { PaymentReconciliationPage } from "../../modules/payment-batches/payment-reconciliation-page";
 import { FinanceDocumentsPage } from "../../modules/finance-documents/finance-documents-page";
+import { FinanceFollowUpsPage } from "../../modules/finance-inbox/finance-follow-ups-page";
 import { expenseRoutes } from "./app-shell-expense-routes";
 import { CmsPostsPage, CmsPostEditorPage, CmsCommentsPage } from "../../modules/cms";
 import {
@@ -316,6 +317,7 @@ export const appShellRoutes = (
       <Route path="/issues/new" element={<NewIssuePage />} />
       <Route path="/issues/:id" element={<IssueDetailPage />} />
       <Route path="/finance/documents" element={<FinanceDocumentsPage />} />
+      <Route path="/finance/follow-ups" element={<FinanceFollowUpsPage />} />
       {expenseRoutes}
       <Route
         path="/finance/payment-batches"

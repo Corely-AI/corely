@@ -23,7 +23,13 @@ export const followUpId = (reference: FinanceFollowUpReference) =>
   stableDigest(
     reference.kind === "RECORD"
       ? [reference.kind, reference.source, reference.id, reference.purpose]
-      : [reference.kind, reference.batchId, reference.source.kind, reference.source.id, reference.purpose]
+      : [
+          reference.kind,
+          reference.batchId,
+          reference.source.kind,
+          reference.source.id,
+          reference.purpose,
+        ]
   );
 
 @Injectable()
@@ -34,7 +40,12 @@ export class FinanceFollowUpFacts {
     private readonly reconciliation: PaymentReconciliationService
   ) {}
 
-  async page(ctx: UseCaseContext, settings: FinanceFollowUpSettings, cursor?: string, batchId?: string) {
+  async page(
+    ctx: UseCaseContext,
+    settings: FinanceFollowUpSettings,
+    cursor?: string,
+    batchId?: string
+  ) {
     if (batchId) {
       return { facts: await this.batch(ctx, settings, batchId), nextCursor: null };
     }
@@ -45,21 +56,34 @@ export class FinanceFollowUpFacts {
     };
   }
 
-  async current(ctx: UseCaseContext, settings: FinanceFollowUpSettings, reference: FinanceFollowUpReference) {
+  async current(
+    ctx: UseCaseContext,
+    settings: FinanceFollowUpSettings,
+    reference: FinanceFollowUpReference
+  ) {
     const id = followUpId(reference);
     if (reference.kind === "BATCH") {
-      return (await this.batch(ctx, settings, reference.batchId)).find((fact) => followUpId(fact.reference) === id);
+      return (await this.batch(ctx, settings, reference.batchId)).find(
+        (fact) => followUpId(fact.reference) === id
+      );
     }
-    const result = await this.inbox.register({
-      pageSize: 1,
-      source: reference.source,
-      recordId: reference.id,
-    }, ctx);
-    return result.items.flatMap((record) => this.record(record, settings))
+    const result = await this.inbox.register(
+      {
+        pageSize: 1,
+        source: reference.source,
+        recordId: reference.id,
+      },
+      ctx
+    );
+    return result.items
+      .flatMap((record) => this.record(record, settings))
       .find((fact) => followUpId(fact.reference) === id);
   }
 
-  private record(record: FinanceRegisterRecord, settings: FinanceFollowUpSettings): FinanceFollowUpFact[] {
+  private record(
+    record: FinanceRegisterRecord,
+    settings: FinanceFollowUpSettings
+  ): FinanceFollowUpFact[] {
     const { source, id, register } = record;
     if (source !== "VENDOR_BILL" && source !== "CLAIM") {
       return [];
@@ -69,7 +93,9 @@ export class FinanceFollowUpFacts {
     const review = record.reviewStatus === "PENDING";
     const payment =
       record.reviewStatus === "APPROVED" &&
-      (record.paymentStatus === "OUTSTANDING" || record.paymentStatus === "PARTIAL" || record.paymentStatus === "NOT_DUE") &&
+      (record.paymentStatus === "OUTSTANDING" ||
+        record.paymentStatus === "PARTIAL" ||
+        record.paymentStatus === "NOT_DUE") &&
       (register.outstandingMinor ?? 0) > 0;
     return [
       {
@@ -77,7 +103,12 @@ export class FinanceFollowUpFacts {
         label,
         active: review,
         dueOn: followUpDueOn(received, settings.rules.REVIEW.offsetDays),
-        revision: stableDigest([record.revision, record.reviewStatus, register.assignedReviewer, register.receivedAt]),
+        revision: stableDigest([
+          record.revision,
+          record.reviewStatus,
+          register.assignedReviewer,
+          register.receivedAt,
+        ]),
       },
       {
         reference: { kind: "RECORD", source, id, purpose: "PAYMENT" },
@@ -98,7 +129,11 @@ export class FinanceFollowUpFacts {
     ];
   }
 
-  private async batch(ctx: UseCaseContext, settings: FinanceFollowUpSettings, batchId: string): Promise<FinanceFollowUpFact[]> {
+  private async batch(
+    ctx: UseCaseContext,
+    settings: FinanceFollowUpSettings,
+    batchId: string
+  ): Promise<FinanceFollowUpFact[]> {
     const [batch, settlement] = await Promise.all([
       this.batches.get(batchId, ctx),
       this.reconciliation.get(batchId, ctx),
@@ -109,9 +144,14 @@ export class FinanceFollowUpFacts {
     );
     return settlement.lines.flatMap((line): FinanceFollowUpFact[] => {
       const due = dueDates.get(`${line.source.kind}:${line.source.id}`) ?? received;
-      const creditAnchor = line.evidence.filter(({ reversedAt }) => !reversedAt).at(-1)?.paidOn ?? due;
+      const creditAnchor =
+        line.evidence.filter(({ reversedAt }) => !reversedAt).at(-1)?.paidOn ?? due;
       const enabled = !settlement.cancelled && settlement.version === batch.manifest.version;
-      const revision = stableDigest([batch.manifest.version, line.revision, line.creditVerification]);
+      const revision = stableDigest([
+        batch.manifest.version,
+        line.revision,
+        line.creditVerification,
+      ]);
       return [
         {
           reference: { kind: "BATCH", batchId, source: line.source, purpose: "PAYMENT" },
@@ -123,7 +163,8 @@ export class FinanceFollowUpFacts {
         {
           reference: { kind: "BATCH", batchId, source: line.source, purpose: "CREDIT" },
           label: line.documentRef,
-          active: enabled &&
+          active:
+            enabled &&
             line.source.kind === "BILL" &&
             line.settledMinor > 0 &&
             line.creditVerification !== null &&
