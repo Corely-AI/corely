@@ -1,6 +1,6 @@
 import type { ProcedureDetail, ProcedureFields, PublishedProcedure } from "@corely/contracts";
 
-export type ProcedureRecord = Omit<ProcedureDetail, "canManage">;
+export type ProcedureRecord = Omit<ProcedureDetail, "canManage" | "requiresSupportApproval">;
 
 export function publishProcedure(
   draft: ProcedureFields,

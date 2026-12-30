@@ -25,12 +25,14 @@ export function ProcedureForm({
   copy,
   cancelPath,
   pending,
+  pageOnly,
   onSave,
 }: {
   initial?: ProcedureFields;
   copy: KnowledgeCopy;
   cancelPath: string;
   pending: boolean;
+  pageOnly?: boolean;
   onSave: (values: ProcedureFormValues) => Promise<void>;
 }) {
   const [kind, setKind] = useState<FormContent["kind"]>(initial?.content.kind ?? "page");
@@ -101,24 +103,26 @@ export function ProcedureForm({
           required
         />
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="procedure-kind">{copy.kind}</Label>
-        <select
-          id="procedure-kind"
-          className="h-10 w-full rounded-md border border-input bg-background px-3"
-          value={kind}
-          onChange={(event) => {
-            const next = event.target.value;
-            if (next === "page" || next === "link" || next === "file") {
-              setKind(next);
-            }
-          }}
-        >
-          <option value="page">{copy.page}</option>
-          <option value="link">{copy.link}</option>
-          <option value="file">{copy.file}</option>
-        </select>
-      </div>
+      {!pageOnly && (
+        <div className="space-y-2">
+          <Label htmlFor="procedure-kind">{copy.kind}</Label>
+          <select
+            id="procedure-kind"
+            className="h-10 w-full rounded-md border border-input bg-background px-3"
+            value={kind}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (next === "page" || next === "link" || next === "file") {
+                setKind(next);
+              }
+            }}
+          >
+            <option value="page">{copy.page}</option>
+            <option value="link">{copy.link}</option>
+            <option value="file">{copy.file}</option>
+          </select>
+        </div>
+      )}
       {kind === "page" && (
         <div className="space-y-2">
           <Label htmlFor="procedure-text">{copy.content}</Label>

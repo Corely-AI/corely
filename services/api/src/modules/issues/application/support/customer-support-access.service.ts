@@ -131,11 +131,15 @@ export class CustomerSupportAccessService {
   }
 
   async settings(ctx: UseCaseContext) {
-    const principal = await this.principal(ctx);
+    return this.readSettings(await this.requireSettingsAdmin(ctx));
+  }
+
+  async requireSettingsAdmin(ctx: UseCaseContext, tx?: TransactionContext) {
+    const principal = await this.principal(ctx, tx);
     if (!principal.canConfigure) {
       throw new ForbiddenException("Workspace administrator required");
     }
-    return this.readSettings(principal);
+    return principal;
   }
 
   async eligibleReviewers(scope: SupportScope, tx?: TransactionContext) {
