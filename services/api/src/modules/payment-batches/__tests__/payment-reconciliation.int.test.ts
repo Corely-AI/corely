@@ -789,6 +789,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
     expect(detail.body).toMatchObject({
       review: { status: "UNAVAILABLE" },
       delivery: { status: "UNAVAILABLE", deliveredAt: null },
+      latestConfirmationDate: f.clock.now().toISOString().slice(0, 10),
     });
     const privateHandoff = {
       review: { status: "APPROVED" as const, reviewer: "PRIVATE-REVIEWER" },

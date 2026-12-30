@@ -554,8 +554,12 @@ export class PaymentReconciliationService {
     );
   }
 
+  latestConfirmationDate() {
+    return this.clock.now().toISOString().slice(0, 10);
+  }
+
   private checkConfirmedDate(date: string) {
-    if (date > this.clock.now().toISOString().slice(0, 10)) {
+    if (date > this.latestConfirmationDate()) {
       throw new ValidationError("The external outcome date must be today or earlier.");
     }
   }

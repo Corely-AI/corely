@@ -211,6 +211,13 @@ export function financeApiProblem(error: HttpError): CliError {
         "INVALID_REQUEST",
         "Corely rejected the finance request. Check the selection and expected input format."
       );
+    case 502:
+    case 503:
+    case 504:
+      return new CliError(
+        "UPSTREAM_UNAVAILABLE",
+        "Corely did not answer in time. Try again in a moment."
+      );
     default:
       return new CliError("REQUEST_FAILED", "Corely could not complete the finance request.");
   }
@@ -329,20 +336,26 @@ export async function runFinanceBatchCommand(command: Command, api: Api, origin:
       const current = new Map(
         batch.reconciliation.lines.map((line) => [sourceKey(line.source), line])
       );
+      const prepared = new Map(batch.lines.map((line) => [sourceKey(line.source), line]));
       const entries = input.actions.flatMap((action) => {
         if (action.action !== "CONFIRM") {
           return [];
         }
-        const line = current.get(sourceKey(action.source));
+        const key = sourceKey(action.source);
+        const line = current.get(key);
+        const preparationState = prepared.get(key)?.state;
         const stale =
           input.version !== batch.manifest.version ||
           Boolean(line && line.revision !== action.revision);
         const eligible =
           !stale &&
           batch.manifest.status === "DRAFT" &&
+          // Settlement uses the current owner revision even when preparation needs a refresh.
+          (preparationState === "READY" || preparationState === "STALE") &&
           line?.canConfirm &&
           action.amountMinor <= line.outstandingMinor &&
-          action.currency === line.currency;
+          action.currency === line.currency &&
+          (!batch.latestConfirmationDate || action.date <= batch.latestConfirmationDate);
         return [
           {
             source: action.source,

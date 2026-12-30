@@ -481,7 +481,7 @@ confirmation command cannot approve requests, send mail, record initiation, chan
 instructions, or transfer funds.
 
 Finance batch exits are `0` for a completed result, `1` for access, server or unknown
-outcomes, `2` for usage errors, and `3` for previews or confirmations that need item review.
+outcomes, `2` for usage errors, and `3` for settlement previews or confirmations that need item review. The draft preview returns `0` when it reports a completed result with exclusions.
 With `--json`, stdout contains one structured result. Any partial-result diagnostic on
 stderr contains no payment references.
 

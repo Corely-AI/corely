@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { utcInstantSchema } from "./local-date.schema";
+import { localDateSchema, utcInstantSchema } from "./local-date.schema";
 import {
   PaymentBatchLineSchema,
   PaymentBatchPreviewSchema,
@@ -82,6 +82,7 @@ export const CliPaymentBatchDetailSchema = CliPaymentBatchDraftSchema.extend({
     ]),
     deliveredAt: utcInstantSchema.nullable(),
   }),
+  latestConfirmationDate: localDateSchema.optional(),
   reconciliation: z.object({ lines: z.array(CliPaymentReconciliationLineSchema) }),
 });
 export const CliConfirmPaymentBatchSchema = z

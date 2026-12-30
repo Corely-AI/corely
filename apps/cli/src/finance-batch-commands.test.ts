@@ -34,11 +34,22 @@ const draft = {
 };
 const scopedArgs = ["finance", "batches"];
 const confirmArgs = [...scopedArgs, "settlement", "record", batchId];
+const preparedLine = {
+  source: claim,
+  revision,
+  state: "STALE",
+  holdReason: "STALE",
+  spendReasons: [],
+  amountMinor: 4500,
+  currency: "EUR",
+  scale: 2,
+};
 const safeDetail = {
   manifest: { ...draft, lines: [{ source: claim, revision }] },
   backofficePath: `/finance/payment-batches/${batchId}`,
   subtotals: [],
-  lines: [],
+  lines: [preparedLine],
+  latestConfirmationDate: "2026-12-10",
   review: { status: "APPROVED" },
   delivery: { status: "DELIVERED", deliveredAt: "2026-12-10T10:00:00.000Z" },
   reconciliation: {
@@ -242,6 +253,41 @@ test("previews a settlement with no writes, and presents approval, delivery, ini
   assert.match(generated[1].display, /https:\/\/example\.test\/finance\/payment-batches\//);
 });
 
+test("uses the native date limit, rejects actual holds, and permits another partial payment", async () => {
+  const scenarios = [
+    [preparedLine, confirmed.date, "READY"],
+    [preparedLine, "2026-12-11", "UNRESOLVED"],
+    [{ ...preparedLine, state: "HELD", holdReason: "SPEND_HOLD" }, confirmed.date, "UNRESOLVED"],
+    [
+      { ...preparedLine, state: "HELD", holdReason: "CHECK_UNAVAILABLE" },
+      confirmed.date,
+      "UNRESOLVED",
+    ],
+    [
+      { ...preparedLine, state: "INELIGIBLE", holdReason: "SOURCE_UNAVAILABLE" },
+      confirmed.date,
+      "UNRESOLVED",
+    ],
+  ] as const;
+  for (const [line, date, expected] of scenarios) {
+    const command = parseFinanceBatchCommand([...scopedArgs, "settlement", "preview", batchId], {
+      workspace,
+      data: data([{ ...confirmed, date }]),
+    });
+    const result = await runFinanceBatchCommand(
+      command,
+      async (path, request) => {
+        assert.equal(path, `${endpoint}/${batchId}`);
+        assert.equal(request, undefined);
+        return { ...safeDetail, lines: [line] };
+      },
+      origin
+    );
+    assert.match(result.display, new RegExp(`\\t${expected}\\t`));
+    assert.equal(result.exitCode, expected === "READY" ? 0 : 3);
+  }
+});
+
 test("rejects initiated or reversed evidence before sending anything and never retries a lost response", async () => {
   const run = (input: string, callback: Parameters<typeof runFinanceBatchCommand>[1]) =>
     runFinanceBatchCommand(
@@ -281,6 +327,11 @@ test("rejects initiated or reversed evidence before sending anything and never r
     }
   );
   assert.equal(requests, 1);
+  for (const status of [502, 503, 504]) {
+    const failure = financeApiProblem(new HttpError(confirmed.reference, status));
+    assert.equal(failure.code, "UPSTREAM_UNAVAILABLE");
+    assert.doesNotMatch(failure.message, /PRIVATE REFERENCE/);
+  }
   assert.equal(
     financeApiProblem(new HttpError(confirmed.reference, 404)).code,
     "UNSUPPORTED_SERVER"

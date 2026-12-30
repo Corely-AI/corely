@@ -104,6 +104,7 @@ export class CliPaymentBatchController {
           status: handoff?.delivery.status ?? (deliveredAt ? "DELIVERED" : "UNAVAILABLE"),
           deliveredAt,
         },
+        latestConfirmationDate: this.reconciliation.latestConfirmationDate(),
         reconciliation: {
           lines: settlement.lines.map((line) => ({
             ...line,
