@@ -122,6 +122,7 @@ export const PaymentReconciliationResultSchema = z.object({
       source: PaymentBatchSourceSchema,
       outcome: z.enum(["RECORDED", "REPLAYED", "REJECTED"]),
       error: z.string().nullable(),
+      reason: z.enum(["STALE", "UNRESOLVED"]).nullable().optional(),
     })
   ),
 });

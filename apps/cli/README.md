@@ -1,6 +1,6 @@
 # Corely CLI
 
-Sign in to a Corely instance, list your workspaces, work with CRM records and CSV imports, add expense receipts, and manage scoped agent access.
+Sign in to a Corely instance, list your workspaces, work with CRM records and CSV imports, add expense receipts, prepare payment batches, and manage scoped agent access.
 
 ## Install
 
@@ -41,6 +41,10 @@ Run `corely expenses receipts upload <file> --workspace <id-or-slug>` to add a P
 or PNG receipt to your receipt inbox. This requires Corely CLI 0.3.0 or later. See
 [expense receipts](https://github.com/Corely-AI/corely/blob/development/docs/backend/corely-cli.md#expense-receipts)
 for limits and server requirements.
+
+Run `corely finance --help` for payment batch and external payment confirmation commands.
+Use the [Finance payment batch guide](https://github.com/Corely-AI/corely/blob/development/docs/backend/corely-cli.md#finance-payment-batches)
+for examples, server requirements, and replay behavior.
 
 The [source code](https://github.com/Corely-AI/corely/tree/development/apps/cli) is available in the Corely repository. The CLI is licensed under AGPL-3.0-only. The license text ships in `dist/LICENSE`.
 

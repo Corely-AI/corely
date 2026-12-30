@@ -25,13 +25,28 @@ const cliResourcePath =
   /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6}|\/expense-receipts|\/finance-inbox)$/;
 const cliReceiptsPath = "/expense-receipts";
 const cliFinanceInboxPath = "/finance-inbox";
+const cliFinanceRoot = "/finance/cli/payment-batches";
+const cliBatchId = "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}";
+const cliFinanceDetail = new RegExp(`^${cliFinanceRoot}/${cliBatchId}$`);
+const cliFinanceConfirm = new RegExp(`^${cliFinanceRoot}/${cliBatchId}/reconciliation/confirm$`);
+
 const cliSupplierUpload = "/purchasing/vendor-bills/cli-upload";
 const cliSupplierRecovery = new RegExp("^/purchasing/vendor-bills/cli-upload/[a-f0-9]{64}$");
 const cliFinanceRouting = new RegExp(
   "^/finance-inbox/documents/cli/(?:VENDOR_BILL|RECEIPT_DRAFT)/[A-Za-z0-9_-]{1,160}/(routing|submit)$"
 );
 
+/** @param {string} path @param {string} method */
 function includeCliFinanceRoute(path, method) {
+  const isBatchRequest =
+    (method === "GET" && (path === cliFinanceRoot || cliFinanceDetail.test(path))) ||
+    (method === "POST" &&
+      (path === cliFinanceRoot ||
+        path === `${cliFinanceRoot}/preview` ||
+        cliFinanceConfirm.test(path)));
+  if (isBatchRequest) {
+    return true;
+  }
   if (path === cliSupplierUpload) {
     return method === "POST";
   }
@@ -47,7 +62,7 @@ function includeCliFinanceRoute(path, method) {
 const cliCrmAiPath =
   /^\/crm\/(?:deals\/[A-Za-z0-9_-]+\/ai\/|activities\/ai\/|comms\/ai\/|workspaces\/[A-Za-z0-9_-]+\/channel-templates\/ai\/)/;
 const upstreamTimeoutMs = 10_000;
-// Also used for receipt uploads, which carry a file of up to 2 MiB.
+// Used for receipt uploads and finance confirmations that can update multiple owner records.
 const aiUpstreamTimeoutMs = 55_000;
 const responseHeaders = [
   "content-security-policy",
@@ -94,6 +109,7 @@ export default async function middleware(request) {
       ? cliPath
       : undefined;
   const isFinanceNamespace =
+    cliPath.startsWith("/finance/") ||
     cliPath === cliSupplierUpload ||
     cliPath.startsWith(cliSupplierUpload + "/") ||
     cliPath.startsWith("/finance-inbox/documents/cli/");
@@ -106,9 +122,10 @@ export default async function middleware(request) {
     return new Response(null, { status: 405, headers });
   }
   const slowRoute =
-    resourceRoute === cliReceiptsPath || resourceRoute === cliSupplierUpload
+    financePath?.endsWith("/reconciliation/confirm") ||
+    (resourceRoute === cliReceiptsPath || resourceRoute === cliSupplierUpload
       ? request.method === "POST"
-      : resourceRoute !== undefined && cliCrmAiPath.test(resourceRoute);
+      : resourceRoute !== undefined && cliCrmAiPath.test(resourceRoute));
   const forwardedHeaders = resourceRoute
     ? [
         "accept",
