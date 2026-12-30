@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
+  FinanceRuleOwnerEventSchema,
+  FinanceRuleOwnerEventType,
   FinanceStatementPreviewSchema,
   PaymentBatchDetailSchema,
   PaymentBatchPreviewSchema,
@@ -338,11 +340,26 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
       .get(`/purchasing/vendor-bills/${topUp.id}/top-up`)
       .set(supplierHeaders)
       .expect(200);
-    expect(VendorBillTopUpViewSchema.parse(recorded.body)).toMatchObject({
+    const recordedTopUp = VendorBillTopUpViewSchema.parse(recorded.body);
+    expect(recordedTopUp).toMatchObject({
       paidMinor: 5000,
       creditStatus: "PARTIAL",
       matchingCreditMinor: 1250,
     });
+    expect(recordedTopUp.credits).toHaveLength(1);
+    const ownerEvents = await prisma.outboxEvent.findMany({
+      where: { tenantId, eventType: FinanceRuleOwnerEventType },
+    });
+    const creditEvents = ownerEvents
+      .map((event) => FinanceRuleOwnerEventSchema.parse(JSON.parse(event.payloadJson)))
+      .filter((event) => event.event === "CREDIT_RECORDED");
+    expect(creditEvents).toEqual([
+      expect.objectContaining({
+        workspaceId: supplierWorkspace,
+        source: { kind: "BILL", id: topUp.id },
+        evidenceId: recordedTopUp.credits[0].id,
+      }),
+    ]);
     expect(await prisma.billPayment.count({ where: { tenantId } })).toBe(1);
     expect(
       await prisma.auditLog.count({
