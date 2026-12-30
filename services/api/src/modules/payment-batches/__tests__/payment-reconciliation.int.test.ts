@@ -26,6 +26,11 @@ import {
 } from "../../expenses/__tests__/claims/claim-fixture";
 import { ClaimPaymentSource } from "../../expenses/claim-payment-source.public";
 import { AuthGuard } from "../../identity/adapters/http/auth.guard";
+import { getSsoSessionPrincipal } from "../../identity/adapters/http/sso-session-principal";
+import { SsoSessionService } from "../../identity/application/services/sso-session.service";
+import { SsoHttpSecurity } from "../../identity/adapters/http/sso-http-security";
+import type { SsoRegistrationService } from "../../identity/application/services/sso-registration.service";
+import type { SsoCryptoPort } from "../../identity/application/ports/sso-crypto.port";
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { TenantEntitlementService } from "../../platform/public";
 import { WorkspaceExperienceResolverService } from "../../platform/public/workspace-experience";
@@ -45,6 +50,11 @@ import { SpendSafetyService } from "../../spend-safety/public";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import { PaymentBatchService } from "../application/payment-batch.service";
 import { ExtPaymentBatchStore } from "../infrastructure/ext-payment-batch.store";
+import { CliPaymentBatchController } from "../adapters/http/cli-payment-batch.controller";
+import {
+  CLI_PAYMENT_HANDOFF_READER,
+  type CliPaymentHandoffReader,
+} from "../application/cli-payment-handoff-reader.token";
 import { PaymentReconciliationController } from "../reconciliation/payment-reconciliation.controller";
 import { PaymentReconciliationService } from "../reconciliation/payment-reconciliation.service";
 import { PaymentBatchHandoffDeliveredHandler } from "../reconciliation/payment-batch-handoff-delivered.handler";
@@ -53,6 +63,9 @@ import { PaymentReconciliationStore } from "../infrastructure/payment-reconcilia
 const date = "2026-12-10";
 const supplierId = randomUUID();
 const outsider = "outside-role";
+const cliHandle = "a".repeat(43);
+const proxyKey = "synthetic-trusted-finance-cli-ingress";
+const cliOrigin = "https://app.corely.one";
 
 function confirmation(
   source: PaymentReconciliationAction["source"],
@@ -77,6 +90,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
   let batchService: PaymentBatchService;
   let delivery: PaymentBatchHandoffDeliveredHandler;
   let record: RecordBillPaymentUseCase;
+  let handoff: ReturnType<typeof mock<CliPaymentHandoffReader>>;
 
   beforeEach(async () => {
     f = await createClaimFixture();
@@ -289,10 +303,35 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
     nativeOnly = buildService();
     service = buildService(documents);
     delivery = new PaymentBatchHandoffDeliveredHandler(progress, tx);
+    const registrations = mock<SsoRegistrationService>({ loginOrigin: cliOrigin, proxyKey });
+    const crypto = mock<SsoCryptoPort>();
+    crypto.equal.mockImplementation((left, right) => left === right);
+    const sessions = mock<SsoSessionService>();
+    handoff = mock<CliPaymentHandoffReader>();
+    handoff.read.mockResolvedValue(null);
+    sessions.authenticateCli.mockImplementation(async (handle) => {
+      if (handle !== cliHandle) {
+        throw new UnauthorizedException();
+      }
+      return actor.userId;
+    });
+    sessions.principal.mockImplementation(async (userId, tenantId, workspaceId) => {
+      if (
+        tenantId !== actor.tenantId ||
+        ![actor.workspaceId, other.workspaceId].includes(workspaceId)
+      ) {
+        throw new ForbiddenException("No workspace access");
+      }
+      return { userId, tenantId, workspaceId };
+    });
     const module = await Test.createTestingModule({
-      controllers: [PaymentReconciliationController],
+      controllers: [PaymentReconciliationController, CliPaymentBatchController],
       providers: [
         { provide: PaymentReconciliationService, useValue: service },
+        { provide: PaymentBatchService, useValue: batchService },
+        { provide: CLI_PAYMENT_HANDOFF_READER, useValue: handoff },
+        { provide: SsoSessionService, useValue: sessions },
+        { provide: SsoHttpSecurity, useValue: new SsoHttpSecurity(registrations, crypto) },
         {
           provide: AuthorizeWorkspaceUseCase,
           useValue: {
@@ -309,6 +348,11 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
       .useValue({
         canActivate(context: ExecutionContext) {
           const req = context.switchToHttp().getRequest<ContextAwareRequest>();
+          const cli = getSsoSessionPrincipal(req);
+          if (cli) {
+            req.user = cli;
+            return true;
+          }
           const user = req.headers["x-test-user"];
           const scope = req.headers["x-workspace-id"];
           if (typeof user !== "string") {
@@ -702,6 +746,99 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
         expect.objectContaining({ reversalReason: "Synthetic correction" }),
       ]),
     });
+  });
+
+  it("scopes the opt-in CLI routes, reserves once and distinguishes replay from a stale owner revision", async () => {
+    const source = await createBill();
+    const server = request(app.getHttpServer());
+    const cli = "/finance/cli/payment-batches";
+    const headers = {
+      authorization: `Bearer ${cliHandle}`,
+      "x-corely-sso-origin": cliOrigin,
+      "x-corely-sso-proxy-key": proxyKey,
+      "x-tenant-id": actor.tenantId,
+      "x-workspace-id": actor.workspaceId,
+    };
+    expect((await server.get(cli)).status).toBe(401);
+    expect(
+      (await server.get(cli).set({ ...headers, "x-corely-sso-proxy-key": "wrong" })).status
+    ).toBe(401);
+    expect(
+      (await server.get(cli).set({ ...headers, "x-workspace-id": "unassigned-workspace" })).status
+    ).toBe(403);
+    const preview = await server
+      .post(`${cli}/preview`)
+      .set(headers)
+      .send({ sources: [source] });
+    expect(preview.status).toBe(201);
+    expect(preview.body.lines[0]).toMatchObject({ state: "READY", amountMinor: 5000 });
+    expect(preview.body.lines[0]).not.toHaveProperty("payee");
+    expect((await server.get(cli).set(headers)).body.items).toEqual([]);
+    const selections = [{ source, revision: preview.body.lines[0].revision }];
+    const create = (key: string) =>
+      server.post(cli).set(headers).set("x-idempotency-key", key).send({ lines: selections });
+    const competed = await Promise.all([create("first"), create("second")]);
+    expect(competed.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const created = competed.find(({ status }) => status === 201);
+    if (!created) {
+      throw new Error("No batch was reserved");
+    }
+    const { id, version } = created.body.manifest as { id: string; version: number };
+    const detail = await server.get(`${cli}/${id}`).set(headers);
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({
+      review: { status: "UNAVAILABLE" },
+      delivery: { status: "UNAVAILABLE", deliveredAt: null },
+      latestConfirmationDate: f.clock.now().toISOString().slice(0, 10),
+    });
+    const privateHandoff = {
+      review: { status: "APPROVED" as const, reviewer: "PRIVATE-REVIEWER" },
+      delivery: { status: "FAILED" as const, deliveredAt: null, recipient: "PRIVATE-RECIPIENT" },
+    };
+    handoff.read.mockResolvedValueOnce(privateHandoff);
+    const projected = await server.get(`${cli}/${id}`).set(headers);
+    expect(projected.status).toBe(200);
+    expect(projected.body.review).toEqual({ status: "APPROVED" });
+    expect(projected.body.delivery).toEqual({ status: "FAILED", deliveredAt: null });
+    expect(handoff.read).toHaveBeenLastCalledWith(id, version, expect.objectContaining(actor));
+    expect(
+      (await server.get(`${cli}/${id}`).set({ ...headers, "x-workspace-id": other.workspaceId }))
+        .status
+    ).toBe(404);
+    const revision = detail.body.reconciliation.lines[0].revision;
+    const confirm = (key: string, actions: PaymentReconciliationAction[]) =>
+      server
+        .post(`${cli}/${id}/reconciliation/confirm`)
+        .set(headers)
+        .set("x-idempotency-key", key)
+        .send({ version, actions });
+    expect(
+      (
+        await confirm("declined-initiation", [
+          { source, revision, action: "INITIATE", date, reference: "SYNTHETIC" },
+        ])
+      ).status
+    ).toBe(400);
+    const evidence = [confirmation(source, revision, 1500, "EUR", "PRIVATE-TEST-EVIDENCE")];
+    const accepted = await confirm("exact-proof", evidence);
+    expect(accepted.body).toEqual({ results: [{ source, outcome: "RECORDED", reason: null }] });
+    expect((await confirm("exact-proof", evidence)).body).toEqual({
+      results: [{ source, outcome: "REPLAYED", reason: null }],
+    });
+    expect((await confirm("stale-revision", evidence)).body).toEqual({
+      results: [{ source, outcome: "REJECTED", reason: "STALE" }],
+    });
+    expect(
+      (await server.get(`${cli}/${id}`).set(headers)).body.reconciliation.lines[0]
+    ).toMatchObject({ state: "PARTIAL", outstandingMinor: 3500 });
+    expect(
+      (
+        await server
+          .post(`/finance/payment-batches/${id}/reconciliation`)
+          .set(headers)
+          .send({ version, actions: evidence })
+      ).status
+    ).toBe(401);
   });
 
   it("reconciles an independent Expenses-only workspace and rejects self-reimbursement", async () => {

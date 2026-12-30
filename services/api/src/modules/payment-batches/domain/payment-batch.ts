@@ -3,7 +3,9 @@ import type {
   PaymentBatchSource,
   PaymentBatchSourceKind,
 } from "@corely/contracts";
-import { ValidationError } from "@corely/kernel";
+import { ConflictError, ValidationError } from "@corely/kernel";
+
+export class PaymentBatchChangedError extends ConflictError {}
 
 export const paymentSourceKey = ({ kind, id }: PaymentBatchSource) => `${kind}:${id}`;
 

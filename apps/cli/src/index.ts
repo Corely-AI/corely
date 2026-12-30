@@ -25,6 +25,12 @@ import {
   parseExpenseReceiptCommand,
   runExpenseReceiptCommand,
 } from "./expense-receipt-commands";
+import {
+  financeApiProblem,
+  financeBatchHelp,
+  parseFinanceBatchCommand,
+  runFinanceBatchCommand,
+} from "./finance-batch-commands";
 
 import {
   financeDocumentHelp,
@@ -76,6 +82,8 @@ ${expenseReceiptHelp}
 ${financeDocumentHelp}
 
 ${financeInboxHelp}
+
+${financeBatchHelp}
 
 Agent access
   corely agent prepare --tenant <id> --workspace <id>
@@ -202,6 +210,7 @@ function selectWorkspace(workspaces: Account["workspaces"], target?: string) {
 const args = process.argv.slice(2);
 const json = args.includes("--json");
 let commandGroup: string | undefined;
+let commandResource: string | undefined;
 let financeDocumentCommand = false;
 
 function emit(data: unknown, display: string) {
@@ -247,6 +256,8 @@ async function run() {
       "page-size": { type: "string" },
       basis: { type: "string" },
       source: { type: "string" },
+      sources: { type: "string" },
+      selection: { type: "string" },
       action: { type: "string" },
       "from-date": { type: "string" },
       "to-date": { type: "string" },
@@ -263,7 +274,7 @@ async function run() {
       contact: { type: "string" },
     },
   });
-  commandGroup = positionals[0];
+  [commandGroup, commandResource] = positionals;
   financeDocumentCommand = isFinanceDocumentCommand(positionals);
   const command = positionals.join(" ");
   if (values.version) {
@@ -279,6 +290,11 @@ async function run() {
     emit({ help: text }, text);
     return;
   }
+  if (positionals[0] === "finance" && (values.help || positionals.length === 1)) {
+    const text = `${financeInboxHelp}\n\n${financeDocumentHelp}\n\n${financeBatchHelp}`;
+    emit({ help: text }, text);
+    return;
+  }
   if (values.help || !command) {
     emit({ help }, help);
     return;
@@ -291,6 +307,15 @@ async function run() {
     throw new CliError(
       "USAGE",
       "Finance inbox filters are available with corely finance inbox list."
+    );
+  }
+  if (
+    (positionals[0] !== "finance" || positionals[1] !== "batches") &&
+    (values.sources !== undefined || values.selection !== undefined)
+  ) {
+    throw new CliError(
+      "USAGE",
+      "--sources and --selection are available for finance batches commands."
     );
   }
   if (["agent", "grants", "capabilities", "operations"].includes(positionals[0])) {
@@ -340,11 +365,16 @@ async function run() {
     : undefined;
   const receipts =
     positionals[0] === "expenses" ? parseExpenseReceiptCommand(positionals, values) : undefined;
+  const financeBatch =
+    positionals[0] === "finance" && positionals[1] === "batches"
+      ? parseFinanceBatchCommand(positionals, values)
+      : undefined;
+  const finance = financeBatch ?? financeInbox;
   if (!audience) {
     for (const key of crmAudienceOnlyFlags) {
       if (
         values[key] !== undefined &&
-        !(receipts && key === "cursor") &&
+        !((receipts || financeBatch) && key === "cursor") &&
         !(financeInbox && financeInboxSharedFlags.has(key))
       ) {
         throw new CliError(
@@ -395,7 +425,7 @@ async function run() {
     !audience &&
     !receipts &&
     !financeDocument &&
-    !financeInbox &&
+    !finance &&
     !["auth login", "auth logout", "whoami", "workspaces list"].includes(command)
   ) {
     throw new CliError("USAGE", "Unknown command. Run corely --help.");
@@ -406,7 +436,7 @@ async function run() {
     !audience &&
     !receipts &&
     !financeDocument &&
-    !financeInbox &&
+    !finance &&
     values.workspace !== undefined &&
     command !== "whoami"
   ) {
@@ -466,6 +496,27 @@ async function run() {
     return;
   }
   const workspace = selectWorkspace(account.workspaces, values.workspace);
+  if (financeBatch) {
+    const result = await runFinanceBatchCommand(
+      financeBatch,
+      (path, options) =>
+        api(origin, path, {
+          ...options,
+          accessToken: token,
+          tenantId: workspace.tenantId,
+          workspaceId: workspace.id,
+        }),
+      origin
+    );
+    emit({ workspace: { id: workspace.id }, ...result.data }, result.display);
+    if (result.exitCode) {
+      process.exitCode = result.exitCode;
+      if (json) {
+        process.stderr.write("Some payment items require review.\n");
+      }
+    }
+    return;
+  }
   if (financeInbox) {
     const result = await runFinanceInboxCommand(financeInbox, (path, options) =>
       api(origin, path, {
@@ -558,7 +609,9 @@ try {
   await run();
 } catch (error) {
   let failure = error;
-  if (error instanceof HttpError) {
+  if (error instanceof HttpError && commandGroup === "finance" && commandResource === "batches") {
+    failure = financeApiProblem(error);
+  } else if (error instanceof HttpError) {
     failure =
       error.status === 401
         ? commandGroup === "capabilities" || commandGroup === "operations"
@@ -571,10 +624,13 @@ try {
           ? new CliError("ACCESS_DENIED", "Corely denied access to this account or workspace.")
           : (commandGroup === "crm" ||
                 commandGroup === "operations" ||
+                commandGroup === "finance" ||
                 commandGroup === "expenses") &&
               [400, 404, 409, 422].includes(error.status ?? 0)
             ? crmApiProblem(error.status ?? 0, error.body)
-            : (commandGroup === "crm" || commandGroup === "expenses") &&
+            : (commandGroup === "crm" ||
+                  commandGroup === "expenses" ||
+                  commandGroup === "finance") &&
                 [502, 503, 504].includes(error.status ?? 0)
               ? new CliError(
                   "UPSTREAM_UNAVAILABLE",
