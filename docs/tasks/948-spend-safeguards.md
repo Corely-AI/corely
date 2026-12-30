@@ -46,3 +46,5 @@ The focused checks passed 22 PostgreSQL cases and four matcher cases. The rebuil
 The CodeRabbit follow-up added a claimant action to request review of a saved receipt without creating an expense. It clears stale receipt selections on pagination and keeps a stable revision when the same claim snapshots remain payable after reopening. Purchasing now filters normalized ASCII invoice references in PostgreSQL and checks Unicode references with the existing matcher.
 
 The integration with the mobile capture branch keeps the original fixed-two amount scale for older emailed receipts and records the ISO scale for new edited amounts. The PostgreSQL regression compares a whole-unit bill with both historical and ISO-scale receipts and checks the inbox's displayed amount scale.
+
+The post-integration run passed 23 PostgreSQL cases, four matcher cases and four Docker browser scenarios. The browser checks covered the review request, restricted detail paging, and leaving Submit blocked. See the [rendered request confirmation](948-assets/receipt-review-request-desktop.png).
