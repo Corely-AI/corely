@@ -25,6 +25,12 @@ import {
   parseExpenseReceiptCommand,
   runExpenseReceiptCommand,
 } from "./expense-receipt-commands";
+import {
+  financeRegisterHelp,
+  isFinanceRegisterCommand,
+  parseFinanceRegisterCommand,
+  runFinanceRegisterCommand,
+} from "./finance-register-commands";
 
 const crmImportHelp = `CRM import (each command requires --workspace <id-or-slug> and supports --json)
   corely crm imports upload <csv> [--destination <type>] [--delimiter <value>] [--upload-key <key>]
@@ -58,6 +64,8 @@ CRM records (each command requires --workspace <id-or-slug> and supports --json)
   CSV imports use the dedicated corely crm imports commands above.
 
 ${expenseReceiptHelp}
+
+${financeRegisterHelp}
 
 Agent access
   corely agent prepare --tenant <id> --workspace <id>
@@ -238,6 +246,17 @@ async function run() {
       html: { type: "string" },
       rate: { type: "string" },
       contact: { type: "string" },
+      action: { type: "string" },
+      "from-date": { type: "string" },
+      "to-date": { type: "string" },
+      "review-status": { type: "string" },
+      "date-field": { type: "string" },
+      order: { type: "string" },
+      status: { type: "string" },
+      overdue: { type: "boolean" },
+      supplier: { type: "string" },
+      category: { type: "string" },
+      audience: { type: "string" },
     },
   });
   commandGroup = positionals[0];
@@ -253,6 +272,10 @@ async function run() {
       : `Corely CLI CRM commands\n\n${crmHelp()}\n\n${crmAudienceHelp}\n\n${crmImportHelp}`;
     const text = `${commands}\n\n--data takes inline JSON, @path for a JSON file, or - for stdin.\nRequest bodies follow the Corely API schemas for each route.`;
     emit({ help: text }, text);
+    return;
+  }
+  if (positionals[0] === "finance" && (values.help || positionals.length === 1)) {
+    emit({ help: financeRegisterHelp }, financeRegisterHelp);
     return;
   }
   if (values.help || !command) {
@@ -275,6 +298,27 @@ async function run() {
       }
     );
     emit(result, JSON.stringify(result, null, 2));
+    return;
+  }
+  if (isFinanceRegisterCommand(positionals)) {
+    const finance = parseFinanceRegisterCommand(positionals, values);
+    const origin = getOrigin();
+    const accessToken = (await credentialEntry(origin)).get();
+    if (!accessToken) {
+      throw new CliError("AUTH_REQUIRED", "Sign in first with corely auth login.");
+    }
+    const account = CliSsoAccountSchema.parse(await api(origin, "account", { accessToken }));
+    const workspace = selectWorkspace(account.workspaces, values.workspace);
+    const result = await runFinanceRegisterCommand(finance, (path, options) =>
+      api(origin, path, {
+        ...options,
+        accessToken,
+        tenantId: workspace.tenantId,
+        workspaceId: workspace.id,
+      })
+    );
+    const scoped = { workspace: { id: workspace.id, name: workspace.name }, ...result };
+    emit(scoped, JSON.stringify(scoped, null, 2));
     return;
   }
   const audience = isCrmAudienceCommand(positionals)
@@ -481,10 +525,13 @@ try {
           ? new CliError("ACCESS_DENIED", "Corely denied access to this account or workspace.")
           : (commandGroup === "crm" ||
                 commandGroup === "operations" ||
+                commandGroup === "finance" ||
                 commandGroup === "expenses") &&
               [400, 404, 409, 422].includes(error.status ?? 0)
             ? crmApiProblem(error.status ?? 0, error.body)
-            : (commandGroup === "crm" || commandGroup === "expenses") &&
+            : (commandGroup === "crm" ||
+                  commandGroup === "expenses" ||
+                  commandGroup === "finance") &&
                 [502, 503, 504].includes(error.status ?? 0)
               ? new CliError(
                   "UPSTREAM_UNAVAILABLE",

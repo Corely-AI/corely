@@ -416,6 +416,30 @@ The `app.corely.one` ingress forwards `/sso/cli/expense-receipts` to the API's
 upload and list. Receipt settings, single receipts, originals, assignment, editing and
 submission reject CLI sessions.
 
+## Finance register and supporting documents
+
+Finance commands use the same Corely sign-in and require `--workspace <id-or-slug>`. Select the workspace that owns the record. The register keeps Purchasing, Expenses and claim permissions in effect and includes a cursor for the next page. Use `--status open --overdue` to find outstanding obligations that the owning record marks overdue.
+
+```bash
+corely finance register list --workspace accounting --status open --overdue --json
+corely finance register get vendor-bill:<bill-id> --workspace accounting --json
+corely finance register get claim:<claim-id> --workspace accounting --json
+corely finance documents show invoice:<invoice-id> --workspace accounting --json
+corely finance documents show expense:manual:<expense-id> --workspace accounting --json
+corely finance documents download expense:manual:<expense-id> <file-id> --workspace accounting --output receipt.pdf
+```
+
+Register lookups return the owner's record and any available approval, payment or reconciliation history. Supplier readers see the authorized review history and settlement state. Detailed supplier payment references require Purchasing write access. Claim history and bookkeeping follow the claimant and reviewer scopes. Open the document detail to obtain authorized file IDs. For an emailed receipt, use `expense:<receipt-id>`. Downloads save to a new file and keep the short-lived storage URL out of output.
+
+Supporting uploads accept PDF, PNG and JPEG files up to 2 MiB. A supplier bill or ordinary expense must already exist in the selected workspace. The account needs document management and the corresponding owner write permissions. Confirm the upload with `--yes`. If an upload times out, rerun it with the original `--upload-key` to recover its receipt.
+
+```bash
+corely finance documents upload supplier:<bill-id> statement.pdf --workspace accounting --yes --upload-key statement-2026-04
+corely finance register export <bill-id> --workspace accounting --output accounting.zip --yes --idempotency-key export-2026-04
+```
+
+The export uses Purchasing's existing accounting package, accepts up to five supplier bills and reports why any rows were skipped. Use the same key and bill list to retry a batch. Exporting records the filing action through Purchasing.
+
 ## Agent grants
 
 Enable `CORELY_CLI_AGENT_GRANTS_ENABLED=true` together with CLI sign-in to

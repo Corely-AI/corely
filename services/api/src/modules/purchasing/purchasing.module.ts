@@ -631,6 +631,11 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     },
     ...purchasingBillProviders,
   ],
-  exports: [PurchasingApplication, PURCHASING_FINANCE_INBOX_READER, SupplierTopUps],
+  exports: [
+    PurchasingApplication,
+    PURCHASING_FINANCE_INBOX_READER,
+    SupplierTopUps,
+    VendorBillReviewService,
+  ],
 })
 export class PurchasingModule {}

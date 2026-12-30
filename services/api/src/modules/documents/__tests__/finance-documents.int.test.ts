@@ -451,6 +451,56 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
     }
   });
 
+  it("binds a confirmed supporting upload and its replay to the selected expense workspace", async () => {
+    const owner = headers(ownerId, primary);
+    const otherWorkspace = headers(ownerId, secondary);
+    const expense = await api()
+      .post("/expenses")
+      .set(owner)
+      .send({
+        merchant: "CLI supporting documents",
+        totalAmountCents: 500,
+        currency: "EUR",
+        expenseDate: "2026-12-19",
+        idempotencyKey: "supporting-expense-" + runId,
+      })
+      .expect(201);
+    const expenseId: string = expense.body.expense.id;
+    const route = `${base}/expense/${FINANCE_MANUAL_EXPENSE_PREFIX}${expenseId}`;
+    const input = {
+      fileName: "supporting.pdf",
+      contentType: "application/pdf",
+      base64: bytes.toString("base64"),
+      idempotencyKey: "finance-support-" + runId,
+      confirmed: true,
+    };
+    await api()
+      .post(`${route}/supporting-files`)
+      .set(owner)
+      .send({
+        ...input,
+        confirmed: false,
+      })
+      .expect(400);
+    await api().post(`${route}/supporting-files`).set(otherWorkspace).send(input).expect(404);
+    const [first, replay] = await Promise.all([
+      api().post(`${route}/supporting-files`).set(owner).send(input).expect(201),
+      api().post(`${route}/supporting-files`).set(owner).send(input).expect(201),
+    ]);
+    expect(replay.body).toEqual(first.body);
+    expect(first.body).toMatchObject({ title: "supporting.pdf", kind: "evidence" });
+    expect(first.body).not.toHaveProperty("url");
+    const detail = await api().get(route).set(owner).expect(200);
+    expect(detail.body.files).toEqual([first.body]);
+    await api().get(`${route}/files/${first.body.id}`).set(owner).expect(200);
+    await api().get(`${route}/files/${first.body.id}`).set(otherWorkspace).expect(404);
+    await api()
+      .post(`${route}/supporting-files`)
+      .set(owner)
+      .send({ ...input, fileName: "different.pdf" })
+      .expect(409);
+  });
+
   it("uses the reimbursement currency scale for the recorded payment PDF", async () => {
     const claimId = "synthetic-vnd-claim";
     const paymentId = "synthetic-vnd-payment";

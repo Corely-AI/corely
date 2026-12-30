@@ -4,7 +4,7 @@ import type { StagedVendorBillDocument } from "./vendor-bill-documents.port";
 
 export type FinanceEvidenceScope = { tenantId: string; workspaceId: string };
 export type FinanceEvidenceOwner = FinanceEvidenceScope & {
-  kind: "VENDOR_BILL_PAYMENT" | "CLAIM_REIMBURSEMENT";
+  kind: "VENDOR_BILL_PAYMENT" | "CLAIM_REIMBURSEMENT" | "VENDOR_BILL" | "EXPENSE";
   id: string;
 };
 
@@ -35,7 +35,7 @@ export interface FinanceEvidenceDocumentsPort {
     documentId: string,
     tx: TransactionContext
   ): Promise<boolean>;
-  /** These operations do not replace the owning payment's authorization. */
+  /** Authorize the owning record before reading or signing its files. */
   list(owner: FinanceEvidenceOwner): Promise<FinanceDocumentFile[]>;
   downloadUrl(owner: FinanceEvidenceOwner, fileId: string): Promise<{ url: string } | null>;
 }

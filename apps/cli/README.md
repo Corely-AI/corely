@@ -1,5 +1,7 @@
 # Corely CLI
 
+Use `corely finance --help` for the native finance register, document commands, and authorized accounting exports.
+
 Sign in to a Corely instance, list your workspaces, work with CRM records and CSV imports, add expense receipts, and manage scoped agent access.
 
 ## Install

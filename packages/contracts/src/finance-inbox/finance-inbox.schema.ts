@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { CurrencyCodeSchema } from "../money/currency.schema";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
+import { ExpenseClaimSchema } from "../expenses/expense-claim.schema";
+import { VendorBillReviewSchema } from "../purchasing/vendor-bill-review.schema";
+import { BillPaymentSchema } from "../purchasing/vendor-bill.types";
 
 export const FinanceInboxSourceSchema = z.enum([
   "VENDOR_BILL",
@@ -84,6 +87,10 @@ export const ListFinanceRegisterInputSchema = financeFilters
     reviewStatus: FinanceInboxItemSchema.shape.reviewStatus.optional(),
     dateField: z.enum(["RECEIVED", "DOCUMENT", "DUE"]).default("RECEIVED"),
     order: z.enum(["NEWEST", "OLDEST"]).default("NEWEST"),
+    overdueOnly: z
+      .literal("true")
+      .transform(() => true as const)
+      .optional(),
     recordId: z.string().trim().min(1).max(128).optional(),
   })
   .superRefine(({ fromDate, toDate, recordId, source, cursor }, ctx) => {
@@ -140,3 +147,16 @@ export type FinanceRegisterDetails = z.infer<typeof FinanceRegisterDetailsSchema
 export type FinanceRegisterRecord = z.infer<typeof FinanceRegisterRecordSchema>;
 export type ListFinanceRegisterInput = z.infer<typeof ListFinanceRegisterInputSchema>;
 export type ListFinanceRegisterOutput = z.infer<typeof ListFinanceRegisterOutputSchema>;
+
+export const FinanceRecordHistorySchema = z.discriminatedUnion("source", [
+  z.object({
+    source: z.literal("supplier"),
+    review: VendorBillReviewSchema.pick({ history: true, settlement: true, accounted: true }),
+    payments: z.array(BillPaymentSchema).nullable(),
+  }),
+  z.object({
+    source: z.literal("claim"),
+    review: ExpenseClaimSchema.shape.history,
+    bookkeeping: ExpenseClaimSchema.shape.bookkeeping,
+  }),
+]);

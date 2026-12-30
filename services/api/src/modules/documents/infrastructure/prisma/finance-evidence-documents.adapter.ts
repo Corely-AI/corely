@@ -58,7 +58,7 @@ export class FinanceEvidenceDocumentsAdapter implements FinanceEvidenceDocuments
       input.bytes.length > MAX_INBOUND_ATTACHMENT_BYTES ||
       !matchesReceiptAttachment(media.data, input.bytes)
     ) {
-      throw new ValidationError("Choose a supported PDF, PNG or JPEG as payment evidence");
+      throw new ValidationError("Choose a supported PDF, PNG or JPEG as evidence");
     }
     return this.originals.stage(
       this.uploadOwner(scope, uploadId),

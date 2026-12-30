@@ -23,6 +23,13 @@ const requestHeaders = ["accept", "authorization", "content-type", "cookie", "or
 // For expense receipts only the collection route is forwarded: upload and list.
 const cliResourcePath = /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6}|\/expense-receipts)$/;
 const cliReceiptsPath = "/expense-receipts";
+const cliFinanceDocumentPath =
+  /^\/finance\/documents(?:\/(supplier|expense|claim|invoice)\/([A-Za-z0-9][A-Za-z0-9._:-]{0,199})(?:\/files\/[A-Za-z0-9][A-Za-z0-9._:-]{0,199})?)?$/;
+const cliFinanceHistoryPath =
+  /^\/finance\/documents\/(supplier|claim)\/[A-Za-z0-9][A-Za-z0-9._:-]{0,199}\/history$/;
+const cliFinanceSupportingPath =
+  /^\/finance\/documents\/(supplier|expense)\/[A-Za-z0-9][A-Za-z0-9._:-]{0,199}\/supporting-files$/;
+const cliFinanceExportPath = /^\/purchasing\/vendor-bill-exports(?:\/[a-f0-9]{64}\/archive)?$/;
 // CRM AI routes call the model synchronously, so they get a longer upstream timeout.
 const cliCrmAiPath =
   /^\/crm\/(?:deals\/[A-Za-z0-9_-]+\/ai\/|activities\/ai\/|comms\/ai\/|workspaces\/[A-Za-z0-9_-]+\/channel-templates\/ai\/)/;
@@ -37,6 +44,28 @@ const responseHeaders = [
   "x-content-type-options",
   "x-frame-options",
 ];
+
+/** @param {string} pathname @param {string} method */
+function financeCliResource(pathname, method) {
+  if (!pathname.startsWith("/sso/cli/")) {
+    return;
+  }
+  const path = pathname.slice("/sso/cli".length);
+  if (
+    method === "GET" &&
+    (path === "/finance-inbox/register" ||
+      cliFinanceDocumentPath.test(path) ||
+      cliFinanceHistoryPath.test(path))
+  ) {
+    return path;
+  }
+  if (
+    method === "POST" &&
+    (cliFinanceSupportingPath.test(path) || cliFinanceExportPath.test(path))
+  ) {
+    return path;
+  }
+}
 
 /**
  * @param {Request} request
@@ -68,9 +97,11 @@ export default async function middleware(request) {
     "x-corely-sso-origin": CORELY_APP_ORIGIN,
     "x-corely-sso-proxy-key": proxyKey,
   });
-  const resourceRoute = cliResourcePath.exec(url.pathname)?.[1];
-  const slowRoute =
-    resourceRoute === cliReceiptsPath
+  const financeRoute = financeCliResource(url.pathname, request.method);
+  const resourceRoute = financeRoute ?? cliResourcePath.exec(url.pathname)?.[1];
+  const slowRoute = financeRoute
+    ? request.method === "POST"
+    : resourceRoute === cliReceiptsPath
       ? request.method === "POST"
       : resourceRoute !== undefined && cliCrmAiPath.test(resourceRoute);
   const forwardedHeaders = resourceRoute
