@@ -82,6 +82,13 @@ pnpm exec vitest run --workspace vitest.workspace.ts support-email-replies suppo
 node --test scripts/scheduled-support/runner.test.mjs
 ```
 
+For an upgrade rehearsal, migrate a fourth disposable database from the previous
+release checkout. Create a synthetic legacy Helpdesk ticket with an internal
+note before applying the candidate migrations to that same database. Verify that
+the ticket retains its owner, workspace, version and note visibility, and that
+its customer support columns remain empty. Save the before and after migration
+counts and the preservation check.
+
 The Helpdesk suite exercises receipt and delivery records, fake-provider
 reconciliation, and a proposal notice followed by review and exact approval.
 The scheduled CLI suite checks actual API routes with a test keyring and local
