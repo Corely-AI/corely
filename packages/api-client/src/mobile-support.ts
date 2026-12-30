@@ -38,7 +38,8 @@ export function createMobileSupportClient(config: MobileSupportConfig) {
     const query = new URLSearchParams();
     if (page?.after !== undefined) query.set("after", String(page.after));
     if (page?.limit !== undefined) query.set("limit", String(page.limit));
-    return query.size ? "?" + query.toString() : "";
+    const encoded = query.toString();
+    return encoded ? "?" + encoded : "";
   }
   const call = async (
     path: string,

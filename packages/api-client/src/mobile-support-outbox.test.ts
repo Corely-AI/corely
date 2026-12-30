@@ -40,3 +40,32 @@ it("replays the exact persisted command after a lost response and keeps remainin
   expect(followUp.mock.calls).toEqual([[threadId, second]]);
   expect(saved).toEqual([]);
 });
+
+it("sends the scoped bearer and page cursor without cookies or redirects", async () => {
+  const { createMobileSupportClient } = await import("./mobile-support");
+  const transport = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+    Response.json({ threads: [], nextAfter: null })
+  );
+  vi.stubGlobal("fetch", transport);
+  try {
+    const client = createMobileSupportClient({
+      apiOrigin: "https://fixture.example.invalid/",
+      integrationId: "synthetic",
+      accessToken: async () => "synthetic-request-token",
+    });
+    await expect(client.list({ after: 3, limit: 5 })).resolves.toEqual({
+      threads: [],
+      nextAfter: null,
+    });
+    expect(transport).toHaveBeenCalledWith(
+      "https://fixture.example.invalid/public/support-mobile/synthetic/threads?after=3&limit=5",
+      expect.objectContaining({ credentials: "omit", redirect: "error" })
+    );
+    const options = transport.mock.calls[0]?.[1];
+    expect(new Headers(options?.headers).get("authorization")).toBe(
+      "Bearer synthetic-request-token"
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

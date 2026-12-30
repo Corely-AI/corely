@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium, expect, test, type Page } from "@playwright/test";
+import { _android, expect, test, type Page } from "@playwright/test";
 
 const fixture = "http://127.0.0.1:55999/fixture/";
 const approval = "Thanks for reporting this. The synthetic incident is resolved.";
@@ -24,7 +24,7 @@ async function journey(page: Page, remote: boolean) {
       path: join(evidence, surface + "-" + label + ".jpg"),
       type: "jpeg",
       quality: 75,
-      fullPage: true,
+      fullPage: !remote,
     });
   };
 
@@ -65,6 +65,7 @@ async function journey(page: Page, remote: boolean) {
     await page.reload();
     await page.locator('[data-thread-id="' + created.thread.id + '"]').click();
     await expect(page.getByText(approval, { exact: true })).toBeVisible();
+    await page.getByText(approval, { exact: true }).scrollIntoViewIfNeeded();
     await capture("approved-reply");
 
     await context.setOffline(true);
@@ -72,12 +73,18 @@ async function journey(page: Page, remote: boolean) {
     await page.getByRole("button", { name: "Send message" }).click();
     await expect(page.getByRole("status")).toContainText("Saved messages can be retried");
     await expect(page.getByRole("button", { name: "Retry saved messages" })).toBeVisible();
+    await page.getByRole("status").scrollIntoViewIfNeeded();
     await capture("offline-queue");
+    if (remote) {
+      await page.getByRole("button", { name: "Retry saved messages" }).scrollIntoViewIfNeeded();
+      await capture("offline-retry");
+    }
 
     await context.setOffline(false);
     await page.getByRole("button", { name: "Retry saved messages" }).click();
     await expect(page.getByText(followUp, { exact: true })).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Retry saved messages" })).toBeHidden();
+    await page.getByText(followUp, { exact: true }).scrollIntoViewIfNeeded();
     await capture("follow-up");
 
     await page.getByRole("button", { name: "Sign out" }).click();
@@ -91,15 +98,24 @@ async function journey(page: Page, remote: boolean) {
   }
 }
 
-if (process.env.HELPDESK_MOBILE_REFERENCE_ANDROID_CDP === "true") {
+const androidSerial = process.env.HELPDESK_MOBILE_REFERENCE_ANDROID_SERIAL;
+if (androidSerial) {
   test(testName, async () => {
-    const browser = await chromium.connectOverCDP("http://127.0.0.1:55997");
+    const device = (await _android.devices()).find(
+      (candidate) => candidate.serial() === androidSerial
+    );
+    if (!device) throw new Error("Connect the disposable Android test device first");
+    device.setDefaultTimeout(30_000);
     try {
-      const page = browser.contexts()[0]?.pages()[0];
-      if (!page) throw new Error("Open an Android Chrome tab before starting the device test");
-      await journey(page, true);
+      const context = await device.launchBrowser({ args: ["--disable-features=Vulkan"] });
+      try {
+        const page = context.pages()[0] ?? (await context.newPage());
+        await journey(page, true);
+      } finally {
+        await context.close();
+      }
     } finally {
-      if (browser.isConnected()) await browser.close();
+      await device.close();
     }
   });
 } else {

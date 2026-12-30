@@ -82,9 +82,9 @@ pnpm --dir services/api exec vitest run --config vitest.config.ts src/modules/is
 
 In a separate shell, run the desktop journey against the fixture's loopback
 listener. For Android Chrome on a disposable device or emulator, reverse TCP
-55999 to the same loopback listener and forward local TCP 55997 to its
-`chrome_devtools_remote` socket. Open Chrome and turn on
-`HELPDESK_MOBILE_REFERENCE_ANDROID_CDP=true` before using the same command.
+55999 to the listener using ADB. Set `HELPDESK_MOBILE_REFERENCE_ANDROID_SERIAL`
+to the disposable device serial before running the same command. Playwright
+launches Chrome on the selected device.
 Set `HELPDESK_MOBILE_REFERENCE_NARROW=true` to exercise a narrow viewport in desktop Chrome.
 An optional `HELPDESK_MOBILE_REFERENCE_EVIDENCE` directory records synthetic
 screenshots. After both runs, end the fixture explicitly.
