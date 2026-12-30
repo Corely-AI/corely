@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { FINANCE_MANUAL_EXPENSE_PREFIX } from "@corely/contracts";
+import { EnvService, validateEnv } from "@corely/config";
 import { mock } from "vitest-mock-extended";
 import { PrismaService } from "@corely/data";
 import { EXPENSE_RECEIPT_DOCUMENT_PREFIX, VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
@@ -27,6 +28,7 @@ import { buildSignUpInput } from "../../identity/testkit/builders/build-signup-i
 import { ExpenseClaimsUseCase } from "../../expenses/public";
 import { FinanceInboxModule } from "../../finance-inbox/finance-inbox.module";
 import { SSO_CRYPTO, type SsoCryptoPort } from "../../identity/application/ports/sso-crypto.port";
+import { SSO_EMAIL, type SsoEmailPort } from "../../identity/application/ports/sso-email.port";
 import { SsoRegistrationService } from "../../identity/application/services/sso-registration.service";
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { InvoicesApplication } from "../../invoices/public";
@@ -133,13 +135,6 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
   }
 
   beforeAll(async () => {
-    if (packedBin) {
-      vi.stubEnv("CORELY_SSO_ENABLED", "true");
-      vi.stubEnv("CORELY_CLI_AUTH_ENABLED", "true");
-      vi.stubEnv("CORELY_SSO_SECRET", "ab".repeat(32));
-      vi.stubEnv("CORELY_SSO_PROXY_KEY", cliProxyKey);
-      vi.stubEnv("CORELY_SSO_REGISTRATIONS", JSON.stringify({ loginOrigin: cliOrigin, apps: [] }));
-    }
     const local = process.env.FINANCE_DOCUMENTS_TEST_DATABASE_URL;
     if (local) {
       const url = new URL(local);
@@ -175,7 +170,7 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       },
       listBillPayments: { execute: async () => ok({ payments: [payment] }) },
     };
-    module = await Test.createTestingModule({
+    const testing = Test.createTestingModule({
       imports: [FinanceDocumentsModule, ...(packedBin ? [FinanceInboxModule] : [])],
     })
       .overrideProvider(PrismaService)
@@ -212,8 +207,24 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
           (id === bill.id || id === paymentOnlyBill.id) && ctx.workspaceId === primary
             ? { vendorBillId: id }
             : null,
-      })
-      .compile();
+      });
+    if (packedBin) {
+      const config = validateEnv({
+        ...process.env,
+        CORELY_SSO_ENABLED: "true",
+        CORELY_CLI_AUTH_ENABLED: "true",
+        CORELY_SSO_SECRET: "ab".repeat(32),
+        CORELY_SSO_PROXY_KEY: cliProxyKey,
+        CORELY_SSO_REGISTRATIONS: JSON.stringify({ loginOrigin: cliOrigin, apps: [] }),
+      });
+      testing.overrideProvider(EnvService).useValue(new EnvService(config));
+      testing.overrideProvider(SSO_EMAIL).useValue({
+        sendCode: async () => {
+          throw new Error("The packed CLI test must not send email");
+        },
+      } satisfies SsoEmailPort);
+    }
+    module = await testing.compile();
 
     app = module.createNestApplication();
     app.useGlobalFilters(new ProblemDetailsExceptionFilter());
@@ -592,7 +603,6 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
             sourceFilename: bill.sourceFilename,
             currency: "EUR",
             status: "APPROVED",
-            amountScale: 2,
             subtotalCents: 16099,
             taxCents: 0,
             totalCents: 16099,
