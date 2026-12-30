@@ -139,6 +139,6 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
       ],
     },
   ],
-  exports: [RECEIPT_FINANCE_INBOX_READER, RECEIPT_DOCUMENT_ROUTING],
+  exports: [ExpenseReceiptEmail, RECEIPT_FINANCE_INBOX_READER, RECEIPT_DOCUMENT_ROUTING],
 })
 export class ExpenseReceiptEmailModule {}

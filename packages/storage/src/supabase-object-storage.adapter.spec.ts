@@ -74,3 +74,27 @@ describe("Supabase invoice PDF storage", () => {
     expect(oversized.destroyed).toBe(true);
   });
 });
+
+describe("private S3 document storage", () => {
+  it("rejects cross-tenant keys and traversal without sending a storage request", async () => {
+    const client = new S3Client({
+      region: "us-east-1",
+      endpoint: "http://127.0.0.1:19000",
+      forcePathStyle: true,
+      credentials: { accessKeyId: "fake-id", secretAccessKey: "fake-secret" },
+    });
+    const send = vi.spyOn(client, "send").mockImplementation(async () => ({}));
+    const storage = new SupabaseObjectStorageAdapter(client, "private-documents", "test/");
+    const objectKey = "test/tenant/tenant-a/workspaces/one/receipt-originals/id/checksum";
+    await expect(storage.getObject({ tenantId: "tenant-b", objectKey })).rejects.toThrow(
+      "Document object key"
+    );
+    await expect(
+      storage.getObject({
+        tenantId: "tenant-a",
+        objectKey: "test/tenant/tenant-a/../tenant-b/receipt",
+      })
+    ).rejects.toThrow("Document object key");
+    expect(send).not.toHaveBeenCalled();
+  });
+});

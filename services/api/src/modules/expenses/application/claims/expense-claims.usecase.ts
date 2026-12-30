@@ -105,7 +105,13 @@ export class ExpenseClaimsUseCase {
   ) {}
 
   async list(query: unknown, ctx: UseCaseContext): Promise<ExpenseClaimPage> {
-    const { view, status, open, page } = ExpenseClaimListQuerySchema.parse(query);
+    const {
+      view,
+      status,
+      open,
+      page,
+      pageSize = PAGE_SIZE,
+    } = ExpenseClaimListQuerySchema.parse(query);
     const { permission, kind } = VIEWS[view];
     const auth = await this.access.require(ctx, permission);
     const { items, total } = await this.repo.list(auth.scope, {
@@ -113,13 +119,13 @@ export class ExpenseClaimsUseCase {
       status,
       open: kind === "bookkeeper" ? open : undefined,
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
     });
     return {
       items: items.map((claim) => summarizeClaim(claim, auth)),
       total,
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
       access: {
         canSubmit: auth.can(SUBMIT),
         canReview: auth.can(REVIEW),

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
 import type { Prisma } from "@prisma/client";
+import { stableDigest } from "../../../../shared/utils/stable-digest";
 
 import type {
   InvoicePdfPublicationPort,
@@ -22,6 +23,34 @@ export class PrismaInvoicePdfPublicationAdapter implements InvoicePdfPublication
       });
       if (changed.count !== 1) {
         return false;
+      }
+      const previous = await tx.file.findFirst({
+        where: {
+          tenantId: target.tenantId,
+          id: target.fileId,
+          documentId: target.documentId,
+          kind: "GENERATED",
+        },
+      });
+      if (previous?.sha256 && previous.sizeBytes && previous.objectKey !== file.objectKey) {
+        const id = stableDigest([previous.id, previous.objectKey, previous.sha256]);
+        await tx.file.upsert({
+          where: { id },
+          update: {},
+          create: {
+            id,
+            tenantId: previous.tenantId,
+            documentId: previous.documentId,
+            kind: "DERIVED",
+            storageProvider: previous.storageProvider,
+            bucket: previous.bucket,
+            objectKey: previous.objectKey,
+            isPublic: false,
+            contentType: "application/pdf",
+            sizeBytes: previous.sizeBytes,
+            sha256: previous.sha256,
+          },
+        });
       }
       const saved = await tx.file.updateMany({
         where: {

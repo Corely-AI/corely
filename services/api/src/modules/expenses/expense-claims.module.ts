@@ -95,6 +95,11 @@ import { ClaimDocumentRouting } from "./application/claims/claim-document-routin
     { provide: ReceiptReaderPort, useClass: AiSdkReceiptReader },
     { provide: ExpenseClaimRepository, useClass: ExtExpenseClaimRepository },
   ],
-  exports: [CLAIM_FINANCE_INBOX_READER, CLAIM_DOCUMENT_ROUTING, ExpenseClaimRepository],
+  exports: [
+    CLAIM_FINANCE_INBOX_READER,
+    CLAIM_DOCUMENT_ROUTING,
+    ExpenseClaimRepository,
+    ExpenseClaimsUseCase,
+  ],
 })
 export class ExpenseClaimsModule {}

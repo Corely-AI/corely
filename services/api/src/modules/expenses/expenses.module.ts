@@ -232,6 +232,8 @@ import { CompanyExpenseDocumentRouting } from "./application/company-expense-doc
     COMPANY_EXPENSE_DOCUMENT_ROUTING,
     CreateExpenseUseCase,
     ExpenseMcpUseCase,
+    GetExpenseUseCase,
+    ListExpensesUseCase,
     TransitionExpenseUseCase,
     EXPENSE_FINANCE_INBOX_READER,
   ],
