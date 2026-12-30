@@ -2,7 +2,8 @@
 
 - [#990](https://github.com/Corely-AI/corely/issues/990) is part of [#986](https://github.com/Corely-AI/corely/issues/986).
 - Branch `990-confirmed-support-replies` stacks on the tested #989 commit
-  `a3cfb5e0b9ce84a9dce1987e2c119f3db3b8efd4`. The intended final target is `development`.
+  `a3cfb5e0b9ce84a9dce1987e2c119f3db3b8efd4`. The PR was refreshed onto
+  `development` at `479840824d31aaecb67badeab7ad98cf12c63bad` after #989 integrated.
 - The designated reviewer confirms an exact plain-text reply. The approval, outbox event and
   audit entry persist together. Reply state and provider reconciliation stay attached to the
   customer conversation. Customer-specific mail data does not enter the outbox payload.
@@ -21,6 +22,9 @@
 - The Docker API rebuilt the current API, configuration and contract sources over #989's local
   image. Application health passed with dispatch disabled.
 - `pnpm arch:check` passed.
+- After refreshing onto the integrated intake branch, all 15 isolated
+  PostgreSQL cases, six normalization tests and four reply-provider tests passed.
+  The reply component and browser spec matched the initially verified source.
 
 ## Browser evidence and test boundaries
 
