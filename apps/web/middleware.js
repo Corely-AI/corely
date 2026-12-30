@@ -21,7 +21,8 @@ const requestHeaders = ["accept", "authorization", "content-type", "cookie", "or
 // CLI CRM traffic: plain path segments only (no dots or escapes), so it cannot leave /crm.
 // The API still requires a CLI session, workspace selection, permissions and app entitlement.
 // For expense receipts only the collection route is forwarded: upload and list.
-const cliResourcePath = /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6}|\/expense-receipts)$/;
+const cliResourcePath =
+  /^\/sso\/cli(\/crm(?:\/[A-Za-z0-9_-]{1,128}){1,6}|\/expense-receipts|\/finance-inbox)$/;
 const cliReceiptsPath = "/expense-receipts";
 const cliFinanceDocumentPath =
   /^\/finance\/documents(?:\/(supplier|expense|claim|invoice)\/([A-Za-z0-9][A-Za-z0-9._:-]{0,199})(?:\/files\/[A-Za-z0-9][A-Za-z0-9._:-]{0,199})?)?$/;
@@ -30,6 +31,7 @@ const cliFinanceHistoryPath =
 const cliFinanceSupportingPath =
   /^\/finance\/documents\/(supplier|expense)\/[A-Za-z0-9][A-Za-z0-9._:-]{0,199}\/supporting-files$/;
 const cliFinanceExportPath = /^\/purchasing\/vendor-bill-exports(?:\/[a-f0-9]{64}\/archive)?$/;
+const cliFinanceInboxPath = "/finance-inbox";
 // CRM AI routes call the model synchronously, so they get a longer upstream timeout.
 const cliCrmAiPath =
   /^\/crm\/(?:deals\/[A-Za-z0-9_-]+\/ai\/|activities\/ai\/|comms\/ai\/|workspaces\/[A-Za-z0-9_-]+\/channel-templates\/ai\/)/;
@@ -99,9 +101,12 @@ export default async function middleware(request) {
   });
   const financeRoute = financeCliResource(url.pathname, request.method);
   const resourceRoute = financeRoute ?? cliResourcePath.exec(url.pathname)?.[1];
-  const slowRoute = financeRoute
-    ? request.method === "POST"
-    : resourceRoute === cliReceiptsPath
+  if (resourceRoute === cliFinanceInboxPath && request.method !== "GET") {
+    headers.set("allow", "GET");
+    return new Response(null, { status: 405, headers });
+  }
+  const slowRoute =
+    financeRoute || resourceRoute === cliReceiptsPath
       ? request.method === "POST"
       : resourceRoute !== undefined && cliCrmAiPath.test(resourceRoute);
   const forwardedHeaders = resourceRoute

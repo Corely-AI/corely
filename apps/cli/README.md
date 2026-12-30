@@ -45,3 +45,18 @@ or PNG receipt to your receipt inbox. This requires Corely CLI 0.3.0 or later. S
 for limits and server requirements.
 
 The [source code](https://github.com/Corely-AI/corely/tree/development/apps/cli) is available in the Corely repository. The CLI is licensed under AGPL-3.0-only. The license text ships in `dist/LICENSE`.
+
+### Finance inbox
+
+Use the workspace you want to inspect and the returned source-qualified reference.
+
+```sh
+corely finance inbox list --workspace synthetic-purchasing --source vendor-bill --action record-payment --from-date 2026-03-01 --to-date 2026-03-31 --json
+corely finance inbox get vendor-bill:synthetic-01 --workspace synthetic-purchasing --json
+```
+
+The list returns the source availability, scoped summaries, and an opaque `nextCursor`. Pass that value with the same workspace and filters to continue. A partial response identifies a failed source. An unavailable source is disabled or outside the current role's access. Sometimes a filtered page is empty and still has a continuation.
+
+A detail read returns only the summary visible in the selected workspace's current inbox. References distinguish vendor bills, receipt drafts, expenses and claims. Revisions identify the owner's current record. The summary includes explicit currency, amount scale, next action, and review, payment, and filing states where available. Overdue hints come from the same inbox. The separate `corely expenses receipts list` still shows your personal receipt inbox.
+
+For automation, `--json` emits one JSON value on stdout. Exit code 0 is success, 2 is invalid command usage, and 1 is an authentication, permission, missing record, cursor, or upstream error. A server without CLI finance inbox support returns an unsupported server error. The commands require compatible server and ingress support before an upgraded client can use them.

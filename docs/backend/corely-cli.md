@@ -533,3 +533,16 @@ recorded. Submit a new request to record a replacement movement.
 For rollback, disable the agent grant flag to stop issuance, discovery, and
 execution. Managers can still inspect and revoke existing grants while CLI
 sign-in is available. Revoke outstanding grants before enabling the flag again.
+
+## Finance inbox
+
+The CLI finance inbox is a read-only view over the same workspace authorization and owner summaries as the Backoffice inbox. Select the workspace explicitly with `--workspace <id-or-slug>`.
+
+```sh
+corely finance inbox list --workspace synthetic-purchasing --source vendor-bill --action record-payment --from-date 2026-03-01 --to-date 2026-03-31 --json
+corely finance inbox get vendor-bill:synthetic-01 --workspace synthetic-purchasing --json
+```
+
+List responses report source availability, partial failure, amount and scale, and an opaque continuation cursor. Keep the workspace and filters when using `--cursor`. Exact lookup applies the source and record ID in the owning scoped query. Returned summaries include the owner revision and current next action. Receipt originals and other private evidence remain in their owning Backoffice flows.
+
+The only new CLI ingress route is `GET /sso/cli/finance-inbox`, mapped to the authorized workspace API. Release the compatible API and narrow ingress before distributing the upgraded package. Older clients keep using their existing routes. A finance command on an older server reports its unsupported interface.

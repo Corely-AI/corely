@@ -8,7 +8,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { ListFinanceInboxInputSchema, ListFinanceRegisterInputSchema } from "@corely/contracts";
-import { AuthGuard } from "../../identity";
+import { AuthGuard } from "../../identity/adapters/http/auth.guard";
 import { CliSessionGuard } from "../../identity/adapters/http/cli-session.guard";
 import {
   toAuthenticatedWorkspaceContext,
@@ -21,7 +21,7 @@ export class FinanceInboxController {
   constructor(private readonly inbox: ListFinanceInbox) {}
 
   @Get()
-  @UseGuards(AuthGuard)
+  @UseGuards(CliSessionGuard, AuthGuard)
   @Header("Cache-Control", "private, no-store")
   list(@Query() query: unknown, @Req() req: ContextAwareRequest) {
     const parsed = ListFinanceInboxInputSchema.safeParse(query);
@@ -30,6 +30,7 @@ export class FinanceInboxController {
     }
     return this.inbox.execute(parsed.data, toAuthenticatedWorkspaceContext(req));
   }
+
   @Get("register")
   @UseGuards(CliSessionGuard, AuthGuard)
   @Header("Cache-Control", "private, no-store")

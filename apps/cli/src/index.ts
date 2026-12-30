@@ -32,6 +32,14 @@ import {
   runFinanceRegisterCommand,
 } from "./finance-register-commands";
 
+import {
+  financeInboxHelp,
+  financeInboxOnlyFlags,
+  financeInboxSharedFlags,
+  parseFinanceInboxCommand,
+  runFinanceInboxCommand,
+} from "./finance-inbox-commands";
+
 const crmImportHelp = `CRM import (each command requires --workspace <id-or-slug> and supports --json)
   corely crm imports upload <csv> [--destination <type>] [--delimiter <value>] [--upload-key <key>]
   corely crm imports list
@@ -64,6 +72,8 @@ CRM records (each command requires --workspace <id-or-slug> and supports --json)
   CSV imports use the dedicated corely crm imports commands above.
 
 ${expenseReceiptHelp}
+
+${financeInboxHelp}
 
 ${financeRegisterHelp}
 
@@ -275,29 +285,12 @@ async function run() {
     return;
   }
   if (positionals[0] === "finance" && (values.help || positionals.length === 1)) {
-    emit({ help: financeRegisterHelp }, financeRegisterHelp);
+    const text = `${financeInboxHelp}\n\n${financeRegisterHelp}`;
+    emit({ help: text }, text);
     return;
   }
   if (values.help || !command) {
     emit({ help }, help);
-    return;
-  }
-  if (["agent", "grants", "capabilities", "operations"].includes(positionals[0])) {
-    const origin = getOrigin();
-    const result = await runAgentCommand(
-      positionals,
-      values,
-      (path, options) => api(origin, path, options),
-      (account) => credentialEntry(JSON.stringify([origin, account]), "Corely CLI Agent"),
-      async () => {
-        const token = (await credentialEntry(origin)).get();
-        if (!token) {
-          throw new CliError("AUTH_REQUIRED", "Sign in first with corely auth login.");
-        }
-        return token;
-      }
-    );
-    emit(result, JSON.stringify(result, null, 2));
     return;
   }
   if (isFinanceRegisterCommand(positionals)) {
@@ -321,6 +314,32 @@ async function run() {
     emit(scoped, JSON.stringify(scoped, null, 2));
     return;
   }
+  const finance =
+    positionals[0] === "finance" ? parseFinanceInboxCommand(positionals, values) : undefined;
+  if (!finance && financeInboxOnlyFlags.some((flag) => values[flag] !== undefined)) {
+    throw new CliError(
+      "USAGE",
+      "Finance inbox filters are available with corely finance inbox list."
+    );
+  }
+  if (["agent", "grants", "capabilities", "operations"].includes(positionals[0])) {
+    const origin = getOrigin();
+    const result = await runAgentCommand(
+      positionals,
+      values,
+      (path, options) => api(origin, path, options),
+      (account) => credentialEntry(JSON.stringify([origin, account]), "Corely CLI Agent"),
+      async () => {
+        const token = (await credentialEntry(origin)).get();
+        if (!token) {
+          throw new CliError("AUTH_REQUIRED", "Sign in first with corely auth login.");
+        }
+        return token;
+      }
+    );
+    emit(result, JSON.stringify(result, null, 2));
+    return;
+  }
   const audience = isCrmAudienceCommand(positionals)
     ? parseCrmAudienceCommand(positionals, values)
     : undefined;
@@ -328,7 +347,11 @@ async function run() {
     positionals[0] === "expenses" ? parseExpenseReceiptCommand(positionals, values) : undefined;
   if (!audience) {
     for (const key of crmAudienceOnlyFlags) {
-      if (values[key] !== undefined && !(receipts && key === "cursor")) {
+      if (
+        values[key] !== undefined &&
+        !(receipts && key === "cursor") &&
+        !(finance && financeInboxSharedFlags.has(key))
+      ) {
         throw new CliError(
           "USAGE",
           `--${key} is only for corely crm contacts, segments, suppressions and batches commands.`
@@ -376,6 +399,7 @@ async function run() {
     !crmRecord &&
     !audience &&
     !receipts &&
+    !finance &&
     !["auth login", "auth logout", "whoami", "workspaces list"].includes(command)
   ) {
     throw new CliError("USAGE", "Unknown command. Run corely --help.");
@@ -385,6 +409,7 @@ async function run() {
     !crmRecord &&
     !audience &&
     !receipts &&
+    !finance &&
     values.workspace !== undefined &&
     command !== "whoami"
   ) {
@@ -444,6 +469,18 @@ async function run() {
     return;
   }
   const workspace = selectWorkspace(account.workspaces, values.workspace);
+  if (finance) {
+    const result = await runFinanceInboxCommand(finance, (path, options) =>
+      api(origin, path, {
+        ...options,
+        accessToken: token,
+        tenantId: workspace.tenantId,
+        workspaceId: workspace.id,
+      })
+    );
+    emit({ workspace: { id: workspace.id, name: workspace.name }, ...result.data }, result.display);
+    return;
+  }
   if (crm) {
     const result = await runCrmImportCommand(crm, values, (path, options) =>
       api(origin, path, {

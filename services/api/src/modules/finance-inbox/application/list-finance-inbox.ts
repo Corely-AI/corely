@@ -86,6 +86,7 @@ function matches(
   date: string | null = item.date
 ) {
   return (
+    (!query.recordId || item.id === query.recordId) &&
     (!query.action || item.nextAction === query.action) &&
     (!query.fromDate || (date !== null && date >= query.fromDate)) &&
     (!query.toDate || (date !== null && date <= query.toDate)) &&
@@ -271,9 +272,10 @@ export class ListFinanceInbox {
     const snapshotAt = cursor ? new Date(cursor.snapshotAt) : this.time.nowUtc();
     const positions = { ...cursor?.after };
     const direction = register?.order === "OLDEST" ? "asc" : "desc";
-    const ownerOptions = register
-      ? ({ order: direction, recordId: register.recordId } as const)
-      : undefined;
+    const ownerOptions: Pick<FinanceInboxSourcePage, "recordId" | "register"> = {
+      ...(query.recordId ? { recordId: query.recordId } : {}),
+      ...(register ? { register: { order: direction } } : {}),
+    };
     const available = await Promise.all(
       sources.map(async (source): Promise<SourceQueue> => {
         const entry: SourceQueue = {
@@ -404,8 +406,8 @@ export class ListFinanceInbox {
   private async fill(
     source: SourceQueue,
     snapshotAt: Date,
-    after?: FinanceInboxPosition,
-    register?: FinanceInboxSourcePage["register"]
+    after: FinanceInboxPosition | undefined,
+    selectors: Pick<FinanceInboxSourcePage, "recordId" | "register">
   ) {
     if (!source.read) {
       return;
@@ -415,7 +417,7 @@ export class ListFinanceInbox {
       snapshotAt,
       after,
       take: batchSize + 1,
-      ...(register ? { register } : {}),
+      ...selectors,
     });
     source.queue = candidates.slice(0, batchSize);
     if (after && source.queue.some(({ position }) => position.id === after.id)) {
