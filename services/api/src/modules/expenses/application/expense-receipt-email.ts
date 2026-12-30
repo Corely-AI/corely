@@ -202,7 +202,9 @@ export class ExpenseReceiptEmail {
       }
       const next = { ...draft, spendReviewRequested: true };
       await this.deps.store.save(actor, next, tx);
-      await this.audit(actor, "expense.receipt-email.spend-review-requested", id, tx);
+      await this.audit(actor, "expense.receipt-email.spend-review-requested", id, tx, {
+        revision: review.revision,
+      });
       return next;
     });
   }
