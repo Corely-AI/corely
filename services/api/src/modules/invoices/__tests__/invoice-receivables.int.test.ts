@@ -160,7 +160,7 @@ describe.skipIf(!enabled)("Invoice receivables in PostgreSQL", { timeout: 30_000
       deliveries,
       new PrismaDocumentRepoAdapter(prisma),
       new PrismaFileRepoAdapter(prisma),
-      storage,
+      { forFile: () => storage },
       { getByEngagement: vi.fn().mockResolvedValue(null) },
       {}
     );

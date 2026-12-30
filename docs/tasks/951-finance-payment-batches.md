@@ -3,7 +3,7 @@
 ## Tracking and outcome
 
 - [Issue #951](https://github.com/Corely-AI/corely/issues/951), part of [Finance Inbox #944](https://github.com/Corely-AI/corely/issues/944).
-- Branch `951-finance-payment-batches` includes the safeguards released by [#964](https://github.com/Corely-AI/corely/pull/964) on `development` at `8c391a714`.
+- Branch `951-finance-payment-batches` targets `development` with the safeguards from [#964](https://github.com/Corely-AI/corely/pull/964) and the Documents route from [#979](https://github.com/Corely-AI/corely/pull/979).
 - Purchasing and Expenses users prepare a reviewable subset of outstanding bills and reimbursements. The draft keeps scoped references and reservations while each record owner keeps its own approval and balance.
 
 ## Scope and implementation

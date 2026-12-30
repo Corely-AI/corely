@@ -2158,6 +2158,52 @@
     "noStructuredOutput": "Nessun dato strutturato disponibile",
     "allowTool": "L'assistente desidera utilizzare '{{toolName}}'. Vuoi consentire questo?"
   },
+  "financeDocuments": {
+    "title": "Documenti finanziari",
+    "source": "Tipo di registrazione",
+    "search": "Cerca riferimenti e nomi",
+    "category": "Categoria",
+    "supplier": "Fornitore",
+    "allSuppliers": "Tutti i fornitori",
+    "audience": "Vista delle richieste di rimborso",
+    "from": "Dalla data",
+    "to": "Alla data",
+    "apply": "Applica filtri",
+    "clear": "Azzera filtri",
+    "document": "Documento",
+    "date": "Data",
+    "view": "Visualizza documenti",
+    "loadError": "Impossibile caricare i documenti finanziari.",
+    "noAccess": "Non hai accesso ai documenti finanziari di questo spazio di lavoro.",
+    "empty": "Nessun documento in questa pagina corrisponde ai filtri.",
+    "previous": "Precedente",
+    "next": "Successiva",
+    "openRecord": "Apri la registrazione di origine",
+    "fileError": "Impossibile aprire questo documento.",
+    "noFiles": "Non ci sono documenti archiviati per questa registrazione.",
+    "revision": "Versione {{revision}}",
+    "earlier": "Versione precedente",
+    "preview": "Anteprima",
+    "download": "Scarica",
+    "reversed": "Stornato",
+    "paymentPdf": "Genera PDF del pagamento",
+    "sources": {
+      "supplier": "Fatture fornitori",
+      "expense": "Ricevute di spesa",
+      "claim": "Richieste di rimborso",
+      "invoice": "Fatture generate"
+    },
+    "audiences": {
+      "mine": "Le mie richieste",
+      "review": "Verifiche assegnate",
+      "bookkeeping": "Contabilità"
+    },
+    "fileKinds": {
+      "original": "Originale",
+      "generated": "PDF generato",
+      "evidence": "Giustificativo"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Acquisisci una ricevuta",

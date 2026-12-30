@@ -86,12 +86,18 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
           label: t(canRead ? "expenses.title" : "nav.expenseClaims"),
         }}
         actions={
-          !capturing &&
-          (canUpload || canClaim) && (
-            <Button asChild variant="outline">
-              <Link to="/expenses/receipt-inbox?capture=1">{t("expenses.capture.title")}</Link>
-            </Button>
-          )
+          <div className="flex flex-wrap gap-2">
+            {canRead && (
+              <Button asChild variant="outline">
+                <Link to="/finance/documents?source=expense">{t("financeDocuments.title")}</Link>
+              </Button>
+            )}
+            {!capturing && (canUpload || canClaim) && (
+              <Button asChild variant="outline">
+                <Link to="/expenses/receipt-inbox?capture=1">{t("expenses.capture.title")}</Link>
+              </Button>
+            )}
+          </div>
         }
       />
       {capturing && (canUpload || canClaim) && (
@@ -184,7 +190,10 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
             </CardContent>
           </Card>
           {selected && (
-            <div className="order-first min-w-0 lg:order-last">
+            <section
+              aria-label={t("expenses.receipt")}
+              className="order-first min-w-0 lg:order-last"
+            >
               {review && <SpendSafetyPanel {...safety} />}
               {!review && draft.isLoading && (
                 <LoadingSkeleton variant="form" label={t("expenses.receiptEmail.loading")} />
@@ -198,15 +207,24 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
                 </div>
               )}
               {!review && draft.data && (
-                <ReceiptDraftForm
-                  key={draft.data.id}
-                  draft={draft.data}
-                  workspaceId={workspaceId}
-                  canReview={Boolean(list.data?.canReview)}
-                  onChange={changed}
-                />
+                <div className="space-y-3">
+                  <Button asChild variant="outline">
+                    <Link
+                      to={`/finance/documents?source=expense&recordId=${encodeURIComponent(draft.data.id)}`}
+                    >
+                      {t("financeDocuments.view")}
+                    </Link>
+                  </Button>
+                  <ReceiptDraftForm
+                    key={draft.data.id}
+                    draft={draft.data}
+                    workspaceId={workspaceId}
+                    canReview={Boolean(list.data?.canReview)}
+                    onChange={changed}
+                  />
+                </div>
               )}
-            </div>
+            </section>
           )}
         </div>
       )}

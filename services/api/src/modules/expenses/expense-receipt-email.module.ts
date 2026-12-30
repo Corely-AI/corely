@@ -125,6 +125,6 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
       ],
     },
   ],
-  exports: [RECEIPT_FINANCE_INBOX_READER],
+  exports: [ExpenseReceiptEmail, RECEIPT_FINANCE_INBOX_READER],
 })
 export class ExpenseReceiptEmailModule {}

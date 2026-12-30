@@ -2166,6 +2166,52 @@
     "noStructuredOutput": "No structured data available",
     "allowTool": "The assistant wants to use '{{toolName}}'. Do you want to allow this?"
   },
+  "financeDocuments": {
+    "title": "Finance documents",
+    "source": "Record type",
+    "search": "Search references and names",
+    "category": "Category",
+    "supplier": "Supplier",
+    "allSuppliers": "All suppliers",
+    "audience": "Claim view",
+    "from": "From date",
+    "to": "To date",
+    "apply": "Apply filters",
+    "clear": "Clear filters",
+    "document": "Document",
+    "date": "Date",
+    "view": "View documents",
+    "loadError": "Could not load finance documents.",
+    "noAccess": "You do not have access to finance documents in this workspace.",
+    "empty": "No documents match these filters on this page.",
+    "previous": "Previous",
+    "next": "Next",
+    "openRecord": "Open business record",
+    "fileError": "Could not open this document.",
+    "noFiles": "No stored documents are available for this record.",
+    "revision": "Revision {{revision}}",
+    "earlier": "Earlier revision",
+    "preview": "Preview",
+    "download": "Download",
+    "reversed": "Reversed",
+    "paymentPdf": "Generate payment PDF",
+    "sources": {
+      "supplier": "Supplier invoices",
+      "expense": "Expense receipts",
+      "claim": "Expense claims",
+      "invoice": "Generated invoices"
+    },
+    "audiences": {
+      "mine": "My claims",
+      "review": "Assigned reviews",
+      "bookkeeping": "Bookkeeping"
+    },
+    "fileKinds": {
+      "original": "Original",
+      "generated": "Generated PDF",
+      "evidence": "Supporting evidence"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Capture a receipt",

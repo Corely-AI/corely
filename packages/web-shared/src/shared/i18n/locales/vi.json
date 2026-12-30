@@ -2148,6 +2148,52 @@
     "noStructuredOutput": "Không có dữ liệu cấu trúc",
     "allowTool": "Trợ lý muốn sử dụng '{{toolName}}'. Bạn có muốn cho phép không?"
   },
+  "financeDocuments": {
+    "title": "Chứng từ tài chính",
+    "source": "Loại bản ghi",
+    "search": "Tìm theo mã tham chiếu và tên",
+    "category": "Danh mục",
+    "supplier": "Nhà cung cấp",
+    "allSuppliers": "Tất cả nhà cung cấp",
+    "audience": "Chế độ xem yêu cầu",
+    "from": "Từ ngày",
+    "to": "Đến ngày",
+    "apply": "Áp dụng bộ lọc",
+    "clear": "Xóa bộ lọc",
+    "document": "Chứng từ",
+    "date": "Ngày",
+    "view": "Xem chứng từ",
+    "loadError": "Không tải được chứng từ tài chính.",
+    "noAccess": "Bạn không có quyền truy cập chứng từ tài chính trong không gian làm việc này.",
+    "empty": "Không có chứng từ nào khớp trên trang này.",
+    "previous": "Trang trước",
+    "next": "Tiếp theo",
+    "openRecord": "Mở bản ghi nghiệp vụ",
+    "fileError": "Không mở được chứng từ.",
+    "noFiles": "Không có chứng từ đã lưu cho bản ghi này.",
+    "revision": "Phiên bản {{revision}}",
+    "earlier": "Phiên bản trước",
+    "preview": "Xem trước",
+    "download": "Tải xuống",
+    "reversed": "Đã đảo ngược",
+    "paymentPdf": "Tạo PDF thanh toán",
+    "sources": {
+      "supplier": "Hóa đơn nhà cung cấp",
+      "expense": "Biên lai chi phí",
+      "claim": "Yêu cầu hoàn tiền",
+      "invoice": "Hóa đơn đã tạo"
+    },
+    "audiences": {
+      "mine": "Yêu cầu của tôi",
+      "review": "Yêu cầu được giao",
+      "bookkeeping": "Kế toán"
+    },
+    "fileKinds": {
+      "original": "Bản gốc",
+      "generated": "PDF đã tạo",
+      "evidence": "Chứng từ hỗ trợ"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Ghi nhận chứng từ",

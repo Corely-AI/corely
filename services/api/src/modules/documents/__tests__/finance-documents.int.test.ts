@@ -1,0 +1,728 @@
+import { randomUUID } from "node:crypto";
+import type { INestApplication } from "@nestjs/common";
+import { Test, type TestingModule } from "@nestjs/testing";
+import { FINANCE_MANUAL_EXPENSE_PREFIX } from "@corely/contracts";
+import { mock } from "vitest-mock-extended";
+import { PrismaService } from "@corely/data";
+import { EXPENSE_RECEIPT_DOCUMENT_PREFIX, VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
+import { UNIT_OF_WORK, ok, type UnitOfWorkPort } from "@corely/kernel";
+import { GcsObjectStorageAdapter } from "@corely/storage";
+import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/testkit";
+import { PDFDocument, PDFPage } from "pdf-lib";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
+import { FINANCE_OBJECT_STORAGE } from "../../../shared/infrastructure/document-object-storage";
+import { invoicePdfObjectKey } from "../../../shared/infrastructure/invoice-pdf-object-key";
+import { InvoicePdfStorage } from "../../../shared/infrastructure/invoice-pdf-storage.module";
+import { HEADER_WORKSPACE_ID } from "../../../shared/request-context";
+import {
+  TOKEN_SERVICE_TOKEN,
+  type TokenServicePort,
+} from "../../identity/application/ports/token-service.port";
+import { SignUpUseCase } from "../../identity/application/use-cases/sign-up.usecase";
+import { buildSignUpInput } from "../../identity/testkit/builders/build-signup-input";
+import { ExpenseClaimsUseCase } from "../../expenses/public";
+import { GetWorkspacePermissionsUseCase } from "../../identity/public";
+import { InvoicesApplication } from "../../invoices/public";
+import { TenantEntitlementService } from "../../platform/public";
+import { PurchasingApplication, VendorBillLinkAccess } from "../../purchasing/public";
+import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/create-workspace.usecase";
+import {
+  EXPENSE_RECEIPT_DOCUMENTS,
+  type ExpenseReceiptDocumentsPort,
+} from "../application/ports/expense-receipt-documents.port";
+import {
+  FINANCE_EVIDENCE_DOCUMENTS,
+  type FinanceEvidenceDocumentsPort,
+} from "../application/ports/finance-evidence-documents.port";
+import {
+  INVOICE_PDF_PUBLICATION,
+  type InvoicePdfPublicationPort,
+} from "../application/ports/invoice-pdf-publication.port";
+import {
+  VENDOR_BILL_DOCUMENTS,
+  type VendorBillDocumentsPort,
+} from "../application/ports/vendor-bill-documents.port";
+import { FinancePaymentPdf } from "../application/finance-payment-pdf";
+import { PrivateEmailOriginalsAdapter } from "../infrastructure/prisma/private-email-originals.adapter";
+import { FinanceDocumentsModule } from "../finance-documents.module";
+import { FakeObjectStoragePort } from "../testkit/fakes/fake-object-storage";
+
+vi.setConfig({ hookTimeout: 240_000, testTimeout: 60_000 });
+const base = "/finance/documents";
+const bytes = Buffer.from("%PDF-1.7\nSynthetic invoice\n%%EOF");
+const stamp = "2026-12-19T10:00:00.000Z";
+const runId = randomUUID();
+const email = `finance-docs-${runId}@example.invalid`;
+const bill = {
+  id: `synthetic-bill-${runId}`,
+  tenantId: "unused-test-field",
+  sourceFilename: "supplier-original.pdf",
+  billNumber: "INV-DOC-2026",
+  status: "APPROVED",
+  supplierPartyId: "synthetic-supplier",
+  supplierName: "Example Supplies",
+  billDate: "2026-12-19",
+  currency: "EUR",
+  amountScale: 2,
+  createdAt: stamp,
+  updatedAt: stamp,
+};
+const payment = {
+  id: "payment-1",
+  vendorBillId: bill.id,
+  paymentDate: "2026-12-22",
+  amountCents: 16099,
+  currency: "EUR",
+  reference: "SYNTHETIC-TRANSFER",
+};
+const paymentOnlyBill = {
+  ...bill,
+  id: `payment-only-bill-${runId}`,
+  sourceFilename: null,
+  billNumber: "PAYMENT-ONLY-2026",
+};
+const invoice = {
+  id: `synthetic-invoice-${runId}`,
+  number: "SALES-2026-1",
+  billToName: "Example Customer",
+  invoiceDate: "2026-12-19",
+  createdAt: stamp,
+};
+
+describe("Native finance documents through HTTP and PostgreSQL", () => {
+  let db: PostgresTestDb | undefined;
+  let prisma: PrismaService;
+  let module: TestingModule;
+  let app: INestApplication;
+  let tenantId: string;
+  let ownerId: string;
+  let primary: string;
+  let secondary: string;
+  const storage = new FakeObjectStoragePort();
+  const activeStorage = new FakeObjectStoragePort("s3");
+  const legacyStorage = new FakeObjectStoragePort();
+  activeStorage.bucketName = "synthetic-current-s3-bucket";
+  legacyStorage.bucketName = "synthetic-historical-gcs-bucket";
+  const api = () => request(app.getHttpServer());
+
+  function headers(userId: string, workspaceId: string, userEmail = email) {
+    const access = module
+      .get<TokenServicePort>(TOKEN_SERVICE_TOKEN, { strict: false })
+      .generateAccessToken({
+        userId,
+        email: userEmail,
+        tenantId,
+        roleIds: [],
+      });
+    return { authorization: `Bearer ${access}`, [HEADER_WORKSPACE_ID]: workspaceId };
+  }
+
+  beforeAll(async () => {
+    const local = process.env.FINANCE_DOCUMENTS_TEST_DATABASE_URL;
+    if (local) {
+      const url = new URL(local);
+      if (!["127.0.0.1", "localhost"].includes(url.hostname) || !url.port) {
+        throw new Error("Use a disposable local PostgreSQL database for this test.");
+      }
+      vi.stubEnv("DATABASE_URL", local);
+      prisma = new PrismaService();
+    } else {
+      db = await createTestDb();
+      prisma = db.client;
+    }
+    const purchasing = {
+      listVendorBills: {
+        execute: async (
+          query: { search?: string; cursor?: string },
+          ctx: { workspaceId: string }
+        ) => {
+          if (ctx.workspaceId !== primary) return ok({ items: [], nextCursor: null });
+          if (!query.cursor) return ok({ items: [], nextCursor: "older-bill-page" });
+          const numberMatches = !query.search || bill.billNumber.includes(query.search);
+          return ok({ items: numberMatches ? [bill, paymentOnlyBill] : [], nextCursor: null });
+        },
+      },
+      getVendorBill: {
+        execute: async ({ vendorBillId }: { vendorBillId: string }) =>
+          ok({
+            vendorBill:
+              vendorBillId === paymentOnlyBill.id
+                ? { ...paymentOnlyBill, payments: [{ ...payment, vendorBillId }] }
+                : bill,
+          }),
+      },
+      listBillPayments: { execute: async () => ok({ payments: [payment] }) },
+    };
+    module = await Test.createTestingModule({ imports: [FinanceDocumentsModule] })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .overrideProvider(GcsObjectStorageAdapter)
+      .useValue(storage)
+      .overrideProvider(FINANCE_OBJECT_STORAGE)
+      .useValue(activeStorage)
+      .overrideProvider(InvoicePdfStorage)
+      .useValue(
+        new InvoicePdfStorage(storage, undefined, false, activeStorage, (bucket) => {
+          expect(bucket).toBe(legacyStorage.bucket());
+          return legacyStorage;
+        })
+      )
+      .overrideProvider(TenantEntitlementService)
+      .useValue({
+        isAppEnabled: async () => true,
+        getTenantEntitlement: async () => ({ isAppEnabled: () => true, hasCapability: () => true }),
+      })
+      .overrideProvider(PurchasingApplication)
+      .useValue(purchasing)
+      .overrideProvider(InvoicesApplication)
+      .useValue({
+        listInvoices: {
+          execute: async (_query: unknown, ctx: { workspaceId: string }) =>
+            ok({ items: ctx.workspaceId === primary ? [invoice] : [], nextCursor: null }),
+        },
+        getInvoiceById: { execute: async () => ok({ invoice }) },
+      })
+      .overrideProvider(VendorBillLinkAccess)
+      .useValue({
+        find: async (id: string, ctx: { workspaceId: string }) =>
+          (id === bill.id || id === paymentOnlyBill.id) && ctx.workspaceId === primary
+            ? { vendorBillId: id }
+            : null,
+      })
+      .compile();
+
+    app = module.createNestApplication();
+    app.useGlobalFilters(new ProblemDetailsExceptionFilter());
+    await app.listen(0, "127.0.0.1");
+    const owner = await module
+      .get(SignUpUseCase)
+      .execute(buildSignUpInput({ email, idempotencyKey: email }));
+    ({ tenantId, userId: ownerId } = owner);
+    const create = module.get(CreateWorkspaceUseCase, { strict: false });
+    const workspace = async (name: string) =>
+      (await create.execute({ tenantId, userId: ownerId, kind: "COMPANY", name })).workspace.id;
+    primary = await workspace("Synthetic original workspace");
+    secondary = await workspace("Synthetic separate workspace");
+
+    const documents = module.get<VendorBillDocumentsPort>(VENDOR_BILL_DOCUMENTS);
+    const uow = module.get<UnitOfWorkPort>(UNIT_OF_WORK);
+    const scope = { tenantId, workspaceId: primary, billId: bill.id };
+    const source = await documents.stage(scope, {
+      filename: bill.sourceFilename,
+      contentType: "application/pdf",
+      bytes,
+    });
+    await uow.withinTransaction((tx) => documents.register(scope, source, tx));
+  });
+
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await app?.close();
+    await db?.down();
+    await stopSharedContainer();
+  });
+
+  it("finds authorized originals, signs the exact object, and refuses another workspace", async () => {
+    const owner = headers(ownerId, primary);
+    const outside = headers(ownerId, secondary);
+    await api().get(base).expect(401);
+    await api().get(base).set(owner).query({ source: "supplier", from: "2026-02-30" }).expect(400);
+    const list = await api()
+      .get(base)
+      .set(owner)
+      .query({ source: "supplier", search: "supplier-original.pdf", from: "2026-12-01" })
+      .expect(200);
+    expect(list.body.items).toMatchObject([
+      { id: bill.id, reference: bill.billNumber, counterparty: bill.supplierName },
+    ]);
+    expect(
+      (await api().get(base).set(outside).query({ source: "supplier" }).expect(200)).body.items
+    ).toEqual([]);
+    const detail = await api().get(`${base}/supplier/${bill.id}`).set(owner).expect(200);
+    expect(detail.body.files[0]).toMatchObject({
+      title: "supplier-original.pdf",
+      kind: "original",
+      revision: 1,
+    });
+    const file = detail.body.files[0].id;
+    const url = await api().get(`${base}/supplier/${bill.id}/files/${file}`).set(owner).expect(200);
+    expect(url.headers["cache-control"]).toBe("no-store");
+    expect(url.body.url).toContain("bill-originals");
+    await api().get(`${base}/supplier/${bill.id}/files/${file}`).set(outside).expect(404);
+  });
+
+  it("finds payments on saved bills even when the supplier list omits payment rows and originals", async () => {
+    const list = await api()
+      .get(base)
+      .set(headers(ownerId, primary))
+      .query({ source: "supplier", search: paymentOnlyBill.billNumber })
+      .expect(200);
+    expect(list.body.items).toMatchObject([
+      { id: paymentOnlyBill.id, reference: paymentOnlyBill.billNumber },
+    ]);
+  });
+
+  it("keeps receipts visible to their claimant while excluding redacted spend review rows", async () => {
+    const ownReceiptId = `claimant-receipt-${runId}`;
+    const reviewedReceiptId = `other-review-receipt-${runId}`;
+    const receipt = {
+      receivedAt: "2026-12-19T10:00:00.000Z",
+      submittedExpenseId: null,
+      spendReviewRequested: true,
+      merchant: null,
+      expenseDate: null,
+      amountCents: null,
+      currency: null,
+      category: null,
+    };
+    await prisma.extKv.createMany({
+      data: [
+        { id: ownReceiptId, claimantUserId: ownerId, filename: "my-receipt.pdf" },
+        {
+          id: reviewedReceiptId,
+          claimantUserId: `other-claimant-${runId}`,
+          filename: "private.pdf",
+        },
+      ].map((draft) => ({
+        tenantId,
+        moduleId: "expenses.receipt-email",
+        scope: `drafts:${primary}`,
+        key: draft.id,
+        value: { ...receipt, ...draft },
+      })),
+    });
+    try {
+      const owner = headers(ownerId, primary);
+      const reviewQueue = await api().get("/expense-receipts").set(owner).expect(200);
+      expect(reviewQueue.body.items).toContainEqual(
+        expect.objectContaining({ id: reviewedReceiptId, filename: "", spendReviewRequested: true })
+      );
+      const list = await api().get(base).set(owner).query({ source: "expense" }).expect(200);
+      expect(list.body.items).toContainEqual(expect.objectContaining({ id: ownReceiptId }));
+      expect(list.body.items).not.toContainEqual(
+        expect.objectContaining({ id: reviewedReceiptId })
+      );
+    } finally {
+      await prisma.extKv.deleteMany({
+        where: {
+          tenantId,
+          moduleId: "expenses.receipt-email",
+          scope: `drafts:${primary}`,
+          key: { in: [ownReceiptId, reviewedReceiptId] },
+        },
+      });
+    }
+  });
+
+  it("keeps the existing storage backend for attachments outside the finance owners", async () => {
+    const originals = module.get(PrivateEmailOriginalsAdapter);
+    const owner = { tenantId, workspaceId: primary, id: "synthetic-task-attachment" };
+    const staged = await originals.stage(
+      owner,
+      { filename: "task.pdf", contentType: "application/pdf", bytes },
+      "task-attachments"
+    );
+    expect(storage.objects.has(staged.objectKey)).toBe(true);
+    expect(activeStorage.objects.has(staged.objectKey)).toBe(false);
+  });
+
+  it("wraps wide payment references and renders the status on a visible page", async () => {
+    const generate = module.get(FinancePaymentPdf);
+    const reference = "W".repeat(4_000);
+    const drawText = vi.spyOn(PDFPage.prototype, "drawText");
+    try {
+      await generate.generate(
+        {
+          tenantId,
+          workspaceId: primary,
+          id: "long-reference-payment",
+          kind: "VENDOR_BILL_PAYMENT",
+        },
+        {
+          sourceReference: "INV-LONG-REFERENCE",
+          amountMinor: 1234,
+          currency: "EUR",
+          scale: 2,
+          paidOn: "2026-12-19",
+          reference,
+          reversed: true,
+        },
+        ownerId
+      );
+      const generated = [...activeStorage.objects.values()].at(-1)?.bytes;
+      expect(generated).toBeDefined();
+      const pdf = await PDFDocument.load(generated!);
+      expect(pdf.getPageCount()).toBeGreaterThan(1);
+      expect(drawText.mock.calls.some(([line]) => line === "Status in Corely: Reversed")).toBe(
+        true
+      );
+      for (const [line, options] of drawText.mock.calls) {
+        expect(options?.y).toBeGreaterThanOrEqual(48);
+        expect(options!.font!.widthOfTextAtSize(line, options!.size!)).toBeLessThanOrEqual(
+          pdf.getPage(0).getWidth() - 96
+        );
+      }
+    } finally {
+      drawText.mockRestore();
+    }
+  });
+
+  it("discovers and signs an ordinary expense upload using separate expense-workspace and document-tenant scopes", async () => {
+    const owner = headers(ownerId, primary);
+    const outside = headers(ownerId, secondary);
+    const expense = await api()
+      .post("/expenses")
+      .set(owner)
+      .send({
+        merchant: "Synthetic manual receipt",
+        totalAmountCents: 500,
+        currency: "EUR",
+        expenseDate: "2026-12-19",
+        idempotencyKey: "manual-expense-" + runId,
+      })
+      .expect(201);
+    expect(expense.body.expense.tenantId).toBe(primary);
+    const expenseId: string = expense.body.expense.id;
+    const upload = await api()
+      .post("/documents/upload-base64")
+      .set(owner)
+      .send({
+        filename: "ordinary-receipt.pdf",
+        contentType: "application/pdf",
+        base64: bytes.toString("base64"),
+        purpose: "expense-receipt",
+      })
+      .expect(201);
+    const uploadId: string = upload.body.document.id;
+    const fileId: string = upload.body.file.id;
+    expect(upload.body.document.tenantId).toBe(tenantId);
+    await api()
+      .post(`/documents/${uploadId}/link`)
+      .set(owner)
+      .send({
+        entityType: "EXPENSE",
+        entityId: expenseId,
+      })
+      .expect(201);
+    const intent = await api()
+      .post("/documents/upload-intent")
+      .set(owner)
+      .send({
+        filename: "unfinished-receipt.pdf",
+        contentType: "application/pdf",
+        sizeBytes: bytes.length,
+      })
+      .expect(201);
+    await api()
+      .post(`/documents/${intent.body.document.id}/link`)
+      .set(owner)
+      .send({ entityType: "EXPENSE", entityId: expenseId })
+      .expect(201);
+    const sourceId = FINANCE_MANUAL_EXPENSE_PREFIX + expenseId;
+    const list = await api()
+      .get(base)
+      .set(owner)
+      .query({ source: "expense", search: "ordinary-receipt.pdf", pageSize: 1 })
+      .expect(200);
+    expect(list.body.items).toMatchObject([
+      { id: sourceId, recordId: expenseId, title: "ordinary-receipt.pdf" },
+    ]);
+    const endpoint = `${base}/expense/${sourceId}`;
+    const detail = await api().get(endpoint).set(owner).expect(200);
+    expect(detail.body.files).toMatchObject([{ id: fileId, kind: "original" }]);
+    await api().get(`${endpoint}/files/${intent.body.file.id}`).set(owner).expect(404);
+    const signed = await api().get(`${endpoint}/files/${fileId}`).set(owner).expect(200);
+    expect(signed.body.url).toContain(`tenant/${tenantId}/documents/${uploadId}/files/${fileId}`);
+    await api().get(`${endpoint}/files/${fileId}`).set(outside).expect(404);
+    const foreign = await api().get(base).set(outside).query({ source: "expense" }).expect(200);
+    expect(foreign.body.items).toEqual([]);
+
+    const permissions = vi.spyOn(module.get(GetWorkspacePermissionsUseCase), "execute");
+    permissions.mockResolvedValue({
+      permissions: { allowAll: false, allowed: ["expenses.read"], denied: ["documents.read"] },
+    });
+    try {
+      await api().get(endpoint).set(owner).expect(403);
+      await api().get(`${endpoint}/files/${fileId}`).set(owner).expect(403);
+    } finally {
+      permissions.mockRestore();
+    }
+  });
+
+  it("uses the reimbursement currency scale for the recorded payment PDF", async () => {
+    const claimId = "synthetic-vnd-claim";
+    const paymentId = "synthetic-vnd-payment";
+    const claims = vi.spyOn(module.get(ExpenseClaimsUseCase), "detail");
+    claims.mockResolvedValue(
+      mock({
+        id: claimId,
+        bookkeeping: mock({
+          reimbursements: [
+            mock({
+              id: paymentId,
+              currency: "VND",
+              amountCents: 125000,
+              paidOn: "2026-12-19",
+              reference: "synthetic-reference",
+              voided: null,
+            }),
+          ],
+        }),
+      })
+    );
+    const generate = vi.spyOn(module.get(FinancePaymentPdf), "generate");
+    try {
+      await api()
+        .post(`${base}/claim/${claimId}/payments/${paymentId}/pdf`)
+        .set(headers(ownerId, primary))
+        .expect(201);
+      expect(generate).toHaveBeenCalledWith(
+        expect.objectContaining({ id: paymentId }),
+        expect.objectContaining({ amountMinor: 125000, currency: "VND", scale: 0 }),
+        ownerId
+      );
+    } finally {
+      generate.mockRestore();
+      claims.mockRestore();
+    }
+  });
+
+  it("reads legacy GCS originals from their saved bucket while writing new originals to S3", async () => {
+    const vendor = module.get<VendorBillDocumentsPort>(VENDOR_BILL_DOCUMENTS);
+    const expense = module.get<ExpenseReceiptDocumentsPort>(EXPENSE_RECEIPT_DOCUMENTS);
+    const scope = { tenantId, workspaceId: primary };
+    const legacyBillId = `legacy-supplier-file-${runId}`;
+    const legacyReceiptId = `legacy-receipt-file-${runId}`;
+    const earlierBill = `tenant/${tenantId}/workspaces/${primary}/bill-originals/${legacyBillId}/previous.pdf`;
+    const earlierReceipt = `tenant/${tenantId}/workspaces/${primary}/receipt-originals/${legacyReceiptId}/previous.pdf`;
+    const fixtures = [
+      { documentId: VENDOR_BILL_DOCUMENT_PREFIX + legacyBillId, objectKey: earlierBill },
+      { documentId: EXPENSE_RECEIPT_DOCUMENT_PREFIX + legacyReceiptId, objectKey: earlierReceipt },
+    ];
+    for (const { documentId, objectKey } of fixtures) {
+      await legacyStorage.putObject({ tenantId, objectKey, contentType: "application/pdf", bytes });
+      await prisma.document.create({
+        data: {
+          id: documentId,
+          tenantId,
+          title: "Previous private original",
+          type: "UPLOAD",
+          status: "READY",
+          files: {
+            create: {
+              id: `${documentId}-original`,
+              tenantId,
+              kind: "ORIGINAL",
+              storageProvider: "gcs",
+              bucket: legacyStorage.bucket(),
+              objectKey,
+              contentType: "application/pdf",
+              sizeBytes: bytes.length,
+              isPublic: false,
+            },
+          },
+        },
+      });
+    }
+    const signLegacy = vi.spyOn(legacyStorage, "createSignedDownloadUrl");
+    const signActive = vi.spyOn(activeStorage, "createSignedDownloadUrl");
+    try {
+      const legacyVendor = { ...scope, billId: legacyBillId };
+      const legacyReceipt = { ...scope, receiptId: legacyReceiptId };
+      await expect(vendor.read(legacyVendor, 1024)).resolves.toMatchObject({ bytes });
+      await expect(expense.read(legacyReceipt)).resolves.toEqual(bytes);
+      await vendor.downloadUrl(legacyVendor);
+      await expense.downloadUrl(legacyReceipt);
+      expect(signLegacy.mock.calls.map(([args]) => args.objectKey)).toEqual([
+        earlierBill,
+        earlierReceipt,
+      ]);
+      await vendor.downloadUrl({ ...scope, billId: bill.id });
+      expect(signActive.mock.calls[0]?.[0].objectKey).toContain(`/bill-originals/${bill.id}/`);
+      expect(
+        await prisma.file.findFirst({
+          where: { documentId: VENDOR_BILL_DOCUMENT_PREFIX + bill.id, tenantId },
+          select: { storageProvider: true, bucket: true },
+        })
+      ).toEqual({ storageProvider: "s3", bucket: activeStorage.bucket() });
+    } finally {
+      signActive.mockRestore();
+      signLegacy.mockRestore();
+    }
+  });
+
+  it("rejects private documents and PDF generation for a role without purchasing access", async () => {
+    const permissions = vi.spyOn(module.get(GetWorkspacePermissionsUseCase), "execute");
+    permissions.mockResolvedValue({
+      permissions: { allowAll: false, allowed: ["expenses.read"], denied: ["purchasing.read"] },
+    });
+    try {
+      const actor = headers(ownerId, primary);
+      await api().get(base).set(actor).query({ source: "supplier" }).expect(403);
+      await api().get(`${base}/supplier/${bill.id}`).set(actor).expect(403);
+      await api()
+        .post(`${base}/supplier/${bill.id}/payments/${payment.id}/pdf`)
+        .set(actor)
+        .expect(403);
+    } finally {
+      permissions.mockRestore();
+    }
+  });
+
+  it("associates ready originals without a duplicate upload and returns one generated PDF on replay", async () => {
+    const evidence = module.get<FinanceEvidenceDocumentsPort>(FINANCE_EVIDENCE_DOCUMENTS);
+    const uow = module.get<UnitOfWorkPort>(UNIT_OF_WORK);
+    const owner = {
+      tenantId,
+      workspaceId: primary,
+      kind: "VENDOR_BILL_PAYMENT" as const,
+      id: payment.id,
+    };
+    const scope = { ...owner, workspaceId: secondary };
+    const documentId = "vendor-bill-private-" + bill.id;
+    expect(
+      await uow.withinTransaction((tx) => evidence.attachExisting(scope, documentId, tx))
+    ).toBe(false);
+    expect(
+      await uow.withinTransaction((tx) => evidence.attachExisting(owner, documentId, tx))
+    ).toBe(true);
+    expect(await evidence.list(owner)).toHaveLength(1);
+    const path = `${base}/supplier/${bill.id}/payments/${payment.id}/pdf`;
+    await api().post(path).set(headers(ownerId, secondary)).expect(404);
+    await api().post(path).set(headers(ownerId, primary)).expect(201);
+    await api().post(path).set(headers(ownerId, primary)).expect(201);
+    const files = await evidence.list(owner);
+    expect(files).toHaveLength(2);
+    expect(files.find(({ kind }) => kind === "generated")).toMatchObject({
+      contentType: "application/pdf",
+      revision: 1,
+    });
+    expect(await evidence.list(scope)).toEqual([]);
+  });
+
+  it("cleans a losing or rolled-back staging attempt without deleting an already saved copy", async () => {
+    const evidence = module.get<FinanceEvidenceDocumentsPort>(FINANCE_EVIDENCE_DOCUMENTS);
+    const uow = module.get<UnitOfWorkPort>(UNIT_OF_WORK);
+    const scope = { tenantId, workspaceId: primary };
+    const uploadId = "one-logical-evidence-upload";
+    const file = { filename: "evidence.pdf", contentType: "application/pdf", bytes };
+    const first = await evidence.stage(scope, uploadId, file);
+    const replay = await evidence.stage(scope, uploadId, file);
+    expect(first.objectKey).not.toBe(replay.objectKey);
+    const register = (staged: typeof first) =>
+      uow.withinTransaction((tx) => evidence.register(scope, uploadId, staged, tx));
+    const [documentId, replayId] = await Promise.all([register(first), register(replay)]);
+    expect(replayId).toBe(documentId);
+    const saved = await prisma.file.findFirstOrThrow({
+      where: { tenantId, documentId },
+      select: { objectKey: true },
+    });
+    const conflict = await evidence.stage(scope, uploadId, {
+      ...file,
+      bytes: Buffer.from("%PDF-1.7\nDifferent invoice bytes\n%%EOF"),
+    });
+    await expect(register(conflict)).rejects.toThrow("different file");
+    for (const staged of [first, replay, conflict]) {
+      await evidence.discardStaged?.(scope, uploadId, staged);
+    }
+    const survivingAttempts = [first, replay]
+      .map(({ objectKey }) => objectKey)
+      .filter((key) => activeStorage.objects.has(key));
+    expect(survivingAttempts).toEqual([saved.objectKey]);
+    expect(activeStorage.objects.has(conflict.objectKey)).toBe(false);
+  });
+
+  it("keeps earlier invoice PDF objects linked to their authorized invoice", async () => {
+    const issued = new Date(stamp);
+    const baseKey = `tenant/${primary}/invoices/${invoice.id}/invoice.pdf`;
+    const issuance = { number: invoice.number, issuedAt: issued };
+    const getKey = (sha256: string) =>
+      invoicePdfObjectKey({ objectKey: baseKey, invoiceId: invoice.id, issuance, sha256 });
+    const earlierKey = getKey("1".repeat(64));
+    const laterKey = getKey("2".repeat(64));
+    const documentId = `synthetic-invoice-pdf-${runId}`;
+    const fileId = `synthetic-invoice-pdf-current-${runId}`;
+    await prisma.document.create({
+      data: {
+        id: documentId,
+        tenantId: primary,
+        type: "INVOICE_PDF",
+        status: "PENDING",
+        updatedAt: issued,
+        files: {
+          create: {
+            id: fileId,
+            tenantId: primary,
+            kind: "GENERATED",
+            storageProvider: "gcs",
+            bucket: storage.bucket(),
+            objectKey: earlierKey,
+            sizeBytes: bytes.length,
+            contentType: "application/pdf",
+            sha256: "1".repeat(64),
+            isPublic: false,
+          },
+        },
+        links: { create: { tenantId: primary, entityType: "INVOICE", entityId: invoice.id } },
+      },
+    });
+    const publication = module.get<InvoicePdfPublicationPort>(INVOICE_PDF_PUBLICATION);
+    expect(
+      await publication.publish(
+        { tenantId: primary, documentId, invoiceId: invoice.id, fileId, documentUpdatedAt: issued },
+        {
+          objectKey: laterKey,
+          sizeBytes: bytes.length,
+          sha256: "2".repeat(64),
+        }
+      )
+    ).toBe(true);
+    const actor = headers(ownerId, primary);
+    const endpoint = `${base}/invoice/${invoice.id}`;
+    const result = await api().get(endpoint).set(actor).expect(200);
+    expect(result.body.files).toMatchObject([
+      { revision: 2, current: true },
+      { revision: 1, current: false },
+    ]);
+    const older = await api()
+      .get(`${endpoint}/files/${result.body.files[1].id}`)
+      .set(actor)
+      .expect(200);
+    expect(older.body.url).toContain(earlierKey);
+    const failedAttempt = new Date("2026-12-20T13:00:00.000Z");
+    await prisma.document.update({
+      where: { id: documentId },
+      data: { status: "PENDING", updatedAt: failedAttempt },
+    });
+    const checkLastGoodVersion = async () => {
+      const history = await api().get(endpoint).set(actor).expect(200);
+      expect(history.body.files).toMatchObject([
+        { revision: 2, current: false },
+        { revision: 1, current: false },
+      ]);
+      const lastGood = await api().get(`${endpoint}/files/${fileId}`).set(actor).expect(200);
+      expect(lastGood.body.url).toContain(laterKey);
+    };
+    await checkLastGoodVersion();
+    await publication.fail(
+      {
+        tenantId: primary,
+        documentId,
+        invoiceId: invoice.id,
+        fileId,
+        documentUpdatedAt: failedAttempt,
+      },
+      "Synthetic render failure"
+    );
+    expect(await prisma.document.findUnique({ where: { id: documentId } })).toMatchObject({
+      status: "FAILED",
+    });
+    await checkLastGoodVersion();
+    const outside = headers(ownerId, secondary);
+    const foreign = await api().get(endpoint).set(outside).expect(200);
+    expect(foreign.body.files).toEqual([]);
+    await api().get(`${endpoint}/files/${result.body.files[1].id}`).set(outside).expect(404);
+  });
+});

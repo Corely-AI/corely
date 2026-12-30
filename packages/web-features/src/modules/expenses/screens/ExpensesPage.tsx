@@ -227,6 +227,9 @@ export default function ExpensesPage({ afterHeading }: { afterHeading?: ReactNod
         subtitle={t("expenses.list.subtitle")}
         primaryAction={
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" asChild>
+              <Link to="/finance/documents?source=expense">{t("financeDocuments.title")}</Link>
+            </Button>
             {(canUpload || canClaim) && (
               <Button variant="outline" asChild>
                 <Link to="/expenses/receipt-inbox?capture=1">{t("expenses.capture.title")}</Link>
