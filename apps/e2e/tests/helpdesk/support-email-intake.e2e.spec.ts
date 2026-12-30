@@ -64,7 +64,7 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
   const { address } = (await setup.json()) as { address: string };
   expect((await h.call(h.agent.auth, "GET", intake)).status).toBe(403);
 
-  async function deliver(id: string) {
+  async function deliver(id: string, expectedStatus = 204) {
     const eventId = randomUUID();
     const timestamp = String(Math.floor(Date.now() / 1000));
     const data = JSON.stringify({
@@ -83,7 +83,7 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
       },
       data,
     });
-    expect(response.status()).toBe(204);
+    expect(response.status()).toBe(expectedStatus);
   }
   async function fixture(id: string, subject: string, verified: boolean) {
     await writeFile(
@@ -123,16 +123,37 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
 
   const slow = randomUUID();
   const suspicious = randomUUID();
+  const stalled = randomUUID();
   await fixture(suspicious, "Synthetic sender needs review", false);
+  const paused = await request.patch(`${api}/support-email/settings`, {
+    headers: buildAuthHeaders(h.agent.auth),
+    data: { action: "pause", expectedRevision: 1 },
+  });
+  expect(paused.status()).toBe(200);
+  await deliver(slow, 503);
+  const resumed = await request.patch(`${api}/support-email/settings`, {
+    headers: buildAuthHeaders(h.agent.auth),
+    data: { action: "enable", expectedRevision: 2 },
+  });
+  expect(resumed.status()).toBe(200);
   await deliver(slow);
   await deliver(suspicious);
   await pollOutbox();
+  await fixture(stalled, "Synthetic stalled delivery", true);
+  await deliver(stalled);
+  await getPrisma().supportEmailReceipt.update({
+    where: { providerEmailId: stalled },
+    data: { updatedAt: new Date(Date.now() - 16 * 60_000) },
+  });
 
   const page = await openAs(browser, reviewer, { width: 1440, height: 900 });
   await page.goto(queue);
   await page.getByRole("link", { name: "Email intake review" }).click();
   await expect(page.getByText("Email retrieval failed.")).toBeVisible();
   await expect(page.getByText("The original sender could not be verified.")).toBeVisible();
+  await expect(
+    page.getByText("Processing has not finished. You can retry this email.")
+  ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("desktop-email-review.jpg"),
     type: "jpeg",
@@ -140,14 +161,27 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
     animations: "disabled",
   });
   await fixture(slow, "", true);
-  await page.getByRole("button", { name: "Retry intake" }).focus();
+  const failedCard = page.getByRole("listitem").filter({ hasText: "Email retrieval failed." });
+  const stalledCard = page
+    .getByRole("listitem")
+    .filter({ hasText: "Processing has not finished." });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stalledCard.getByRole("button", { name: "Retry intake" }).scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: testInfo.outputPath("phone-stalled-email.jpg"),
+    type: "jpeg",
+    quality: 82,
+    animations: "disabled",
+  });
+  await failedCard.getByRole("button", { name: "Retry intake" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Email queued for processing.")).toBeVisible();
+  await stalledCard.getByRole("button", { name: "Retry intake" }).click();
+  await expect(stalledCard).toHaveCount(0);
   await pollOutbox();
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(page.getByText("Email retrieval failed.")).toHaveCount(0);
 
-  await page.setViewportSize({ width: 390, height: 844 });
   const releaseButton = page.getByRole("button", { name: "Release into a new conversation" });
   await releaseButton.focus();
   await page.keyboard.press("Enter");
@@ -169,6 +203,7 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
   await pollOutbox();
   await page.getByRole("link", { name: "Customer queue" }).click();
   await expect(page.getByRole("link", { name: "Email without a subject" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Synthetic stalled delivery" })).toHaveCount(1);
   await page.getByRole("link", { name: "Synthetic sender needs review" }).click();
   await expect(page.getByText("Sender unverified")).toBeVisible();
   await expect(page.getByText("Xin chào, tôi cần trợ giúp.")).toBeVisible();

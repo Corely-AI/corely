@@ -458,6 +458,112 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     );
   });
 
+  it("requests replay for signed mail at a current paused address and admits it once after resume", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const fixture = await emailFixture(h, admin);
+    const providerId = randomUUID();
+    await fixture.routing.update(admin, { action: "pause", expectedRevision: 1 });
+    await expect(fixture.routing.resolveRecipients([fixture.address])).resolves.toBeNull();
+    await expect(fixture.deliver(providerId)).rejects.toMatchObject({ status: 503 });
+    expect(await prisma.supportEmailReceipt.count({ where: { providerEmailId: providerId } })).toBe(
+      0
+    );
+    await fixture.routing.update(admin, { action: "enable", expectedRevision: 2 });
+    await Promise.all([fixture.deliver(providerId), fixture.deliver(providerId)]);
+    expect(await prisma.supportEmailReceipt.count({ where: { providerEmailId: providerId } })).toBe(
+      1
+    );
+    expect(
+      await prisma.outboxEvent.count({
+        where: { tenantId: h.tenantId, eventType: SupportEmailIntakeRequestedEvent },
+      })
+    ).toBe(1);
+  });
+
+  it("recovers stalled pending work after a rolled-back apply and rejects stale or competing retries", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const reviewer = h.as(h.users.customerOperator);
+    await h.customers.updateSettings(
+      { enabled: true, reviewerUserIds: [reviewer.userId], responseTargetHours: 8 },
+      admin
+    );
+    const fixture = await emailFixture(h, admin);
+    const providerId = randomUUID();
+    fixture.inbound.set(providerId, testEmail("<stalled@mail.example.invalid>"));
+    await fixture.deliver(providerId);
+    const pending = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: providerId },
+    });
+    const originalJob = {
+      workspaceId: h.workspaceId,
+      receiptId: pending.id,
+      revision: pending.revision,
+    };
+    fixture.rejectApply(true);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await expect(fixture.inbox.process(h.tenantId, originalJob)).rejects.toThrow(
+        "Synthetic terminal apply failure"
+      );
+    }
+    expect(
+      await prisma.issue.count({ where: { tenantId: h.tenantId, supportKind: "CUSTOMER" } })
+    ).toBe(0);
+    expect((await fixture.inbox.review({}, reviewer)).items[0]).toMatchObject({
+      status: "PENDING",
+      reason: null,
+    });
+    await expect(
+      fixture.inbox.reviewAction(
+        pending.id,
+        { revision: pending.revision, action: "retry" },
+        reviewer
+      )
+    ).rejects.toMatchObject({ status: 409 });
+
+    await prisma.supportEmailReceipt.update({
+      where: { id: pending.id },
+      data: { updatedAt: new Date(Date.now() - 16 * 60_000) },
+    });
+    expect((await fixture.inbox.review({}, reviewer)).items[0]).toMatchObject({
+      status: "PENDING",
+      reason: "PROCESSING_STALLED",
+    });
+    const attempts = await Promise.allSettled([
+      fixture.inbox.reviewAction(
+        pending.id,
+        { revision: pending.revision, action: "retry" },
+        reviewer
+      ),
+      fixture.inbox.reviewAction(
+        pending.id,
+        { revision: pending.revision, action: "retry" },
+        reviewer
+      ),
+    ]);
+    expect(attempts.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect((await fixture.inbox.review({}, reviewer)).items[0]).toMatchObject({
+      status: "PENDING",
+      reason: null,
+      revision: pending.revision + 1,
+    });
+    fixture.rejectApply(false);
+    await fixture.inbox.process(h.tenantId, originalJob);
+    expect(
+      await prisma.issue.count({ where: { tenantId: h.tenantId, supportKind: "CUSTOMER" } })
+    ).toBe(0);
+    await Promise.all([fixture.process(providerId), fixture.process(providerId)]);
+    expect(
+      await prisma.issue.count({ where: { tenantId: h.tenantId, supportKind: "CUSTOMER" } })
+    ).toBe(1);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { tenantId: h.tenantId, eventType: SupportEmailIntakeRequestedEvent },
+      })
+    ).toBe(2);
+  });
+
   async function emailFixture(
     h: ReturnType<typeof build>,
     admin: ReturnType<ReturnType<typeof build>["as"]>
@@ -480,6 +586,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const inboxStore = new PrismaSupportEmailInbox(prisma);
     const inbound = new Map<string, SupportEmailPayload>();
     const screenshots = new Map<string, Buffer>();
+    let rejectApply = false;
     const inbox = new SupportEmailInbox(
       route,
       h.customers,
@@ -499,7 +606,15 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       },
       h.uow,
       h.outbox,
-      h.audit
+      {
+        log: async (entry, tx) => {
+          if (rejectApply && entry.action === "helpdesk.customer-email.applied") {
+            throw new Error("Synthetic terminal apply failure");
+          }
+          return h.audit.log(entry, tx);
+        },
+      },
+      h.clock
     );
     const controller = new SupportEmailWebhookController(
       new EnvService(
@@ -518,6 +633,9 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       inbound,
       screenshots,
       routing: route,
+      rejectApply: (value: boolean) => {
+        rejectApply = value;
+      },
       deliver: (emailId: string, to = address, valid = true) => {
         const id = randomUUID();
         const timestamp = String(Math.floor(Date.now() / 1000));

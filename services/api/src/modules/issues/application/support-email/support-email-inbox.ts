@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import {
   CustomerSupportEmailReceivedEvent,
@@ -27,6 +28,7 @@ import {
   type UseCaseContext,
 } from "@corely/kernel";
 import { z } from "zod";
+import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
 import { canonicalSupportMessageId, chooseSupportThread } from "../../domain/support-email-thread";
 import { CustomerSupportAccessService } from "../support/customer-support-access.service";
 import { CustomerSupportUseCase } from "../support/customer-support.usecase";
@@ -52,6 +54,10 @@ type StagedImage = {
   document: Awaited<ReturnType<CustomerSupportUseCase["stageIncomingImage"]>>;
 };
 const pageSize = 25;
+const stalledAfterMs = 15 * 60_000;
+
+const isStalled = (receipt: SupportEmailReceipt, now: Date) =>
+  receipt.status === "PENDING" && now.getTime() - receipt.updatedAt.getTime() >= stalledAfterMs;
 
 @Injectable()
 export class SupportEmailInbox {
@@ -63,7 +69,8 @@ export class SupportEmailInbox {
     @Inject(SUPPORT_EMAIL_PROVIDER) private readonly provider: SupportEmailProvider,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Inject(AUDIT_PORT) private readonly audit: AuditPort
+    @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
   async accept(event: { id: string; to: string[] }) {
@@ -71,10 +78,14 @@ export class SupportEmailInbox {
       throw new BadRequestException("Invalid inbound email identifier");
     }
     await this.uow.withinTransaction(async (tx) => {
-      const scope = await this.routes.resolveRecipients(event.to, tx);
-      if (!scope) {
+      const route = await this.routes.classifyDelivery(event.to, tx);
+      if (!route) {
         return;
       }
+      if (route.paused) {
+        throw new ServiceUnavailableException("Support email intake is paused");
+      }
+      const { scope } = route;
       const receiptId = await this.store.admit(scope, event.id, tx);
       if (receiptId) {
         await this.enqueue(scope, receiptId, 0, tx);
@@ -215,13 +226,14 @@ export class SupportEmailInbox {
       throw new BadRequestException("Invalid support email review page");
     }
     const rows = await this.store.review(scope, (parsed.data.page - 1) * pageSize, pageSize + 1);
+    const now = this.clock.now();
     return {
       hasMore: rows.length > pageSize,
       items: rows.slice(0, pageSize).map((receipt) => ({
         id: receipt.id,
         revision: receipt.revision,
         status: receipt.status,
-        reason: receipt.reason,
+        reason: isStalled(receipt, now) ? "PROCESSING_STALLED" : receipt.reason,
         receivedAt: receipt.receivedAt.toISOString(),
         message: receipt.payload && {
           from: receipt.payload.from,
@@ -248,7 +260,9 @@ export class SupportEmailInbox {
       }
       const allowed =
         action === "retry"
-          ? receipt.status === "FAILED" || receipt.status === "PAUSED"
+          ? receipt.status === "FAILED" ||
+            receipt.status === "PAUSED" ||
+            isStalled(receipt, this.clock.now())
           : receipt.status === "QUARANTINED";
       if (!allowed || (action === "release" && !receipt.payload?.from)) {
         throw new ConflictException("This support email review action is unavailable");

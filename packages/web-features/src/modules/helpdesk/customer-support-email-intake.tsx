@@ -111,7 +111,9 @@ export function CustomerSupportEmailIntake({ client, scope, locale }: CustomerSu
                 <p className="text-sm text-muted-foreground">{c.noMessage}</p>
               )}
               <div className="flex flex-wrap gap-2">
-                {(receipt.status === "FAILED" || receipt.status === "PAUSED") && (
+                {(receipt.status === "FAILED" ||
+                  receipt.status === "PAUSED" ||
+                  receipt.reason === "PROCESSING_STALLED") && (
                   <Button
                     type="button"
                     variant="outline"

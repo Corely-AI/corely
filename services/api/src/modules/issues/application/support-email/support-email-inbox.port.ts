@@ -51,6 +51,7 @@ export type SupportEmailReceipt = {
   ticketId: string | null;
   originalMessage: boolean;
   receivedAt: Date;
+  updatedAt: Date;
 };
 export type SupportEmailReceiptPatch = Partial<
   Pick<

@@ -11,6 +11,7 @@ export const SupportEmailReceiptStatusSchema = z.enum([
 export const SupportEmailIntakeReasonSchema = z.enum([
   "PROVIDER_UNAVAILABLE",
   "INTAKE_PAUSED",
+  "PROCESSING_STALLED",
   "SENDER_UNVERIFIED",
   "AUTOMATED_MESSAGE",
   "SPAM_CLASSIFIED",

@@ -35,7 +35,18 @@ No acknowledgments or customer replies are sent by this ticket.
 
 Pausing preserves existing receipts. After resuming, reviewers can retry paused
 work even if the opaque address rotated in the interim. The resumed work remains
-bound to its original workspace. New callbacks to inactive addresses fail closed.
+bound to its original workspace. A signed callback for the current paused
+address receives a retryable response before Corely acknowledges any new
+receipt. The provider must retry or an operator must replay the delivery after
+resuming. Delivery can still be missed if the provider stops retrying and its
+replay window expires while receiving is paused. Unknown and rotated addresses
+remain closed.
+
+A receipt still queued after 15 minutes without an update appears as stalled in
+the review list. An authorized reviewer can retry it. The retry advances the
+receipt version and queues replacement work together. An earlier worker
+cannot apply a changed version, and a competing retry cannot advance it twice.
+
 To roll back, first pause the pilot recipient copy and the workspace receiving
 address. Keep receipts, thread references, documents and application records.
 Follow the [Helpdesk rollback boundary](../backend/helpdesk.md#customer-support-queue)
@@ -43,13 +54,13 @@ before switching to a build that predates customer queue isolation.
 
 ## Verification
 
-| Check                                                                              | Result and boundary                                                                                                                                                                                                     |
-| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm prisma:migrate` and `pnpm prisma:generate`                                   | Clean PostgreSQL 17 applied 42 migrations. A separate disposable database received the prior queue migration and a synthetic IT record, then applied the email intake migration. The existing record kept its IT scope. |
-| `vitest run --workspace vitest.workspace.int.ts support-tickets.int.test.ts`       | Eleven passed on the isolated `helpdesk_test_989` database, including signed acceptance, duplicate receipts, screenshot retry and private download, follow-up, quarantine and pause/rotation.                           |
-| `vitest run --workspace vitest.workspace.int.ts support-email-routing.int.test.ts` | Two passed on the isolated `corely_988_test_989` database.                                                                                                                                                              |
-| `vitest run --workspace vitest.workspace.ts support-email-normalization.spec.ts`   | Three passed for provider normalization, Unicode text, HTML suppression, verification and threading.                                                                                                                    |
-| `pnpm arch:check`                                                                  | Passed.                                                                                                                                                                                                                 |
+| Check                                                                              | Result and boundary                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm prisma:migrate` and `pnpm prisma:generate`                                   | Clean PostgreSQL 17 applied 42 migrations. A separate disposable database received the prior queue migration and a synthetic IT record, then applied the email intake migration. The existing record kept its IT scope.    |
+| `vitest run --workspace vitest.workspace.int.ts support-tickets.int.test.ts`       | Thirteen passed on the isolated `helpdesk_test_989` database, including signed acceptance, duplicate receipts, screenshot retry and private download, follow-up, quarantine, pause and provider replay, and stalled retry. |
+| `vitest run --workspace vitest.workspace.int.ts support-email-routing.int.test.ts` | Two passed on the isolated `corely_988_test_989` database.                                                                                                                                                                 |
+| `vitest run --workspace vitest.workspace.ts support-email-normalization.spec.ts`   | Three passed for provider normalization, Unicode text, HTML suppression, verification and threading.                                                                                                                       |
+| `pnpm arch:check`                                                                  | Passed.                                                                                                                                                                                                                    |
 
 ## UI/UX verification
 
@@ -65,8 +76,9 @@ filtered Web image initially lacked the existing hoisted
 The new customer queue entry is **Email intake review**. Verify the review
 screen and accepted-email conversation as a designated reviewer. The Playwright
 case uses a signed synthetic webhook and the actual outbox worker, with only
-provider responses supplied by its test fixture. It covers denial, delayed
-retrieval, keyboard retry, quarantine release and narrow layout. Live provider
+provider responses supplied by its test fixture. It covers denial, pause and
+provider replay, delayed retrieval, stalled retry, keyboard interaction,
+quarantine release and narrow layout. Live provider
 delivery, spam handling and forwarding topology remain in [#996](https://github.com/Corely-AI/corely/issues/996).
 
 The first worker call reported the existing `identity.user.logged_in` fixture
@@ -77,7 +89,8 @@ Chromium passed on the Docker API, the production Backoffice preview and
 disposable PostgreSQL. Screenshots from the passing run show the designated
 reviewer in English with synthetic data.
 
-- [Desktop review and failed-retrieval recovery](./989-assets/desktop-email-review.jpg), 1440 × 900. Keyboard retry moved the delayed message into the queue when its fixture became available.
+- [Desktop review and recovery](./989-assets/desktop-email-review.jpg), 1440 × 900. The review queue shows stalled, quarantined and failed retrieval work.
+- [Phone stalled retry](./989-assets/phone-stalled-email.jpg), 390 × 844. Retrying advanced the pending receipt and produced one customer conversation after the old and new jobs ran.
 - [Phone quarantine release confirmation](./989-assets/phone-email-release.jpg), 390 × 844. Enter opened the dialog, Escape returned focus, and confirmation created the separate conversation. The accepted email detail stayed within the viewport.
 
 Run the browser case only with a dedicated local `helpdesk_test_989_e2e`

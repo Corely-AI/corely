@@ -30,6 +30,7 @@
     "reason": {
       "PROVIDER_UNAVAILABLE": "Email retrieval failed.",
       "INTAKE_PAUSED": "Resume email intake or enable the customer queue before retrying.",
+      "PROCESSING_STALLED": "Processing has not finished. You can retry this email.",
       "SENDER_UNVERIFIED": "The original sender could not be verified.",
       "AUTOMATED_MESSAGE": "The email was sent automatically.",
       "SPAM_CLASSIFIED": "The email was marked as spam.",
@@ -72,6 +73,7 @@
     "reason": {
       "PROVIDER_UNAVAILABLE": "E-Mail-Abruf fehlgeschlagen.",
       "INTAKE_PAUSED": "Den E-Mail-Eingang fortsetzen oder die Kundenwarteschlange aktivieren, bevor du es erneut versuchst.",
+      "PROCESSING_STALLED": "Die Verarbeitung ist noch nicht abgeschlossen. Du kannst diese E-Mail erneut verarbeiten.",
       "SENDER_UNVERIFIED": "Der ursprüngliche Absender konnte nicht bestätigt werden.",
       "AUTOMATED_MESSAGE": "Die E-Mail wurde automatisch gesendet.",
       "SPAM_CLASSIFIED": "Die E-Mail wurde als Spam markiert.",
@@ -114,6 +116,7 @@
     "reason": {
       "PROVIDER_UNAVAILABLE": "Không lấy được email.",
       "INTAKE_PAUSED": "Tiếp tục nhận email hoặc bật hàng chờ hỗ trợ khách hàng trước khi thử lại.",
+      "PROCESSING_STALLED": "Chưa xử lý xong. Bạn có thể thử xử lý lại email này.",
       "SENDER_UNVERIFIED": "Không xác minh được người gửi ban đầu.",
       "AUTOMATED_MESSAGE": "Email được gửi tự động.",
       "SPAM_CLASSIFIED": "Email được đánh dấu là thư rác.",
