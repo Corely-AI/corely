@@ -1,4 +1,5 @@
 import { isEmailedExpense } from "./emailed-expense";
+import { isFinanceRoutedExpense } from "./finance-routed-expense";
 import {
   type ExpenseAction,
   type ExpenseBadge,
@@ -69,7 +70,7 @@ export class ExpenseCapabilitiesBuilder {
     const transitions: ExpenseTransition[] = [];
     const s = this.expense.status;
 
-    if (s === "DRAFT") {
+    if (s === "DRAFT" || (s === "REJECTED" && isFinanceRoutedExpense(this.expense.id))) {
       transitions.push({
         to: "SUBMITTED",
         label: "Submit",
@@ -128,7 +129,11 @@ export class ExpenseCapabilitiesBuilder {
     // 2. Delete Action
     // Allow delete in Draft, Submitted, Rejected. Not Paid/Approved ideally?
     // Matching existing flexible logic for now: allow delete unless Paid?
-    if (s !== "PAID" && !isEmailedExpense(this.expense.id)) {
+    if (
+      s !== "PAID" &&
+      !isEmailedExpense(this.expense.id) &&
+      !isFinanceRoutedExpense(this.expense.id)
+    ) {
       actions.push({
         key: "delete",
         label: "Delete",

@@ -18,6 +18,7 @@ import {
   SubmitExpenseClaimDraftSchema,
   UpdateExpenseClaimSchema,
   type ExpenseClaim,
+  type ExpenseClaimDraft,
   type ExpenseClaimOptions,
   type ExpenseClaimPage,
   type ExpenseClaimReceipt,
@@ -158,26 +159,7 @@ export class ExpenseClaimsUseCase {
     const { draft } = CreateExpenseClaimSchema.parse(raw);
     const command: Command = { action: "created", id: null, input: { draft }, key, ctx };
     return this.run(command, async (auth, now, tx) => {
-      const staff = await this.activeStaff(auth, tx);
-      await this.mealCustomers.assertReferenceAllowed(draft.mealDetails?.customerPartyId, ctx, tx);
-      await this.allocations.resolve(auth.scope.workspaceId, draft.allocation, false);
-      return {
-        id: randomUUID(),
-        claimantUserId: auth.userId,
-        staffId: staff.id,
-        employeeName: staff.displayName,
-        status: "DRAFT",
-        version: 1,
-        draft,
-        receipts: [],
-        submissions: [],
-        history: [],
-        approval: null,
-        reimbursements: [],
-        exportedLines: [],
-        createdAt: now,
-        updatedAt: now,
-      };
+      return this.newDraft(draft, auth, ctx, now, tx);
     });
   }
 
@@ -338,6 +320,35 @@ export class ExpenseClaimsUseCase {
 
   private run(command: Command, work: Parameters<ClaimCommandsService["run"]>[1]) {
     return this.commands.run({ ...command, permission: SUBMIT }, work);
+  }
+
+  async newDraft(
+    draft: ExpenseClaimDraft,
+    auth: ClaimAuthorization,
+    ctx: UseCaseContext,
+    now: string,
+    tx: TransactionContext
+  ): Promise<ExpenseClaimRecord> {
+    const staff = await this.activeStaff(auth, tx);
+    await this.mealCustomers.assertReferenceAllowed(draft.mealDetails?.customerPartyId, ctx, tx);
+    await this.allocations.resolve(auth.scope.workspaceId, draft.allocation, false);
+    return {
+      id: randomUUID(),
+      claimantUserId: auth.userId,
+      staffId: staff.id,
+      employeeName: staff.displayName,
+      status: "DRAFT",
+      version: 1,
+      draft,
+      receipts: [],
+      submissions: [],
+      history: [],
+      approval: null,
+      reimbursements: [],
+      exportedLines: [],
+      createdAt: now,
+      updatedAt: now,
+    };
   }
 
   private async activeStaff(auth: ClaimAuthorization, tx?: TransactionContext) {

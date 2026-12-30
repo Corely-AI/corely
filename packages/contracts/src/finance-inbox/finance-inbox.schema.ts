@@ -42,6 +42,7 @@ export const ListFinanceInboxInputSchema = financeFilters.refine(
 export const FinanceInboxItemSchema = z.object({
   source: FinanceInboxSourceSchema,
   id: z.string(),
+  canRouteDocument: z.boolean().optional(),
   label: z.string().nullable(),
   counterparty: z.string().nullable(),
   date: localDateSchema,

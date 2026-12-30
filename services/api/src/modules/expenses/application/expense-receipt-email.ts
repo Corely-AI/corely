@@ -35,6 +35,8 @@ import type {
 } from "./expense-receipt-draft-store";
 import { EMAILED_EXPENSE_PREFIX } from "../domain/emailed-expense";
 
+import type { FinanceRoutingState } from "../../../shared/finance-inbox/finance-document-owner";
+
 const slugPattern = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const personalPattern = /^([a-z0-9-]{1,39})\+([0-9a-f]{24})$/;
 const blankFields: ExpenseReceiptDraftFields = {
@@ -83,6 +85,11 @@ type Deps = {
     tx: TransactionContext
   ) => Promise<void>;
   download: (emailId: string, attachmentId: string) => Promise<Buffer | null>;
+  routingState?: (
+    actor: ReceiptActor,
+    id: string,
+    tx: TransactionContext
+  ) => Promise<FinanceRoutingState | null>;
   submit: (actor: ReceiptActor, input: ReceiptSubmission, tx: TransactionContext) => Promise<void>;
 };
 
@@ -224,7 +231,8 @@ export class ExpenseReceiptEmail {
     }
     return this.deps.unitOfWork.withinTransaction(async (tx) => {
       const draft = this.requireVisible(actor, await this.deps.store.lock(actor, id, tx));
-      if (draft.submittedExpenseId || draft.claimantUserId) {
+      const route = await this.deps.routingState?.(actor, id, tx);
+      if (draft.submittedExpenseId || draft.claimantUserId || route?.target) {
         throw new ValidationError("This receipt is already assigned");
       }
       const assigned = { ...draft, claimantUserId: userId };
@@ -253,6 +261,9 @@ export class ExpenseReceiptEmail {
           return draft;
         }
         throw new ValidationError("This expense has already been submitted");
+      }
+      if (await this.deps.routingState?.(actor, id, tx)) {
+        throw new ConflictError("Continue with this document in the Finance Inbox");
       }
       if (
         fields.amountScale !== undefined &&
