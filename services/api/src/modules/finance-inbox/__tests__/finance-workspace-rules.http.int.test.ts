@@ -3,12 +3,15 @@ import {
   FINANCE_FOLLOW_UP_DUE,
   FinanceFollowUpListSchema,
   FinanceRuleOwnerEventType,
+  FinanceRuleOwnerEventSchema,
   ListFinanceRuleOutcomesSchema,
   type FinanceWorkspaceRule,
 } from "@corely/contracts";
-import { PrismaService } from "@corely/data";
+import { PrismaExtKvAdapter, PrismaService } from "@corely/data";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
+import type { ExpenseClaimRecord } from "../../expenses/domain/claims/expense-claim";
+import { ExtExpenseClaimRepository } from "../../expenses/infrastructure/claims/ext-expense-claim-repository";
 
 const database = process.env.FINANCE_RULES_TEST_DATABASE_URL;
 const api = process.env.FINANCE_RULES_TEST_API_URL;
@@ -50,11 +53,21 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
           });
         const first = await workspace("Synthetic draft policy");
         const second = await workspace("Synthetic eligibility policy");
-        await tx.tenantAppInstall.create({
-          data: { tenantId, appId: "purchasing", enabled: true, installedVersion: "1.0.0" },
+        const apps = ["purchasing", "people", "expenses"];
+        await tx.tenantAppInstall.createMany({
+          data: apps.map((appId) => ({
+            tenantId,
+            appId,
+            enabled: true,
+            installedVersion: "1.0.0",
+          })),
         });
-        await tx.tenantFeatureOverride.create({
-          data: { tenantId, featureKey: "app.purchasing.enabled", valueJson: "true" },
+        await tx.tenantFeatureOverride.createMany({
+          data: apps.map((appId) => ({
+            tenantId,
+            featureKey: `app.${appId}.enabled`,
+            valueJson: "true",
+          })),
         });
         const role = await tx.role.create({
           data: { tenantId, name: "Synthetic purchasing role" },
@@ -67,7 +80,11 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
             effect: "ALLOW",
           })),
         });
-        const member = async (workspaceIds: string[], roleName: "OWNER" | "MEMBER") => {
+        const member = async (
+          workspaceIds: string[],
+          roleName: "OWNER" | "MEMBER",
+          roleId = role.id
+        ) => {
           const user = await tx.user.create({
             data: {
               status: "ACTIVE",
@@ -75,7 +92,7 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
               passwordHash: "fixture-no-password-login",
             },
           });
-          await tx.membership.create({ data: { tenantId, userId: user.id, roleId: role.id } });
+          await tx.membership.create({ data: { tenantId, userId: user.id, roleId } });
           await tx.workspaceMembership.createMany({
             data: workspaceIds.map((workspaceId) => ({
               workspaceId,
@@ -85,9 +102,31 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
           });
           return user.id;
         };
-        const manager = await member([first.id, second.id], "OWNER");
+        const claimRole = async (name: string, permissions: string[]) => {
+          const own = await tx.role.create({ data: { tenantId, name } });
+          await tx.rolePermissionGrant.createMany({
+            data: permissions.map((permissionKey) => ({
+              tenantId,
+              roleId: own.id,
+              permissionKey,
+              effect: "ALLOW",
+            })),
+          });
+          return own.id;
+        };
+        const managerRole = await claimRole("Synthetic finance manager", [
+          "purchasing.read",
+          "purchasing.write",
+          "expenses.claims.bookkeeping",
+        ]);
+        const claimReviewerRole = await claimRole("Synthetic claim reviewer", [
+          "expenses.claims.review",
+        ]);
+        const manager = await member([first.id, second.id], "OWNER", managerRole);
         const restricted = await member([first.id], "MEMBER");
         const reviewer = await member([first.id, second.id], "MEMBER");
+        const claimReviewer = await member([first.id], "MEMBER", claimReviewerRole);
+        const claimant = await member([first.id], "MEMBER");
         const party = await tx.party.create({
           data: {
             tenantId,
@@ -103,6 +142,8 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
           manager,
           restricted,
           reviewer,
+          claimReviewer,
+          claimant,
           supplier: party.id,
         };
       });
@@ -424,6 +465,312 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
           where: { tenantId: seeded.tenantId, action: "finance.workspace-rules.saved" },
         })
       ).toBe(3);
+
+      const ownerAuth = headers(seeded.first);
+      const scope = { tenantId: seeded.tenantId, workspaceId: seeded.first };
+      const claimRule: FinanceWorkspaceRule = {
+        id: randomUUID(),
+        name: "Rail claim eligibility and settlement",
+        enabled: true,
+        condition: { documentKind: "CLAIM", payer: "PERSONAL_PAID", category: "travel" },
+        onApproval: "REQUEST_ELIGIBLE",
+        followUps: ["SETTLEMENT"],
+      };
+      const supplierRule: FinanceWorkspaceRule = {
+        ...rule,
+        onApproval: "MANUAL",
+        followUps: ["SETTLEMENT", "SUPPLIER_CREDIT"],
+      };
+      await http
+        .put(path)
+        .set(ownerAuth)
+        .send({ enabled: true, expectedVersion: 2, rules: [claimRule, supplierRule] })
+        .expect(200);
+      await http
+        .put("/finance/payment-batch-handoff/settings")
+        .set(ownerAuth)
+        .send({
+          reviewerId: seeded.reviewer,
+          alternateId: null,
+          senderIds: [seeded.manager, seeded.claimReviewer, seeded.restricted],
+          recipients: [],
+          language: "de",
+          template: "SUMMARY",
+          sendingEnabled: false,
+          requireOriginals: false,
+        })
+        .expect(200);
+      await prisma.workspaceMembership.deleteMany({
+        where: { workspaceId: seeded.first, userId: seeded.restricted },
+      });
+
+      const claimId = randomUUID();
+      const now = new Date().toISOString();
+      const facts: ExpenseClaimRecord["submissions"][number]["facts"] = {
+        merchant: "Synthetic rail operator",
+        expenseDate: "2026-03-20",
+        amountCents: 5200,
+        currency: "EUR",
+        category: "travel",
+        purpose: "Synthetic rail itinerary",
+        allocation: [],
+        missingReceiptReason: null,
+      };
+      const claim: ExpenseClaimRecord = {
+        id: claimId,
+        claimantUserId: seeded.claimant,
+        staffId: "synthetic-traveller",
+        employeeName: "Synthetic traveller",
+        status: "SUBMITTED",
+        version: 2,
+        draft: { ...facts, paidPersonally: true, overLimitReason: null },
+        receipts: [],
+        submissions: [
+          {
+            number: 1,
+            version: 2,
+            submittedAt: now,
+            facts,
+            allocationLabels: [],
+            receipts: [],
+            exceptions: [],
+          },
+        ],
+        history: [
+          {
+            action: "SUBMIT",
+            version: 2,
+            at: now,
+            note: null,
+            actorName: null,
+            acceptedExceptions: [],
+          },
+        ],
+        approval: { policyId: reviewerPolicy.id, reviewerUserId: seeded.claimReviewer },
+        reimbursements: [],
+        exportedLines: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      const claims = new ExtExpenseClaimRepository(prisma, new PrismaExtKvAdapter(prisma));
+      await claims.transaction(scope, (tx) => claims.save(scope, claim, tx));
+      const payeeReviewPath = `/expense-claims/${claimId}/decision`;
+      await http
+        .post(payeeReviewPath)
+        .set(headers(seeded.first, seeded.reviewer))
+        .set("x-idempotency-key", randomUUID())
+        .send({ decision: "APPROVE", version: 2 })
+        .expect(403);
+      const approvalKey = randomUUID();
+      const approveClaim = () =>
+        http
+          .post(payeeReviewPath)
+          .set(headers(seeded.first, seeded.claimReviewer))
+          .set("x-idempotency-key", approvalKey)
+          .send({ decision: "APPROVE", version: 2 })
+          .expect(201);
+      const approved = (await approveClaim()).body;
+      expect(approved).toMatchObject({ status: "APPROVED", version: 3 });
+      expect((await approveClaim()).body).toEqual(approved);
+      await drain();
+      const claimApproval = (await list(seeded.first)).find(
+        ({ source, event }) => source.id === claimId && event === "APPROVED"
+      );
+      expect(claimApproval).toMatchObject({
+        action: "REQUEST_ELIGIBLE",
+        status: "SUCCEEDED",
+        attempts: 1,
+      });
+      expect((await list(seeded.second)).some(({ source }) => source.id === claimId)).toBe(false);
+
+      const reimburseKey = randomUUID();
+      const reimburse = () =>
+        http
+          .post(`/expense-claims/${claimId}/reimbursements`)
+          .set(ownerAuth)
+          .set("x-idempotency-key", reimburseKey)
+          .send({
+            version: 3,
+            amountCents: 5200,
+            paidOn: "2026-03-21",
+            reference: "Synthetic reimbursement",
+          })
+          .expect(201);
+      const reimbursed = (await reimburse()).body;
+      expect(reimbursed.bookkeeping).toMatchObject({
+        reimbursementState: "PAID",
+        outstandingCents: 0,
+      });
+      expect((await reimburse()).body).toEqual(reimbursed);
+
+      await http
+        .patch("/purchasing/vendor-bill-review-route")
+        .set(ownerAuth)
+        .send({ policyId: null })
+        .expect(200);
+      const topUp = await draft(seeded.first, 15000);
+      const billPath = `/purchasing/vendor-bills/${topUp.id}`;
+      await http
+        .put(`${billPath}/purpose`)
+        .set(ownerAuth)
+        .send({
+          purpose: "BALANCE_TOP_UP",
+          sourceReference: "Synthetic rail balance top-up",
+          supportingEvidence: "Synthetic owner evidence",
+          expectedVersion: 0,
+          commandId: randomUUID(),
+        })
+        .expect(200);
+      await approve(seeded.first, topUp.id);
+      const paymentKey = randomUUID();
+      const recordPayment = () =>
+        http
+          .post(`${billPath}/payments`)
+          .set(ownerAuth)
+          .set("x-idempotency-key", paymentKey)
+          .send({
+            amountCents: 15000,
+            currency: "EUR",
+            paymentDate: "2026-03-22",
+            method: "CASH",
+            reference: "Synthetic cash confirmation",
+            confirmedExternally: true,
+          })
+          .expect(201);
+      const payment = (await recordPayment()).body;
+      expect(payment.vendorBill).toMatchObject({ status: "PAID" });
+      expect((await recordPayment()).body).toEqual(payment);
+
+      const creditInput = {
+        action: "RECORD",
+        creditDate: "2026-03-23",
+        amountMinor: 7500,
+        amountScale: 2,
+        currency: "EUR",
+        externalReference: "Synthetic supplier credit",
+        supportingEvidence: "Synthetic supplier statement",
+        expectedVersion: 1,
+        commandId: randomUUID(),
+      };
+      const recordCredit = () =>
+        http.post(`${billPath}/supplier-credits`).set(ownerAuth).send(creditInput).expect(201);
+      const credit = (await recordCredit()).body;
+      expect(credit).toMatchObject({ creditStatus: "PARTIAL", paidMinor: 15000 });
+      expect((await recordCredit()).body).toEqual(credit);
+      const reversed = (
+        await http
+          .post(`${billPath}/supplier-credits`)
+          .set(ownerAuth)
+          .send({
+            ...creditInput,
+            externalReference: "Synthetic duplicate statement reversal",
+            expectedVersion: 2,
+            commandId: randomUUID(),
+          })
+          .expect(201)
+      ).body;
+      await http
+        .post(`${billPath}/supplier-credits`)
+        .set(ownerAuth)
+        .send({
+          action: "REVERSE",
+          creditId: reversed.credits[1].id,
+          expectedVersion: 3,
+          commandId: randomUUID(),
+          reason: "Synthetic unusable evidence",
+        })
+        .expect(201);
+
+      const ownerEvents = (
+        await prisma.outboxEvent.findMany({
+          where: { tenantId: seeded.tenantId, eventType: FinanceRuleOwnerEventType },
+        })
+      )
+        .map((job) => ({
+          job,
+          fact: FinanceRuleOwnerEventSchema.parse(JSON.parse(job.payloadJson)),
+        }))
+        .filter(({ fact }) => [claimId, topUp.id].includes(fact.source.id));
+      expect(ownerEvents.map(({ fact }) => fact.event).sort()).toEqual([
+        "APPROVED",
+        "APPROVED",
+        "CREDIT_RECORDED",
+        "CREDIT_RECORDED",
+        "SETTLEMENT_RECORDED",
+        "SETTLEMENT_RECORDED",
+      ]);
+      const claimSettlement = ownerEvents.find(
+        ({ fact }) => fact.source.id === claimId && fact.event === "SETTLEMENT_RECORDED"
+      )!;
+      const agedSettlement = { ...claimSettlement.fact, revision: String(approved.version) };
+      await prisma.outboxEvent.create({
+        data: {
+          tenantId: seeded.tenantId,
+          eventType: FinanceRuleOwnerEventType,
+          payloadJson: JSON.stringify(agedSettlement),
+        },
+      });
+      await drain();
+      const ownerOutcomes = (await list(seeded.first)).filter(({ source }) =>
+        [claimId, topUp.id].includes(source.id)
+      );
+      expect(ownerOutcomes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            source: { kind: "CLAIM", id: claimId },
+            action: "SETTLEMENT_FOLLOW_UP",
+            status: "SUCCEEDED",
+          }),
+          expect.objectContaining({
+            source: { kind: "CLAIM", id: claimId },
+            event: "SETTLEMENT_RECORDED",
+            status: "SKIPPED",
+            reason: "SOURCE_CHANGED",
+          }),
+          expect.objectContaining({
+            source: { kind: "BILL", id: topUp.id },
+            action: "SETTLEMENT_FOLLOW_UP",
+            status: "SUCCEEDED",
+          }),
+          expect.objectContaining({
+            source: { kind: "BILL", id: topUp.id },
+            action: "CREDIT_FOLLOW_UP",
+            status: "SUCCEEDED",
+          }),
+          expect.objectContaining({
+            source: { kind: "BILL", id: topUp.id },
+            event: "CREDIT_RECORDED",
+            status: "SKIPPED",
+            reason: "SOURCE_CHANGED",
+          }),
+        ])
+      );
+
+      await prisma.outboxEvent.createMany({
+        data: ownerEvents.map(({ job: { tenantId, eventType, payloadJson } }) => ({
+          tenantId,
+          eventType,
+          payloadJson,
+        })),
+      });
+      await drain();
+      await drain();
+      expect(
+        (await list(seeded.first)).filter(({ source }) => [claimId, topUp.id].includes(source.id))
+      ).toEqual(ownerOutcomes);
+      const financeNotices = await prisma.notification.findMany({
+        where: { tenantId: seeded.tenantId, type: { startsWith: "finance.workspace-rule." } },
+        include: { recipients: true },
+      });
+      expect(financeNotices.map(({ title }) => title).sort()).toEqual([
+        "Eine Lieferantengutschrift wurde erfasst",
+        "Eine Zahlung wurde erfasst",
+        "Eine Zahlung wurde erfasst",
+      ]);
+      for (const notice of financeNotices) {
+        expect(notice.workspaceId).toBe(seeded.first);
+        expect(notice.recipients.map(({ userId }) => userId)).toEqual([seeded.manager]);
+      }
     } finally {
       await prisma.$disconnect();
       if (previous === undefined) delete process.env.DATABASE_URL;
