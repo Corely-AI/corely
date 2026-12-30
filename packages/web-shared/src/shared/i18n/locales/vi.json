@@ -508,6 +508,50 @@
       "CORRECTION_REQUIRED": "Chỉ có thể thay đổi hồ sơ này qua quy trình chỉnh sửa hiện có."
     }
   },
+  "financeRegister": {
+    "title": "Sổ theo dõi tài chính",
+    "claimExports": "Xuất dữ liệu hoàn trả cho kế toán",
+    "paymentStatus": "Trạng thái thanh toán",
+    "allStatuses": "Tất cả trạng thái",
+    "dateField": "Trường ngày cần lọc",
+    "received": "Ngày tiếp nhận",
+    "invoiceDate": "Ngày chứng từ",
+    "due": "Ngày đến hạn",
+    "order": "Thứ tự ngày tiếp nhận",
+    "newest": "Mới nhất trước",
+    "oldest": "Cũ nhất trước",
+    "empty": "Không có hồ sơ trên trang này",
+    "record": "Hồ sơ",
+    "amount": "Số tiền",
+    "outstanding": "Còn phải trả",
+    "details": "Chi tiết",
+    "category": "Danh mục",
+    "description": "Mô tả",
+    "reference": "Mã tham chiếu chứng từ",
+    "review": "Phê duyệt",
+    "paymentMethod": "Phương thức thanh toán",
+    "paymentDate": "Ngày thanh toán",
+    "paymentReference": "Mã tham chiếu thanh toán",
+    "submittedBy": "Người gửi",
+    "reviewer": "Người duyệt được chỉ định",
+    "nextAction": "Hành động tiếp theo",
+    "documents": "Xem chứng từ gốc",
+    "paymentHistory": "Xem lịch sử thanh toán",
+    "pageTotals": "Tổng trên trang theo loại tiền",
+    "restart": "Quay lại trang đầu",
+    "status": {
+      "OPEN": "Còn phải trả",
+      "SETTLED": "Đã thanh toán",
+      "NOT_DUE": "Chưa đến hạn",
+      "EXCEPTION": "Ngoại lệ"
+    },
+    "method": {
+      "BANK_TRANSFER": "Chuyển khoản",
+      "CARD": "Thẻ",
+      "CASH": "Tiền mặt",
+      "OTHER": "Khác"
+    }
+  },
   "financeInbox": {
     "title": "Hộp thư tài chính",
     "back": "Quay lại hộp thư tài chính",

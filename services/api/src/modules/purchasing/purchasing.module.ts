@@ -213,36 +213,88 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
       useFactory: (
         bills: PrismaVendorBillRepository,
         suppliers: PrismaSupplierQueryAdapter,
-        exports: VendorBillExportService
+        exports: VendorBillExportService,
+        reviews: VendorBillReviewStoreAdapter
       ): PurchasingFinanceInboxReader => ({
         async listFinanceInboxBills(tenantId, workspaceId, today, page, canReadFiling) {
           const rows = await bills.listFinanceInboxBills(tenantId, workspaceId, today, page);
           const supplierIds = new Set(
             rows.flatMap(({ supplierPartyId }) => (supplierPartyId ? [supplierPartyId] : []))
           );
-          const names = await suppliers.getSupplierNames(tenantId, [...supplierIds]);
+          const scope = { tenantId, workspaceId };
+          const [names, histories] = await Promise.all([
+            suppliers.getSupplierNames(tenantId, [...supplierIds]),
+            reviews.histories(
+              scope,
+              rows.flatMap(({ record }) => (record ? [record.id] : []))
+            ),
+          ]);
           return Promise.all(
-            rows.map(async ({ supplierPartyId, exportableRevision, position, item }) => ({
-              position,
-              item: item
-                ? {
-                    ...item,
-                    counterparty: supplierPartyId ? (names.get(supplierPartyId) ?? null) : null,
-                    filingStatus:
-                      canReadFiling && exportableRevision
-                        ? await exports.filingState(
-                            { tenantId, workspaceId },
-                            item.id,
-                            exportableRevision
-                          )
-                        : null,
-                  }
-                : null,
-            }))
+            rows.map(
+              async ({
+                supplierPartyId,
+                exportableRevision,
+                reviewRevision,
+                position,
+                item,
+                record,
+              }) => {
+                const counterparty = supplierPartyId ? (names.get(supplierPartyId) ?? null) : null;
+                const id = item?.id ?? record?.id;
+                const filingStatus =
+                  canReadFiling && exportableRevision && id
+                    ? await exports.filingState(scope, id, exportableRevision)
+                    : null;
+                if (!record) {
+                  return { position, item: item && { ...item, counterparty, filingStatus } };
+                }
+                const history = histories.get(record.id) ?? [];
+                const latest = history.at(-1);
+                const lastSubmission = history.filter(({ action }) => action === "SUBMIT").at(-1);
+                const draft = record.register.ownerStatus === "DRAFT";
+                const isPending =
+                  draft && latest?.action === "SUBMIT" && latest.billRevision === reviewRevision;
+                const needsCorrection =
+                  draft && (latest?.action === "RETURN" || latest?.action === "REJECT");
+                return {
+                  position,
+                  item: null,
+                  record: {
+                    ...record,
+                    counterparty,
+                    filingStatus,
+                    reviewStatus: isPending
+                      ? ("PENDING" as const)
+                      : needsCorrection
+                        ? ("CORRECTION_REQUIRED" as const)
+                        : record.reviewStatus,
+                    nextAction: isPending
+                      ? ("REVIEW" as const)
+                      : needsCorrection
+                        ? ("CORRECT" as const)
+                        : record.nextAction,
+                    register: {
+                      ...record.register,
+                      submittedBy: lastSubmission?.userId ?? record.register.submittedBy,
+                      assignedReviewer:
+                        latest?.action === "WITHDRAW"
+                          ? null
+                          : (lastSubmission?.reviewerUserId ?? null),
+                      paymentReference: canReadFiling ? record.register.paymentReference : null,
+                    },
+                  },
+                };
+              }
+            )
           );
         },
       }),
-      inject: [PrismaVendorBillRepository, SUPPLIER_QUERY_PORT, VendorBillExportService],
+      inject: [
+        PrismaVendorBillRepository,
+        SUPPLIER_QUERY_PORT,
+        VendorBillExportService,
+        VendorBillReviewStoreAdapter,
+      ],
     },
     {
       provide: CreatePurchaseOrderUseCase,

@@ -476,6 +476,19 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         }),
       ])
     );
+    const companyRegister = await http
+      .get("/finance-inbox/register")
+      .set(operator)
+      .query({ source: "EXPENSE", recordId: companyExpenseId })
+      .expect(200);
+    expect(companyRegister.body.items).toMatchObject([
+      {
+        id: companyExpenseId,
+        nextAction: "RECONCILE",
+        paymentStatus: "NOT_DUE",
+        register: { hasDocuments: true, outstandingMinor: null },
+      },
+    ]);
     expect((await preview(imagePath)).state).toBe("CORRECTION_REQUIRED");
 
     const supplierBill = await prisma.vendorBill.create({

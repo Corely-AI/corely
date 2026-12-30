@@ -1,3 +1,4 @@
+import { FinanceRegisterPage } from "./finance-register-page";
 import type { FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Inbox, Upload } from "lucide-react";
@@ -83,6 +84,11 @@ function Indicators({ row }: { row: FinanceInboxItem }) {
 }
 
 export function FinanceInboxPage() {
+  const [params] = useSearchParams();
+  return params.get("view") === "register" ? <FinanceRegisterPage /> : <ExistingFinanceInbox />;
+}
+
+function ExistingFinanceInbox() {
   const { t } = useTranslation();
   const { activeWorkspaceId, isLoading: workspaceLoading } = useWorkspace();
   const { user } = useAuth();
@@ -213,14 +219,19 @@ export function FinanceInboxPage() {
     <CrudListPageLayout
       title={t("financeInbox.title")}
       primaryAction={
-        canUpload && (
-          <Button asChild>
-            <Link to={location.pathname + "/documents/new"}>
-              <Upload aria-hidden="true" className="size-4" />
-              {t("financeRouting.upload")}
-            </Link>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to="?view=register">{t("financeRegister.title", "Finance register")}</Link>
           </Button>
-        )
+          {canUpload && (
+            <Button asChild>
+              <Link to={location.pathname + "/documents/new"}>
+                <Upload aria-hidden="true" className="size-4" />
+                {t("financeRouting.upload")}
+              </Link>
+            </Button>
+          )}
+        </div>
       }
       filters={
         <form
