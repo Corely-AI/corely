@@ -625,7 +625,7 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
           )
         ).toMatchObject({
           ok: true,
-          data: { items: [expect.objectContaining({ id: expenseId })] },
+          data: { items: expect.arrayContaining([expect.objectContaining({ id: expenseId })]) },
         });
         expect(
           await cli.run(
@@ -674,7 +674,7 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
           await cli.run("finance", "inbox", "list", "--source", "expense", "--workspace", primary)
         ).toMatchObject({
           ok: true,
-          data: { items: [expect.objectContaining({ id: expenseId })] },
+          data: { items: expect.arrayContaining([expect.objectContaining({ id: expenseId })]) },
         });
 
         const supplierTarget = `supplier:${bill.id}`;

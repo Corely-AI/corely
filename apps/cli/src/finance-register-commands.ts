@@ -71,7 +71,7 @@ const longRequest = () => ({ signal: AbortSignal.timeout(60_000), retry: { maxAt
 
 export const financeRegisterHelp = `Finance register and documents (requires --workspace <id-or-slug>, supports --json)
   corely finance register list [--source <vendor-bill|receipt-draft|expense|claim>]
-    [--q <text>] [--action <action>] [--status <open|partial|settled|not-due|exception>]
+    [--q <text>] [--action <action>] [--status <open|settled|not-due|exception>]
     [--overdue] [--review-status <status>] [--date-field <received|document|due>]
     [--from-date <YYYY-MM-DD>] [--to-date <YYYY-MM-DD>] [--order <newest|oldest>]
     [--page-size <1-50>] [--cursor <cursor>]
