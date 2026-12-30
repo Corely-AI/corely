@@ -16,7 +16,7 @@ export const wasApproved = (claim: StoredClaim) =>
 
 export const payment = (
   claim: StoredClaim,
-  { amountCents, paidOn, reference, note }: RecordExpenseClaimReimbursement,
+  { amountCents, paidOn, reference, method, note }: RecordExpenseClaimReimbursement,
   at: string,
   name: string
 ): ExpenseClaimReimbursement => ({
@@ -25,6 +25,7 @@ export const payment = (
   currency: claim.submissions.at(-1)?.facts.currency ?? "EUR",
   paidOn,
   reference,
+  method,
   note,
   recordedAt: at,
   recordedByName: name,
