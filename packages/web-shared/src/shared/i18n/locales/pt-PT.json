@@ -1,4 +1,48 @@
 {
+  "financeRegister": {
+    "title": "Registo financeiro",
+    "claimExports": "Exportações contabilísticas de reembolsos",
+    "paymentStatus": "Estado do pagamento",
+    "allStatuses": "Todos os estados",
+    "dateField": "Campo do intervalo de datas",
+    "received": "Recebido",
+    "invoiceDate": "Data do documento",
+    "due": "Data de vencimento",
+    "order": "Ordem de receção",
+    "newest": "Mais recentes primeiro",
+    "oldest": "Mais antigos primeiro",
+    "empty": "Não há registos nesta página",
+    "record": "Registo",
+    "amount": "Montante",
+    "outstanding": "Em dívida",
+    "details": "Detalhes",
+    "category": "Categoria",
+    "description": "Descrição",
+    "reference": "Referência do documento",
+    "review": "Aprovação",
+    "paymentMethod": "Método de pagamento",
+    "paymentDate": "Data de pagamento",
+    "paymentReference": "Referência do pagamento",
+    "submittedBy": "Enviado por",
+    "reviewer": "Revisor atribuído",
+    "nextAction": "Próxima ação",
+    "documents": "Ver documentos de origem",
+    "paymentHistory": "Ver histórico de pagamentos",
+    "pageTotals": "Totais da página por moeda",
+    "restart": "Voltar à primeira página",
+    "status": {
+      "OPEN": "Em dívida",
+      "SETTLED": "Liquidado",
+      "NOT_DUE": "Não exigível",
+      "EXCEPTION": "Exceção"
+    },
+    "method": {
+      "BANK_TRANSFER": "Transferência bancária",
+      "CARD": "Cartão",
+      "CASH": "Numerário",
+      "OTHER": "Outro"
+    }
+  },
   "financeInbox": {
     "title": "Caixa de entrada financeira",
     "back": "Voltar à caixa de entrada financeira",

@@ -1,3 +1,4 @@
+import { FinanceRegisterPage } from "./finance-register-page";
 import type { FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Inbox } from "lucide-react";
@@ -78,6 +79,11 @@ function Indicators({ row }: { row: FinanceInboxItem }) {
 }
 
 export function FinanceInboxPage() {
+  const [params] = useSearchParams();
+  return params.get("view") === "register" ? <FinanceRegisterPage /> : <ExistingFinanceInbox />;
+}
+
+function ExistingFinanceInbox() {
   const { t } = useTranslation();
   const { activeWorkspaceId, isLoading: workspaceLoading } = useWorkspace();
   const { user } = useAuth();
@@ -183,6 +189,11 @@ export function FinanceInboxPage() {
   return (
     <CrudListPageLayout
       title={t("financeInbox.title")}
+      primaryAction={
+        <Button asChild variant="outline">
+          <Link to="?view=register">{t("financeRegister.title", "Finance register")}</Link>
+        </Button>
+      }
       filters={
         <form
           key={location.search}

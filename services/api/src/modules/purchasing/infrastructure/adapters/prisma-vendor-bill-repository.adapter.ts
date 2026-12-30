@@ -4,12 +4,14 @@ import {
   moneyAmountFromStorage,
   SubmittedSupplierInvoiceSchema,
   SupplierInvoiceScheduleExceptionsSchema,
+  type FinanceInboxItem,
   type SupplierInvoiceScheduleExceptions,
   type SubmittedSupplierInvoice,
 } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
 import {
   inboxPosition,
+  registerDetails,
   type FinanceInboxCandidate,
   type FinanceInboxSourcePage,
 } from "../../../../shared/finance-inbox/finance-inbox-source";
@@ -423,10 +425,14 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     tenantId: string,
     workspaceId: string,
     today: string,
-    { after, snapshotAt, take }: FinanceInboxSourcePage
+    { after, snapshotAt, take, register }: FinanceInboxSourcePage
   ): Promise<
     Array<
-      FinanceInboxCandidate & { supplierPartyId: string | null; exportableRevision: string | null }
+      FinanceInboxCandidate & {
+        supplierPartyId: string | null;
+        exportableRevision: string | null;
+        reviewRevision?: string;
+      }
     >
   > {
     const bills = await readFinanceInboxStoragePage(this.prisma, after, async (client) => {
@@ -444,16 +450,18 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
           tenantId,
           workspaceId,
           createdAt: { lte: snapshotAt },
-          id: anchor ? { not: anchor.id } : undefined,
-          OR: [
-            { status: "DRAFT" },
-            {
-              status: { in: ["APPROVED", "POSTED", "PARTIALLY_PAID"] },
-              OR: [{ dueMinor: { gt: 0 } }, { dueMinor: null, dueCents: { gt: 0 } }],
-            },
-          ],
+          id: register?.recordId ?? (anchor ? { not: anchor.id } : undefined),
+          OR: register
+            ? undefined
+            : [
+                { status: "DRAFT" },
+                {
+                  status: { in: ["APPROVED", "POSTED", "PARTIALLY_PAID"] },
+                  OR: [{ dueMinor: { gt: 0 } }, { dueMinor: null, dueCents: { gt: 0 } }],
+                },
+              ],
         },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        orderBy: [{ createdAt: register?.order ?? "desc" }, { id: register?.order ?? "desc" }],
         ...(anchor ? { cursor: anchor } : {}),
         take,
         select: {
@@ -473,6 +481,25 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
           totalCents: true,
           paidMinor: true,
           paidCents: true,
+          dueCents: true,
+          dueMinor: true,
+          createdByUserId: true,
+          payments: register
+            ? {
+                where: { reversedAt: null },
+                orderBy: [{ paymentDate: "desc" }, { recordedAt: "desc" }, { id: "desc" }],
+                take: 1,
+                select: { method: true, paymentDate: true, reference: true },
+              }
+            : false,
+          _count: register ? { select: { payments: true } } : false,
+          lines: register
+            ? {
+                orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+                take: 1,
+                select: { description: true, category: true },
+              }
+            : false,
         },
       });
     });
@@ -480,6 +507,50 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       const draft = bill.status === "DRAFT";
       const incomplete = !bill.supplierPartyId || !bill.billDate || !bill.dueDate || !bill.currency;
       const needsPosting = bill.status === "APPROVED" && bill.amountScale === 0;
+      const item: FinanceInboxItem = {
+        source: "VENDOR_BILL",
+        id: bill.id,
+        label: bill.billNumber ?? bill.internalBillRef ?? bill.sourceFilename,
+        counterparty: null,
+        date: fromPrismaDate(bill.billDate) ?? bill.createdAt.toISOString().slice(0, 10),
+        amountMinor: bill.currency
+          ? moneyAmountFromStorage(bill.totalMinor ?? bill.totalCents)
+          : null,
+        currency: bill.currency,
+        amountScale: bill.amountScale ?? 2,
+        nextAction: draft
+          ? incomplete
+            ? "COMPLETE_DRAFT"
+            : "REVIEW"
+          : needsPosting
+            ? "POST_BILL"
+            : "RECORD_PAYMENT",
+        responsibleRole: draft ? (incomplete ? "OPERATOR" : "REVIEWER") : "FINANCE",
+        overdue: bill.dueDate ? bill.dueDate.toISOString().slice(0, 10) < today : null,
+        reviewStatus: draft ? "DRAFT" : "APPROVED",
+        paymentStatus: draft
+          ? "NOT_DUE"
+          : moneyAmountFromStorage(bill.paidMinor ?? bill.paidCents) > 0
+            ? "PARTIAL"
+            : "OUTSTANDING",
+        filingStatus: null,
+      };
+      if (!register) {
+        return {
+          position: inboxPosition(bill.id, bill.createdAt),
+          supplierPartyId: bill.supplierPartyId,
+          exportableRevision:
+            !draft && bill.supplierPartyId && bill.sourceFilename && bill.currency
+              ? bill.updatedAt.toISOString()
+              : null,
+          item,
+        };
+      }
+      const due = moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents);
+      const paid = bill.status === "PAID";
+      const voided = bill.status === "VOID";
+      const latestPayment = bill.payments?.[0];
+      const firstLine = bill.lines?.[0];
       return {
         position: inboxPosition(bill.id, bill.createdAt),
         supplierPartyId: bill.supplierPartyId,
@@ -487,33 +558,32 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
           !draft && bill.supplierPartyId && bill.sourceFilename && bill.currency
             ? bill.updatedAt.toISOString()
             : null,
-        item: {
-          source: "VENDOR_BILL",
-          id: bill.id,
-          label: bill.billNumber ?? bill.internalBillRef ?? bill.sourceFilename,
-          counterparty: null,
-          date: fromPrismaDate(bill.billDate) ?? bill.createdAt.toISOString().slice(0, 10),
-          amountMinor: bill.currency
-            ? moneyAmountFromStorage(bill.totalMinor ?? bill.totalCents)
-            : null,
-          currency: bill.currency,
-          amountScale: bill.amountScale ?? 2,
-          nextAction: draft
-            ? incomplete
-              ? "COMPLETE_DRAFT"
-              : "REVIEW"
-            : needsPosting
-              ? "POST_BILL"
-              : "RECORD_PAYMENT",
-          responsibleRole: draft ? (incomplete ? "OPERATOR" : "REVIEWER") : "FINANCE",
-          overdue: bill.dueDate ? bill.dueDate.toISOString().slice(0, 10) < today : null,
-          reviewStatus: draft ? "DRAFT" : "APPROVED",
-          paymentStatus: draft
-            ? "NOT_DUE"
-            : moneyAmountFromStorage(bill.paidMinor ?? bill.paidCents) > 0
-              ? "PARTIAL"
-              : "OUTSTANDING",
-          filingStatus: null,
+        reviewRevision: bill.updatedAt.toISOString(),
+        item: null,
+        record: {
+          ...item,
+          nextAction: paid || voided || (!draft && !due && !needsPosting) ? null : item.nextAction,
+          paymentStatus: paid
+            ? "SETTLED"
+            : voided || (!draft && !due)
+              ? "NOT_DUE"
+              : item.paymentStatus,
+          overdue: !paid && !voided && !draft && Boolean(item.overdue),
+          register: registerDetails(bill.createdAt, bill.status, {
+            reference: bill.internalBillRef ?? bill.sourceFilename,
+            invoiceNumber: bill.billNumber,
+            invoiceDate: fromPrismaDate(bill.billDate),
+            dueDate: fromPrismaDate(bill.dueDate),
+            description: firstLine?.description ?? null,
+            category: firstLine?.category ?? null,
+            outstandingMinor: draft || voided ? null : Math.max(due, 0),
+            submittedBy: draft ? null : bill.createdByUserId,
+            paymentMethod: latestPayment?.method ?? null,
+            paymentDate: latestPayment ? fromPrismaDate(latestPayment.paymentDate) : null,
+            paymentReference: latestPayment?.reference ?? null,
+            hasDocuments: Boolean(bill.sourceFilename),
+            hasPaymentHistory: Boolean(bill._count?.payments),
+          }),
         },
       };
     });
