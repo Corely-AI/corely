@@ -14,6 +14,7 @@ import type {
   ExpenseClaimReviewSettings,
   ExpenseClaimStatus,
   ExpenseClaimSummary,
+  SpendSafetyReview,
 } from "@corely/contracts";
 import {
   bookkeepingView,
@@ -392,6 +393,16 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
   }
   if (claim && command === "duplicates") {
     return route.fulfill({ json: { items: state.duplicates.get(claim.id) ?? [] } });
+  }
+  if (claim && command === "spend-safety" && method === "GET") {
+    const review: SpendSafetyReview = {
+      revision: claim.version.toString(16).padStart(64, "0"),
+      status: "CLEAR",
+      reasons: [],
+      canClear: false,
+      clearance: null,
+    };
+    return route.fulfill({ json: review });
   }
   if (file === "reading") {
     return route.fulfill({ json: { receiptId: child, readAt: state.now(), ...state.reading } });

@@ -6,6 +6,8 @@ import {
   ExpenseClaimOverLimitCode,
   ExpenseClaimReviewerCode,
   ExpenseClaimRoutingMissingCode,
+  FinanceRuleOwnerEventSchema,
+  FinanceRuleOwnerEventType,
   type DecideExpenseClaim,
 } from "@corely/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -26,6 +28,38 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     f = await createClaimFixture();
   });
   afterEach(() => f.close());
+
+  const expectDecisionEvents = async (
+    claimId: string,
+    claimEvents: string[],
+    approvedVersion: number | null
+  ) => {
+    const rows = await f.prisma.outboxEvent.findMany({
+      where: { tenantId: f.tenantId, payloadJson: { contains: claimId } },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(
+      rows
+        .filter(({ eventType }) => eventType !== FinanceRuleOwnerEventType)
+        .map(({ eventType }) => eventType)
+    ).toEqual(claimEvents);
+    const ruleEvents = rows
+      .filter(({ eventType }) => eventType === FinanceRuleOwnerEventType)
+      .map(({ payloadJson }) => FinanceRuleOwnerEventSchema.parse(JSON.parse(payloadJson)));
+    if (approvedVersion === null) {
+      expect(ruleEvents).toEqual([]);
+    } else {
+      expect(ruleEvents).toMatchObject([
+        {
+          event: "APPROVED",
+          workspaceId: f.workspaceId,
+          actorUserId: "rita",
+          source: { kind: "CLAIM", id: claimId },
+          revision: String(approvedVersion),
+        },
+      ]);
+    }
+  };
 
   it("rechecks customer access on draft creation, update, and submission", async () => {
     const customerPartyId = randomUUID();
@@ -294,12 +328,16 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
       ["APPROVE", "Thank you"],
     ]);
     expect(approved.history.at(-1)?.actorName).toBe("rita Example");
-    expect(await f.events(first.id)).toEqual([
-      "expenses.claim.submitted",
-      "expenses.claim.returned",
-      "expenses.claim.submitted",
-      "expenses.claim.approved",
-    ]);
+    await expectDecisionEvents(
+      first.id,
+      [
+        "expenses.claim.submitted",
+        "expenses.claim.returned",
+        "expenses.claim.submitted",
+        "expenses.claim.approved",
+      ],
+      approved.version
+    );
   });
 
   it("makes missing receipts and limits visible and accepted on purpose", async () => {
@@ -348,16 +386,26 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     expect(results.find((result) => result.status === "rejected")).toMatchObject({
       reason: status(409),
     });
-    expect(await f.events(claim.id)).toHaveLength(2);
+    const winner = results.find((result) => result.status === "fulfilled");
+    const approved = winner?.value.status === "APPROVED";
+    await expectDecisionEvents(
+      claim.id,
+      [
+        "expenses.claim.submitted",
+        approved ? "expenses.claim.approved" : "expenses.claim.rejected",
+      ],
+      approved ? winner.value.version : null
+    );
 
     const other = await f.submitted();
     const first = await decide(other, "APPROVE", "rita", {}, key + "b");
     expect(await decide(other, "APPROVE", "rita", {}, key + "b")).toEqual(first);
     await expect(decide(other, "REJECT", "rita", {}, key + "b")).rejects.toMatchObject(status(409));
-    expect(await f.events(other.id)).toEqual([
-      "expenses.claim.submitted",
-      "expenses.claim.approved",
-    ]);
+    await expectDecisionEvents(
+      other.id,
+      ["expenses.claim.submitted", "expenses.claim.approved"],
+      first.version
+    );
     expect(await f.audits(other.id)).toContain("expenses.claim.approved");
   });
 
@@ -380,6 +428,7 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     await expect(decide(claim, "APPROVE")).rejects.toThrow("Synthetic outbox failure");
     expect((await f.claims.detail(claim.id, f.ctx("rita"))).status).toBe("SUBMITTED");
     expect(await f.audits(claim.id)).not.toContain("expenses.claim.approved");
+    await expectDecisionEvents(claim.id, ["expenses.claim.submitted"], null);
   });
 
   it("records a claim decision only", async () => {

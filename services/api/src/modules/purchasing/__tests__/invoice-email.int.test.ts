@@ -2,9 +2,9 @@ import { PDFDocument } from "pdf-lib";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { RawBodyRequest } from "@nestjs/common";
 import type { Request } from "express";
-import type { PartyDto } from "@corely/contracts";
+import { FinanceRuleOwnerEventType, type PartyDto } from "@corely/contracts";
 import type { EnvService } from "@corely/config";
-import { parseLocalDate, type AuditPort } from "@corely/kernel";
+import { parseLocalDate, type AuditPort, type OutboxPort } from "@corely/kernel";
 import { PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import { isRestrictedDocumentId } from "@corely/domain";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
@@ -342,7 +342,7 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
     const manager = { ...scope, userId: randomUUID(), canManage: true };
     const revoked = new Set<string>();
     const foreign = { ...otherScope, userId };
-    const outbox = { enqueue: vi.fn(async () => {}) };
+    const outbox = { enqueue: vi.fn<OutboxPort["enqueue"]>(async () => {}) };
     const unitOfWork = new PrismaUnitOfWork(prisma);
     const extensionStore = new PrismaExtKvAdapter(prisma);
     const service = new VendorBillReviewService({
@@ -531,13 +531,29 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       paidCents: 0,
       dueCents: 5000,
     });
-    expect(outbox.enqueue).toHaveBeenCalledTimes(8);
+    const ownerCalls = outbox.enqueue.mock.calls.filter(
+      ([event]) => event.eventType === FinanceRuleOwnerEventType
+    );
+    expect(ownerCalls).toHaveLength(1);
+    const [ownerEvent, ownerTransaction] = ownerCalls[0] ?? [];
+    expect(ownerEvent).toMatchObject({
+      tenantId,
+      payload: {
+        workspaceId,
+        actorUserId: newReviewerId,
+        source: { kind: "BILL", id: draft.id },
+        event: "APPROVED",
+        revision: approved.billRevision,
+      },
+    });
+    expect(Boolean(ownerTransaction)).toBe(true);
   });
 
   it("reconciles and corrects confirmed payments on an unposted workspace bill", async () => {
     const actor = { ...scope, userId };
     const accounting = mockDeep<PaymentDeps["accounting"]>();
     const safety = mock<NonNullable<PaymentDeps["safety"]>>();
+    const outbox = { enqueue: vi.fn<OutboxPort["enqueue"]>(async () => {}) };
     const deps = Object.assign(mock<PaymentDeps>(), {
       logger: new NoopLogger(),
       billRepo: bills,
@@ -548,6 +564,7 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       accounting,
       safety,
       audit,
+      outbox,
       clock,
     });
     const record = new RecordBillPaymentUseCase(deps);
@@ -588,6 +605,7 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       totals: { paidCents: 2000, dueCents: 3000 },
       payments: [{ reference: "Payment 777" }],
     });
+    expect(outbox.enqueue).not.toHaveBeenCalled();
     const paymentId = partial.payments?.[0]?.id;
     if (!paymentId) throw new Error("Missing external payment");
     expect(
@@ -603,6 +621,18 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       )
     ).vendorBill;
     expect(settled).toMatchObject({ status: "PAID", totals: { dueCents: 0 } });
+    const [ownerEvent, ownerTransaction] = outbox.enqueue.mock.calls[0] ?? [];
+    expect(ownerEvent).toMatchObject({
+      tenantId,
+      eventType: FinanceRuleOwnerEventType,
+      payload: {
+        workspaceId,
+        actorUserId: userId,
+        source: { kind: "BILL", id: bill.id },
+        event: "SETTLEMENT_RECORDED",
+      },
+    });
+    expect(Boolean(ownerTransaction)).toBe(true);
     const corrected = unwrap(
       await reverse.execute(
         {

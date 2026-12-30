@@ -162,6 +162,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
       unitOfWork: tx,
       idGenerator: { newId: randomUUID },
       audit: f.audit,
+      outbox: f.outbox,
       clock: f.clock,
       safety,
       accounting: mockDeep<PaymentDeps["accounting"]>(),
