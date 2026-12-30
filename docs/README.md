@@ -117,6 +117,7 @@ Backend specific documentation.
 - [Appointment invoice drafts](./backend/appointment-invoice-drafts.md) — reviewed billing from OpenBuk appointments
 - [Finance inbox](./backend/finance-inbox.md) — a shared queue in Purchasing and Expenses with per-source access and owner record links
 - [Expense claims](./backend/expense-claims.md) — employee claims, original receipts, immutable submissions, access and storage
+- [Finance documents](./backend/finance-documents.md) — native originals, payment evidence and document revisions
 - [Mobile receipt capture verification](./tasks/947-mobile-receipt-capture.md)
 - [Employee claim capture verification](./tasks/342-employee-claim-capture.md)
 - [Claim review routing verification](./tasks/343-claim-review-routing.md)

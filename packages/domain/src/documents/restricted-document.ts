@@ -10,9 +10,11 @@ export const TASK_CONTEXT_DOCUMENT_PREFIX = "task-context-private-";
 export const CRM_NOTE_DOCUMENT_PREFIX = "crm-note-private-";
 export const CRM_TABULAR_DOCUMENT_PREFIX = "crm-tabular-private-";
 export const EQUIPMENT_DOCUMENT_PREFIX = "equipment-private-";
+export const FINANCE_EVIDENCE_DOCUMENT_PREFIX = "finance-evidence-private-";
 
 export const isRestrictedDocumentId = (id: string) =>
   id.startsWith(SIGN_DOCUMENT_PREFIX) ||
+  id.startsWith(FINANCE_EVIDENCE_DOCUMENT_PREFIX) ||
   id.startsWith(CRM_NOTE_DOCUMENT_PREFIX) ||
   id.startsWith(CRM_TABULAR_DOCUMENT_PREFIX) ||
   id.startsWith(TASK_CONTEXT_DOCUMENT_PREFIX) ||

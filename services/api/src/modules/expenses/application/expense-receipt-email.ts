@@ -135,8 +135,8 @@ export class ExpenseReceiptEmail {
     return this.settings(actor, slug);
   }
 
-  async list(actor: ReceiptActor, after?: string) {
-    const { items, nextCursor } = await this.deps.store.list(actor, after);
+  async list(actor: ReceiptActor, after?: string, pageSize?: number) {
+    const { items, nextCursor } = await this.deps.store.list(actor, after, pageSize);
     return {
       items: items.map(({ companyReceipt: _privateEvidence, ...draft }) => draft),
       nextCursor,

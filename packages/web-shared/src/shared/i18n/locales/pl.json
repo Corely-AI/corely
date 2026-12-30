@@ -2158,6 +2158,52 @@
     "noStructuredOutput": "Brak dostępnych danych strukturalnych",
     "allowTool": "Asystent chce użyć „{{toolName}}”. Czy chcesz na to pozwolić?"
   },
+  "financeDocuments": {
+    "title": "Dokumenty finansowe",
+    "source": "Typ rekordu",
+    "search": "Szukaj według numeru lub nazwy",
+    "category": "Kategoria",
+    "supplier": "Dostawca",
+    "allSuppliers": "Wszyscy dostawcy",
+    "audience": "Widok wniosków o zwrot kosztów",
+    "from": "Data od",
+    "to": "Data do",
+    "apply": "Zastosuj filtry",
+    "clear": "Wyczyść filtry",
+    "document": "Dokument",
+    "date": "Data",
+    "view": "Wyświetl dokumenty",
+    "loadError": "Nie udało się załadować dokumentów finansowych.",
+    "noAccess": "Nie masz dostępu do dokumentów finansowych w tym obszarze roboczym.",
+    "empty": "Żaden dokument na tej stronie nie pasuje do filtrów.",
+    "previous": "Poprzednia",
+    "next": "Następna",
+    "openRecord": "Otwórz rekord źródłowy",
+    "fileError": "Nie udało się otworzyć tego dokumentu.",
+    "noFiles": "Brak zapisanych dokumentów dla tego rekordu.",
+    "revision": "Wersja {{revision}}",
+    "earlier": "Wcześniejsza wersja",
+    "preview": "Podgląd",
+    "download": "Pobierz",
+    "reversed": "Wystornowano",
+    "paymentPdf": "Wygeneruj PDF płatności",
+    "sources": {
+      "supplier": "Faktury od dostawców",
+      "expense": "Dowody wydatków",
+      "claim": "Wnioski o zwrot kosztów",
+      "invoice": "Wygenerowane faktury"
+    },
+    "audiences": {
+      "mine": "Moje wnioski",
+      "review": "Przypisane weryfikacje",
+      "bookkeeping": "Księgowość"
+    },
+    "fileKinds": {
+      "original": "Oryginał",
+      "generated": "Wygenerowany PDF",
+      "evidence": "Dokument potwierdzający"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Zarejestruj paragon",

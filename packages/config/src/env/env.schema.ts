@@ -253,6 +253,11 @@ export const envSchema = z.object({
   // ============================================================================
   STORAGE_PROVIDER: z.enum(["gcs", "s3", "local"]).default("gcs"),
   STORAGE_BUCKET: z.string().default("uploads"),
+  STORAGE_S3_BUCKET: z.string().min(1).optional(),
+  STORAGE_S3_ENDPOINT: z.string().url().optional(),
+  STORAGE_S3_REGION: z.string().min(1).optional(),
+  STORAGE_S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  STORAGE_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   INVOICE_PDF_STORAGE_PROVIDER: z.enum(["gcs", "supabase"]).default("gcs"),
   SUPABASE_STORAGE_S3_ENDPOINT: z.string().url().optional(),
   SUPABASE_STORAGE_S3_REGION: z.string().min(1).optional(),
@@ -389,6 +394,8 @@ export type Env = z.infer<typeof envSchema>;
  * and excluded from logs or debug output.
  */
 export const SECRET_ENV_KEYS: ReadonlySet<keyof Env> = new Set([
+  "STORAGE_S3_ACCESS_KEY_ID",
+  "STORAGE_S3_SECRET_ACCESS_KEY",
   "DATABASE_URL",
   "REDIS_URL",
   "OPENAI_API_KEY",
