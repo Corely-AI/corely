@@ -68,6 +68,7 @@ describe("Corely production CLI sign-in ingress", () => {
       );
       const call = fetchUpstream.mock.calls.at(-1)!;
       expect(call[0].toString()).toBe(`https://api.corely.one${suffix}`);
+      expect(call[1].method).toBe(method);
       expect(new Headers(call[1].headers).get("x-workspace-id")).toBe("workspace-a");
     }
 

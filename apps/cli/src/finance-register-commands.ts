@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { access, readFile, stat, writeFile } from "node:fs/promises";
+import { access, open, readFile, stat, unlink } from "node:fs/promises";
 import { basename, dirname, extname } from "node:path";
 import { HttpError, type RequestOptions } from "@corely/api-client";
 import {
@@ -274,9 +274,17 @@ async function save(response: Response, output: string) {
   if (!bytes) {
     throw new CliError("DOWNLOAD_FAILED", "Corely delivered an empty file.");
   }
+  const file = await open(output, "wx").catch(() =>
+    usage("--output must be a new file in a writable folder.")
+  );
   try {
-    await writeFile(output, Buffer.concat(chunks, bytes), { flag: "wx" });
+    try {
+      await file.writeFile(Buffer.concat(chunks, bytes));
+    } finally {
+      await file.close();
+    }
   } catch {
+    await unlink(output).catch(() => undefined);
     return usage("--output must be a new file in a writable folder.");
   }
   return { file: output, bytes };
@@ -358,9 +366,19 @@ export async function runFinanceRegisterCommand(
     case "register-get": {
       const { type, id } = command.target;
       const query = queryParams({ source: type, recordId: id });
-      const { items } = ListFinanceRegisterOutputSchema.parse(
+      const { items, sources } = ListFinanceRegisterOutputSchema.parse(
         await api(`finance-inbox/register?${query}`)
       );
+      const sourceStatus = sources[FinanceInboxSourceSchema.parse(type)];
+      if (sourceStatus === "FAILED") {
+        throw new CliError("UPSTREAM_UNAVAILABLE", "Corely could not read that finance source.");
+      }
+      if (sourceStatus === "UNAVAILABLE") {
+        throw new CliError(
+          "ACCESS_DENIED",
+          "That finance source is unavailable in this workspace."
+        );
+      }
       const record = items.find((item) => item.source === type && item.id === id);
       if (!record) {
         throw new CliError("NOT_FOUND", "Corely could not find that finance record.");

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readFile, rm, stat, writeFile, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -100,6 +100,35 @@ describe("native CLI finance register commands", () => {
     });
   });
 
+  it("distinguishes a missing register record from unavailable owner reads", async (t) => {
+    const command = parseFinanceRegisterCommand(
+      ["finance", "register", "get", "vendor-bill:missing"],
+      workspace
+    );
+    for (const [status, code] of [
+      ["FAILED", "UPSTREAM_UNAVAILABLE"],
+      ["UNAVAILABLE", "ACCESS_DENIED"],
+      ["AVAILABLE", "NOT_FOUND"],
+    ]) {
+      const api = t.mock.fn(async (_path: string) => ({
+        items: [],
+        sources: {
+          EXPENSE: "AVAILABLE",
+          CLAIM: "UNAVAILABLE",
+          RECEIPT_DRAFT: "UNAVAILABLE",
+          VENDOR_BILL: status,
+        },
+        nextCursor: null,
+        pageTotals: [],
+      }));
+      await assert.rejects(runFinanceRegisterCommand(command, api), { code });
+      assert.deepEqual(
+        api.mock.calls.map(({ arguments: args }) => args),
+        [["finance-inbox/register?source=VENDOR_BILL&recordId=missing"]]
+      );
+    }
+  });
+
   it("requires explicit workspace and confirmation before taking an upload or export command", () => {
     const upload = ["finance", "documents", "upload", "expense:manual:expense-1", "support.pdf"];
     assert.throws(() => parseFinanceRegisterCommand(upload, {}), /--workspace/);
@@ -179,6 +208,43 @@ describe("native CLI finance register commands", () => {
       await assert.rejects(runFinanceRegisterCommand(command, api, get), /new file/);
       assert.equal(api.mock.callCount(), 1);
       assert.equal(get.mock.callCount(), 1);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("removes a partial download and preserves a file created by a competing writer", async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), "corely-cli-partial-download-"));
+    try {
+      const output = join(directory, "expense.pdf");
+      const command = parseFinanceRegisterCommand(
+        ["finance", "documents", "download", "expense:manual:expense-1", "supporting-file"],
+        { ...workspace, output }
+      );
+      const api = async () => ({ url: "https://storage.example.invalid/private" });
+      const probe = await open(join(directory, "probe"), "wx");
+      await probe.close();
+      const prototype = Object.getPrototypeOf(probe) as Pick<FileHandle, "writeFile">;
+      const write = t.mock.method(prototype, "writeFile", async function (this: FileHandle) {
+        await this.write("%PDF");
+        throw new Error("Synthesized partial write");
+      });
+      await assert.rejects(
+        runFinanceRegisterCommand(command, api, async () => new Response("%PDF-1.7\n")),
+        { code: "USAGE" }
+      );
+      assert.equal(write.mock.callCount(), 1);
+      await assert.rejects(stat(output), { code: "ENOENT" });
+      write.mock.restore();
+
+      await assert.rejects(
+        runFinanceRegisterCommand(command, api, async () => {
+          await writeFile(output, "competing file");
+          return new Response("%PDF-1.7\n");
+        }),
+        { code: "USAGE" }
+      );
+      assert.equal(await readFile(output, "utf8"), "competing file");
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
