@@ -30,4 +30,7 @@ export interface EmailSenderPort {
   sendEmail(request: SendEmailRequest): Promise<SendEmailResponse>;
 }
 
+/** The provider explicitly rejected this individual request before accepting the mail. */
+export class EmailSendRejectedError extends Error {}
+
 export { EMAIL_SENDER_PORT } from "../tokens";

@@ -1,6 +1,10 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { EnvService, envSchema } from "@corely/config";
-import type { OutboxEventEnvelope, TransactionContext } from "@corely/kernel";
+import {
+  EmailSendRejectedError,
+  type OutboxEventEnvelope,
+  type TransactionContext,
+} from "@corely/kernel";
 import type { RawBodyRequest } from "@nestjs/common";
 import type { Request } from "express";
 import { describe, expect, it, vi } from "vitest";
@@ -63,10 +67,13 @@ function fixture() {
     })),
     lookup: vi.fn<SupportEmailReplyProvider["lookup"]>(async () => null),
   };
-  const canReview = vi.fn(async () => true);
+  const canReview = vi.fn(async (_scope: typeof scope, _userId: string) => true);
   const routing = { replyDefaults: vi.fn(async (): Promise<string[]> => []) };
   const audit = { log: vi.fn() };
-  const access = { requireOperator: async () => ({ scope, userId: human.userId }), canReview };
+  const access = {
+    requireOperator: async ({ userId }: typeof human) => ({ scope, userId }),
+    canReview,
+  };
   const inbox = {
     getReplyContext: vi.fn(async () => ({
       to,
@@ -128,6 +135,166 @@ function fixture() {
 }
 
 describe("confirmed customer support email", () => {
+  it.each([
+    ["validation_error", 422],
+    ["rate_limit_exceeded", 429],
+  ])(
+    "allows fresh approval after Resend rejects the first send with %s",
+    async (name, statusCode) => {
+      const f = fixture();
+      const provider = new ResendSupportEmailReplyProvider(
+        new EnvService(
+          envSchema.parse({
+            DATABASE_URL: "postgresql://localhost/unused",
+            SUPPORT_EMAIL_OUTBOUND_ENABLED: "true",
+            SUPPORT_EMAIL_OUTBOUND_TENANT_ID: scope.tenantId,
+            SUPPORT_EMAIL_OUTBOUND_WORKSPACE_ID: scope.workspaceId,
+            SUPPORT_EMAIL_OUTBOUND_FROM: from,
+            SUPPORT_EMAIL_OUTBOUND_REPLY_TO: from,
+            SUPPORT_EMAIL_OUTBOUND_RESEND_API_KEY: "synthetic-local-only",
+            SUPPORT_EMAIL_OUTBOUND_WEBHOOK_SECRET: "whsec_synthetic",
+          })
+        )
+      );
+      const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+        Response.json(
+          { name, message: "Synthetic policy rejection", statusCode },
+          { status: statusCode }
+        )
+      );
+      vi.stubGlobal("fetch", fetch);
+      try {
+        f.provider.sendEmail.mockImplementationOnce((request) => provider.sendEmail(request));
+        const { replyId } = await f.approve();
+        await f.dispatch();
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(f.records.get(replyId)).toMatchObject({
+          status: "FAILED",
+          reason: "PROVIDER_REJECTED",
+        });
+        f.advance(24);
+        await f.replyService.approve(
+          scope.ticketId,
+          { ...f.input, idempotencyKey: randomUUID() },
+          human
+        );
+        await f.dispatch();
+        expect(f.provider.sendEmail).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  );
+
+  it("keeps an ambiguous first send blocked after a definitive rejection on retry", async () => {
+    const f = fixture();
+    f.provider.sendEmail.mockRejectedValueOnce(new Error("Missing acknowledgment"));
+    f.provider.sendEmail.mockRejectedValueOnce(new EmailSendRejectedError("Policy rejection"));
+    const { replyId } = await f.approve();
+    await f.dispatch();
+    await f.replyService.recover(scope.ticketId, replyId, human);
+    await f.dispatch();
+    expect(f.records.get(replyId)).toMatchObject({ status: "UNCERTAIN", reason: "ACK_UNKNOWN" });
+    expect(f.provider.sendEmail.mock.calls[0][0].idempotencyKey).toBe(
+      f.provider.sendEmail.mock.calls[1][0].idempotencyKey
+    );
+    await expect(
+      f.replyService.approve(scope.ticketId, { ...f.input, idempotencyKey: randomUUID() }, human)
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("lets a designated replacement confirm a fresh reply after an unattempted pause", async () => {
+    const f = fixture();
+    const original = await f.approve();
+    const originalEvent = f.events[0].payload;
+    f.provider.dispatchEnabled = false;
+    await f.dispatch();
+    f.provider.dispatchEnabled = true;
+    const replacement = { ...human, userId: "replacement-reviewer" };
+    const next = { ...f.input, body: "Newly confirmed answer", idempotencyKey: randomUUID() };
+    expect(
+      (await f.replyService.list(scope.ticketId, replacement)).replies[0].canReplace
+    ).toBeUndefined();
+    await expect(f.replyService.approve(scope.ticketId, next, replacement)).rejects.toMatchObject({
+      status: 409,
+    });
+    f.canReview.mockImplementation(async (_scope, userId) => userId === replacement.userId);
+    expect((await f.replyService.list(scope.ticketId, replacement)).replies[0]).toMatchObject({
+      canRecover: false,
+      canReplace: true,
+    });
+    await expect(
+      f.replyService.recover(scope.ticketId, original.replyId, replacement)
+    ).rejects.toMatchObject({
+      status: 409,
+    });
+    await f.replyService.approve(scope.ticketId, next, replacement);
+    await f.replyService.dispatch(scope.tenantId, originalEvent);
+    expect(f.provider.sendEmail).not.toHaveBeenCalled();
+    await f.dispatch();
+    expect(f.provider.sendEmail).toHaveBeenCalledTimes(1);
+    expect(f.provider.sendEmail).toHaveBeenCalledWith(expect.objectContaining({ text: next.body }));
+    expect(f.records.get(original.replyId)).toMatchObject({
+      status: "FAILED",
+      reason: "REVIEW_REVOKED",
+      firstAttemptAt: null,
+    });
+    expect(f.audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "helpdesk.customer-email.reply.superseded",
+        userId: replacement.userId,
+        entityId: original.replyId,
+      }),
+      expect.anything()
+    );
+  });
+
+  it.each([from.toUpperCase(), "returns@example.test", "support-test@inbound.corely.one"])(
+    "disallows support routing mailbox %s as the customer address",
+    async (ownAddress) => {
+      const f = fixture();
+      f.provider.identity.replyTo = "returns@example.test";
+      f.inbox.getReplyContext.mockResolvedValue({
+        ...(await f.inbox.getReplyContext()),
+        to: ownAddress,
+      });
+      expect(await f.replyService.list(scope.ticketId, human)).toMatchObject({ addressing: null });
+      await expect(
+        f.replyService.approve(scope.ticketId, { ...f.input, to: ownAddress }, human)
+      ).rejects.toMatchObject({ status: 409 });
+      expect(f.events).toHaveLength(0);
+    }
+  );
+
+  it("does not replace a paused retry after an earlier ambiguous attempt", async () => {
+    const f = fixture();
+    const { replyId } = await f.approve();
+    f.provider.sendEmail.mockRejectedValueOnce(new Error("Missing acknowledgment"));
+    await f.dispatch();
+    await f.replyService.recover(scope.ticketId, replyId, human);
+    f.provider.dispatchEnabled = false;
+    await f.dispatch();
+    f.provider.dispatchEnabled = true;
+    const replacement = { ...human, userId: "replacement-reviewer" };
+    f.canReview.mockImplementation(async (_scope, userId) => userId === replacement.userId);
+    expect((await f.replyService.list(scope.ticketId, replacement)).replies[0]).toMatchObject({
+      status: "PENDING",
+      reason: "PAUSED",
+      canRecover: false,
+    });
+    expect(
+      (await f.replyService.list(scope.ticketId, replacement)).replies[0].canReplace
+    ).toBeUndefined();
+    await expect(
+      f.replyService.approve(
+        scope.ticketId,
+        { ...f.input, idempotencyKey: randomUUID() },
+        replacement
+      )
+    ).rejects.toMatchObject({ status: 409 });
+    expect(f.provider.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
   it("serializes the approved CC list as Resend CC in the intercepted SDK request", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () =>
       Response.json({ id: "synthetic-mail" })
