@@ -649,8 +649,8 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("scheduled support CLI autho
           payload: {
             ...supportEmailPayloadSchema.parse(reopened.receipt.payload),
             sentAt: delayedSentAt.toISOString(),
-            subject: "Delayed question",
-            body: "A delayed synthetic follow-up.",
+            subject: "Question about ALPHA",
+            body: "The voucher named in the subject was rejected.",
             messageId: null,
           },
         },
@@ -737,10 +737,12 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("scheduled support CLI autho
         await run(scheduledSupportOperations.read, { ticketId: reopened.id })
       );
       expect(delayed.messages.map(({ subject }) => subject)).toEqual([
-        "Delayed question",
+        "[Message mentions a voucher or credential. Ask a reviewer for safe context.]",
         "Previous reply",
         "Hilfe",
       ]);
+      expect(delayed.messages[0]?.body).toContain("[Message mentions a voucher or credential.");
+      expect(JSON.stringify(delayed)).not.toContain("ALPHA");
       const redacted = SupportAgentConversationSchema.parse(
         await run(scheduledSupportOperations.read, { ticketId: newTicket.id })
       );

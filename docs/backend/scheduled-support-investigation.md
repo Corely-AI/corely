@@ -98,7 +98,9 @@ An authorized human reviews the result and controls any reply.
   backoff per invocation. On `request-unavailable` or `continue`, rerun with
   the same config. The coordinator uses the existing run UUID, proposal payload,
   conversation version and idempotency key. A stale version is counted and left
-  for current Helpdesk handling. An investigator or source failure leaves the
+  for current Helpdesk handling. A definite validation rejection increments
+  `rejected` and leaves the ticket available for manual review while the runner
+  continues through the page. An investigator or source failure leaves the
   ticket queued for a retry or manual review.
 - Logs contain only outcome counts and failure categories. Check `skippedDays`
   for calendar days missed since the preceding completed checkpoint and

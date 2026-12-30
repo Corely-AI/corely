@@ -183,7 +183,7 @@ export class CustomerSupportAgent implements OnModuleInit {
       messages: currentMessages.map(({ direction, sentAt, subject, body }) => ({
         direction,
         sentAt,
-        subject: redactSupportAgentText(subject, 160),
+        subject: redactSupportAgentText(subject, 160, body),
         body: redactSupportAgentText(body, bodyLimit, subject),
       })),
     });
