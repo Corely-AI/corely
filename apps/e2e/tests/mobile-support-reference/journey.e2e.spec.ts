@@ -7,6 +7,7 @@ const fixture = "http://127.0.0.1:55999/fixture/";
 const approval = "Thanks for reporting this. The synthetic incident is resolved.";
 const followUp = "That worked. Thank you from the test device.";
 
+const narrow = process.env.HELPDESK_MOBILE_REFERENCE_NARROW === "true";
 const testName =
   "signed-in customer can return for a reviewed reply and replay an offline follow-up";
 
@@ -18,11 +19,12 @@ async function journey(page: Page, remote: boolean) {
   const capture = async (label: string) => {
     if (!evidence) return;
     await mkdir(evidence, { recursive: true });
-    const surface = remote ? "android" : "desktop";
+    const surface = remote ? "android" : narrow ? "narrow" : "desktop";
     await page.screenshot({
       path: join(evidence, surface + "-" + label + ".jpg"),
       type: "jpeg",
       quality: 75,
+      fullPage: true,
     });
   };
 
@@ -101,7 +103,12 @@ if (process.env.HELPDESK_MOBILE_REFERENCE_ANDROID_CDP === "true") {
     }
   });
 } else {
-  test.use({ channel: "chrome", viewport: { width: 1440, height: 900 } });
+  test.use({
+    channel: "chrome",
+    viewport: narrow ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    hasTouch: narrow,
+    isMobile: narrow,
+  });
   test(testName, async ({ page }) => {
     await journey(page, false);
   });
