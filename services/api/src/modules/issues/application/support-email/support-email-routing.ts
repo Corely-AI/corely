@@ -7,6 +7,7 @@ import {
 import {
   ConflictError,
   ForbiddenError,
+  ValidationError,
   type AuditPort,
   type ClockPort,
   type TransactionContext,
@@ -18,6 +19,7 @@ import type {
   SupportEmailSettingsRecord,
   SupportEmailStore,
 } from "./support-email-store.port";
+import { isAllowedSupportCc } from "../../domain/support-email-cc";
 
 const addressPrefix = "support-";
 const domainSuffix = `@${SUPPORT_EMAIL_DOMAIN}`;
@@ -43,6 +45,7 @@ type Dependencies = {
   authorizeAdmin: (actor: Actor, tx?: TransactionContext) => Promise<void>;
   appEnabled: (tenantId: string, tx?: TransactionContext) => Promise<boolean>;
   activeWorkspace: (scope: SupportEmailScope, tx?: TransactionContext) => Promise<boolean>;
+  excludedReplyAddresses?: (scope: SupportEmailScope) => string[];
 };
 
 export class SupportEmailRouting {
@@ -53,13 +56,25 @@ export class SupportEmailRouting {
     return this.toSettings((await this.deps.store.get(actor)) ?? emptySettings);
   }
 
-  async update(ctx: UseCaseContext, { action, expectedRevision }: UpdateSupportEmailSettings) {
+  async update(ctx: UseCaseContext, input: UpdateSupportEmailSettings) {
     return this.deps.unitOfWork.withinTransaction(async (tx) => {
+      const { action, expectedRevision } = input;
       const actor = await this.requireAdmin(ctx, tx);
       await this.deps.store.lock(actor, tx);
       const current = (await this.deps.store.get(actor, tx)) ?? emptySettings;
       if (current.revision !== expectedRevision) {
         throw new ConflictError("Support email settings changed. Refresh and try again.");
+      }
+      if (action === "set-default-cc") {
+        if (!isAllowedSupportCc(input.defaultCc, this.deps.excludedReplyAddresses?.(actor) ?? [])) {
+          throw new ValidationError(
+            "A copy recipient conflicts with a support email routing address"
+          );
+        }
+        const next = { ...current, defaultCc: input.defaultCc, revision: current.revision + 1 };
+        await this.deps.store.save(actor, next, tx);
+        await this.audit(actor, action, next.revision, tx, actor.userId);
+        return this.toSettings(next);
       }
       if (action !== "pause" && !this.deps.available) {
         throw new ConflictError("Support email receiving is unavailable");
@@ -95,6 +110,10 @@ export class SupportEmailRouting {
       await this.audit(actor, action, next.revision, tx, actor.userId);
       return this.toSettings(next);
     });
+  }
+
+  async replyDefaults(scope: SupportEmailScope, tx?: TransactionContext) {
+    return (await this.deps.store.get(scope, tx))?.defaultCc ?? [];
   }
 
   /** Resolve only recipients from an authenticated provider event. */
@@ -211,9 +230,11 @@ export class SupportEmailRouting {
       available: this.deps.available,
       enabled,
       address: enabled && routeId ? addressPrefix + routeId + domainSuffix : null,
+      hasAddress: Boolean(routeId),
       revision,
       lastSuccessfulTestAt,
       pendingTest,
+      defaultCc: settings.defaultCc ?? [],
     };
   }
 

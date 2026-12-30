@@ -93,6 +93,14 @@ import { ResendSupportEmailReplyProvider } from "./infrastructure/support-email/
           audit,
           clock,
           available: Boolean(env.getValue("SUPPORT_EMAIL_RESEND_WEBHOOK_SECRET")),
+          excludedReplyAddresses: ({ tenantId, workspaceId }) =>
+            tenantId === env.getValue("SUPPORT_EMAIL_OUTBOUND_TENANT_ID") &&
+            workspaceId === env.getValue("SUPPORT_EMAIL_OUTBOUND_WORKSPACE_ID")
+              ? [
+                  env.getValue("SUPPORT_EMAIL_OUTBOUND_FROM"),
+                  env.getValue("SUPPORT_EMAIL_OUTBOUND_REPLY_TO"),
+                ].filter((address): address is string => Boolean(address))
+              : [],
           authorizeAdmin: async (actor, tx) => {
             await authorizeWorkspace.execute({ ...actor, manage: true }, tx);
           },

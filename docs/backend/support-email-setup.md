@@ -66,6 +66,14 @@ and the full plain-text reply. A designated reviewer with the customer support m
 grants must explicitly confirm. The worker verifies reviewer access and conversation version again
 before it claims dispatch. A new customer message can make an earlier confirmation stale.
 
+Workspace administrators can save up to ten default CC addresses in
+**Settings → Workspace → Customer support email**. Defaults begin empty. A reviewer
+can add, remove or clear copies for the current reply without editing the saved
+defaults. The confirmation shows the exact list, and everyone receiving the
+reply can see those addresses. The reply retains its original customer as To.
+The approved list is recorded with the reply and in its approval audit entry.
+Address settings and approved copies are private to the applicable staff views.
+
 For an authorized release only, pin `SUPPORT_EMAIL_OUTBOUND_TENANT_ID` and
 `SUPPORT_EMAIL_OUTBOUND_WORKSPACE_ID` to the pilot. Set `SUPPORT_EMAIL_OUTBOUND_FROM` to a sender
 already verified with the approved provider, and `SUPPORT_EMAIL_OUTBOUND_REPLY_TO` to the approved
@@ -83,13 +91,21 @@ isolated pilot Resend account. Otherwise the approved mail operator reconciles d
 provider dashboard. See [Resend API key permissions](https://resend.com/docs/dashboard/api-keys/permissions).
 
 Provider acceptance leaves a reply awaiting delivery confirmation. Delivery to the receiving mail
-server stops the original response clock. The customer may still have to open their inbox to read
+server for the original customer stops the response clock at the provider event time. Copy-only
+delivery or failure leaves the customer's status and response clock alone.
+The customer may still have to open their inbox to read
 the message. After delivery, use the ticket status to wait for the customer or resolve the issue.
 The outbound Message-ID allows a later customer reply to reach the original conversation.
 
 If the provider acknowledgment is lost, the reviewer can recover the same approved payload with
 its original send key for up to 23 hours after the first attempt. If the provider ID is known,
-recovery checks its status. An unresolved attempt outside that window requires reconciliation in
-the authorized provider account. Keep the reply on record and wait for evidence of its outcome
-before sending another answer. See [Resend event semantics](https://resend.com/docs/webhooks/event-types)
+recovery checks its status for single-recipient replies. Resend's lookup reports
+an aggregate event, so replies with CC need the signed customer-specific callback.
+An approval still waiting to be claimed after 15 minutes can be requeued without
+changing the approved content or recipients.
+
+An unresolved attempt outside the retry window can be marked for manual follow-up.
+That action keeps delivery uncertain and preserves the block on additional replies.
+The authorized mail operator can replay the signed event after verifying the outcome
+in the approved provider account. See [Resend event semantics](https://resend.com/docs/webhooks/event-types)
 and [provider idempotency](https://resend.com/docs/dashboard/emails/idempotency-keys).

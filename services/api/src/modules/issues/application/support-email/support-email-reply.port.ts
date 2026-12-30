@@ -5,6 +5,7 @@ import type { SupportEmailScope } from "./support-email-store.port";
 
 export const supportEmailReplyRecordSchema = SupportEmailReplySchema.omit({
   canRecover: true,
+  canAcknowledgeUncertainty: true,
 }).extend({
   replyTo: z.string().email(),
   messageId: z.string(),
@@ -15,6 +16,7 @@ export const supportEmailReplyRecordSchema = SupportEmailReplySchema.omit({
   leaseUntil: z.string().datetime().nullable(),
   providerId: z.string().nullable(),
   generation: z.number().int().nonnegative(),
+  queuedAt: z.string().datetime().optional(),
 });
 
 export type SupportEmailReplyRecord = z.infer<typeof supportEmailReplyRecordSchema>;
@@ -38,6 +40,7 @@ export type SupportEmailReplyIdentity = SupportEmailScope & { from: string; repl
 export type SupportEmailDeliveryEvent = {
   providerId: string;
   messageId?: string;
+  occurredAt?: string;
   from: string;
   to: string[];
   status: "accepted" | "delivered" | "failed" | "bounced" | "complained" | "delayed";
@@ -45,5 +48,6 @@ export type SupportEmailDeliveryEvent = {
 export interface SupportEmailReplyProvider extends EmailSenderPort {
   identity: SupportEmailReplyIdentity | null;
   dispatchEnabled: boolean;
+  lookupEnabled?: boolean;
   lookup(providerId: string): Promise<SupportEmailDeliveryEvent | null>;
 }

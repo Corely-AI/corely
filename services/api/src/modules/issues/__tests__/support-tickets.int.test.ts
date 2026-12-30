@@ -673,7 +673,8 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       h.audit,
       h.clock,
       h.customers,
-      fixture.inbox
+      fixture.inbox,
+      fixture.routing
     );
     const view = await replies.list(ticketId, reviewer);
     const input = {

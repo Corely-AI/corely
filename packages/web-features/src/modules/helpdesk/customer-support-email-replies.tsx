@@ -21,6 +21,7 @@ import {
 } from "./customer-support-client";
 import { formatInstant, helpdeskErrorKind } from "./helpdesk-copy";
 import copy from "./locales/customer-support-email-reply-copy.json";
+import { SupportEmailCcField } from "./support-email-cc-field";
 
 const catalogs: Partial<Record<string, typeof copy.en>> = copy;
 
@@ -50,9 +51,12 @@ export function CustomerSupportEmailReplies({
         : false,
   });
   const [body, setBody] = useState("");
+  const [ccOverride, setCcOverride] = useState<string[]>();
+  const [ccPending, setCcPending] = useState(false);
   const [confirmation, setConfirmation] = useState<ConfirmSupportEmailReply>();
   const [review, setReview] = useState(false);
   const [notice, setNotice] = useState("");
+  const [acknowledging, setAcknowledging] = useState<string>();
 
   async function refresh() {
     await Promise.all([
@@ -63,15 +67,20 @@ export function CustomerSupportEmailReplies({
   }
 
   const update = useMutation({
-    mutationFn: (command: ConfirmSupportEmailReply | string) =>
-      typeof command === "string"
-        ? client.recoverEmailReply(id, command)
-        : client.approveEmailReply(id, command),
+    mutationFn: (
+      command: ConfirmSupportEmailReply | { replyId: string; action: "recover" | "acknowledge" }
+    ) => {
+      if (!("action" in command)) return client.approveEmailReply(id, command);
+      return command.action === "recover"
+        ? client.recoverEmailReply(id, command.replyId)
+        : client.acknowledgeEmailReplyUncertainty(id, command.replyId);
+    },
     onSuccess: async (_result, command) => {
-      if (typeof command !== "string") {
+      if (!("action" in command)) {
         setReview(false);
         setConfirmation(undefined);
         setBody("");
+        setCcOverride(undefined);
       }
       setNotice("");
       await refresh();
@@ -101,6 +110,7 @@ export function CustomerSupportEmailReplies({
   }
 
   const { addressing, paused, replies, version: actualVersion } = query.data;
+  const cc = ccOverride ?? query.data.defaultCc ?? [];
   const blocked = replies.some(
     ({ status, reason, to }) =>
       status === "PENDING" ||
@@ -130,6 +140,11 @@ export function CustomerSupportEmailReplies({
           <p className="break-all">
             {t.to} {reply.to}
           </p>
+          {!!reply.cc?.length && (
+            <p className="break-all">
+              {t.cc} {reply.cc.join(", ")}
+            </p>
+          )}
           <p className="whitespace-pre-wrap break-words">{reply.body}</p>
           {reply.canRecover && (
             <Button
@@ -137,11 +152,28 @@ export function CustomerSupportEmailReplies({
               type="button"
               variant="outline"
               disabled={update.isPending}
-              onClick={() => update.mutate(reply.id)}
+              onClick={() => update.mutate({ replyId: reply.id, action: "recover" })}
             >
               {t.recover}
             </Button>
           )}
+          {reply.canAcknowledgeUncertainty && (
+            <Button
+              className="w-fit"
+              type="button"
+              variant="outline"
+              disabled={update.isPending}
+              onClick={() => setAcknowledging(reply.id)}
+            >
+              {t.acknowledge}
+            </Button>
+          )}
+          {reply.uncertaintyAcknowledgedAt && <p>{t.uncertaintyAcknowledged}</p>}
+          {!reply.canRecover &&
+            !!reply.cc?.length &&
+            (reply.status === "ACCEPTED" || reply.status === "UNCERTAIN") && (
+              <p>{t.recipientConfirmation}</p>
+            )}
         </article>
       ))}
       {displayedStatus && <p className="text-sm text-muted-foreground">{displayedStatus}</p>}
@@ -167,6 +199,18 @@ export function CustomerSupportEmailReplies({
       )}
       {addressing && !paused && (
         <div className="grid gap-2">
+          <SupportEmailCcField
+            label={t.cc}
+            help={t.ccHelp}
+            addLabel={t.addCc}
+            removeLabel={t.removeCc}
+            clearLabel={t.clearCc}
+            invalidLabel={t.invalidCc}
+            value={cc}
+            onChange={setCcOverride}
+            onPendingChange={setCcPending}
+            disabled={update.isPending}
+          />
           <Label htmlFor="customer-email-reply">{t.body}</Label>
           <Textarea
             id="customer-email-reply"
@@ -177,7 +221,7 @@ export function CustomerSupportEmailReplies({
           <Button
             className="w-fit"
             type="button"
-            disabled={!canSend || !body.trim()}
+            disabled={!canSend || ccPending || !body.trim()}
             onClick={() => {
               if (
                 !confirmation ||
@@ -185,11 +229,13 @@ export function CustomerSupportEmailReplies({
                 confirmation.version !== version ||
                 confirmation.from !== addressing.from ||
                 confirmation.to !== addressing.to ||
-                confirmation.subject !== addressing.subject
+                confirmation.subject !== addressing.subject ||
+                JSON.stringify(confirmation.cc ?? []) !== JSON.stringify(cc)
               ) {
                 setConfirmation({
                   ...addressing,
                   body,
+                  cc,
                   version,
                   idempotencyKey: crypto.randomUUID(),
                 });
@@ -223,6 +269,15 @@ export function CustomerSupportEmailReplies({
                 <dd className="break-words">{confirmation.subject}</dd>
               </div>
               <div>
+                <dt className="font-semibold">{t.cc}</dt>
+                <dd className="break-all">
+                  {confirmation.cc?.length ? confirmation.cc.join(", ") : t.noCc}
+                </dd>
+                {!!confirmation.cc?.length && (
+                  <dd className="text-muted-foreground">{t.ccVisibility}</dd>
+                )}
+              </div>
+              <div>
                 <dt className="font-semibold">{t.body}</dt>
                 <dd
                   className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded border p-2"
@@ -248,6 +303,29 @@ export function CustomerSupportEmailReplies({
           </AlertDialogContent>
         </AlertDialog>
       )}
+      <AlertDialog
+        open={Boolean(acknowledging)}
+        onOpenChange={(open) => {
+          if (!open) setAcknowledging(undefined);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t.acknowledge}</AlertDialogTitle>
+            <AlertDialogDescription>{t.acknowledgeDescription}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() =>
+                acknowledging && update.mutate({ action: "acknowledge", replyId: acknowledging })
+              }
+            >
+              {t.acknowledge}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

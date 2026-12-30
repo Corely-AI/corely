@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SupportEmailCcSchema } from "./support-email-settings.schema";
 
 export const SupportEmailReplyAddressingSchema = z.object({
   from: z.string().email(),
@@ -9,6 +10,7 @@ export const SupportEmailReplyAddressingSchema = z.object({
 export const ConfirmSupportEmailReplySchema = SupportEmailReplyAddressingSchema.extend({
   version: z.number().int().nonnegative(),
   idempotencyKey: z.string().uuid(),
+  cc: SupportEmailCcSchema.optional(),
   body: z
     .string()
     .max(20_000)
@@ -44,12 +46,15 @@ export const SupportEmailReplySchema = ConfirmSupportEmailReplySchema.omit({
   approvedAt: z.string().datetime(),
   deliveredAt: z.string().datetime().nullable(),
   canRecover: z.boolean(),
+  canAcknowledgeUncertainty: z.boolean().optional(),
+  uncertaintyAcknowledgedAt: z.string().datetime().nullable().optional(),
 });
 
 export const SupportEmailRepliesSchema = z.object({
   version: z.number().int().nonnegative(),
   addressing: SupportEmailReplyAddressingSchema.nullable(),
   paused: z.boolean(),
+  defaultCc: SupportEmailCcSchema.optional(),
   replies: z.array(SupportEmailReplySchema),
 });
 

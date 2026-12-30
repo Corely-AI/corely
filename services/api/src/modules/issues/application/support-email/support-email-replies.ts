@@ -27,6 +27,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { CLOCK_PORT_TOKEN } from "../../../../shared/ports/clock.port";
 import { isSupportTicketOpen, type SupportTicket } from "../../domain/support-ticket.rules";
+import { isAllowedSupportCc } from "../../domain/support-email-cc";
 import { supportId } from "../support/support-projection";
 import {
   SUPPORT_TICKET_REPOSITORY,
@@ -34,6 +35,7 @@ import {
 } from "../ports/support-ticket-repository.port";
 import { CustomerSupportAccessService } from "../support/customer-support-access.service";
 import { SupportEmailInbox } from "./support-email-inbox";
+import { SupportEmailRouting } from "./support-email-routing";
 import {
   SUPPORT_EMAIL_REPLY_PROVIDER,
   SUPPORT_EMAIL_REPLY_STORE,
@@ -47,6 +49,7 @@ import {
 export const SUPPORT_REPLY_TAG = "corely_support_reply";
 const retryWindow = 23 * 60 * 60_000;
 const leaseDuration = 60_000;
+const stalledAfter = 15 * 60_000;
 const failure = {
   failed: "PROVIDER_REJECTED",
   bounced: "BOUNCED",
@@ -84,10 +87,11 @@ export class SupportEmailReplies {
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     private readonly access: CustomerSupportAccessService,
-    private readonly inbox: SupportEmailInbox
+    private readonly inbox: SupportEmailInbox,
+    private readonly routing: SupportEmailRouting
   ) {}
 
-  async list(ticketId: string, ctx: UseCaseContext) {
+  async list(ticketId: string, ctx: UseCaseContext, includeDetails = true) {
     const operator = await this.access.requireOperator(ctx);
     const scope = { ...operator.scope, ticketId };
     const ticket = this.requireEmail(await this.tickets.find(queueScope(scope), ticketId));
@@ -97,6 +101,7 @@ export class SupportEmailReplies {
     return {
       version: ticket.version,
       addressing: context?.addressing ?? null,
+      defaultCc: context && includeDetails ? await this.routing.replyDefaults(scope) : undefined,
       paused: !this.provider.dispatchEnabled,
       replies: (await this.store.list(scope)).map((reply) => {
         const { id, version, from, to, subject, body, approvedBy, approvedAt, deliveredAt } = reply;
@@ -116,11 +121,18 @@ export class SupportEmailReplies {
           canRecover:
             allowed &&
             Boolean(
-              (reply.providerId && (reply.status === "ACCEPTED" || reply.status === "UNCERTAIN")) ||
+              this.canLookup(reply) ||
               (this.provider.dispatchEnabled &&
                 reply.approvedBy === operator.userId &&
                 this.canRequeue(reply))
             ),
+          ...(includeDetails && allowed
+            ? {
+                cc: reply.cc ?? [],
+                canAcknowledgeUncertainty: this.canAcknowledgeUncertainty(reply),
+                uncertaintyAcknowledgedAt: reply.uncertaintyAcknowledgedAt ?? null,
+              }
+            : {}),
         };
       }),
     };
@@ -132,6 +144,7 @@ export class SupportEmailReplies {
       throw new BadRequestException("Confirm the exact support reply before sending");
     }
     const input = parsed.data;
+    const cc = input.cc ?? [];
     const run = async (tx: TransactionContext) => {
       const { scope, userId } = await this.reviewer(ticketId, ctx, tx);
       const ticket = await this.lock(scope, tx);
@@ -150,7 +163,8 @@ export class SupportEmailReplies {
           previous.from !== input.from ||
           previous.to !== input.to ||
           previous.subject !== input.subject ||
-          previous.body !== input.body
+          previous.body !== input.body ||
+          JSON.stringify(previous.cc ?? []) !== JSON.stringify(cc)
         ) {
           throw new ConflictException("This confirmation was already used for a different reply");
         }
@@ -171,6 +185,11 @@ export class SupportEmailReplies {
         route.addressing.subject !== input.subject
       ) {
         throw new ConflictException("Support reply routing changed. Review it again.");
+      }
+      if (!isAllowedSupportCc(cc, [input.from, input.to, route.replyTo])) {
+        throw new BadRequestException(
+          "Review the copy recipients and remove support routing or customer addresses"
+        );
       }
       const previousReplies = await this.store.list(scope, tx);
       if (
@@ -196,6 +215,7 @@ export class SupportEmailReplies {
         version: input.version,
         ...route.addressing,
         body: input.body,
+        cc,
         replyTo: route.replyTo,
         messageId: route.messageId,
         references: route.references,
@@ -227,7 +247,7 @@ export class SupportEmailReplies {
       if (!reply) {
         throw new NotFoundException("Support reply not found");
       }
-      if (reply.providerId && (reply.status === "ACCEPTED" || reply.status === "UNCERTAIN")) {
+      if (reply.providerId && this.canLookup(reply)) {
         return { scope, providerId: reply.providerId };
       }
       if (
@@ -243,6 +263,7 @@ export class SupportEmailReplies {
         reason: null,
         activeLease: null,
         leaseUntil: null,
+        queuedAt: this.clock.now().toISOString(),
         generation: reply.generation + 1,
       };
       await this.store.save(scope, next, tx);
@@ -259,6 +280,32 @@ export class SupportEmailReplies {
       }
       await this.recordProviderEvent(replyId, event);
     }
+  }
+
+  async acknowledgeUncertainty(ticketId: string, replyId: string, ctx: UseCaseContext) {
+    await this.uow.withinTransaction(async (tx) => {
+      const { scope, userId } = await this.reviewer(ticketId, ctx, tx);
+      await this.lock(scope, tx);
+      const reply = await this.store.get(scope, replyId, tx);
+      if (!reply) throw new NotFoundException("Support reply not found");
+      if (reply.uncertaintyAcknowledgedAt) return;
+      if (!this.canAcknowledgeUncertainty(reply)) {
+        throw new ConflictException("This reply does not need manual follow-up");
+      }
+      await this.store.save(
+        scope,
+        {
+          ...reply,
+          status: "UNCERTAIN",
+          reason: "ACK_UNKNOWN",
+          activeLease: null,
+          leaseUntil: null,
+          uncertaintyAcknowledgedAt: this.clock.now().toISOString(),
+        },
+        tx
+      );
+      await this.auditReply(scope, reply, "uncertainty-acknowledged", tx, userId);
+    });
   }
 
   async dispatch(tenantId: string, raw: unknown) {
@@ -318,6 +365,7 @@ export class SupportEmailReplies {
       const sent = await this.provider.sendEmail({
         tenantId,
         to: [reply.to],
+        ...(reply.cc?.length ? { cc: reply.cc } : {}),
         subject: reply.subject,
         text: reply.body,
         replyTo: reply.replyTo,
@@ -338,16 +386,17 @@ export class SupportEmailReplies {
       if (!current || current.activeLease !== reply.activeLease) {
         return;
       }
+      const knownProviderId = current.providerId ?? providerId;
       const next = {
         ...current,
-        providerId,
+        providerId: knownProviderId,
         activeLease: null,
         leaseUntil: null,
-        status: providerId ? ("ACCEPTED" as const) : ("UNCERTAIN" as const),
-        reason: providerId ? null : ("ACK_UNKNOWN" as const),
+        status: knownProviderId ? ("ACCEPTED" as const) : ("UNCERTAIN" as const),
+        reason: knownProviderId ? null : ("ACK_UNKNOWN" as const),
       };
       await this.store.save(scope, next, tx);
-      await this.auditReply(scope, next, providerId ? "accepted" : "uncertain", tx);
+      await this.auditReply(scope, next, knownProviderId ? "accepted" : "uncertain", tx);
     });
   }
 
@@ -363,10 +412,24 @@ export class SupportEmailReplies {
       if (
         !reply?.firstAttemptAt ||
         (reply.providerId && reply.providerId !== event.providerId) ||
-        event.to.length !== 1 ||
-        event.to[0]?.toLowerCase() !== reply.to.toLowerCase() ||
         from !== reply.from.toLowerCase()
       ) {
+        return;
+      }
+      const customer = reply.to.toLowerCase();
+      const approved = new Set([
+        customer,
+        ...(reply.cc ?? []).map((address) => address.toLowerCase()),
+      ]);
+      const impacted = new Set(event.to.map((address) => address.toLowerCase()));
+      if (!impacted.size || [...impacted].some((address) => !approved.has(address))) {
+        return;
+      }
+      if (!impacted.has(customer)) {
+        if (!reply.providerId) {
+          await this.store.save(scope, { ...reply, providerId: event.providerId }, tx);
+          await this.auditReply(scope, reply, "copy-delivery-observed", tx);
+        }
         return;
       }
       if (event.messageId) {
@@ -376,6 +439,14 @@ export class SupportEmailReplies {
         return;
       }
       const delivered = event.status === "delivered";
+      const now = this.clock.now();
+      const eventTime = Date.parse(event.occurredAt ?? "");
+      const deliveredAt =
+        Number.isFinite(eventTime) &&
+        eventTime >= Date.parse(reply.firstAttemptAt) &&
+        eventTime <= now.getTime()
+          ? new Date(eventTime)
+          : now;
       const reason: SupportEmailReplyRecord["reason"] =
         event.status in failure
           ? failure[event.status as keyof typeof failure]
@@ -390,7 +461,7 @@ export class SupportEmailReplies {
         providerId: event.providerId,
         activeLease: null,
         leaseUntil: null,
-        deliveredAt: delivered ? this.clock.now().toISOString() : reply.deliveredAt,
+        deliveredAt: delivered ? deliveredAt.toISOString() : reply.deliveredAt,
         status: delivered
           ? ("SENT" as const)
           : reason && reason !== "DELAYED"
@@ -407,7 +478,6 @@ export class SupportEmailReplies {
       }
       await this.store.save(scope, next, tx);
       if (delivered) {
-        const now = this.clock.now();
         const startsResponse =
           !ticket.respondedAt &&
           reply.clockStartedAt &&
@@ -416,7 +486,7 @@ export class SupportEmailReplies {
           queueScope(scope),
           ticket.id,
           ticket.version,
-          { updatedAt: now, ...(startsResponse ? { respondedAt: now } : {}) },
+          { updatedAt: now, ...(startsResponse ? { respondedAt: deliveredAt } : {}) },
           tx
         );
       }
@@ -494,10 +564,37 @@ export class SupportEmailReplies {
   }
 
   private canRequeue(reply: SupportEmailReplyRecord) {
+    const stalled =
+      reply.status === "PENDING" &&
+      !reply.firstAttemptAt &&
+      !reply.activeLease &&
+      this.clock.now().getTime() - Date.parse(reply.queuedAt ?? reply.approvedAt) >= stalledAfter;
     return (
       !reply.providerId &&
       this.inRetryWindow(reply) &&
-      (this.expiredLease(reply) || reply.reason === "PAUSED" || reply.reason === "ACK_UNKNOWN")
+      (stalled ||
+        this.expiredLease(reply) ||
+        reply.reason === "PAUSED" ||
+        reply.reason === "ACK_UNKNOWN")
+    );
+  }
+
+  private canLookup(reply: SupportEmailReplyRecord) {
+    // The retrieve endpoint reports an aggregate most recent event, which may belong to a CC.
+    return (
+      this.provider.lookupEnabled !== false &&
+      Boolean(reply.providerId) &&
+      !reply.cc?.length &&
+      (reply.status === "ACCEPTED" || reply.status === "UNCERTAIN")
+    );
+  }
+
+  private canAcknowledgeUncertainty(reply: SupportEmailReplyRecord) {
+    return (
+      !reply.uncertaintyAcknowledgedAt &&
+      !this.canLookup(reply) &&
+      !this.inRetryWindow(reply) &&
+      (reply.status === "UNCERTAIN" || this.expiredLease(reply))
     );
   }
 
@@ -532,7 +629,11 @@ export class SupportEmailReplies {
         action: `helpdesk.customer-email.reply.${action}`,
         entityType: "CustomerSupportEmailReply",
         entityId: reply.id,
-        metadata: { workspaceId: scope.workspaceId, ticketId: scope.ticketId },
+        metadata: {
+          workspaceId: scope.workspaceId,
+          ticketId: scope.ticketId,
+          ...(action === "approved" ? { cc: reply.cc ?? [] } : {}),
+        },
       },
       tx
     );

@@ -36,7 +36,19 @@
       "COMPLAINED": "The recipient reported the reply as spam.",
       "DELAYED": "The mail server delayed delivery.",
       "ACK_UNKNOWN": "The provider may have accepted the reply. Check its delivery before composing another."
-    }
+    },
+    "cc": "CC",
+    "ccHelp": "Copies for this reply. Recipients can see each other’s addresses.",
+    "addCc": "Add CC",
+    "removeCc": "Remove",
+    "clearCc": "Clear CC",
+    "invalidCc": "Use valid, unique email addresses. You can add up to 10.",
+    "noCc": "None",
+    "ccVisibility": "Recipients can see each other’s addresses.",
+    "acknowledge": "Record manual follow-up",
+    "acknowledgeDescription": "This records that delivery needs manual investigation. Delivery stays uncertain and another reply stays blocked until the provider confirms the outcome.",
+    "uncertaintyAcknowledged": "Manual follow-up recorded. Delivery is still uncertain.",
+    "recipientConfirmation": "Check the mail provider for the customer’s delivery status."
   },
   "de": {
     "title": "E-Mail-Antworten",
@@ -75,7 +87,19 @@
       "COMPLAINED": "Der Empfänger hat die Antwort als Spam gemeldet.",
       "DELAYED": "Der E-Mail-Server hat die Zustellung verzögert.",
       "ACK_UNKNOWN": "Der Anbieter hat die Antwort möglicherweise angenommen. Prüfen Sie vor einer weiteren Antwort den Zustellstatus."
-    }
+    },
+    "cc": "CC",
+    "ccHelp": "Kopien für diese Antwort. Alle Empfänger sehen die Adressen der anderen.",
+    "addCc": "CC hinzufügen",
+    "removeCc": "Entfernen",
+    "clearCc": "CC leeren",
+    "invalidCc": "Geben Sie bis zu 10 gültige, eindeutige E-Mail-Adressen ein.",
+    "noCc": "Keine",
+    "ccVisibility": "Alle Empfänger sehen die Adressen der anderen.",
+    "acknowledge": "Manuelle Prüfung vermerken",
+    "acknowledgeDescription": "Hiermit vermerken Sie, dass die Zustellung manuell geprüft werden muss. Die Zustellung bleibt unklar und weitere Antworten sind gesperrt, bis der Anbieter das Ergebnis bestätigt.",
+    "uncertaintyAcknowledged": "Manuelle Prüfung vermerkt. Die Zustellung ist weiterhin unklar.",
+    "recipientConfirmation": "Prüfen Sie beim E-Mail-Anbieter den Zustellstatus für den Kunden."
   },
   "vi": {
     "title": "Email trả lời",
@@ -114,6 +138,18 @@
       "COMPLAINED": "Người nhận đã báo thư trả lời là thư rác.",
       "DELAYED": "Máy chủ thư điện tử đã trì hoãn chuyển phát.",
       "ACK_UNKNOWN": "Nhà cung cấp có thể đã tiếp nhận thư. Hãy kiểm tra trạng thái trước khi soạn thư khác."
-    }
+    },
+    "cc": "CC",
+    "ccHelp": "Địa chỉ nhận bản sao của thư này. Mọi người nhận đều thấy địa chỉ của nhau.",
+    "addCc": "Thêm CC",
+    "removeCc": "Xóa",
+    "clearCc": "Xóa tất cả CC",
+    "invalidCc": "Nhập tối đa 10 địa chỉ email hợp lệ và không trùng lặp.",
+    "noCc": "Không có",
+    "ccVisibility": "Mọi người nhận đều thấy địa chỉ của nhau.",
+    "acknowledge": "Ghi nhận theo dõi thủ công",
+    "acknowledgeDescription": "Thao tác này ghi nhận rằng cần kiểm tra việc gửi theo cách thủ công. Trạng thái gửi vẫn chưa rõ và không thể gửi thư khác cho đến khi nhà cung cấp xác nhận kết quả.",
+    "uncertaintyAcknowledged": "Đã ghi nhận theo dõi thủ công. Trạng thái gửi vẫn chưa rõ.",
+    "recipientConfirmation": "Kiểm tra trạng thái gửi cho khách hàng tại nhà cung cấp email."
   }
 }

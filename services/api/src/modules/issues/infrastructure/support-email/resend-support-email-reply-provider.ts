@@ -38,6 +38,7 @@ export const parseSupportReplyEvent = (input: unknown, tag: string) => {
   const parsed = z
     .object({
       type: z.string(),
+      created_at: z.string().datetime({ offset: true }).optional(),
       data: addresses.extend({ email_id: z.string().min(1), tags: z.record(z.string()) }),
     })
     .safeParse(input);
@@ -57,6 +58,7 @@ export const parseSupportReplyEvent = (input: unknown, tag: string) => {
       from: data.from,
       to: data.to,
       messageId: data.message_id ?? undefined,
+      occurredAt: parsed.data.created_at,
       status,
     },
   };
@@ -66,6 +68,7 @@ export const parseSupportReplyEvent = (input: unknown, tag: string) => {
 export class ResendSupportEmailReplyProvider implements SupportEmailReplyProvider {
   readonly identity: SupportEmailReplyIdentity | null;
   readonly dispatchEnabled: boolean;
+  readonly lookupEnabled: boolean;
   private readonly resend: Resend | null;
   private readonly sender: ResendEmailSenderAdapter | null;
 
@@ -87,6 +90,7 @@ export class ResendSupportEmailReplyProvider implements SupportEmailReplyProvide
         }
       : null;
     this.resend = lookupKey ? new Resend(lookupKey) : null;
+    this.lookupEnabled = Boolean(this.resend);
     this.sender =
       apiKey && this.identity
         ? new ResendEmailSenderAdapter({ apiKey, fromAddress: this.identity.from })

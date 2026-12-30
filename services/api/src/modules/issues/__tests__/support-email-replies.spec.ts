@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SupportTicketRepositoryPort } from "../application/ports/support-ticket-repository.port";
 import type { SupportEmailInbox } from "../application/support-email/support-email-inbox";
 import { SupportEmailReplies } from "../application/support-email/support-email-replies";
+import type { SupportEmailRouting } from "../application/support-email/support-email-routing";
 import type {
   SupportEmailReplyProvider,
   SupportEmailReplyRecord,
@@ -62,6 +63,8 @@ function fixture() {
     lookup: vi.fn<SupportEmailReplyProvider["lookup"]>(async () => null),
   };
   const canReview = vi.fn(async () => true);
+  const routing = { replyDefaults: vi.fn(async (): Promise<string[]> => []) };
+  const audit = { log: vi.fn() };
   const access = { requireOperator: async () => ({ scope, userId: human.userId }), canReview };
   const inbox = {
     getReplyContext: vi.fn(async () => ({
@@ -90,10 +93,11 @@ function fixture() {
         events.push(event);
       },
     },
-    { log: vi.fn() },
+    audit,
     { now: () => date },
     access as unknown as CustomerSupportAccessService,
-    inbox as unknown as SupportEmailInbox
+    inbox as unknown as SupportEmailInbox,
+    routing as unknown as SupportEmailRouting
   );
   const input = {
     from,
@@ -109,6 +113,8 @@ function fixture() {
     input,
     provider,
     canReview,
+    routing,
+    audit,
     inbox,
     records,
     events,
@@ -121,6 +127,175 @@ function fixture() {
 }
 
 describe("confirmed customer support email", () => {
+  it("pins and audits the exact CC list and ignores delivery events for copies", async () => {
+    const f = fixture();
+    const cc = ["one@example.test", "two@example.test"];
+    f.routing.replyDefaults.mockResolvedValue(["default@example.test"]);
+    expect(await f.replyService.list(scope.ticketId, human)).toMatchObject({
+      defaultCc: ["default@example.test"],
+    });
+    for (const invalid of [
+      [to],
+      [from],
+      ["support-test@inbound.corely.one"],
+      ["not-an-address"],
+      [cc[0], cc[0].toUpperCase()],
+    ]) {
+      await expect(async () =>
+        f.replyService.approve(scope.ticketId, { ...f.input, cc: invalid }, human)
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    const { replyId } = await f.replyService.approve(scope.ticketId, { ...f.input, cc }, human);
+    await expect(
+      f.replyService.approve(scope.ticketId, { ...f.input, cc }, human)
+    ).resolves.toEqual({ replyId });
+    await expect(
+      f.replyService.approve(scope.ticketId, { ...f.input, cc: [] }, human)
+    ).rejects.toMatchObject({ status: 409 });
+    expect(f.audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "helpdesk.customer-email.reply.approved",
+        metadata: { workspaceId: scope.workspaceId, ticketId: scope.ticketId, cc },
+      }),
+      expect.anything()
+    );
+    f.routing.replyDefaults.mockResolvedValue(["new-default@example.test"]);
+    await f.dispatch();
+    expect(f.provider.sendEmail).toHaveBeenCalledTimes(1);
+    expect(f.provider.sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: [to], cc }));
+    await f.replyService.recordProviderEvent(replyId, {
+      ...sentEvent,
+      to: [cc[0]],
+      status: "delivered",
+    });
+    await f.replyService.recordProviderEvent(replyId, {
+      ...sentEvent,
+      to: [cc[1]],
+      status: "bounced",
+    });
+    await f.replyService.recordProviderEvent(replyId, {
+      ...sentEvent,
+      to: [to, "unapproved@example.test"],
+      status: "delivered",
+    });
+    expect(f.records.get(replyId)).toMatchObject({ status: "ACCEPTED", cc });
+    expect((await f.replyService.list(scope.ticketId, human, false)).replies[0]).not.toHaveProperty(
+      "cc"
+    );
+    expect(f.ticket.respondedAt).toBeNull();
+    expect(f.inbox.registerOutboundReference).not.toHaveBeenCalled();
+    await expect(f.replyService.recover(scope.ticketId, replyId, human)).rejects.toMatchObject({
+      status: 409,
+    });
+    f.canReview.mockResolvedValue(false);
+    expect((await f.replyService.list(scope.ticketId, human)).replies[0].cc).toBeUndefined();
+    f.canReview.mockResolvedValue(true);
+    f.advance(1);
+    await f.replyService.recordProviderEvent(replyId, {
+      ...sentEvent,
+      to: [to, cc[0]],
+      status: "delivered",
+      occurredAt: "2026-12-30T12:05:00Z",
+    });
+    expect(f.records.get(replyId)).toMatchObject({
+      status: "SENT",
+      deliveredAt: "2026-12-30T12:05:00.000Z",
+    });
+    expect(f.ticket.respondedAt?.toISOString()).toBe("2026-12-30T12:05:00.000Z");
+  });
+
+  it("binds a CC-only acknowledgment without marking the customer reached or permitting a retry", async () => {
+    const f = fixture();
+    const copy = "copy@example.test";
+    const { replyId } = await f.replyService.approve(
+      scope.ticketId,
+      { ...f.input, cc: [copy] },
+      human
+    );
+    f.provider.sendEmail.mockImplementationOnce(async () => {
+      await f.replyService.recordProviderEvent(replyId, {
+        ...sentEvent,
+        to: [copy],
+        status: "delivered",
+      });
+      throw new Error("Send connection closed after the provider received the message");
+    });
+    await f.dispatch();
+    expect(f.records.get(replyId)).toMatchObject({
+      providerId: sentEvent.providerId,
+      status: "ACCEPTED",
+    });
+    expect(f.ticket.respondedAt).toBeNull();
+    expect(f.inbox.registerOutboundReference).not.toHaveBeenCalled();
+    await expect(f.replyService.recover(scope.ticketId, replyId, human)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(f.provider.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an omitted or explicitly empty CC empty despite workspace defaults", async () => {
+    for (const supplied of [undefined, []]) {
+      const f = fixture();
+      f.routing.replyDefaults.mockResolvedValue(["default@example.test"]);
+      const { replyId } = await f.replyService.approve(
+        scope.ticketId,
+        { ...f.input, cc: supplied },
+        human
+      );
+      expect(f.records.get(replyId)?.cc).toEqual([]);
+      await f.dispatch();
+      expect(f.provider.sendEmail.mock.calls[0]?.[0].cc).toBeUndefined();
+    }
+  });
+
+  it("requeues aged unclaimed work without allowing the previous generation to dispatch", async () => {
+    const f = fixture();
+    const { replyId } = await f.approve();
+    const old = f.events[0].payload;
+    await expect(f.replyService.recover(scope.ticketId, replyId, human)).rejects.toMatchObject({
+      status: 409,
+    });
+    f.advance(0.3);
+    expect((await f.replyService.list(scope.ticketId, human)).replies[0].canRecover).toBe(true);
+    await f.replyService.recover(scope.ticketId, replyId, human);
+    await expect(f.replyService.recover(scope.ticketId, replyId, human)).rejects.toMatchObject({
+      status: 409,
+    });
+    await f.replyService.dispatch(scope.tenantId, old);
+    expect(f.provider.sendEmail).not.toHaveBeenCalled();
+    await f.dispatch();
+    expect(f.provider.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("records manual attention after the retry window without permitting a duplicate", async () => {
+    const f = fixture();
+    const { replyId } = await f.approve();
+    f.provider.sendEmail.mockRejectedValueOnce(new Error("Missing acknowledgment"));
+    await f.dispatch();
+    f.advance(24);
+    await expect(f.replyService.recover(scope.ticketId, replyId, human)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(
+      (await f.replyService.list(scope.ticketId, human)).replies[0].canAcknowledgeUncertainty
+    ).toBe(true);
+    await f.replyService.acknowledgeUncertainty(scope.ticketId, replyId, human);
+    expect(f.records.get(replyId)).toMatchObject({
+      status: "UNCERTAIN",
+      uncertaintyAcknowledgedAt: "2026-12-31T12:00:00.000Z",
+    });
+    const another = { ...f.input, idempotencyKey: randomUUID() };
+    await expect(f.replyService.approve(scope.ticketId, another, human)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(f.provider.sendEmail).toHaveBeenCalledTimes(1);
+    // A trusted provider failure can reconcile the unresolved attempt.
+    await f.replyService.recordProviderEvent(replyId, { ...sentEvent, status: "failed" });
+    await expect(f.replyService.approve(scope.ticketId, another, human)).resolves.toHaveProperty(
+      "replyId"
+    );
+  });
+
   it("reconciles an early signed provider callback after an acknowledgment is lost", async () => {
     const f = fixture();
     const { replyId } = await f.approve();

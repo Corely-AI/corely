@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   Req,
   ServiceUnavailableException,
   UseGuards,
@@ -33,8 +34,12 @@ export class SupportEmailReplyController {
   constructor(private readonly replies: SupportEmailReplies) {}
 
   @Get()
-  list(@Param("ticketId") ticketId: string, @Req() req: ContextAwareRequest) {
-    return this.replies.list(ticketId, toAuthenticatedWorkspaceContext(req));
+  list(
+    @Param("ticketId") ticketId: string,
+    @Query("details") details: string | undefined,
+    @Req() req: ContextAwareRequest
+  ) {
+    return this.replies.list(ticketId, toAuthenticatedWorkspaceContext(req), details === "1");
   }
 
   @Post()
@@ -55,6 +60,20 @@ export class SupportEmailReplyController {
     @Req() req: ContextAwareRequest
   ) {
     return this.replies.recover(ticketId, replyId, toAuthenticatedWorkspaceContext(req));
+  }
+
+  @Post(":replyId/acknowledge-uncertainty")
+  @HttpCode(204)
+  acknowledgeUncertainty(
+    @Param("ticketId") ticketId: string,
+    @Param("replyId") replyId: string,
+    @Req() req: ContextAwareRequest
+  ) {
+    return this.replies.acknowledgeUncertainty(
+      ticketId,
+      replyId,
+      toAuthenticatedWorkspaceContext(req)
+    );
   }
 }
 

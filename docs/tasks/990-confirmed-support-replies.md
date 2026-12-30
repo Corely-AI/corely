@@ -43,3 +43,19 @@ Separate PostgreSQL tests exercised actual inbound receipts, durable approvals a
 concurrent dispatch claims, and matching a later inbound message to an outbound reference with a
 fake mail provider. The browser-to-provider path through a deployed environment, verified sender
 and real provider delivery remains under the controlled [#996 rollout](https://github.com/Corely-AI/corely/issues/996).
+
+## CC and recovery follow-up
+
+The live issue added workspace default and per-reply CC. The implementation uses
+the existing support email settings and the exact confirmed reply. Legacy inputs
+without CC still submit an empty list. The legacy reply list retains its exact
+response shape. New clients request the detailed projection with `?details=1`.
+Only authorized reviewers receive the detailed recipient list. Provider callbacks
+can bind a known submission for a CC-only event while leaving customer delivery
+and the response clock pending. Recovery can requeue an aged unclaimed generation,
+and expired uncertain attempts support a non-sending, audited follow-up.
+
+The follow-up passed nine reply-provider and six normalization tests, plus 18
+PostgreSQL helpdesk and routing tests on the isolated ticket databases. New checks
+cover exact audit/dispatch recipients, legacy empty CC, workspace isolation,
+recipient-specific outcomes, late callback time, stale recovery and manual follow-up.

@@ -1,4 +1,5 @@
 import type { TransactionContext } from "@corely/kernel";
+import { SupportEmailCcSchema } from "@corely/contracts";
 import { z } from "zod";
 
 export type SupportEmailScope = { tenantId: string; workspaceId: string };
@@ -12,6 +13,7 @@ export const supportEmailSettingsRecordSchema = z.object({
   revision: z.number().int().nonnegative(),
   lastSuccessfulTestAt: z.string().datetime().nullable(),
   pendingTest: z.object({ subject: z.string(), expiresAt: z.string().datetime() }).nullable(),
+  defaultCc: SupportEmailCcSchema.optional(),
 });
 
 export type SupportEmailSettingsRecord = z.infer<typeof supportEmailSettingsRecordSchema>;

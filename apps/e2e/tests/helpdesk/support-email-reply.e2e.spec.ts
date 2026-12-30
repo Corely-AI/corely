@@ -6,6 +6,7 @@ import {
 } from "@corely/contracts";
 import { expect, test } from "@playwright/test";
 import { getPrisma } from "../directory/helpers/db";
+import { buildAuthHeaders } from "../helpers/auth";
 import { helpdeskFixture, openAs } from "./helpdesk-fixture";
 
 const queue = "/support/customers";
@@ -14,6 +15,8 @@ const from = "support@example.invalid";
 const subject = "Re: Sample booking question";
 const body = "Thanks for the details. Open Schedule and select the booking to review its history.";
 const approvedAt = "2026-12-30T14:00:00.000Z";
+const defaults = ["copy-one@example.invalid", "copy-two@example.invalid"];
+const extra = "copy-three@example.invalid";
 
 test.skip(
   !process.env.SUPPORT_EMAIL_REPLY_E2E,
@@ -64,6 +67,39 @@ for (const viewport of [
         })
       ).status
     ).toBe(200);
+    expect(
+      (
+        await request.patch(process.env.API_URL + "/support-email/settings", {
+          headers: buildAuthHeaders(reviewer.auth),
+          data: { action: "set-default-cc", expectedRevision: 0, defaultCc: defaults },
+        })
+      ).status()
+    ).toBe(403);
+    const adminPage = await openAs(browser, fixture.agent, viewport);
+    await adminPage.goto("/settings/workspace");
+    const settings = adminPage.getByRole("region", { name: "Customer support email" });
+    const ccEntry = settings.getByRole("textbox", { name: "Default reply CC" });
+    await ccEntry.fill("incomplete");
+    await settings.getByRole("button", { name: "Add CC" }).click();
+    await expect(settings.getByRole("alert")).toContainText("valid, unique email addresses");
+    await ccEntry.fill(defaults.join(", "));
+    await ccEntry.press("Enter");
+    const save = settings.getByRole("button", { name: "Save default CC" });
+    await save.click();
+    await expect(save).toBeDisabled();
+    await expect
+      .poll(
+        async () => (await fixture.call(fixture.agent.auth, "GET", "/support-email/settings")).body
+      )
+      .toMatchObject({ defaultCc: defaults });
+    await save.scrollIntoViewIfNeeded();
+    await adminPage.screenshot({
+      path: testInfo.outputPath(
+        viewport.width > 500 ? "cc-settings-desktop.png" : "cc-settings-phone.png"
+      ),
+      animations: "disabled",
+    });
+    await adminPage.context().close();
     const saved = await fixture.call(reviewer.auth, "POST", `${queue}/tickets`, {
       title: "Sample booking question",
       description: "Where can I see the history of this booking?",
@@ -97,44 +133,52 @@ for (const viewport of [
     );
     let delivery: SupportEmailReply | undefined;
     let received = 0;
-    await page.route(`**/api${path}/email-replies`, async (route) => {
-      if (route.request().method() === "GET") {
-        await route.fulfill({
-          json: {
-            version,
-            addressing: { from, to, subject },
-            paused: false,
-            replies: delivery ? [delivery] : [],
-          },
+    const cc = viewport.width > 500 ? [defaults[1], extra] : [];
+    await page.route(
+      (url) => url.pathname === `/api${path}/email-replies`,
+      async (route) => {
+        if (route.request().method() === "GET") {
+          await route.fulfill({
+            json: {
+              version,
+              addressing: { from, to, subject },
+              paused: false,
+              defaultCc: defaults,
+              replies: delivery ? [delivery] : [],
+            },
+          });
+          return;
+        }
+        const request = route.request().postDataJSON();
+        expect(request).toEqual({
+          from,
+          to,
+          subject,
+          body,
+          cc,
+          version,
+          idempotencyKey: expect.any(String),
         });
-        return;
+        received += 1;
+        delivery = {
+          id: "f".repeat(64),
+          from,
+          to,
+          subject,
+          body,
+          cc,
+          version,
+          approvedBy: reviewer.userId,
+          approvedAt,
+          deliveredAt: null,
+          status: "UNCERTAIN",
+          reason: "ACK_UNKNOWN",
+          canRecover: viewport.width > 500,
+          canAcknowledgeUncertainty: viewport.width < 500,
+        };
+        await route.fulfill({ status: 202, json: { replyId: delivery.id } });
       }
-      const request = route.request().postDataJSON();
-      expect(request).toEqual({
-        from,
-        to,
-        subject,
-        body,
-        version,
-        idempotencyKey: expect.any(String),
-      });
-      received += 1;
-      delivery = {
-        id: "f".repeat(64),
-        from,
-        to,
-        subject,
-        body,
-        version,
-        approvedBy: reviewer.userId,
-        approvedAt,
-        deliveredAt: null,
-        status: "UNCERTAIN",
-        reason: "ACK_UNKNOWN",
-        canRecover: true,
-      };
-      await route.fulfill({ status: 202, json: { replyId: delivery.id } });
-    });
+    );
     await page.route(`**/api${path}/email-replies/*/recover`, async (route) => {
       if (!delivery) throw new Error("No synthetic delivery to recover");
       delivery = {
@@ -146,8 +190,25 @@ for (const viewport of [
       };
       await route.fulfill({ status: 204 });
     });
+    await page.route(/\/email-replies\/[^/]+\/acknowledge-uncertainty$/, async (route) => {
+      if (!delivery) throw new Error("No synthetic delivery to acknowledge");
+      delivery = {
+        ...delivery,
+        canAcknowledgeUncertainty: false,
+        uncertaintyAcknowledgedAt: approvedAt,
+      };
+      await route.fulfill({ status: 204 });
+    });
     await page.goto(`${queue}/${id}`);
     const card = page.getByRole("region", { name: "Email replies" });
+    await expect(card.getByText(defaults[0], { exact: true })).toBeVisible();
+    if (viewport.width > 500) {
+      await card.getByRole("button", { name: "Remove " + defaults[0] }).click();
+      await card.getByRole("textbox", { name: "CC", exact: true }).fill(extra);
+      await card.getByRole("button", { name: "Add CC" }).click();
+    } else {
+      await card.getByRole("button", { name: "Clear CC" }).click();
+    }
     await card.getByLabel("Reply text").fill(body);
     await card.getByRole("button", { name: "Review reply" }).press("Enter");
     const dialog = page.getByRole("alertdialog");
@@ -155,8 +216,17 @@ for (const viewport of [
     await expect(dialog.getByText(to)).toBeVisible();
     await expect(dialog.getByText(body)).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Back to editing" })).toBeFocused();
-    if (viewport.width > 500)
-      await dialog.screenshot({ path: testInfo.outputPath("reply-confirmation-desktop.png") });
+    if (viewport.width > 500) {
+      await expect(dialog.getByText(cc.join(", "), { exact: true })).toBeVisible();
+      await expect(dialog.getByText("Recipients can see each other’s addresses.")).toBeVisible();
+    } else {
+      await expect(dialog.getByText("None", { exact: true })).toBeVisible();
+    }
+    await dialog.screenshot({
+      path: testInfo.outputPath(
+        viewport.width > 500 ? "reply-confirmation-desktop.png" : "reply-confirmation-phone.png"
+      ),
+    });
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     expect(received).toBe(0);
@@ -168,9 +238,24 @@ for (const viewport of [
       await card.getByText("Delivery uncertain").scrollIntoViewIfNeeded();
       await card.screenshot({ path: testInfo.outputPath("reply-recovery-phone.png") });
     }
-    await card.getByRole("button", { name: "Recover delivery" }).click();
-    await expect(card.getByText("Sent and delivered")).toBeVisible();
+    if (viewport.width > 500) {
+      await card.getByRole("button", { name: "Recover delivery" }).click();
+      await expect(card.getByText("Sent and delivered")).toBeVisible();
+    } else {
+      await card.getByRole("button", { name: "Record manual follow-up" }).click();
+      const manual = page.getByRole("alertdialog", { name: "Record manual follow-up" });
+      await expect(manual.getByText("another reply stays blocked", { exact: false })).toBeVisible();
+      await manual.getByRole("button", { name: "Record manual follow-up" }).click();
+      await expect(
+        card.getByText("Manual follow-up recorded. Delivery is still uncertain.")
+      ).toBeVisible();
+      await expect(card.getByRole("button", { name: "Review reply" })).toBeDisabled();
+      expect(received).toBe(1);
+    }
     await expect(card.getByRole("button", { name: "Recover delivery" })).toHaveCount(0);
+    expect(
+      (await fixture.call(fixture.agent.auth, "GET", "/support-email/settings")).body
+    ).toMatchObject({ defaultCc: defaults });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       viewport.width
     );
