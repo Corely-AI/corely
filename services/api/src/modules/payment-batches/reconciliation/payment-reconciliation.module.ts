@@ -5,6 +5,7 @@ import { DocumentsModule } from "../../documents/documents.module";
 import { ClaimPaymentSourceModule } from "../../expenses/claim-payment-source.public";
 import { ExpenseClaimsModule } from "../../expenses/payment-reconciliation.public";
 import { IdentityModule } from "../../identity";
+import { PlatformModule } from "../../platform";
 import { PurchasingModule } from "../../purchasing/payment-reconciliation.public";
 import { VendorBillPaymentSourceModule } from "../../purchasing/vendor-bill-payment-source.public";
 import { SpendSafetyModule } from "../../spend-safety/public";
@@ -30,6 +31,7 @@ import { FinanceStatementImportService } from "./finance-statement-import.servic
     SpendSafetyModule,
     WorkspacesModule,
     IdentityModule,
+    PlatformModule,
   ],
   controllers: [PaymentReconciliationController, FinanceStatementImportController],
   providers: [

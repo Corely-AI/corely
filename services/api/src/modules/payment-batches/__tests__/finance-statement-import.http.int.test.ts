@@ -101,7 +101,7 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
         valueJson: "true",
       })),
     });
-    async function member(workspaceIds: string[], role: "OWNER" | "MEMBER", canWrite: boolean) {
+    async function member(workspaceIds: string[], role: "OWNER" | "MEMBER", grants: string[]) {
       const { id: userId } = await prisma.user.create({
         data: {
           status: "ACTIVE",
@@ -117,14 +117,12 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
         data: workspaceIds.map((workspaceId) => ({ workspaceId, userId, role })),
       });
       await prisma.rolePermissionGrant.createMany({
-        data: (canWrite ? ["purchasing.read", "purchasing.write"] : ["purchasing.read"]).map(
-          (permissionKey) => ({
-            tenantId,
-            roleId,
-            permissionKey,
-            effect: "ALLOW",
-          })
-        ),
+        data: grants.map((permissionKey) => ({
+          tenantId,
+          roleId,
+          permissionKey,
+          effect: "ALLOW",
+        })),
       });
       return (workspaceId: string) => ({
         "x-tenant-id": tenantId,
@@ -132,8 +130,11 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
         "x-user-id": userId,
       });
     }
-    const owner = await member([bankWorkspace, supplierWorkspace], "OWNER", true);
-    const reader = await member([bankWorkspace], "MEMBER", false);
+    const purchasing = ["purchasing.read", "purchasing.write"];
+    const owner = await member([bankWorkspace, supplierWorkspace], "OWNER", purchasing);
+    const finance = await member([bankWorkspace], "MEMBER", purchasing);
+    const reader = await member([bankWorkspace], "MEMBER", ["purchasing.read"]);
+    const expenseWriter = await member([bankWorkspace], "MEMBER", ["expenses.write"]);
     const bankHeaders = owner(bankWorkspace);
     const supplierHeaders = owner(supplierWorkspace);
     await http.get(`${root}/settings`).expect(401);
@@ -202,28 +203,39 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
         `bank-1,${date},EUR,D,-50.00,`,
         `bank-2,${date},USD,D,-50.00,SYN-A`,
         `bank-3,${date},ZZZ,D,-50.00,SYN-A`,
+        "bank-4,2999-03-19,EUR,D,-50.00,SYN-A",
       ].join("\n"),
     };
-    const preview = async (headers: Record<string, string>, file: unknown, status = 201) => {
+    const preview = async (headers: Record<string, string>, file: object, status = 201) => {
       const response = await http.post(`${root}/preview`).set(headers).send(file);
       expect(response.status, JSON.stringify(response.body)).toBe(status);
       return response;
     };
     await preview(reader(bankWorkspace), bankFile, 403);
     await preview(supplierHeaders, bankFile, 403);
+    await preview(expenseWriter(bankWorkspace), bankFile, 403);
+    const expensePreview = await preview(expenseWriter(bankWorkspace), {
+      ...bankFile,
+      batchId: undefined,
+    });
+    expect(FinanceStatementPreviewSchema.parse(expensePreview.body).rows[0].status).toBe(
+      "UNMATCHED"
+    );
     const invalidHeader = await preview(
       bankHeaders,
       { ...bankFile, content: "Unexpected,Columns\n1,2" },
       400
     );
     expect(invalidHeader.body).toMatchObject({
-      message: "Check for missing mapped columns or repeated column names",
+      detail: "Check for missing mapped columns or repeated column names",
+      data: { issue: "INVALID_HEADER" },
     });
     const mapped = FinanceStatementPreviewSchema.parse((await preview(bankHeaders, bankFile)).body);
     expect(mapped.rows.map(({ status }) => status)).toEqual([
       "AMBIGUOUS",
       "MISMATCH",
       "UNSUPPORTED_CURRENCY",
+      "FUTURE_DATE",
     ]);
     expect(await prisma.billPayment.count({ where: { tenantId } })).toBe(0);
     const choice = mapped.rows[0].candidates.find(({ source }) => source.id === a.id)!;
@@ -235,10 +247,15 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
       candidate: { source: choice.source, revision: choice.revision },
       confirmed: true,
     };
-    const confirm = (headers: Record<string, string>, body: unknown, status = 201) =>
+    const confirm = (headers: Record<string, string>, body: object, status = 201) =>
       http.post(`${root}/confirm`).set(headers).send(body).expect(status);
     await confirm(bankHeaders, { ...confirmation, confirmed: false }, 400);
-    expect((await confirm(bankHeaders, confirmation)).body).toEqual({ outcome: "RECORDED" });
+    await confirm(bankHeaders, { ...confirmation, line: 5 }, 400);
+    const concurrent = await Promise.all([
+      confirm(bankHeaders, confirmation),
+      confirm(finance(bankWorkspace), confirmation),
+    ]);
+    expect(concurrent.map(({ body }) => body.outcome).sort()).toEqual(["RECORDED", "REPLAYED"]);
     expect((await confirm(bankHeaders, confirmation)).body).toEqual({ outcome: "REPLAYED" });
     expect(await prisma.billPayment.count({ where: { tenantId } })).toBe(1);
     expect((await prisma.vendorBill.findUniqueOrThrow({ where: { id: b.id } })).dueCents).toBe(
@@ -248,6 +265,32 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
       FinanceStatementPreviewSchema.parse((await preview(bankHeaders, bankFile)).body).rows[0]
         .status
     ).toBe("RECORDED");
+    await prisma.vendorBill.update({
+      where: { id: b.id },
+      data: { sourceFilename: "synthetic-pending-original.pdf" },
+    });
+    const heldFile = {
+      ...bankFile,
+      content: `ID,Date,CCY,Dir,Amount,Ref\nbank-held,${date},EUR,D,-50.00,SYN-B`,
+    };
+    const held = FinanceStatementPreviewSchema.parse((await preview(bankHeaders, heldFile)).body);
+    expect(held.rows[0]).toMatchObject({
+      status: "MISMATCH",
+      candidates: [{ source: { id: b.id }, canRecord: false }],
+    });
+    const heldCandidate = held.rows[0].candidates[0];
+    await confirm(
+      bankHeaders,
+      {
+        ...heldFile,
+        fileDigest: held.fileDigest,
+        batchVersion: held.batchVersion,
+        line: 2,
+        candidate: { source: heldCandidate.source, revision: heldCandidate.revision },
+        confirmed: true,
+      },
+      409
+    );
 
     const topUp = await bill(supplierWorkspace, "SYN-CREDIT", "DRAFT");
     await http
@@ -301,6 +344,11 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
       matchingCreditMinor: 1250,
     });
     expect(await prisma.billPayment.count({ where: { tenantId } })).toBe(1);
+    expect(
+      await prisma.auditLog.count({
+        where: { tenantId, action: "finance.statement-import.confirmed" },
+      })
+    ).toBe(2);
     await http
       .put(`${root}/settings`)
       .set(supplierHeaders)

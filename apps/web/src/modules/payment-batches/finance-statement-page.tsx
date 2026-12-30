@@ -70,6 +70,7 @@ const labels: Record<FinanceStatementMatch["status"], string> = {
   RECORDED: "Already recorded",
   UNSUPPORTED_DIRECTION: "Direction outside this import",
   POSSIBLE_DUPLICATE: "Similar activity is already recorded",
+  FUTURE_DATE: "Date is in the future",
 };
 
 function statementRequest(
@@ -213,7 +214,9 @@ function StatementSettings({
           className="space-y-5"
           onSubmit={(event) => {
             event.preventDefault();
-            if (valid.success) save(valid.data);
+            if (valid.success) {
+              save(valid.data);
+            }
           }}
         >
           {(["bank", "supplier"] as const).map((type) => (
@@ -401,6 +404,7 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
   const client = useMemo(() => paymentBatchesClient(workspaceId), [workspaceId]);
   const queryClient = useQueryClient();
   const permissions = useEffectivePermissions().data?.permissions;
+  const canDraftFee = hasPermission(permissions, "expenses.write");
   const settingsKey = ["finance-statement-settings", workspaceId];
   const settings = useQuery({
     queryKey: settingsKey,
@@ -452,9 +456,12 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
         source === "BANK" ? "Payment evidence recorded." : "Supplier credit evidence recorded."
       );
       const input = preview.data?.input;
-      if (input) await preview.mutateAsync(input);
-      if (batchId)
+      if (input) {
+        await preview.mutateAsync(input);
+      }
+      if (batchId) {
         await queryClient.invalidateQueries({ queryKey: ["payment-batch", workspaceId, batchId] });
+      }
     },
   });
   function reset() {
@@ -465,7 +472,9 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     reset();
-    if (!file) return;
+    if (!file) {
+      return;
+    }
     if (file.size > MAX_FINANCE_STATEMENT_BYTES) {
       setNotice("Choose a file at most 256 KiB.");
       return;
@@ -552,7 +561,11 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
                           setBatchId(event.target.value);
                         }}
                       >
-                        <option value="">Review debits without a batch</option>
+                        <option value="" disabled={!canDraftFee}>
+                          {canDraftFee
+                            ? "Review bank fees without a batch"
+                            : "Choose a payment batch"}
+                        </option>
                         {initialBatch &&
                           !batches.data?.items.some(({ id }) => id === initialBatch) && (
                             <option value={initialBatch}>Current batch</option>
@@ -645,7 +658,11 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
                   </div>
                   <Button
                     type="submit"
-                    disabled={busy || !file || (source === "SUPPLIER" && !billIds.length)}
+                    disabled={
+                      busy ||
+                      !file ||
+                      (source === "SUPPLIER" ? !billIds.length : !batchId && !canDraftFee)
+                    }
                   >
                     {preview.isPending ? "Reading file…" : "Preview matches"}
                   </Button>
@@ -682,7 +699,7 @@ function StatementWorkspace({ workspaceId }: { workspaceId: string }) {
                   key={`${previewData.detail.fileDigest}:${match.line}`}
                   match={match}
                   locked={busy}
-                  canDraftFee={source === "BANK" && hasPermission(permissions, "expenses.write")}
+                  canDraftFee={source === "BANK" && canDraftFee}
                   confirm={(candidate) =>
                     confirmation.mutate({
                       ...previewData.input,

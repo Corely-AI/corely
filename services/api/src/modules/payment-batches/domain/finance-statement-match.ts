@@ -18,7 +18,9 @@ export function statementAmountAtScale(
 ): number | null {
   const atMaxScale = BigInt(row.amountMinor) * 10n ** BigInt(3 - row.scale);
   const divisor = 10n ** BigInt(3 - scale);
-  if (atMaxScale % divisor !== 0n) return null;
+  if (atMaxScale % divisor !== 0n) {
+    return null;
+  }
   const converted = Number(atMaxScale / divisor);
   return Number.isSafeInteger(converted) ? converted : null;
 }
@@ -35,7 +37,9 @@ function eligible(row: FinanceStatementRow, target: StatementTarget): boolean {
 }
 
 function alreadyRecorded(row: FinanceStatementRow, target: StatementTarget) {
-  if (row.currency !== target.currency) return false;
+  if (row.currency !== target.currency) {
+    return false;
+  }
   const amountMinor = statementAmountAtScale(row, target.scale);
   return target.recorded.some(
     (entry) => entry.date === row.date && entry.amountMinor === amountMinor
@@ -48,7 +52,9 @@ export function matchFinanceStatement(
   targets: StatementTarget[]
 ): Result {
   const direction = source === "BANK" ? "DEBIT" : "CREDIT";
-  if (row.direction !== direction) return { status: "UNSUPPORTED_DIRECTION", candidates: [] };
+  if (row.direction !== direction) {
+    return { status: "UNSUPPORTED_DIRECTION", candidates: [] };
+  }
   const reference = normalized(row.reference);
   const referenced = reference
     ? targets.filter(({ reference: primary, aliases }) =>
@@ -64,14 +70,28 @@ export function matchFinanceStatement(
             statementAmountAtScale(row, target.scale) === target.availableMinor)
       );
   const possibleDuplicate = suggested.some((target) => alreadyRecorded(row, target));
-  const candidates = suggested.map((target) => {
-    const { aliases: _aliases, recorded: _recorded, ...candidate } = target;
-    return { ...candidate, canRecord: !possibleDuplicate && eligible(row, target) };
-  });
-  if (possibleDuplicate) return { status: "POSSIBLE_DUPLICATE", candidates };
-  if (candidates.length === 0) return { status: "UNMATCHED", candidates };
-  if (!candidates.some(({ canRecord }) => canRecord)) return { status: "MISMATCH", candidates };
-  if (candidates.length > 1) return { status: "AMBIGUOUS", candidates };
+  const candidates = suggested.map((target) => ({
+    source: target.source,
+    revision: target.revision,
+    reference: target.reference,
+    payee: target.payee,
+    currency: target.currency,
+    scale: target.scale,
+    availableMinor: target.availableMinor,
+    canRecord: !possibleDuplicate && eligible(row, target),
+  }));
+  if (possibleDuplicate) {
+    return { status: "POSSIBLE_DUPLICATE", candidates };
+  }
+  if (candidates.length === 0) {
+    return { status: "UNMATCHED", candidates };
+  }
+  if (!candidates.some(({ canRecord }) => canRecord)) {
+    return { status: "MISMATCH", candidates };
+  }
+  if (candidates.length > 1) {
+    return { status: "AMBIGUOUS", candidates };
+  }
   const target = candidates[0];
   return {
     status:

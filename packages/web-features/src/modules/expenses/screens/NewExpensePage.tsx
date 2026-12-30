@@ -157,9 +157,13 @@ export default function NewExpensePage() {
 
   const defaultValues: ExpenseFormValues | undefined = useMemo(() => {
     if (!expense) {
-      if (isEdit || !state || typeof state !== "object") return undefined;
+      if (isEdit || !state || typeof state !== "object") {
+        return undefined;
+      }
       const value: unknown = (state as Record<string, unknown>).expenseStatementFee;
-      if (!value || typeof value !== "object") return undefined;
+      if (!value || typeof value !== "object") {
+        return undefined;
+      }
       const { expenseDate, currency, amount } = value as Record<string, unknown>;
       const date = localDateSchema.safeParse(expenseDate);
       if (
@@ -167,8 +171,9 @@ export default function NewExpensePage() {
         (currency !== "EUR" && currency !== "USD") ||
         typeof amount !== "string" ||
         !/^\d{1,14}(?:\.\d{1,2})?$/.test(amount)
-      )
+      ) {
         return undefined;
+      }
       return { expenseDate: date.data, currency, amount };
     }
     const recipient = expense.deductibility?.meta?.recipient;

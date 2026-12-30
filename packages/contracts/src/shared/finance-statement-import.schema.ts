@@ -65,7 +65,13 @@ export const FinanceStatementFileSchema = z.object({
     .trim()
     .min(1)
     .max(128)
-    .regex(/^[^/\\\u0000-\u001f]+$/),
+    .refine(
+      (value) =>
+        [...value].every(
+          (character) => character.charCodeAt(0) >= 32 && character !== "/" && character !== "\\"
+        ),
+      "File names must use plain text without path separators"
+    ),
   content: z.string().min(1).max(MAX_FINANCE_STATEMENT_BYTES),
 });
 
@@ -94,6 +100,7 @@ export const FinanceStatementMatchSchema = z.object({
     "UNMATCHED",
     "RECORDED",
     "POSSIBLE_DUPLICATE",
+    "FUTURE_DATE",
     "UNSUPPORTED_DIRECTION",
   ]),
   candidates: z.array(FinanceStatementCandidateSchema),

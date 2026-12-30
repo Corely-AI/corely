@@ -10,4 +10,4 @@ The browser scenario uses synthetic statement and owner responses. It verifies t
 
 The parser tests use independent CSV and TSV layouts with opposite amount signs. They also cover invalid dates, unsupported currencies, duplicate identifiers, partial credit, amount collisions and similar evidence already recorded.
 
-The local packaged API test used PostgreSQL and two synthetic workspaces with different mappings. It checks anonymous and read-only access, preview without payment writes, an explicitly chosen match, reimport and confirmation replay, a separately recorded partial supplier credit, and disabling import while the native top-up remains readable. Four parser and matching tests and the packaged HTTP journey passed.
+The packaged API test uses PostgreSQL and two synthetic workspaces with different mappings. It checks anonymous and read-only access, preview without payment writes, an explicitly chosen match, concurrent confirmation by two authorized users, reimport and confirmation replay, an ineligible held source, a future activity date, a separately recorded partial supplier credit, and disabling import while the native top-up remains readable.

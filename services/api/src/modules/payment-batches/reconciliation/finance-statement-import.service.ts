@@ -14,26 +14,32 @@ import {
   UNIT_OF_WORK,
   ValidationError,
   type AuditPort,
+  type ClockPort,
   type UnitOfWorkPort,
 } from "@corely/kernel";
 import { Inject, Injectable } from "@nestjs/common";
 import { z } from "zod";
 import type { PaymentBatchActor } from "../../../shared/payment-batches/payment-source";
+import { CLOCK_PORT_TOKEN } from "../../../shared/ports/clock.port";
 import {
   IDEMPOTENCY_STORAGE_PORT_TOKEN,
   type IdempotencyStoragePort,
 } from "../../../shared/ports/idempotency-storage.port";
 import { stableDigest } from "../../../shared/utils/stable-digest";
 import { ClaimPaymentSource } from "../../expenses/claim-payment-source.public";
+import { GetWorkspacePermissionsUseCase } from "../../identity/public";
+import { TenantEntitlementService } from "../../platform/public";
 import { SupplierTopUps } from "../../purchasing/payment-reconciliation.public";
 import { VendorBillPaymentSource } from "../../purchasing/vendor-bill-payment-source.public";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
+import { PaymentBatchService } from "../application/payment-batch.service";
 import { normalizeStatementId, parseFinanceStatement } from "../domain/finance-statement-file";
 import {
   matchFinanceStatement,
   statementAmountAtScale,
   type StatementTarget,
 } from "../domain/finance-statement-match";
+import { paymentSourceKey } from "../domain/payment-batch";
 import { FinanceStatementSettingsStore } from "../infrastructure/finance-statement-settings.store";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
 
@@ -55,12 +61,16 @@ export class FinanceStatementImportService {
   constructor(
     private readonly settings: FinanceStatementSettingsStore,
     private readonly workspaces: AuthorizeWorkspaceUseCase,
+    private readonly permissions: GetWorkspacePermissionsUseCase,
+    private readonly entitlements: TenantEntitlementService,
     private readonly payments: PaymentReconciliationService,
+    private readonly batches: PaymentBatchService,
     private readonly bills: VendorBillPaymentSource,
     private readonly claims: ClaimPaymentSource,
     private readonly topUps: SupplierTopUps,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
     @Inject(IDEMPOTENCY_STORAGE_PORT_TOKEN) private readonly keys: IdempotencyStoragePort
   ) {}
 
@@ -103,10 +113,16 @@ export class FinanceStatementImportService {
   ): Promise<FinanceStatementPreview> {
     const prepared = await this.prepare(actor, input);
     const action = this.action(actor, input);
+    const today = this.today();
     const rows = await Promise.all(
       prepared.rows.map(async (result) => {
-        if ("issue" in result) return { line: result.line, status: result.issue, candidates: [] };
+        if ("issue" in result) {
+          return { line: result.line, status: result.issue, candidates: [] };
+        }
         const { line, row } = result;
+        if (row.date > today) {
+          return { line, row, status: "FUTURE_DATE" as const, candidates: [] };
+        }
         const existing = await this.keys.get(action, actor.tenantId, this.rowKey(row));
         const match = existing
           ? {
@@ -134,8 +150,13 @@ export class FinanceStatementImportService {
       throw new ConflictError("The file, mapping or batch changed. Preview the import again.");
     }
     const entry = prepared.rows.find(({ line }) => line === input.line);
-    if (!entry || !("row" in entry)) throw new ValidationError("Select a valid imported entry");
+    if (!entry || !("row" in entry)) {
+      throw new ValidationError("Select a valid imported entry");
+    }
     const { row } = entry;
+    if (row.date > this.today()) {
+      throw new ValidationError("Imported evidence must be dated today or earlier");
+    }
     const action = this.action(actor, input);
     const key = this.rowKey(row);
     const fingerprint = stableDigest(row);
@@ -156,7 +177,9 @@ export class FinanceStatementImportService {
       }
       const canAccess =
         source.kind === "BILL" ? this.bills.canAccess(actor, tx) : this.claims.canAccess(actor, tx);
-      if (!(await canAccess)) throw new NotFoundError("The payment record is no longer available");
+      if (!(await canAccess)) {
+        throw new NotFoundError("The payment record is no longer available");
+      }
       await this.keys.lock?.(action, actor.tenantId, key, tx);
       const replay = await this.keys.get(action, actor.tenantId, key, tx);
       if (replay) {
@@ -188,10 +211,13 @@ export class FinanceStatementImportService {
           target.revision === revision &&
           target.canRecord
       );
-      if (!chosen) throw new ConflictError("The chosen match changed. Preview the import again.");
+      if (!chosen) {
+        throw new ConflictError("The chosen match changed. Preview the import again.");
+      }
       const amountMinor = statementAmountAtScale(row, chosen.scale);
-      if (amountMinor === null)
+      if (amountMinor === null) {
         throw new ValidationError("The amount does not fit the record currency scale");
+      }
       if (input.source === "BANK" && input.batchId && prepared.batchVersion !== null) {
         await this.payments.confirmImportedPayment(
           input.batchId,
@@ -265,7 +291,9 @@ export class FinanceStatementImportService {
     await this.workspaces.execute(actor);
     const settings = await this.settings.get(actor);
     const mapping = input.source === "BANK" ? settings.bank : settings.supplier;
-    if (!mapping) throw new ForbiddenError("This statement source is disabled in this workspace");
+    if (!mapping) {
+      throw new ForbiddenError("This statement source is disabled in this workspace");
+    }
     const fileDigest = stableDigest([
       input.source,
       input.fileName,
@@ -276,28 +304,37 @@ export class FinanceStatementImportService {
     ]);
     const mappingDigest = stableDigest(mapping);
     const parsed = parseFinanceStatement(input.content, mapping);
-    if ("error" in parsed)
+    if ("error" in parsed) {
       throw new ValidationError(fileErrors[parsed.error], {
         issue: parsed.error,
       });
+    }
     if (input.source === "SUPPLIER") {
-      if (!(await this.bills.canAccess(actor)))
+      if (!(await this.bills.canAccess(actor))) {
         throw new ForbiddenError("Supplier credit access denied");
-      if (input.batchId || !input.billIds?.length)
+      }
+      if (input.batchId || !input.billIds?.length) {
         throw new ValidationError("Select the supplier bills to compare");
+      }
       const targets = await Promise.all(
         [...new Set(input.billIds)].map(async (id): Promise<StatementTarget | null> => {
           const bill = await this.bills.reconciliation(actor, id);
-          if (!bill) return null;
+          if (!bill) {
+            return null;
+          }
           const credit = await this.topUps.view(actor, id);
-          if (credit.purpose !== "BALANCE_TOP_UP") return null;
+          if (credit.purpose !== "BALANCE_TOP_UP") {
+            return null;
+          }
           return {
             source: { kind: "BILL", id },
             revision: `${credit.version}:${bill.version}`,
             reference: bill.documentRef,
             aliases: credit.sourceReference ? [credit.sourceReference] : [],
             recorded: credit.credits.flatMap((entry) => {
-              if (entry.reversal || entry.currency !== credit.currency) return [];
+              if (entry.reversal || entry.currency !== credit.currency) {
+                return [];
+              }
               const amountMinor = statementAmountAtScale(
                 { amountMinor: entry.amountMinor, scale: entry.amountScale },
                 credit.amountScale
@@ -323,15 +360,28 @@ export class FinanceStatementImportService {
         targets: targets.filter((target) => target !== null),
       };
     }
-    if (input.billIds?.length)
+    if (input.billIds?.length) {
       throw new ValidationError("Select a payment batch to compare bank entries");
-    if (!(await this.bills.canAccess(actor)) && !(await this.claims.canAccess(actor))) {
+    }
+    if (!input.batchId && !(await this.canPreviewExpenses(actor))) {
       throw new ForbiddenError("Payment reconciliation access denied");
     }
-    const batch = input.batchId ? await this.payments.get(input.batchId, actor) : null;
+    const [batch, preparation] = input.batchId
+      ? await Promise.all([
+          this.payments.get(input.batchId, actor),
+          this.batches.get(input.batchId, actor),
+        ])
+      : ([null, null] as const);
+    if (batch && batch.version !== preparation?.manifest.version) {
+      throw new ConflictError("The batch changed. Preview the import again.");
+    }
+    const states = new Map(
+      preparation?.lines.map(({ source, state }) => [paymentSourceKey(source), state])
+    );
     const targets =
-      batch?.lines.map(
-        (line): StatementTarget => ({
+      batch?.lines.map((line): StatementTarget => {
+        const state = states.get(paymentSourceKey(line.source));
+        return {
           source: line.source,
           revision: line.revision,
           reference: line.documentRef,
@@ -343,9 +393,9 @@ export class FinanceStatementImportService {
           currency: line.currency,
           scale: line.scale,
           availableMinor: line.outstandingMinor,
-          canRecord: line.canConfirm,
-        })
-      ) ?? [];
+          canRecord: line.canConfirm && (state === "READY" || state === "STALE"),
+        };
+      }) ?? [];
     return { ...parsed, fileDigest, mappingDigest, batchVersion: batch?.version ?? null, targets };
   }
 
@@ -355,5 +405,21 @@ export class FinanceStatementImportService {
 
   private rowKey(row: FinanceStatementRow) {
     return stableDigest(normalizeStatementId(row.externalId));
+  }
+
+  private today() {
+    return this.clock.now().toISOString().slice(0, 10);
+  }
+
+  private async canPreviewExpenses(actor: StatementActor) {
+    const [{ permissions }, enabled] = await Promise.all([
+      this.permissions.execute(actor),
+      this.entitlements.isAppEnabled(actor.tenantId, "expenses"),
+    ]);
+    return (
+      enabled &&
+      !permissions.denied.includes("expenses.write") &&
+      (permissions.allowAll || permissions.allowed.includes("expenses.write"))
+    );
   }
 }

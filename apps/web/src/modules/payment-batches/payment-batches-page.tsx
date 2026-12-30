@@ -63,8 +63,12 @@ const supportedCurrencies = currencyIntl.supportedValuesOf
   : undefined;
 
 function isSupportedCurrency(currency: string): boolean {
-  if (!/^[A-Z]{3}$/.test(currency)) return false;
-  if (supportedCurrencies) return supportedCurrencies.has(currency);
+  if (!/^[A-Z]{3}$/.test(currency)) {
+    return false;
+  }
+  if (supportedCurrencies) {
+    return supportedCurrencies.has(currency);
+  }
   const currencyName = new Intl.NumberFormat("en", {
     style: "currency",
     currency,

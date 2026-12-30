@@ -59,8 +59,9 @@ export class FinanceStatementImportController {
   private actor(req: ContextAwareRequest) {
     const ctx = toAuthenticatedWorkspaceContext(req);
     const { tenantId, workspaceId, userId } = ctx;
-    if (!tenantId || !workspaceId || !userId)
+    if (!tenantId || !workspaceId || !userId) {
       throw new ForbiddenException("Workspace access denied");
+    }
     return { ...ctx, tenantId, workspaceId, userId };
   }
 
