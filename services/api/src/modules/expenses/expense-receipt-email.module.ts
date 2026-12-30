@@ -1,5 +1,7 @@
 import { ForbiddenException, Module } from "@nestjs/common";
 import { EnvService } from "@corely/config";
+import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
+import { ReceiptSpendSafetyReader } from "./infrastructure/adapters/receipt-spend-safety.reader";
 import { DataModule } from "@corely/data";
 import { AUDIT_PORT, UNIT_OF_WORK, type AuditPort, type UnitOfWorkPort } from "@corely/kernel";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
@@ -29,6 +31,7 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
 
 @Module({
   imports: [
+    SpendSafetyModule,
     DataModule,
     DocumentsModule,
     IdentityModule,
@@ -63,10 +66,14 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
         transition: TransitionExpenseUseCase,
         claimSettings: ExpenseClaimRepository,
         mealCustomers: MealCustomerService,
-        env: EnvService
+        env: EnvService,
+        safety: SpendSafetyService,
+        spendReceipts: ReceiptSpendSafetyReader
       ) =>
         new ExpenseReceiptEmail({
           store,
+          safety,
+          spendReceipts,
           unitOfWork,
           audit,
           documents,
@@ -113,6 +120,8 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
         ExpenseClaimRepository,
         MealCustomerService,
         EnvService,
+        SpendSafetyService,
+        ReceiptSpendSafetyReader,
       ],
     },
   ],

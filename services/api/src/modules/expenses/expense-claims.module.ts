@@ -4,6 +4,7 @@ import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { PromptModule } from "../../shared/prompts/prompt.module";
+import { SpendSafetyModule } from "../spend-safety/public";
 import { ApprovalPoliciesModule } from "../approvals/public";
 import { DocumentsModule } from "../documents";
 import { IdentityModule } from "../identity";
@@ -35,6 +36,7 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
 @Module({
   imports: [
     DataModule,
+    SpendSafetyModule,
     KernelModule,
     PromptModule,
     IdentityModule,

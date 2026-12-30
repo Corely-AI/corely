@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ExpenseMealDetailsSchema } from "./deductibility.types";
 import { localDateSchema } from "../shared/local-date.schema";
+import { currencyMinorUnitDigits } from "../money/amount";
 
 export const ExpenseReceiptEmailSettingsSchema = z.object({
   available: z.boolean(),
@@ -27,6 +28,7 @@ export const ExpenseReceiptDraftFieldsSchema = z.object({
   merchant: z.string().trim().max(255).nullable(),
   expenseDate: localDateSchema.nullable(),
   amountCents: z.number().int().positive().max(2147483647).nullable(),
+  amountScale: z.number().int().min(0).max(4).optional(),
   currency: z
     .string()
     .regex(/^[A-Z]{3}$/)
@@ -41,6 +43,7 @@ export const ExpenseReceiptDraftSchema = ExpenseReceiptDraftFieldsSchema.extend(
   receivedAt: z.string().datetime(),
   claimantUserId: z.string().nullable(),
   submittedExpenseId: z.string().nullable(),
+  spendReviewRequested: z.boolean().optional(),
 });
 
 export const ListExpenseReceiptDraftsSchema = z.object({
@@ -84,5 +87,15 @@ export type ExpenseReceiptDraftFields = z.infer<typeof ExpenseReceiptDraftFields
 export type ListExpenseReceiptDrafts = z.infer<typeof ListExpenseReceiptDraftsSchema>;
 export type ExpenseReceiptContentType = z.infer<typeof ExpenseReceiptContentTypeSchema>;
 export type UploadExpenseReceipt = z.infer<typeof UploadExpenseReceiptSchema>;
+
+/** Older emailed receipt drafts stored hundredths. Company capture used ISO minor units. */
+export function expenseReceiptAmountScale(
+  draft: Pick<ExpenseReceiptDraftFields, "amountScale" | "companyReceipt" | "currency">
+) {
+  return (
+    draft.amountScale ??
+    (draft.companyReceipt && draft.currency ? currencyMinorUnitDigits(draft.currency) : 2)
+  );
+}
 
 export const EMAILED_EXPENSE_PREFIX = "email-receipt-";
