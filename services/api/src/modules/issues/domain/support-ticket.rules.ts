@@ -1,4 +1,6 @@
 import type {
+  CustomerSupportChannel,
+  CustomerSupportContact,
   IssuePriority,
   SupportMessageVisibility,
   SupportResponseTarget,
@@ -11,6 +13,7 @@ export type SupportTicket = {
   tenantId: string;
   workspaceId: string;
   category: SupportTicketCategory;
+  customer?: { contact: CustomerSupportContact; channel: CustomerSupportChannel };
   title: string;
   description: string;
   status: SupportTicketStatus;

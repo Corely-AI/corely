@@ -79,6 +79,7 @@ import { OperationalRequestsModule } from "../../../../requests/requests.module"
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
 import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
 import { EquipmentReminderHandler } from "./equipment-reminder.handler";
+import { CustomerSupportResponseDueHandler } from "../issues/customer-support-response-due.handler";
 import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
 import { SupportAttachmentCleanupHandler } from "../issues/support-attachment-cleanup.handler";
 import { OutboxPollerService } from "./outbox-poller.service";
@@ -181,6 +182,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SupplierInvoiceRequestedHandler,
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
+    CustomerSupportResponseDueHandler,
     SupportAttachmentCleanupHandler,
     {
       provide: ID_GENERATOR_TOKEN,
@@ -286,6 +288,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         crmFollowUps: CrmFollowUpTriggerService,
         shiftsRosterPublished: ShiftsRosterPublishedHandler,
         supportResponseDue: SupportResponseDueHandler,
+        customerSupportResponseDue: CustomerSupportResponseDueHandler,
         supportAttachmentCleanup: SupportAttachmentCleanupHandler,
         crmMailBatches: MailBatchService,
         crmNoReplyReminders: CrmNoReplyReminderService,
@@ -359,6 +362,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           coachingExportBundleRequestedHandler,
           shiftsRosterPublished,
           supportResponseDue,
+          customerSupportResponseDue,
           supportAttachmentCleanup,
           new CrmMailBatchDispatchHandler(crmMailBatches),
           new CrmNoReplyReminderHandler(crmNoReplyReminders, publishNotification, crmMailboxSync),
@@ -411,6 +415,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         CrmFollowUpTriggerService,
         ShiftsRosterPublishedHandler,
         SupportResponseDueHandler,
+        CustomerSupportResponseDueHandler,
         SupportAttachmentCleanupHandler,
         MailBatchService,
         CrmNoReplyReminderService,

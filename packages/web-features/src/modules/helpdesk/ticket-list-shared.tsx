@@ -61,7 +61,7 @@ export function DeniedPage({ t, title }: { t: HelpdeskCopy; title: string }) {
 export const isDenied = (error: unknown) => [401, 403].includes(statusOf(error));
 
 /** Loading, error, empty and paging states shared by "My tickets" and the queue. */
-export function TicketListBody({
+export function TicketListBody<T>({
   t,
   loading,
   failed,
@@ -76,13 +76,13 @@ export function TicketListBody({
   t: HelpdeskCopy;
   loading: boolean;
   failed: boolean;
-  data: SupportTicketList | undefined;
+  data: (Pick<SupportTicketList, "page" | "pageSize" | "total"> & { items?: T[] }) | undefined;
   page: number;
   onPage: (page: number) => void;
   onRetry: () => void;
   emptyTitle: string;
   emptyHint: string;
-  children: (list: SupportTicketList) => ReactNode;
+  children: (list: { items: T[] }) => ReactNode;
 }) {
   if (loading) {
     return <LoadingSkeleton className="p-4" variant="list" label={t.loading} />;
@@ -97,7 +97,7 @@ export function TicketListBody({
       </div>
     );
   }
-  if (data.items.length === 0) {
+  if (!data.items?.length) {
     return (
       <div className="p-8 text-center">
         <h2 className="font-semibold">{emptyTitle}</h2>
@@ -112,7 +112,7 @@ export function TicketListBody({
   }
   return (
     <>
-      <div className="overflow-x-auto">{children(data)}</div>
+      <div className="overflow-x-auto">{children({ items: data.items })}</div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t p-4 text-sm">
         <span>{fill(t.pageOf, { page: data.page, total: data.total })}</span>
         <div className="flex gap-2">
