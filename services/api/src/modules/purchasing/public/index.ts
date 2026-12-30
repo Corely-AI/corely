@@ -7,6 +7,7 @@ export {
 } from "../application/supplier-invoice-requests";
 export { VendorBillLinkAccess } from "../application/vendor-bill-link-access";
 export { PurchasingApplication } from "../application/purchasing.application";
+export { SupplierTopUps } from "../application/supplier-top-ups";
 export {
   GENERATE_RECURRING_PURCHASE_ORDER,
   REMIND_RECURRING_PURCHASE_ORDER,
