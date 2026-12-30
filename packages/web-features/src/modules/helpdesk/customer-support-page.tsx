@@ -1,20 +1,12 @@
-import { useCallback, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { Button, Card, CardContent, CardHeader, CardTitle, LoadingSkeleton } from "@corely/ui";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
-import { apiClient } from "@corely/web-shared/lib/api-client";
-import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { workspacesApi } from "@corely/web-shared/shared/workspaces/workspaces-api";
-import {
-  createCustomerSupportClient,
-  customerSupportKeys,
-  customerSupportPath,
-  privateCustomerQuery,
-  type CustomerSupportClient,
-} from "./customer-support-client";
+import { customerSupportPath, type CustomerSupportClient } from "./customer-support-client";
+import { useCustomerSupportAccess } from "./use-customer-support-access";
 import { customerSupportCopy, customerSupportStatusCopy } from "./customer-support-copy";
 import { CustomerSupportDetailView } from "./customer-support-detail";
 import { LogCustomerSupportQuestion } from "./customer-support-log";
@@ -34,20 +26,9 @@ export type CustomerSupportView = "queue" | "detail" | "new" | "settings";
 
 function useCustomerSupport() {
   const { activeWorkspaceId } = useWorkspace();
-  const { user } = useAuth();
+  const { access, client, scope } = useCustomerSupportAccess();
   const { i18n } = useTranslation();
   const locale = i18n.language.split("-")[0];
-  const scope = JSON.stringify([user?.userId, user?.activeTenantId, activeWorkspaceId]);
-  const client = useMemo(
-    () => createCustomerSupportClient(apiClient, activeWorkspaceId ?? undefined),
-    [activeWorkspaceId]
-  );
-  const access = useQuery({
-    ...privateCustomerQuery,
-    queryKey: customerSupportKeys.access(scope),
-    queryFn: ({ signal }) => client.access(signal),
-    enabled: Boolean(activeWorkspaceId && user?.userId),
-  });
   const loadMembers = useCallback(async () => {
     if (!activeWorkspaceId) {
       return [];

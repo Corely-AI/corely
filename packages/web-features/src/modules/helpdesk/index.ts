@@ -8,6 +8,7 @@ export {
   CustomerSupportSettingsEntry,
   type CustomerSupportView,
 } from "./customer-support-page";
+export { useCustomerSupportAccess } from "./use-customer-support-access";
 export { SupportReportView } from "./support-report";
 export { TicketDetail } from "./ticket-detail";
 export { TicketForm } from "./ticket-form";

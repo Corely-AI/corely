@@ -53,10 +53,18 @@ test("workspace opts in and an operator handles customer questions independently
   expect((await call(operator.auth, "GET", "/support/tickets?view=queue")).status).toBe(403);
 
   const adminPage = await openAs(browser, agent, { width: 1440, height: 900 });
-  await adminPage.goto(`${queue}/settings`);
+  await adminPage.goto("/settings/workspace");
+  await adminPage.getByRole("link", { name: "Customer support settings", exact: true }).click();
   await expect(
     adminPage.getByRole("checkbox", { name: "Enable customer support" })
   ).not.toBeChecked();
+  await expect(
+    adminPage.getByRole("navigation").getByRole("link", { name: "IT support", exact: true })
+  ).toBeVisible();
+  const customerMenu = adminPage
+    .getByRole("navigation")
+    .getByRole("link", { name: "Customer support", exact: true });
+  await expect(customerMenu).toHaveCount(0);
   await adminPage.getByRole("checkbox", { name: "Enable customer support" }).check();
   await adminPage.getByLabel("First-response target (hours)").fill("8");
   await adminPage.getByLabel("Reviewers").selectOption(operator.userId);
@@ -70,6 +78,21 @@ test("workspace opts in and an operator handles customer questions independently
   ]);
   expect(settingsResponse.status(), await settingsResponse.text()).toBe(200);
   await expect(adminPage.getByRole("status").filter({ hasText: "Settings saved." })).toBeVisible();
+  await expect(customerMenu).toBeVisible();
+  await adminPage.getByRole("checkbox", { name: "Enable customer support" }).uncheck();
+  await adminPage.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(adminPage.getByRole("status").filter({ hasText: "Settings saved." })).toBeVisible();
+  await expect(customerMenu).toHaveCount(0);
+  await adminPage.screenshot({
+    path: testInfo.outputPath("customer-settings-disabled-desktop.jpg"),
+    type: "jpeg",
+    quality: 82,
+    animations: "disabled",
+  });
+  await adminPage.getByRole("checkbox", { name: "Enable customer support" }).check();
+  await adminPage.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(adminPage.getByRole("status").filter({ hasText: "Settings saved." })).toBeVisible();
+  await expect(customerMenu).toBeVisible();
   await adminPage.context().close();
 
   const desktop = await openAs(browser, operator, { width: 1440, height: 900 });

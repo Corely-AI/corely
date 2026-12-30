@@ -24,12 +24,18 @@ The Issues owner reuses the Helpdesk repository, ticket lifecycle, private Docum
 | Local Docker API and Backoffice builds                                                                                       | Passed. The API was rebuilt in its container after the report projection typecheck correction.                                                                                                                                                                                                                     |
 | `pnpm --dir apps/e2e exec playwright test --config playwright.helpdesk.config.ts customer-support.e2e.spec.ts`               | One passed against the isolated Docker API, production Backoffice preview and PostgreSQL. Covers default-off settings, explicit opt-in and reviewer designation, manual intake, assignment, priority, search, private notes, stale-edit recovery by keyboard, lifecycle, cross-workspace scope and revoked grants. |
 
+## Workspace navigation follow-up
+
+The existing Docker build reproduced a visible customer sidebar link in a disabled workspace. The Backoffice now uses the customer access query to filter its sidebar and command palette. Both Helpdesk browser tests passed in the rebuilt Docker preview. The customer flow reached the settings through Workspace Settings and verified the sidebar entry disappears after disabling the queue and returns after re-enabling it. The IT browser flow passed with synthetic data. Its optional GCS upload retry was skipped because a storage emulator was absent. The AppSidebar unit suite passed all 21 tests.
+
 ## UI/UX evidence
 
 Both screenshots were inspected after the passing Playwright run against the local production Backoffice preview. They show the customer support operator in English using synthetic data, with response times in Europe/Berlin.
 
 - [Desktop customer queue](./987-customer-helpdesk-queue-assets/customer-queue-desktop.jpg), 1440 × 900. Search returned the logged question with its channel, age, status, priority, next action, and first-response target.
 - [Phone stale-note recovery](./987-customer-helpdesk-queue-assets/customer-stale-note-phone.jpg), 390 × 844. A competing edit prompted the operator to retry while retaining the typed note. Keyboard submission, retry, and absence of horizontal overflow were verified.
+
+- [Disabled customer support settings](./987-customer-helpdesk-queue-assets/customer-settings-disabled-desktop.jpg), 1440 × 900. The saved setting hides the customer queue from the sidebar, with settings and IT navigation available to the workspace administrator.
 
 ## Impact and remaining work
 

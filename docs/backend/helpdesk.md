@@ -238,7 +238,9 @@ Backoffice queue at `/support/customers` for customer questions. It uses the sam
 Issues-owned ticket repository and private Documents adapter. The Helpdesk app
 must be enabled for the tenant, and each workspace opts in independently.
 Workspace owners and admins can access customer support settings from Workspace
-Settings. They can set the first-response target and designate reviewers.
+Settings. They can set the first-response target and designate reviewers. The
+sidebar and command palette show the customer queue when it is enabled in the
+active workspace and the user has permission to work it.
 
 Role settings expose two independent grants. `helpdesk.customer.manage` lets an
 operator access and work the customer queue. `helpdesk.customer.review` makes an
