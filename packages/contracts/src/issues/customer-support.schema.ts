@@ -31,6 +31,7 @@ export type CustomerSupportChannel = z.infer<typeof CustomerSupportChannelSchema
 
 export const CustomerSupportSettingsSchema = SupportSettingsSchema.extend({
   enabled: z.boolean(),
+  replyProposalsEnabled: z.boolean().optional(),
   reviewerUserIds: z.array(z.string().min(1).max(160)).max(25),
 }).strict();
 export type CustomerSupportSettings = z.infer<typeof CustomerSupportSettingsSchema>;
