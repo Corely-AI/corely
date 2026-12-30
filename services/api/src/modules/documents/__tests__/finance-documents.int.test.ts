@@ -660,6 +660,49 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
           },
         });
 
+        expect(
+          await cli.run("finance", "inbox", "list", "--source", "expense", "--workspace", primary)
+        ).toMatchObject({
+          ok: true,
+          data: { items: [expect.objectContaining({ id: expenseId })] },
+        });
+
+        const supplierTarget = `supplier:${bill.id}`;
+        const source = (await cli.run(
+          "finance",
+          "documents",
+          "show",
+          supplierTarget,
+          "--workspace",
+          primary
+        )) as { data: { files: Array<{ id: string }> } };
+        expect(source).toMatchObject({
+          ok: true,
+          data: {
+            files: [expect.objectContaining({ title: bill.sourceFilename, kind: "original" })],
+          },
+        });
+        const sourcePath = join(cli.directory, "supplier-original.pdf");
+        const originalDownload = [
+          "finance",
+          "documents",
+          "download",
+          supplierTarget,
+          source.data.files[0].id,
+          "--output",
+          sourcePath,
+          "--workspace",
+        ];
+        expect(await cli.run(...originalDownload, secondary)).toMatchObject({ ok: false });
+        expect(await cli.run(...originalDownload, primary)).toMatchObject({
+          ok: true,
+          data: { bytes: bytes.length },
+        });
+        expect(await readFile(sourcePath)).toEqual(bytes);
+        console.info(
+          "Packed CLI: primary register, secondary isolation, overdue bill, owner history, Inbox and original PDF verified."
+        );
+
         const inputPath = join(cli.directory, "support.pdf");
         await writeFile(inputPath, bytes, { flag: "wx" });
         const upload = [
@@ -722,6 +765,9 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
           )
         ).toMatchObject({ ok: true, data: { skipped: [], file: archive } });
         expect((await readFile(archive)).subarray(0, 2).toString()).toBe("PK");
+        console.info(
+          "Packed CLI: upload confirmation, exact replay, foreign workspace denial, supporting PDF and accounting ZIP verified."
+        );
       } finally {
         await cli.close();
         await prisma.ssoCentralSession.delete({ where: { id: familyId } });
