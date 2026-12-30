@@ -2191,6 +2191,52 @@
     "noStructuredOutput": "Keine strukturierten Daten verfügbar",
     "allowTool": "Der Assistent möchte '{{toolName}}' verwenden. Möchten Sie dies zulassen?"
   },
+  "financeDocuments": {
+    "title": "Finanzbelege",
+    "source": "Belegart",
+    "search": "Referenzen und Namen suchen",
+    "category": "Kategorie",
+    "supplier": "Lieferant",
+    "allSuppliers": "Alle Lieferanten",
+    "audience": "Ansicht für Auslagen",
+    "from": "Von",
+    "to": "Bis",
+    "apply": "Filter anwenden",
+    "clear": "Filter löschen",
+    "document": "Beleg",
+    "date": "Datum",
+    "view": "Belege ansehen",
+    "loadError": "Finanzbelege konnten nicht geladen werden.",
+    "noAccess": "Du hast in diesem Arbeitsbereich keinen Zugriff auf Finanzbelege.",
+    "empty": "Auf dieser Seite entsprechen keine Belege den Filtern.",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "openRecord": "Geschäftsvorgang öffnen",
+    "fileError": "Dieser Beleg konnte nicht geöffnet werden.",
+    "noFiles": "Für diesen Vorgang sind keine Belege gespeichert.",
+    "revision": "Version {{revision}}",
+    "earlier": "Frühere Version",
+    "preview": "Vorschau",
+    "download": "Herunterladen",
+    "reversed": "Storniert",
+    "paymentPdf": "Zahlungs-PDF erzeugen",
+    "sources": {
+      "supplier": "Lieferantenrechnungen",
+      "expense": "Ausgabenbelege",
+      "claim": "Auslagenerstattungen",
+      "invoice": "Erstellte Rechnungen"
+    },
+    "audiences": {
+      "mine": "Meine Auslagen",
+      "review": "Zugewiesene Prüfungen",
+      "bookkeeping": "Buchhaltung"
+    },
+    "fileKinds": {
+      "original": "Original",
+      "generated": "Erzeugtes PDF",
+      "evidence": "Zahlungsnachweis"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Beleg erfassen",

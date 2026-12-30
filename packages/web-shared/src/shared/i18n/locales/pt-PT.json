@@ -2202,6 +2202,52 @@
     "noStructuredOutput": "Nenhum dado estruturado disponível",
     "allowTool": "O assistente pretende utilizar '{{toolName}}'. Quer permitir isso?"
   },
+  "financeDocuments": {
+    "title": "Documentos financeiros",
+    "source": "Tipo de registo",
+    "search": "Pesquisar referências e nomes",
+    "category": "Categoria",
+    "supplier": "Fornecedor",
+    "allSuppliers": "Todos os fornecedores",
+    "audience": "Vista de pedidos de reembolso",
+    "from": "Data de início",
+    "to": "Data de fim",
+    "apply": "Aplicar filtros",
+    "clear": "Limpar filtros",
+    "document": "Documento",
+    "date": "Data",
+    "view": "Ver documentos",
+    "loadError": "Não foi possível carregar os documentos financeiros.",
+    "noAccess": "Não tem acesso aos documentos financeiros neste espaço de trabalho.",
+    "empty": "Não há documentos nesta página que correspondam aos filtros.",
+    "previous": "Anterior",
+    "next": "Seguinte",
+    "openRecord": "Abrir o registo de origem",
+    "fileError": "Não foi possível abrir este documento.",
+    "noFiles": "Não há documentos guardados para este registo.",
+    "revision": "Versão {{revision}}",
+    "earlier": "Versão anterior",
+    "preview": "Pré-visualizar",
+    "download": "Descarregar",
+    "reversed": "Estornado",
+    "paymentPdf": "Gerar PDF do pagamento",
+    "sources": {
+      "supplier": "Faturas de fornecedores",
+      "expense": "Recibos de despesas",
+      "claim": "Pedidos de reembolso",
+      "invoice": "Faturas geradas"
+    },
+    "audiences": {
+      "mine": "Os meus pedidos",
+      "review": "Revisões atribuídas",
+      "bookkeeping": "Contabilidade"
+    },
+    "fileKinds": {
+      "original": "Original",
+      "generated": "PDF gerado",
+      "evidence": "Comprovativo"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Registar um recibo",

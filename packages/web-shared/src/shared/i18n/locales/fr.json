@@ -2202,6 +2202,52 @@
     "noStructuredOutput": "Aucune donnée structurée disponible",
     "allowTool": "L'assistant souhaite utiliser '{{toolName}}'. Voulez-vous autoriser cela ?"
   },
+  "financeDocuments": {
+    "title": "Documents financiers",
+    "source": "Type de dossier",
+    "search": "Rechercher par référence ou par nom",
+    "category": "Catégorie",
+    "supplier": "Fournisseur",
+    "allSuppliers": "Tous les fournisseurs",
+    "audience": "Vue des notes de frais",
+    "from": "Date de début",
+    "to": "Date de fin",
+    "apply": "Appliquer les filtres",
+    "clear": "Effacer les filtres",
+    "document": "Document",
+    "date": "Date",
+    "view": "Voir les documents",
+    "loadError": "Impossible de charger les documents financiers.",
+    "noAccess": "Vous n’avez pas accès aux documents financiers de cet espace de travail.",
+    "empty": "Aucun document de cette page ne correspond aux filtres.",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "openRecord": "Ouvrir le dossier d’origine",
+    "fileError": "Impossible d’ouvrir ce document.",
+    "noFiles": "Aucun document n’est enregistré pour ce dossier.",
+    "revision": "Version {{revision}}",
+    "earlier": "Version précédente",
+    "preview": "Aperçu",
+    "download": "Télécharger",
+    "reversed": "Annulé",
+    "paymentPdf": "Générer le PDF du paiement",
+    "sources": {
+      "supplier": "Factures fournisseurs",
+      "expense": "Justificatifs de dépenses",
+      "claim": "Notes de frais",
+      "invoice": "Factures générées"
+    },
+    "audiences": {
+      "mine": "Mes notes de frais",
+      "review": "Vérifications assignées",
+      "bookkeeping": "Comptabilité"
+    },
+    "fileKinds": {
+      "original": "Original",
+      "generated": "PDF généré",
+      "evidence": "Pièce justificative"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Capturer un justificatif",

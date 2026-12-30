@@ -6,7 +6,7 @@ import { normalizeError } from "@corely/api-client";
 import { VendorBillComparisonDraftSchema } from "@corely/contracts";
 import { PageLoadingSkeleton } from "@corely/web-shared/shared/components/page-loading-skeleton";
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -303,6 +303,15 @@ export default function VendorBillDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {(data.sourceFilename || Boolean(data.payments?.length)) && (
+            <Button asChild variant="outline">
+              <Link
+                to={`/finance/documents?source=supplier&recordId=${encodeURIComponent(data.id)}`}
+              >
+                {t("financeDocuments.title")}
+              </Link>
+            </Button>
+          )}
           <Button variant="outline" type="button" onClick={() => window.print()}>
             <Printer className="h-4 w-4" />
             {t("purchasing.vendorBills.exportPdf")}

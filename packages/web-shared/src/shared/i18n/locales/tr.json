@@ -2202,6 +2202,52 @@
     "noStructuredOutput": "Yapılandırılmış veri yok",
     "allowTool": "Asistan '{{toolName}}'yi kullanmak istiyor. Buna izin vermek istiyor musun?"
   },
+  "financeDocuments": {
+    "title": "Finans belgeleri",
+    "source": "Kayıt türü",
+    "search": "Referans ve ad ara",
+    "category": "Kategori",
+    "supplier": "Tedarikçi",
+    "allSuppliers": "Tüm tedarikçiler",
+    "audience": "Masraf talepleri görünümü",
+    "from": "Başlangıç tarihi",
+    "to": "Bitiş tarihi",
+    "apply": "Filtreleri uygula",
+    "clear": "Filtreleri temizle",
+    "document": "Belge",
+    "date": "Tarih",
+    "view": "Belgeleri görüntüle",
+    "loadError": "Finans belgeleri yüklenemedi.",
+    "noAccess": "Bu çalışma alanındaki finans belgelerine erişiminiz yok.",
+    "empty": "Bu sayfada filtrelerle eşleşen belge yok.",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "openRecord": "Kaynak kaydı aç",
+    "fileError": "Bu belge açılamadı.",
+    "noFiles": "Bu kayıt için saklanmış belge yok.",
+    "revision": "Sürüm {{revision}}",
+    "earlier": "Önceki sürüm",
+    "preview": "Önizle",
+    "download": "İndir",
+    "reversed": "Ters kayıt yapıldı",
+    "paymentPdf": "Ödeme PDF’si oluştur",
+    "sources": {
+      "supplier": "Tedarikçi faturaları",
+      "expense": "Masraf fişleri",
+      "claim": "Masraf talepleri",
+      "invoice": "Oluşturulan faturalar"
+    },
+    "audiences": {
+      "mine": "Taleplerim",
+      "review": "Atanan incelemeler",
+      "bookkeeping": "Muhasebe"
+    },
+    "fileKinds": {
+      "original": "Orijinal",
+      "generated": "Oluşturulan PDF",
+      "evidence": "Destekleyici belge"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Makbuz kaydet",

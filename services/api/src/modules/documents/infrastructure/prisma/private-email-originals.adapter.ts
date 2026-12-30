@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, type FactoryProvider } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { getPrismaClient, PrismaService } from "@corely/data";
 import type { ObjectStoragePort, TransactionContext } from "@corely/kernel";
 import { GcsObjectStorageAdapter } from "@corely/storage";
+import {
+  FINANCE_OBJECT_STORAGE,
+  FINANCE_PRIVATE_ORIGINALS,
+  type DocumentObjectStorage,
+} from "../../../../shared/infrastructure/document-object-storage";
+import { InvoicePdfStorage } from "../../../../shared/infrastructure/invoice-pdf-storage.module";
 import type { StagedVendorBillDocument } from "../../application/ports/vendor-bill-documents.port";
 
 type OriginalOwner = { tenantId: string; workspaceId: string; id: string };
@@ -15,7 +21,8 @@ export class PrivateEmailOriginalsAdapter {
     @Inject(GcsObjectStorageAdapter)
     private readonly storage: ObjectStoragePort &
       Partial<Pick<GcsObjectStorageAdapter, "deleteObjectsByPrefix">>,
-    private readonly env: EnvService
+    private readonly env: EnvService,
+    private readonly fileStorage?: InvoicePdfStorage
   ) {}
 
   async stage(
@@ -103,14 +110,18 @@ export class PrivateEmailOriginalsAdapter {
         isPublic: false,
         document: { archivedAt: null },
       },
-      select: { objectKey: true, contentType: true },
+      select: { objectKey: true, contentType: true, storageProvider: true, bucket: true },
     });
+  }
+
+  private storageFor(file: { storageProvider: string; bucket: string }) {
+    return this.fileStorage?.forFile(file) ?? this.storage;
   }
 
   async read(owner: OriginalOwner, documentId: string) {
     const file = await this.findPrivateFile(owner, documentId);
     return file
-      ? this.storage.getObject({ tenantId: owner.tenantId, objectKey: file.objectKey })
+      ? this.storageFor(file).getObject({ tenantId: owner.tenantId, objectKey: file.objectKey })
       : null;
   }
 
@@ -121,7 +132,7 @@ export class PrivateEmailOriginalsAdapter {
     }
     return {
       contentType: file.contentType,
-      bytes: await this.storage.getObject({
+      bytes: await this.storageFor(file).getObject({
         tenantId: owner.tenantId,
         objectKey: file.objectKey,
         maxBytes,
@@ -134,10 +145,21 @@ export class PrivateEmailOriginalsAdapter {
     if (!file) {
       return null;
     }
-    return this.storage.createSignedDownloadUrl({
+    return this.storageFor(file).createSignedDownloadUrl({
       tenantId: owner.tenantId,
       objectKey: file.objectKey,
       expiresInSeconds: 120,
     });
   }
 }
+
+export const financePrivateOriginalsProvider: FactoryProvider<PrivateEmailOriginalsAdapter> = {
+  provide: FINANCE_PRIVATE_ORIGINALS,
+  useFactory: (
+    prisma: PrismaService,
+    storage: DocumentObjectStorage,
+    env: EnvService,
+    fileStorage: InvoicePdfStorage
+  ) => new PrivateEmailOriginalsAdapter(prisma, storage, env, fileStorage),
+  inject: [PrismaService, FINANCE_OBJECT_STORAGE, EnvService, InvoicePdfStorage],
+};

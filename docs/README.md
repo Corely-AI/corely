@@ -118,6 +118,7 @@ Backend specific documentation.
 - [Finance inbox](./backend/finance-inbox.md) — a shared queue in Purchasing and Expenses with per-source access and owner record links
 - [Finance register](./backend/finance-register.md) — historical and outstanding owner records, currency totals, payment history and accounting exports
 - [Expense claims](./backend/expense-claims.md) — employee claims, original receipts, immutable submissions, access and storage
+- [Finance documents](./backend/finance-documents.md) — native originals, payment evidence and document revisions
 - [Mobile receipt capture verification](./tasks/947-mobile-receipt-capture.md)
 - [Employee claim capture verification](./tasks/342-employee-claim-capture.md)
 - [Claim review routing verification](./tasks/343-claim-review-routing.md)
