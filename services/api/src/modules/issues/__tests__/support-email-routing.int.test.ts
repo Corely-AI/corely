@@ -64,7 +64,7 @@ describe.skipIf(!database)("support email routing against disposable PostgreSQL"
       activeWorkspace: active,
       appEnabled,
     });
-    webhook = new SupportEmailWebhookController(env, routing);
+    webhook = new SupportEmailWebhookController(env, routing, { accept: vi.fn() });
   });
 
   afterAll(async () => {
@@ -172,9 +172,9 @@ describe.skipIf(!database)("support email routing against disposable PostgreSQL"
       expectedRevision: 0,
     });
     const address = enabled.address!;
-    await expect(webhook.receive(signedEvent([address], "customer message"))).rejects.toMatchObject(
-      { status: 503 }
-    );
+    await expect(
+      webhook.receive(signedEvent([address], "customer message"))
+    ).resolves.toBeUndefined();
 
     const pending = await routing.update(otherInFirstTenant, {
       action: "start-test",

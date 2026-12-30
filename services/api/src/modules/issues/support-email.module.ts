@@ -10,6 +10,7 @@ import {
   type UnitOfWorkPort,
 } from "@corely/kernel";
 import { KernelModule } from "../../shared/kernel/kernel.module";
+import { ResendAttachmentAdapter } from "../../shared/inbound-email/resend-attachment.adapter";
 import { CLOCK_PORT_TOKEN } from "../../shared/ports/clock.port";
 import { IdentityModule } from "../identity";
 import { PlatformModule } from "../platform";
@@ -21,19 +22,43 @@ import {
   type WorkspaceRepositoryPort,
 } from "../workspaces/public";
 import { SupportEmailRouting } from "./application/support-email/support-email-routing";
+import { SupportEmailInbox } from "./application/support-email/support-email-inbox";
+import {
+  SUPPORT_EMAIL_INBOX_STORE,
+  SUPPORT_EMAIL_PROVIDER,
+} from "./application/support-email/support-email-inbox.port";
 import {
   SUPPORT_EMAIL_STORE,
   type SupportEmailStore,
 } from "./application/support-email/support-email-store.port";
 import { SupportEmailSettingsController } from "./http/support-email-settings.controller";
+import { SupportEmailReviewController } from "./http/support-email-review.controller";
 import { SupportEmailWebhookController } from "./http/support-email-webhook.controller";
 import { PrismaSupportEmailStore } from "./infrastructure/support-email/prisma-support-email-store";
+import { PrismaSupportEmailInbox } from "./infrastructure/support-email/prisma-support-email-inbox";
+import { ResendSupportEmailProvider } from "./infrastructure/support-email/resend-support-email-provider";
+import { IssuesModule } from "./issues.module";
 
 @Module({
-  imports: [DataModule, KernelModule, IdentityModule, PlatformModule, WorkspacesModule],
-  controllers: [SupportEmailSettingsController, SupportEmailWebhookController],
+  imports: [
+    DataModule,
+    KernelModule,
+    IdentityModule,
+    PlatformModule,
+    WorkspacesModule,
+    IssuesModule,
+  ],
+  controllers: [
+    SupportEmailSettingsController,
+    SupportEmailWebhookController,
+    SupportEmailReviewController,
+  ],
   providers: [
     { provide: SUPPORT_EMAIL_STORE, useClass: PrismaSupportEmailStore },
+    { provide: SUPPORT_EMAIL_INBOX_STORE, useClass: PrismaSupportEmailInbox },
+    { provide: SUPPORT_EMAIL_PROVIDER, useClass: ResendSupportEmailProvider },
+    ResendAttachmentAdapter,
+    SupportEmailInbox,
     {
       provide: SupportEmailRouting,
       useFactory: (
@@ -72,6 +97,6 @@ import { PrismaSupportEmailStore } from "./infrastructure/support-email/prisma-s
       ],
     },
   ],
-  exports: [SupportEmailRouting],
+  exports: [SupportEmailRouting, SupportEmailInbox],
 })
 export class SupportEmailModule {}

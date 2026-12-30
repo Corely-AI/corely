@@ -20,6 +20,7 @@ import {
   nextCustomerAction,
 } from "./customer-support-copy";
 import type { CustomerSupportViewProps } from "./customer-support-page";
+import { customerEmailCopy } from "./customer-support-email-copy";
 import {
   fill,
   formatInstant,
@@ -41,6 +42,7 @@ export function CustomerSupportDetailView({
 }: CustomerSupportViewProps & { id: string }) {
   const c = customerSupportCopy(locale);
   const t = customerSupportStatusCopy(locale);
+  const emailCopy = customerEmailCopy(locale);
   const queryClient = useQueryClient();
   const key = customerSupportKeys.detail(scope, id);
   const query = useQuery({
@@ -49,6 +51,12 @@ export function CustomerSupportDetailView({
     queryFn: ({ signal }) => client.detail(id, signal),
   });
   const members = useSupportMembers(scope, loadMembers, query.isSuccess);
+  const email = useQuery({
+    ...privateCustomerQuery,
+    queryKey: [...customerSupportKeys.emailConversation(scope, id), query.data?.ticket.version],
+    queryFn: ({ signal }) => client.emailConversation(id, signal),
+    enabled: query.isSuccess && query.data.ticket.channel === "EMAIL",
+  });
   const mutating = useRef(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -99,6 +107,7 @@ export function CustomerSupportDetailView({
   }
 
   const { ticket, messages, attachments } = query.data;
+  const originalEmail = email.data?.messages.find((message) => message.original);
   const command = (input: SupportTicketCommand) => change(() => client.command(id, input));
 
   async function addNote(event: FormEvent) {
@@ -176,7 +185,40 @@ export function CustomerSupportDetailView({
                 <p className="break-all text-sm text-muted-foreground">{ticket.contact.email}</p>
               )}
             </div>
-            <p className="whitespace-pre-wrap break-words text-sm">{ticket.description}</p>
+            <p className="whitespace-pre-wrap break-words text-sm">
+              {originalEmail?.body || ticket.description}
+            </p>
+            {ticket.channel === "EMAIL" && email.isPending && (
+              <LoadingSkeleton variant="list" label={t.loading} />
+            )}
+            {ticket.channel === "EMAIL" && email.isError && (
+              <div role="alert" className="space-y-2">
+                <p>{t.errors[helpdeskErrorKind(email.error)]}</p>
+                <Button variant="outline" onClick={() => void email.refetch()}>
+                  {t.retry}
+                </Button>
+              </div>
+            )}
+            {originalEmail && (
+              <p className="text-sm text-muted-foreground">
+                {originalEmail.senderVerified ? emailCopy.verified : emailCopy.unverified}
+              </p>
+            )}
+            {originalEmail?.attachmentWarning && (
+              <p className="text-sm">{emailCopy.attachmentWarning}</p>
+            )}
+            {email.data?.messages
+              .filter((message) => !message.original)
+              .map((message) => (
+                <article className="grid min-w-0 gap-2 border-t pt-4 text-sm" key={message.id}>
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <h3 className="font-semibold">{emailCopy.customerFollowUp}</h3>
+                    <time dateTime={message.sentAt}>{formatInstant(message.sentAt, locale)}</time>
+                  </div>
+                  <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                  {message.attachmentWarning && <p>{emailCopy.attachmentWarning}</p>}
+                </article>
+              ))}
             {attachments.length > 0 && (
               <ul aria-label={t.attachments} className="flex flex-wrap gap-2">
                 {attachments.map((attachment, index) => (

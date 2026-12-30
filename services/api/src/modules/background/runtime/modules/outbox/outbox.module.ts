@@ -30,7 +30,7 @@ import {
   SupplierInvoiceRequestModule,
 } from "../../../../purchasing";
 import { SupplierInvoiceRequestedHandler } from "./supplier-invoice-requested.handler";
-import { IssuesModule } from "../../../../issues";
+import { IssuesModule, SupportEmailModule } from "../../../../issues";
 import { IssueClientUpdateHandler } from "../issues/issue-client-update.handler";
 import { IdentityModule } from "../../../../identity";
 import {
@@ -89,6 +89,10 @@ import { FinanceFollowUpHandler } from "./finance-follow-up.handler";
 import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
 import { EquipmentReminderHandler } from "./equipment-reminder.handler";
 import { CustomerSupportResponseDueHandler } from "../issues/customer-support-response-due.handler";
+import {
+  CustomerSupportEmailReceivedHandler,
+  SupportEmailIntakeHandler,
+} from "../issues/support-email-intake.handler";
 import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
 import { SupportAttachmentCleanupHandler } from "../issues/support-attachment-cleanup.handler";
 import { OutboxPollerService } from "./outbox-poller.service";
@@ -160,6 +164,7 @@ import {
     AccountingWorkerModule,
     IssuesWorkerModule,
     IssuesModule,
+    SupportEmailModule,
     InvoicesWorkerModule,
     InvoicePdfStorageModule,
     TaxWorkerModule,
@@ -211,6 +216,8 @@ import {
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
     CustomerSupportResponseDueHandler,
+    SupportEmailIntakeHandler,
+    CustomerSupportEmailReceivedHandler,
     SupportAttachmentCleanupHandler,
     {
       provide: ID_GENERATOR_TOKEN,
@@ -320,6 +327,8 @@ import {
         shiftsRosterPublished: ShiftsRosterPublishedHandler,
         supportResponseDue: SupportResponseDueHandler,
         customerSupportResponseDue: CustomerSupportResponseDueHandler,
+        supportEmailIntake: SupportEmailIntakeHandler,
+        customerSupportEmailReceived: CustomerSupportEmailReceivedHandler,
         supportAttachmentCleanup: SupportAttachmentCleanupHandler,
         crmMailBatches: MailBatchService,
         crmNoReplyReminders: CrmNoReplyReminderService,
@@ -404,6 +413,8 @@ import {
           shiftsRosterPublished,
           supportResponseDue,
           customerSupportResponseDue,
+          supportEmailIntake,
+          customerSupportEmailReceived,
           supportAttachmentCleanup,
           new CrmMailBatchDispatchHandler(crmMailBatches),
           new CrmNoReplyReminderHandler(crmNoReplyReminders, publishNotification, crmMailboxSync),
@@ -460,6 +471,8 @@ import {
         ShiftsRosterPublishedHandler,
         SupportResponseDueHandler,
         CustomerSupportResponseDueHandler,
+        SupportEmailIntakeHandler,
+        CustomerSupportEmailReceivedHandler,
         SupportAttachmentCleanupHandler,
         MailBatchService,
         CrmNoReplyReminderService,

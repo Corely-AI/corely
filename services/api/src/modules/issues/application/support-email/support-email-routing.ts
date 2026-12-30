@@ -105,6 +105,23 @@ export class SupportEmailRouting {
     return (await this.resolve(recipients, tx))?.scope ?? null;
   }
 
+  /** Accepted receipts retain scope across rotation. Processing still honors the current pause. */
+  async canProcess(scope: SupportEmailScope, tx?: TransactionContext) {
+    if (!this.deps.available) {
+      return false;
+    }
+    if (tx) {
+      await this.deps.store.lock(scope, tx);
+    }
+    const settings = await this.deps.store.get(scope, tx);
+    return Boolean(
+      settings?.enabled &&
+      settings.routeId &&
+      (await this.deps.activeWorkspace(scope, tx)) &&
+      (await this.deps.appEnabled(scope.tenantId, tx))
+    );
+  }
+
   /** Reserved setup messages never become customer tickets, even on a replay or expired probe. */
   async handleSetupTest(recipients: readonly string[], subject?: string): Promise<boolean> {
     if (

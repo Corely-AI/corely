@@ -34,6 +34,7 @@ export const helpdeskRoutes = (
     <Route path="/support/customers" element={customerPage("queue")} />
     <Route path="/support/customers/settings" element={customerPage("settings")} />
     <Route path="/support/customers/new" element={customerPage("new")} />
+    <Route path="/support/customers/email-intake" element={customerPage("email-intake")} />
     <Route path="/support/customers/:id" element={customerPage("detail")} />
   </>
 );

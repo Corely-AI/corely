@@ -1,5 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { EnvService, envSchema } from "@corely/config";
 import {
   PrismaAuditAdapter,
   PrismaExtEntityLinkAdapter,
@@ -11,9 +12,12 @@ import {
 import {
   CustomerSupportPermissions,
   CustomerSupportResponseDueEvent,
+  SupportEmailIntakeRequestedEvent,
   SupportAttachmentCleanupEvent,
   SupportResponseDueEvent,
 } from "@corely/contracts";
+import type { RawBodyRequest } from "@nestjs/common";
+import type { Request } from "express";
 import { PrismaDocumentRepoAdapter } from "../../documents/infrastructure/prisma/prisma-document-repo.adapter";
 import { PrivateEmailOriginalsAdapter } from "../../documents/infrastructure/prisma/private-email-originals.adapter";
 import { SupportTicketDocumentsAdapter } from "../../documents/infrastructure/prisma/support-ticket-documents.adapter";
@@ -30,6 +34,12 @@ import { SupportLinksService } from "../application/support/support-links.servic
 import { SupportMessagesUseCase } from "../application/support/support-messages.usecase";
 import { SupportSettingsStore } from "../application/support/support-settings.store";
 import { SupportTicketsUseCase } from "../application/support/support-tickets.usecase";
+import { SupportEmailInbox } from "../application/support-email/support-email-inbox";
+import { SupportEmailRouting } from "../application/support-email/support-email-routing";
+import type { SupportEmailPayload } from "../application/support-email/support-email-inbox.port";
+import { SupportEmailWebhookController } from "../http/support-email-webhook.controller";
+import { PrismaSupportEmailInbox } from "../infrastructure/support-email/prisma-support-email-inbox";
+import { PrismaSupportEmailStore } from "../infrastructure/support-email/prisma-support-email-store";
 
 const databaseUrl = process.env.HELPDESK_TEST_DATABASE_URL;
 const OWN = ["helpdesk.own.read", "helpdesk.own.submit"];
@@ -205,10 +215,360 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       repo,
       published,
       objects,
+      audit,
+      outbox,
+      clock,
       as,
       rejectLinkAudit: (value: boolean) => {
         rejectLinkAudit = value;
       },
+    };
+  }
+
+  it("persists one receipt, retries a missing screenshot, and applies a verified follow-up once", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const operator = h.as(h.users.customerOperator);
+    await h.customers.updateSettings(
+      { enabled: true, reviewerUserIds: [operator.userId], responseTargetHours: 8 },
+      admin
+    );
+    const fixture = await emailFixture(h, admin);
+    const original = randomUUID();
+    const attachmentId = randomUUID();
+    fixture.inbound.set(original, {
+      ...testEmail("<original@mail.example.invalid>"),
+      attachments: [
+        {
+          id: attachmentId,
+          filename: "screen.png",
+          contentType: "image/png",
+          size: 12,
+          inline: false,
+        },
+      ],
+    });
+
+    await expect(fixture.deliver(original, fixture.address, false)).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(await prisma.supportEmailReceipt.count({ where: { providerEmailId: original } })).toBe(
+      0
+    );
+    await Promise.all([fixture.deliver(original), fixture.deliver(original)]);
+    const first = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: original },
+    });
+    expect(first).toMatchObject({ status: "PENDING", ticketId: null });
+    expect(
+      await prisma.outboxEvent.count({
+        where: { tenantId: h.tenantId, eventType: SupportEmailIntakeRequestedEvent },
+      })
+    ).toBe(1);
+    await fixture.process(original);
+    const failure = (await fixture.inbox.review({}, operator)).items[0];
+    expect(failure).toMatchObject({ status: "FAILED", reason: "ATTACHMENT_UNAVAILABLE" });
+    fixture.screenshots.set(
+      attachmentId,
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0])
+    );
+    await fixture.inbox.reviewAction(
+      failure.id,
+      { revision: failure.revision, action: "retry" },
+      operator
+    );
+    await fixture.process(original);
+    const accepted = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: original },
+    });
+    expect(accepted.status).toBe("APPLIED");
+    const ticketId = accepted.ticketId!;
+    let detail = await h.customerTickets.detail(ticketId, operator);
+    expect(detail.ticket).toMatchObject({
+      title: "Email without a subject",
+      description: "Xin chào, tôi cần trợ giúp.",
+      contact: { email: "customer@example.invalid" },
+      createdAt: testEmail("").sentAt,
+    });
+    expect(detail.attachments).toHaveLength(1);
+    await expect(
+      h.customerTickets.download(ticketId, detail.attachments[0].id, operator)
+    ).resolves.toHaveProperty("url");
+    await h.customerTickets.command(
+      ticketId,
+      { action: "status", status: "RESOLVED", version: detail.ticket.version },
+      operator
+    );
+    detail = await h.customerTickets.detail(ticketId, operator);
+    await h.uow.withinTransaction(async (tx) => {
+      expect(
+        await fixture.inbox.registerOutboundReference(
+          { tenantId: h.tenantId, workspaceId: h.workspaceId },
+          ticketId,
+          "<sent-reference@mail.example.invalid>",
+          tx
+        )
+      ).toBe(true);
+    });
+    const reply = randomUUID();
+    fixture.inbound.set(reply, {
+      ...testEmail("<reply@mail.example.invalid>"),
+      references: ["<sent-reference@mail.example.invalid>"],
+      referenced: true,
+      body: "Cảm ơn, lỗi vẫn còn.",
+    });
+    await fixture.deliver(reply);
+    await Promise.all([fixture.process(reply), fixture.process(reply)]);
+    await fixture.deliver(reply);
+    expect(await h.customerTickets.detail(ticketId, operator)).toMatchObject({
+      ticket: { version: detail.ticket.version + 1, status: "REOPENED" },
+    });
+    expect((await fixture.inbox.conversation(ticketId, operator)).messages).toHaveLength(2);
+    expect(
+      await fixture.inbox.getReplyContext(
+        { tenantId: h.tenantId, workspaceId: h.workspaceId },
+        ticketId
+      )
+    ).toMatchObject({
+      to: "customer@example.invalid",
+      messageId: "<reply@mail.example.invalid>",
+    });
+  });
+
+  it("keeps quarantine private and preserves pinned work when a receiving address rotates", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const operator = h.as(h.users.customerOperator);
+    await h.customers.updateSettings(
+      { enabled: true, reviewerUserIds: [operator.userId], responseTargetHours: 8 },
+      admin
+    );
+    const fixture = await emailFixture(h, admin);
+    const pending = randomUUID();
+    fixture.inbound.set(pending, {
+      ...testEmail("<spoofed@mail.example.invalid>"),
+      senderVerified: false,
+      quarantineReason: "SENDER_UNVERIFIED",
+      referenced: true,
+      references: ["<foreign-thread@mail.example.invalid>"],
+    });
+    await fixture.deliver(pending);
+    await fixture.routing.update(admin, { action: "pause", expectedRevision: 1 });
+    await fixture.process(pending);
+    let item = (await fixture.inbox.review({}, operator)).items[0];
+    expect(item).toMatchObject({ status: "PAUSED" });
+    await fixture.routing.update(admin, { action: "enable", expectedRevision: 2 });
+    const replacement = await fixture.routing.update(admin, {
+      action: "rotate",
+      expectedRevision: 3,
+    });
+    expect(replacement.address).not.toBe(fixture.address);
+    const rejected = randomUUID();
+    await fixture.deliver(rejected);
+    expect(await prisma.supportEmailReceipt.count({ where: { providerEmailId: rejected } })).toBe(
+      0
+    );
+    await fixture.inbox.reviewAction(
+      item.id,
+      { revision: item.revision, action: "retry" },
+      operator
+    );
+    await fixture.process(pending);
+    item = (await fixture.inbox.review({}, operator)).items[0];
+    expect(item).toMatchObject({ status: "QUARANTINED", reason: "SENDER_UNVERIFIED" });
+    await expect(fixture.inbox.review({}, h.as(h.users.employee))).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(
+      await prisma.issue.count({ where: { tenantId: h.tenantId, supportKind: "CUSTOMER" } })
+    ).toBe(0);
+    await fixture.inbox.reviewAction(
+      item.id,
+      { revision: item.revision, action: "release" },
+      operator
+    );
+    await fixture.process(pending);
+    const released = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: pending },
+    });
+    expect(released).toMatchObject({ status: "APPLIED", workspaceId: h.workspaceId });
+    expect(
+      await fixture.inbox.getReplyContext(
+        { tenantId: h.tenantId, workspaceId: h.workspaceId },
+        released.ticketId!
+      )
+    ).toBeNull();
+
+    const otherScope = { tenantId: h.tenantId, workspaceId: randomUUID() };
+    const otherAdmin = { ...otherScope, userId: h.users.agentA };
+    const otherOperator = { ...otherScope, userId: operator.userId };
+    await h.customers.updateSettings(
+      { enabled: true, reviewerUserIds: [operator.userId], responseTargetHours: 8 },
+      otherAdmin
+    );
+    const foreign = await h.customerTickets.log(
+      {
+        title: "Synthetic unrelated conversation",
+        description: "A private question in the other workspace.",
+        contact: { email: "customer@example.invalid" },
+        idempotencyKey: randomUUID(),
+      },
+      otherOperator
+    );
+    await h.uow.withinTransaction(async (tx) => {
+      await fixture.inbox.registerOutboundReference(
+        otherScope,
+        foreign.ticket.id,
+        "<foreign-thread@mail.example.invalid>",
+        tx
+      );
+    });
+    const unbound = randomUUID();
+    fixture.inbound.set(unbound, {
+      ...testEmail("<forwarded@mail.example.invalid>"),
+      referenced: true,
+      references: ["<foreign-thread@mail.example.invalid>"],
+    });
+    await fixture.deliver(unbound, replacement.address!);
+    await fixture.process(unbound);
+    const unresolved = (await fixture.inbox.review({}, operator)).items.find(
+      (receipt) => receipt.reason === "THREAD_UNRESOLVED"
+    )!;
+    expect(unresolved).toMatchObject({ status: "QUARANTINED" });
+    await expect(
+      fixture.inbox.reviewAction(
+        unresolved.id,
+        {
+          revision: unresolved.revision,
+          action: "dismiss",
+        },
+        otherOperator
+      )
+    ).rejects.toMatchObject({ status: 404 });
+    await fixture.inbox.reviewAction(
+      unresolved.id,
+      { revision: unresolved.revision, action: "dismiss" },
+      operator
+    );
+    expect(
+      await prisma.supportEmailReceipt.findUniqueOrThrow({ where: { providerEmailId: unbound } })
+    ).toMatchObject({ status: "DISMISSED", payload: null });
+    expect((await h.customerTickets.detail(foreign.ticket.id, otherOperator)).ticket.version).toBe(
+      foreign.ticket.version
+    );
+  });
+
+  async function emailFixture(
+    h: ReturnType<typeof build>,
+    admin: ReturnType<ReturnType<typeof build>["as"]>
+  ) {
+    const key = Buffer.from("synthetic-local-989-signing-secret");
+    const route = new SupportEmailRouting({
+      store: new PrismaSupportEmailStore(new PrismaExtKvAdapter(prisma), prisma),
+      unitOfWork: h.uow,
+      audit: h.audit,
+      clock: h.clock,
+      available: true,
+      authorizeAdmin: async (actor) => {
+        expect(actor).toMatchObject(admin);
+      },
+      activeWorkspace: async (scope) =>
+        scope.tenantId === h.tenantId && scope.workspaceId === h.workspaceId,
+      appEnabled: async () => true,
+    });
+    const setting = await route.update(admin, { action: "enable", expectedRevision: 0 });
+    const inboxStore = new PrismaSupportEmailInbox(prisma);
+    const inbound = new Map<string, SupportEmailPayload>();
+    const screenshots = new Map<string, Buffer>();
+    const inbox = new SupportEmailInbox(
+      route,
+      h.customers,
+      h.customerTickets,
+      inboxStore,
+      {
+        retrieve: async (id) => {
+          const message = inbound.get(id);
+          if (!message) throw new Error("Synthetic message unavailable");
+          return message;
+        },
+        download: async (_, id) => {
+          const bytes = screenshots.get(id);
+          if (!bytes) throw new Error("Synthetic attachment unavailable");
+          return bytes;
+        },
+      },
+      h.uow,
+      h.outbox,
+      h.audit
+    );
+    const controller = new SupportEmailWebhookController(
+      new EnvService(
+        envSchema.parse({
+          DATABASE_URL: databaseUrl,
+          SUPPORT_EMAIL_RESEND_WEBHOOK_SECRET: `whsec_${key.toString("base64")}`,
+        })
+      ),
+      route,
+      inbox
+    );
+    const address = setting.address!;
+    return {
+      address,
+      inbox,
+      inbound,
+      screenshots,
+      routing: route,
+      deliver: (emailId: string, to = address, valid = true) => {
+        const id = randomUUID();
+        const timestamp = String(Math.floor(Date.now() / 1000));
+        const payload = JSON.stringify({
+          type: "email.received",
+          data: {
+            email_id: emailId,
+            to: [to],
+            attachments: [],
+            subject: "",
+            received_for: ["synthetic@example.invalid"],
+          },
+        });
+        const mac = createHmac("sha256", key)
+          .update(`${id}.${timestamp}.${payload}`)
+          .digest("base64");
+        const headers: Record<string, string> = {
+          "svix-id": id,
+          "svix-timestamp": timestamp,
+          "svix-signature": valid ? `v1,${mac}` : "v1,invalid",
+        };
+        return controller.receive({
+          rawBody: Buffer.from(payload),
+          header: (name: string) => headers[name],
+        } as RawBodyRequest<Request>);
+      },
+      process: async (emailId: string) => {
+        const receipt = await prisma.supportEmailReceipt.findUniqueOrThrow({
+          where: { providerEmailId: emailId },
+        });
+        await inbox.process(h.tenantId, {
+          workspaceId: h.workspaceId,
+          receiptId: receipt.id,
+          revision: receipt.revision,
+        });
+      },
+    };
+  }
+
+  function testEmail(messageId: string): SupportEmailPayload {
+    return {
+      from: { email: "customer@example.invalid" },
+      sentAt: "2026-12-29T10:00:00.000Z",
+      subject: "",
+      body: "Xin chào, tôi cần trợ giúp.",
+      senderVerified: true,
+      messageId,
+      references: [],
+      referenced: false,
+      quarantineReason: null,
+      attachments: [],
     };
   }
 
