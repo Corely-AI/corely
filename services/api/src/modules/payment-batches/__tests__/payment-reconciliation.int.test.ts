@@ -27,7 +27,7 @@ import { ClaimPaymentSource } from "../../expenses/claim-payment-source.public";
 import { AuthGuard } from "../../identity/adapters/http/auth.guard";
 import { GetWorkspacePermissionsUseCase } from "../../identity/public";
 import { TenantEntitlementService } from "../../platform/public";
-import { WorkspaceExperienceResolverService } from "../../platform/workspace-experience.public";
+import { WorkspaceExperienceResolverService } from "../../platform/public/workspace-experience";
 import {
   PurchasingApplication,
   VendorBillReviewService,
@@ -96,6 +96,7 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
         }) as Awaited<ReturnType<WorkspaceExperienceResolverService["resolve"]>>
     );
     const supplier = {
+      getSupplierNames: async () => new Map([[supplierId, "Example supplier"]]),
       getSupplierById: vi.fn(async () => ({
         id: supplierId,
         tenantId: f.tenantId,
@@ -161,6 +162,10 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
       outbox: f.outbox,
       clock: f.clock,
       safety,
+      topUps: {
+        assertForApproval: async () => {},
+        reserveApprovedBillNumber: async () => {},
+      },
     });
     batchService = new PaymentBatchService(
       new ExtPaymentBatchStore(f.kv, f.prisma),

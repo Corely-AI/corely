@@ -1,6 +1,10 @@
+import { SupplierTopUpController } from "./adapters/http/supplier-top-up.controller";
+import { SupplierTopUps } from "./application/supplier-top-ups";
+import { SupplierTopUpStoreAdapter } from "./infrastructure/adapters/supplier-top-up-store.adapter";
+import { RecurringPurchaseOrdersModule } from "./recurring-purchase-orders.module";
 import { Module } from "@nestjs/common";
+import { DataModule, PrismaExtKvAdapter } from "@corely/data";
 import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
-import { DataModule } from "@corely/data";
 import { PurchasingController } from "./adapters/http/purchasing.controller";
 import { PurchasingApplication } from "./application/purchasing.application";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
@@ -37,6 +41,11 @@ import { BILL_PAYMENT_REPO } from "./application/ports/bill-payment-repository.p
 import { PURCHASING_SETTINGS_REPO } from "./application/ports/settings-repository.port";
 import { PURCHASING_ACCOUNT_MAPPING_REPO } from "./application/ports/account-mapping-repository.port";
 import { SUPPLIER_QUERY_PORT } from "./application/ports/supplier-query.port";
+import {
+  PURCHASING_FINANCE_INBOX_READER,
+  VENDOR_BILL_DOCUMENT_ROUTING,
+  type PurchasingFinanceInboxReader,
+} from "./public/finance-inbox-reader";
 import { CreatePurchaseOrderUseCase } from "./application/use-cases/create-purchase-order.usecase";
 import { UpdatePurchaseOrderUseCase } from "./application/use-cases/update-purchase-order.usecase";
 import { ApprovePurchaseOrderUseCase } from "./application/use-cases/approve-purchase-order.usecase";
@@ -54,10 +63,16 @@ import { ListSuppliersUseCase } from "./application/use-cases/list-suppliers.use
 import { WorkspacesModule } from "../workspaces/workspaces.module";
 import { VendorBillVatReviewModule } from "./vendor-bill-vat-review.module";
 import { VendorBillExportModule } from "./vendor-bill-export.module";
+import { VendorBillExportService } from "./application/vendor-bill-export";
 import { purchasingBillProviders } from "./purchasing-bill.providers";
 import { VendorBillReviewController } from "./adapters/http/vendor-bill-review.controller";
 import { VendorBillReviewService } from "./application/vendor-bill-review";
 import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-bill-review-store.adapter";
+
+import { DocumentsModule } from "../documents";
+import { FINANCE_ORIGINALS, type FinanceOriginalsPort } from "../documents/public";
+import { VendorBillDocumentRouting } from "./application/vendor-bill-document-routing";
+import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bill-posting";
 
 @Module({
   imports: [
@@ -71,9 +86,44 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     VendorBillVatReviewModule,
     ApprovalPoliciesModule,
     VendorBillExportModule,
+    DocumentsModule,
+    RecurringPurchaseOrdersModule,
   ],
-  controllers: [PurchasingController, VendorBillReviewController],
+  controllers: [PurchasingController, VendorBillReviewController, SupplierTopUpController],
   providers: [
+    {
+      provide: VENDOR_BILL_DOCUMENT_ROUTING,
+      useFactory: (
+        bills: PrismaVendorBillRepository,
+        suppliers: PrismaSupplierQueryAdapter,
+        reviews: VendorBillReviewStoreAdapter,
+        originals: FinanceOriginalsPort,
+        audit: AuditPort,
+        clock: ClockPort,
+        kv: PrismaExtKvAdapter,
+        vietnamesePosting: VietnameseVendorBillPosting
+      ) =>
+        new VendorBillDocumentRouting(
+          bills,
+          suppliers,
+          reviews,
+          originals,
+          audit,
+          clock,
+          kv,
+          vietnamesePosting
+        ),
+      inject: [
+        PrismaVendorBillRepository,
+        PrismaSupplierQueryAdapter,
+        VendorBillReviewStoreAdapter,
+        FINANCE_ORIGINALS,
+        AUDIT_PORT,
+        CLOCK_PORT_TOKEN,
+        PrismaExtKvAdapter,
+        VietnameseVendorBillPosting,
+      ],
+    },
     PrismaPurchaseOrderRepository,
     PrismaVendorBillRepository,
     PrismaBillPaymentRepository,
@@ -81,6 +131,26 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     PrismaPurchasingAccountMappingRepository,
     PrismaSupplierQueryAdapter,
     VendorBillReviewStoreAdapter,
+    SupplierTopUpStoreAdapter,
+    {
+      provide: SupplierTopUps,
+      useFactory: (
+        bills: PrismaVendorBillRepository,
+        suppliers: PrismaSupplierQueryAdapter,
+        store: SupplierTopUpStoreAdapter,
+        unitOfWork: UnitOfWorkPort,
+        audit: AuditPort,
+        clock: ClockPort
+      ) => new SupplierTopUps({ bills, suppliers, store, unitOfWork, audit, clock }),
+      inject: [
+        PrismaVendorBillRepository,
+        PrismaSupplierQueryAdapter,
+        SupplierTopUpStoreAdapter,
+        UNIT_OF_WORK,
+        AUDIT_PORT,
+        CLOCK_PORT_TOKEN,
+      ],
+    },
     {
       provide: VendorBillReviewService,
       useFactory: (
@@ -94,7 +164,9 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
         audit: AuditPort,
         outbox: OutboxPort,
         clock: ClockPort,
-        safety: SpendSafetyService
+        documents: VendorBillDocumentRouting,
+        safety: SpendSafetyService,
+        topUps: SupplierTopUps
       ) =>
         new VendorBillReviewService({
           bills,
@@ -107,7 +179,9 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
           audit,
           outbox,
           clock,
+          assertRoutingResolved: (scope, id, tx) => documents.assertResolved(scope, id, tx),
           safety,
+          topUps,
         }),
       inject: [
         PrismaVendorBillRepository,
@@ -120,7 +194,9 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
         AUDIT_PORT,
         OUTBOX_PORT,
         CLOCK_PORT_TOKEN,
+        VENDOR_BILL_DOCUMENT_ROUTING,
         SpendSafetyService,
+        SupplierTopUps,
       ],
     },
     { provide: PURCHASE_ORDER_REPO, useExisting: PrismaPurchaseOrderRepository },
@@ -132,6 +208,94 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
       useExisting: PrismaPurchasingAccountMappingRepository,
     },
     { provide: SUPPLIER_QUERY_PORT, useExisting: PrismaSupplierQueryAdapter },
+    {
+      provide: PURCHASING_FINANCE_INBOX_READER,
+      useFactory: (
+        bills: PrismaVendorBillRepository,
+        suppliers: PrismaSupplierQueryAdapter,
+        exports: VendorBillExportService,
+        reviews: VendorBillReviewStoreAdapter
+      ): PurchasingFinanceInboxReader => ({
+        async listFinanceInboxBills(tenantId, workspaceId, today, page, canReadFiling) {
+          const rows = await bills.listFinanceInboxBills(tenantId, workspaceId, today, page);
+          const supplierIds = new Set(
+            rows.flatMap(({ supplierPartyId }) => (supplierPartyId ? [supplierPartyId] : []))
+          );
+          const scope = { tenantId, workspaceId };
+          const [names, histories] = await Promise.all([
+            suppliers.getSupplierNames(tenantId, [...supplierIds]),
+            reviews.histories(
+              scope,
+              rows.flatMap(({ record }) => (record ? [record.id] : []))
+            ),
+          ]);
+          return Promise.all(
+            rows.map(
+              async ({
+                supplierPartyId,
+                exportableRevision,
+                reviewRevision,
+                position,
+                item,
+                record,
+              }) => {
+                const counterparty = supplierPartyId ? (names.get(supplierPartyId) ?? null) : null;
+                const id = item?.id ?? record?.id;
+                const filingStatus =
+                  canReadFiling && exportableRevision && id
+                    ? await exports.filingState(scope, id, exportableRevision)
+                    : null;
+                if (!record) {
+                  return { position, item: item && { ...item, counterparty, filingStatus } };
+                }
+                const history = histories.get(record.id) ?? [];
+                const latest = history.at(-1);
+                const lastSubmission = history.filter(({ action }) => action === "SUBMIT").at(-1);
+                const draft = record.register.ownerStatus === "DRAFT";
+                const isPending =
+                  draft && latest?.action === "SUBMIT" && latest.billRevision === reviewRevision;
+                const needsCorrection =
+                  draft && (latest?.action === "RETURN" || latest?.action === "REJECT");
+                return {
+                  position,
+                  item: null,
+                  record: {
+                    ...record,
+                    counterparty,
+                    filingStatus,
+                    reviewStatus: isPending
+                      ? ("PENDING" as const)
+                      : needsCorrection
+                        ? ("CORRECTION_REQUIRED" as const)
+                        : record.reviewStatus,
+                    nextAction: isPending
+                      ? ("REVIEW" as const)
+                      : needsCorrection
+                        ? ("CORRECT" as const)
+                        : record.nextAction,
+                    register: {
+                      ...record.register,
+                      submittedBy: lastSubmission?.userId ?? record.register.submittedBy,
+                      assignedReviewer:
+                        latest?.action === "WITHDRAW"
+                          ? null
+                          : (lastSubmission?.reviewerUserId ?? null),
+                      paymentReference: canReadFiling ? record.register.paymentReference : null,
+                    },
+                  },
+                };
+              }
+            )
+          );
+        },
+      }),
+      inject: [
+        PrismaVendorBillRepository,
+        SUPPLIER_QUERY_PORT,
+        VendorBillExportService,
+        VendorBillReviewStoreAdapter,
+      ],
+    },
     {
       provide: CreatePurchaseOrderUseCase,
       useFactory: (
@@ -510,6 +674,12 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     },
     ...purchasingBillProviders,
   ],
-  exports: [PurchasingApplication, VendorBillReviewService],
+  exports: [
+    PurchasingApplication,
+    PURCHASING_FINANCE_INBOX_READER,
+    VENDOR_BILL_DOCUMENT_ROUTING,
+    SupplierTopUps,
+    VendorBillReviewService,
+  ],
 })
 export class PurchasingModule {}

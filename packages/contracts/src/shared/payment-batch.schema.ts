@@ -72,6 +72,7 @@ const holdReason = z.enum([
   "CHECK_UNAVAILABLE",
   "NOT_APPROVED",
   "NO_BALANCE",
+  "INVALID_CURRENCY",
   "MISSING_PAYEE",
   "RESERVED",
   "STALE",

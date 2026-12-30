@@ -177,6 +177,16 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
         if (bill?.status !== "APPROVED") {
           throw new ConflictError("The vendor bill changed. Reload it before posting.");
         }
+        if (bill.workspaceId && this.services.safety) {
+          if (!tx) {
+            throw new ConflictError("Spend verification requires a transaction.");
+          }
+          await this.services.safety.assertClear(
+            { kind: "BILL", id: bill.id },
+            { tenantId, workspaceId: bill.workspaceId },
+            tx
+          );
+        }
         const created = await this.services.accounting.createJournalEntry.execute(
           createInput,
           ledger
@@ -221,7 +231,8 @@ export class PostVendorBillUseCase extends BaseUseCase<PostVendorBillInput, Post
           transaction: tx,
         });
         return output;
-      }
+      },
+      { atomicWithoutProfile: Boolean(this.services.safety && vendorBill.workspaceId) }
     );
 
     return ok(result);

@@ -37,7 +37,8 @@ export abstract class SpendClearanceStore {
     source: SpendSourceRef,
     revision: string,
     clearance: NonNullable<SpendSafetyReview["clearance"]>,
-    tx: TransactionContext
+    tx: TransactionContext,
+    beneficiaryEvidence?: string
   ): Promise<void>;
 }
 
@@ -107,16 +108,6 @@ export class SpendSafetyService {
     });
   }
 
-  async inspectLocked(
-    source: SpendSourceRef,
-    scope: SpendScope,
-    tx: TransactionContext,
-    supplied?: SpendFacts
-  ) {
-    await this.decisions.lock(scope, tx);
-    return this.inspect(source, scope, tx, supplied);
-  }
-
   async assertClear(
     source: SpendSourceRef,
     scope: SpendScope,
@@ -129,6 +120,17 @@ export class SpendSafetyService {
     }
   }
 
+  /** Recheck a hold atomically with a command in the owning module. */
+  async inspectLocked(
+    source: SpendSourceRef,
+    scope: SpendScope,
+    tx: TransactionContext,
+    supplied?: SpendFacts
+  ) {
+    await this.decisions.lock(scope, tx);
+    return this.inspect(source, scope, tx, supplied);
+  }
+
   /** Call only from the owning, authorized review command. */
   async clear(
     source: SpendSourceRef,
@@ -138,7 +140,11 @@ export class SpendSafetyService {
   ) {
     const scope = { tenantId: actor.tenantId, workspaceId: actor.workspaceId };
     await this.decisions.lock(scope, tx);
-    const status = await this.inspect(source, scope, tx);
+    const subject = await this.readers[source.kind].find(scope, source.id, tx);
+    if (!subject) {
+      throw new NotFoundError("Spend record not found");
+    }
+    const status = await this.inspect(source, scope, tx, subject);
     if (input.revision !== status.revision) {
       throw new ConflictError(
         "Spend evidence changed. Refresh the review before clearing the hold."
@@ -151,7 +157,14 @@ export class SpendSafetyService {
       throw new ConflictError("Correct or reject the source record to resolve this hold.");
     }
     const clearance = { actorId: actor.userId, reason: input.reason, at: new Date().toISOString() };
-    await this.decisions.save(scope, source, input.revision, clearance, tx);
+    await this.decisions.save(
+      scope,
+      source,
+      input.revision,
+      clearance,
+      tx,
+      status.reasons.includes("VERIFY_BENEFICIARY") ? subject.beneficiaryEvidence : undefined
+    );
     await this.audit.log(
       {
         tenantId: scope.tenantId,

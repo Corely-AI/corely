@@ -18,6 +18,7 @@ import { ApprovalPolicyService } from "../../../approvals/public";
 import { PrismaApprovalPolicyRepository } from "../../../approvals/infrastructure/repositories/prisma-approval-policy-repository";
 import type { GetWorkspacePermissionsUseCase } from "../../../identity/public";
 import type { TenantEntitlementService } from "../../../platform/public";
+import type { SpendSafetyService } from "../../../spend-safety/public";
 import type { DimensionsReadPort } from "../../../platform-custom-attributes";
 import { ExpenseReceiptDocumentsAdapter } from "../../../documents/infrastructure/prisma/expense-receipt-documents.adapter";
 import { PrivateEmailOriginalsAdapter } from "../../../documents/infrastructure/prisma/private-email-originals.adapter";
@@ -33,6 +34,7 @@ import { ClaimReviewSettingsUseCase } from "../../application/claims/claim-revie
 import { ClaimReviewUseCase } from "../../application/claims/claim-review.usecase";
 import { ClaimRoutingService } from "../../application/claims/claim-routing.service";
 import { ExpenseClaimsUseCase } from "../../application/claims/expense-claims.usecase";
+import { MealCustomerService } from "../../application/meal-customer.service";
 import type {
   ReceiptReaderPort,
   ReceiptReaderSource,
@@ -85,7 +87,10 @@ export class FakeReceiptReader implements ReceiptReaderPort {
 }
 
 /** Real PostgreSQL adapters with synthetic identities, one tenant and two workspaces per fixture. */
-export async function createClaimFixture() {
+export async function createClaimFixture(
+  safety?: Pick<SpendSafetyService, "assertClear">,
+  reviewSafety?: SpendSafetyService
+) {
   const url = new URL(claimDatabase!);
   if (
     !["127.0.0.1", "localhost"].includes(url.hostname) ||
@@ -115,25 +120,31 @@ export async function createClaimFixture() {
   );
   const dimensionTypes: Array<DimensionTypeDto & { tenantId: string }> = [];
   const dimensionValues: Array<DimensionValueDto & { tenantId: string }> = [];
+  const customerReferences = new Set<string>();
   let now = NOW;
   let failEvent: string | null = null;
 
   const kv = new PrismaExtKvAdapter(prisma);
   const repo = new ExtExpenseClaimRepository(prisma, kv);
-  const access = new ClaimAccessService(
-    {
-      execute: async (context: UseCaseContext) => ({
-        permissions: {
-          allowAll: false,
-          allowed: grants.get(context.userId ?? "") ?? [],
-          denied: [],
-        },
-      }),
-    } as unknown as GetWorkspacePermissionsUseCase,
-    {
-      getTenantEntitlement: async () => ({ isAppEnabled: (appId: string) => apps.has(appId) }),
-    } as unknown as TenantEntitlementService
-  );
+  const permissions = {
+    execute: async (context: UseCaseContext) => ({
+      permissions: {
+        allowAll: false,
+        allowed: grants.get(context.userId ?? "") ?? [],
+        denied: [],
+      },
+    }),
+  } as unknown as GetWorkspacePermissionsUseCase;
+  const entitlements = {
+    getTenantEntitlement: async () => ({ isAppEnabled: (appId: string) => apps.has(appId) }),
+  } as unknown as TenantEntitlementService;
+  const access = new ClaimAccessService(permissions, entitlements);
+  const mealCustomers = new MealCustomerService(permissions, entitlements, {
+    getCustomerBillingSnapshot: async (scope, partyId) =>
+      scope === tenantId && customerReferences.has(partyId)
+        ? { partyId, displayName: "Synthetic customer" }
+        : null,
+  });
   const allocations = new ClaimAllocationService({
     listTypes: async (scope: string) => dimensionTypes.filter((type) => type.tenantId === scope),
     listValues: async (scope: string, typeId: string) =>
@@ -177,12 +188,13 @@ export async function createClaimFixture() {
     commands,
     routing,
     reader,
-    clock
+    clock,
+    mealCustomers
   );
   const readings = new ClaimReceiptReadingUseCase(repo, access, reader, documents, audit, clock);
   const duplicates = new ClaimDuplicatesUseCase(repo, access);
-  const reviews = new ClaimReviewUseCase(repo, commands, staff);
-  const payments = new ClaimReimbursementUseCase(repo, commands, staff);
+  const reviews = new ClaimReviewUseCase(repo, commands, staff, reviewSafety, access);
+  const payments = new ClaimReimbursementUseCase(repo, commands, staff, safety);
   const exports = new ClaimExportsUseCase(repo, access, staff, audit, outbox, clock);
   const settings = new ClaimReviewSettingsUseCase(repo, access, routing, policies, audit, clock);
 
@@ -227,6 +239,7 @@ export async function createClaimFixture() {
     profiles,
     dimensionTypes,
     dimensionValues,
+    customerReferences,
     tenantId,
     workspaceId,
     ctx,

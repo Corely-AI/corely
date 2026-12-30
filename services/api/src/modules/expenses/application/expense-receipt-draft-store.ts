@@ -31,6 +31,7 @@ export interface ExpenseReceiptDraftStore {
   save(scope: ReceiptWorkspace, draft: ExpenseReceiptDraft, tx: TransactionContext): Promise<void>;
   list(
     actor: ReceiptActor,
-    after?: string
+    after?: string,
+    pageSize?: number
   ): Promise<{ items: ExpenseReceiptDraft[]; nextCursor: string | null }>;
 }

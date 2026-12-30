@@ -3,7 +3,7 @@
 ## Tracking
 
 - [Issue #955](https://github.com/Corely-AI/corely/issues/955), part of [Finance Inbox #944](https://github.com/Corely-AI/corely/issues/944).
-- Branch `955-external-payment-reconciliation` builds on [payment batch preparation PR #969](https://github.com/Corely-AI/corely/pull/969), at `55a459dd7`. The integration target is `development` after #969 lands.
+- Branch `955-external-payment-reconciliation` targets `development` after [payment batch preparation PR #969](https://github.com/Corely-AI/corely/pull/969) merged at `1594ca090`.
 
 ## Implementation
 

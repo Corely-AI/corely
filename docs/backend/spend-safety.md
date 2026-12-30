@@ -8,6 +8,8 @@ The review panel shows generic reasons and preserves the confidentiality of clai
 
 Clearance is tied to the source and matching evidence revision. A material edit or new conflicting record requires another review. The actor, reason, and revision are recorded with audit. Reviewing or clearing a hold does not settle a payment or record an accounting entry.
 
+For a held receipt draft, the claimant can save corrections and request review of the saved draft. The request makes the receipt visible in the authorized review inbox with redacted details. The claimant can submit the expense after an authorized reviewer clears the hold.
+
 ## Integration
 
 Use `SpendSafetyService.assertClear(source, scope, tx)` after authorizing and locking the source in its owner. Keep its transition in the same transaction. The internal read-only `inspect` method is available for previews. Owner controllers authenticate and authorize before exposing an inspection or allowing clearance.

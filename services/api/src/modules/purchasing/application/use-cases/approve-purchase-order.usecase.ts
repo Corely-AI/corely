@@ -34,19 +34,38 @@ export class ApprovePurchaseOrderUseCase extends BaseUseCase<
       return err(new ValidationError("userId is required"));
     }
 
+    const purchaseOrder = await this.services.repo.findById(
+      tenantId,
+      input.purchaseOrderId,
+      ctx.workspaceId ?? undefined
+    );
+    if (!purchaseOrder) {
+      return err(new NotFoundError("Purchase order not found"));
+    }
+
+    const actionKey = purchaseOrder.workspaceId
+      ? `purchasing.approve-po/${purchaseOrder.workspaceId}/${purchaseOrder.id}`
+      : "purchasing.approve-po";
+
     const cached = await getIdempotentResult<ApprovePurchaseOrderOutput>({
       idempotency: this.services.idempotency,
-      actionKey: "purchasing.approve-po",
+      actionKey,
       tenantId,
       idempotencyKey: input.idempotencyKey,
     });
-    if (cached) {
+    if (cached?.purchaseOrder.id === purchaseOrder.id) {
       return ok(cached);
     }
-
-    const purchaseOrder = await this.services.repo.findById(tenantId, input.purchaseOrderId);
-    if (!purchaseOrder) {
-      return err(new NotFoundError("Purchase order not found"));
+    if (purchaseOrder.workspaceId) {
+      const legacy = await getIdempotentResult<ApprovePurchaseOrderOutput>({
+        idempotency: this.services.idempotency,
+        actionKey: "purchasing.approve-po",
+        tenantId,
+        idempotencyKey: input.idempotencyKey,
+      });
+      if (legacy?.purchaseOrder.id === purchaseOrder.id) {
+        return ok(legacy);
+      }
     }
 
     let settings = await this.services.settingsRepo.findByTenant(tenantId);
@@ -84,7 +103,7 @@ export class ApprovePurchaseOrderUseCase extends BaseUseCase<
     const result = { purchaseOrder: toPurchaseOrderDto(purchaseOrder) };
     await storeIdempotentResult({
       idempotency: this.services.idempotency,
-      actionKey: "purchasing.approve-po",
+      actionKey,
       tenantId,
       idempotencyKey: input.idempotencyKey,
       body: result,

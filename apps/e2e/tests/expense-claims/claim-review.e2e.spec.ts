@@ -42,11 +42,12 @@ test("a returned claim is corrected, submitted again and approved", async ({
   await expect(employee.getByText("Please add the e-mail confirmation.").first()).toBeVisible();
   await checkPage(employee);
   await shot(employee, testInfo, "claim-returned-desktop.png");
-  await employee.locator('input[type="file"]').setInputFiles({
+  await employee.getByTestId("claim-receipt-file").setInputFiles({
     name: "confirmation.pdf",
     mimeType: "application/pdf",
     buffer: Buffer.from("%PDF-1.4 synthetic"),
   });
+  await employee.getByRole("button", { name: "Upload receipt" }).click();
   await expect(employee.getByText("Receipt added.")).toBeVisible();
   await employee.getByRole("button", { name: "Submit claim" }).click();
   await employee.getByRole("alertdialog").getByRole("button", { name: "Submit claim" }).click();

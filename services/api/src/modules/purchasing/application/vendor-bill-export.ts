@@ -59,6 +59,14 @@ export class VendorBillExportService {
     return { items: await this.deps.store.recent(scope) };
   }
 
+  async filingState(scope: WorkspaceScope, billId: string, revision: string) {
+    const last = await this.deps.store.recentRow(scope, billId);
+    if (!last) {
+      return "NOT_EXPORTED" as const;
+    }
+    return last.row.revision === revision ? ("EXPORTED" as const) : ("CHANGED" as const);
+  }
+
   prepare(scope: Actor, ids: string[], key: string) {
     const billIds = [...new Set(ids)].sort();
     const selection = digest(billIds);

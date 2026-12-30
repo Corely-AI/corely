@@ -1,0 +1,23 @@
+$ corely finance inbox list --workspace purchasing-6ba17804 --json
+{"ok":true,"data":{"workspace":{"id":"cmy902l0l0003dstaexcnuly0","name":"Synthetic purchasing"},"sources":{"VENDOR_BILL":"AVAILABLE","RECEIPT_DRAFT":"UNAVAILABLE","EXPENSE":"UNAVAILABLE","CLAIM":"UNAVAILABLE"},"partial":false,"items":[{"ref":"vendor-bill:cmy902lg7000jdsta7p5zcigu","source":"VENDOR_BILL","revision":"2026-12-29T17:48:46.231Z","label":"SYN-VND-960","counterparty":null,"date":"2026-12-29","amountMinor":32000,"outstandingMinor":32000,"currency":"VND","amountScale":0,"nextAction":"POST_BILL","responsibleRole":"FINANCE","overdue":null,"reviewStatus":"APPROVED","paymentStatus":"OUTSTANDING","filingStatus":null}],"nextCursor":null}}
+Exit 0
+
+$ corely finance inbox get vendor-bill:cmy902lg7000jdsta7p5zcigu --workspace cmy902l0l0003dstaexcnuly0 --json
+{"ok":true,"data":{"workspace":{"id":"cmy902l0l0003dstaexcnuly0","name":"Synthetic purchasing"},"item":{"ref":"vendor-bill:cmy902lg7000jdsta7p5zcigu","source":"VENDOR_BILL","revision":"2026-12-29T17:48:46.231Z","label":"SYN-VND-960","counterparty":null,"date":"2026-12-29","amountMinor":32000,"outstandingMinor":32000,"currency":"VND","amountScale":0,"nextAction":"POST_BILL","responsibleRole":"FINANCE","overdue":null,"reviewStatus":"APPROVED","paymentStatus":"OUTSTANDING","filingStatus":null}}}
+Exit 0
+
+$ corely finance inbox list --workspace expenses-6ba17804 --json
+{"ok":true,"data":{"workspace":{"id":"cmy902ldv000cdstaqd1xkgwg","name":"Synthetic expenses"},"sources":{"VENDOR_BILL":"UNAVAILABLE","RECEIPT_DRAFT":"AVAILABLE","EXPENSE":"AVAILABLE","CLAIM":"UNAVAILABLE"},"partial":false,"items":[{"ref":"receipt-draft:2c6b953b-2d65-4f95-986c-40ee86897be0","source":"RECEIPT_DRAFT","revision":"2026-12-29T17:48:46.246Z","label":"synthetic-travel.pdf","counterparty":"Synthetic Rail","date":"2026-12-29","amountMinor":2590,"outstandingMinor":null,"currency":"EUR","amountScale":2,"nextAction":"COMPLETE_DRAFT","responsibleRole":"SUBMITTER","overdue":null,"reviewStatus":"DRAFT","paymentStatus":"NOT_DUE","filingStatus":null}],"nextCursor":null}}
+Exit 0
+
+$ corely finance inbox get vendor-bill:cmy902lg7000jdsta7p5zcigu --workspace cmy902ldv000cdstaqd1xkgwg --json
+{"ok":false,"error":{"code":"ACCESS_DENIED","message":"The requested finance inbox source is unavailable for this workspace or role."}}
+Exit 1
+
+$ corely finance inbox list --workspace purchasing-6ba17804 --cursor dead-cursor --json
+{"ok":false,"error":{"code":"INVALID_CURSOR","message":"Start a new finance inbox list with the current workspace and filters."}}
+Exit 1
+
+$ corely expenses receipts list --workspace expenses-6ba17804 --json
+{"ok":true,"data":{"workspace":{"id":"cmy902ldv000cdstaqd1xkgwg","name":"Synthetic expenses"},"items":[{"id":"2c6b953b-2d65-4f95-986c-40ee86897be0","filename":"synthetic-travel.pdf","receivedAt":"2026-12-29T17:48:45.324Z","status":"DRAFT","merchant":"Synthetic Rail","expenseDate":null,"amountCents":2590,"currency":"EUR","category":null}],"nextCursor":null}}
+Exit 0
