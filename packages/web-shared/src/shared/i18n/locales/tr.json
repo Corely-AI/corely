@@ -2158,6 +2158,52 @@
     "noStructuredOutput": "Yapılandırılmış veri yok",
     "allowTool": "Asistan '{{toolName}}'yi kullanmak istiyor. Buna izin vermek istiyor musun?"
   },
+  "financeDocuments": {
+    "title": "Finans belgeleri",
+    "source": "Kayıt türü",
+    "search": "Referans ve ad ara",
+    "category": "Kategori",
+    "supplier": "Tedarikçi",
+    "allSuppliers": "Tüm tedarikçiler",
+    "audience": "Masraf talepleri görünümü",
+    "from": "Başlangıç tarihi",
+    "to": "Bitiş tarihi",
+    "apply": "Filtreleri uygula",
+    "clear": "Filtreleri temizle",
+    "document": "Belge",
+    "date": "Tarih",
+    "view": "Belgeleri görüntüle",
+    "loadError": "Finans belgeleri yüklenemedi.",
+    "noAccess": "Bu çalışma alanındaki finans belgelerine erişiminiz yok.",
+    "empty": "Bu sayfada filtrelerle eşleşen belge yok.",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "openRecord": "Kaynak kaydı aç",
+    "fileError": "Bu belge açılamadı.",
+    "noFiles": "Bu kayıt için saklanmış belge yok.",
+    "revision": "Sürüm {{revision}}",
+    "earlier": "Önceki sürüm",
+    "preview": "Önizle",
+    "download": "İndir",
+    "reversed": "Ters kayıt yapıldı",
+    "paymentPdf": "Ödeme PDF’si oluştur",
+    "sources": {
+      "supplier": "Tedarikçi faturaları",
+      "expense": "Masraf fişleri",
+      "claim": "Masraf talepleri",
+      "invoice": "Oluşturulan faturalar"
+    },
+    "audiences": {
+      "mine": "Taleplerim",
+      "review": "Atanan incelemeler",
+      "bookkeeping": "Muhasebe"
+    },
+    "fileKinds": {
+      "original": "Orijinal",
+      "generated": "Oluşturulan PDF",
+      "evidence": "Destekleyici belge"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Makbuz kaydet",
@@ -8928,6 +8974,26 @@
         "notReady": "Seçilen bir dönem artık hazır değil: değişti veya zaten dışa aktarıldı. Yenileyip tekrar dene.",
         "mixedTimeZones": "Seçilen dönemler farklı saat dilimlerinde onaylandı. Bunları ayrı toplu işlerde dışa aktarın."
       }
+    }
+  },
+  "spendSafety": {
+    "requestReview": "Kaydedilen taslak için inceleme iste",
+    "reviewRequested": "İnceleme istendi",
+    "held": "Harcama bloke edildi",
+    "cleared": "Bloke kaldırıldı",
+    "reason": "Doğrulama nedeni",
+    "clear": "Blokeyi kaldır",
+    "unavailable": "Harcama denetimi kullanılamıyor.",
+    "retry": "Yeniden dene",
+    "clearError": "Bloke kaldırılamadı. İncelemeyi yenileyip tekrar deneyin.",
+    "reasons": {
+      "SAME_DOCUMENT": "Bu asıl belge daha önce onaylanmış bir fatura veya masraf iadesi talebi ya da gönderilmiş bir fiş için kullanıldı.",
+      "POSSIBLE_DUPLICATE": "Bu harcama daha önce kaydedilmiş bir giderle aynı olabilir.",
+      "TOTAL_MISMATCH": "Tedarikçinin bildirdiği toplam, fatura toplamından farklı.",
+      "CURRENCY_MISMATCH": "Tedarikçinin bildirdiği para birimi, fatura para biriminden farklı.",
+      "MISSING_EVIDENCE": "Zorunlu asıl belge eksik veya kullanılamıyor.",
+      "DISPUTED": "Bu kayda itiraz edildi veya kayıt reddedildi.",
+      "VERIFY_BENEFICIARY": "Tedarikçinin ödeme talimatlarını bağımsız ve güvenilir bir kanal üzerinden doğrulayın."
     }
   }
 }

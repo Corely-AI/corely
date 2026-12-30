@@ -2158,6 +2158,52 @@
     "noStructuredOutput": "Aucune donnée structurée disponible",
     "allowTool": "L'assistant souhaite utiliser '{{toolName}}'. Voulez-vous autoriser cela ?"
   },
+  "financeDocuments": {
+    "title": "Documents financiers",
+    "source": "Type de dossier",
+    "search": "Rechercher par référence ou par nom",
+    "category": "Catégorie",
+    "supplier": "Fournisseur",
+    "allSuppliers": "Tous les fournisseurs",
+    "audience": "Vue des notes de frais",
+    "from": "Date de début",
+    "to": "Date de fin",
+    "apply": "Appliquer les filtres",
+    "clear": "Effacer les filtres",
+    "document": "Document",
+    "date": "Date",
+    "view": "Voir les documents",
+    "loadError": "Impossible de charger les documents financiers.",
+    "noAccess": "Vous n’avez pas accès aux documents financiers de cet espace de travail.",
+    "empty": "Aucun document de cette page ne correspond aux filtres.",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "openRecord": "Ouvrir le dossier d’origine",
+    "fileError": "Impossible d’ouvrir ce document.",
+    "noFiles": "Aucun document n’est enregistré pour ce dossier.",
+    "revision": "Version {{revision}}",
+    "earlier": "Version précédente",
+    "preview": "Aperçu",
+    "download": "Télécharger",
+    "reversed": "Annulé",
+    "paymentPdf": "Générer le PDF du paiement",
+    "sources": {
+      "supplier": "Factures fournisseurs",
+      "expense": "Justificatifs de dépenses",
+      "claim": "Notes de frais",
+      "invoice": "Factures générées"
+    },
+    "audiences": {
+      "mine": "Mes notes de frais",
+      "review": "Vérifications assignées",
+      "bookkeeping": "Comptabilité"
+    },
+    "fileKinds": {
+      "original": "Original",
+      "generated": "PDF généré",
+      "evidence": "Pièce justificative"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Capturer un justificatif",
@@ -8933,6 +8979,26 @@
         "notReady": "Une période sélectionnée n'est plus prête : elle a changé ou a déjà été exportée. Rechargez et réessayez.",
         "mixedTimeZones": "Les périodes sélectionnées ont été approuvées dans des fuseaux horaires différents. Exportez-les dans des lots séparés."
       }
+    }
+  },
+  "spendSafety": {
+    "requestReview": "Demander la vérification du brouillon enregistré",
+    "reviewRequested": "Vérification demandée",
+    "held": "Dépense bloquée",
+    "cleared": "Blocage levé",
+    "reason": "Motif de la vérification",
+    "clear": "Lever le blocage",
+    "unavailable": "Le contrôle des dépenses est indisponible.",
+    "retry": "Réessayer",
+    "clearError": "Impossible de lever le blocage. Actualisez le contrôle et réessayez.",
+    "reasons": {
+      "SAME_DOCUMENT": "Cette pièce a déjà servi pour une facture ou une demande de remboursement approuvée, ou pour un reçu transmis.",
+      "POSSIBLE_DUPLICATE": "Cette dépense pourrait correspondre à un coût déjà enregistré.",
+      "TOTAL_MISMATCH": "Le total déclaré par le fournisseur diffère du total de la facture.",
+      "CURRENCY_MISMATCH": "La devise déclarée par le fournisseur diffère de celle de la facture.",
+      "MISSING_EVIDENCE": "La pièce justificative originale requise manque ou est indisponible.",
+      "DISPUTED": "Cet élément a été contesté ou rejeté.",
+      "VERIFY_BENEFICIARY": "Vérifiez les instructions de paiement du fournisseur par un moyen indépendant et fiable."
     }
   }
 }

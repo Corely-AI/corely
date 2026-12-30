@@ -204,6 +204,8 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
   exports: [
     CreateExpenseUseCase,
     ExpenseMcpUseCase,
+    GetExpenseUseCase,
+    ListExpensesUseCase,
     TransitionExpenseUseCase,
     EXPENSE_FINANCE_INBOX_READER,
   ],

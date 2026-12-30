@@ -24,7 +24,8 @@ function fixture() {
   const deliveries = mock<Dependencies[2]>();
   const documents = mock<Dependencies[3]>();
   const files = mock<Dependencies[4]>();
-  const storage = mock<Dependencies[5]>();
+  const pdfStorage = mock<Dependencies[5]>();
+  const storage = mock<ReturnType<Dependencies[5]["forFile"]>>();
   const checkouts = mock<Dependencies[6]>();
   const invoice = mock<NonNullable<Awaited<ReturnType<Dependencies[1]["findInvoiceWithLines"]>>>>({
     sourceType: "coaching_engagement",
@@ -57,7 +58,10 @@ function fixture() {
     })
   );
   documents.findByTypeAndEntityLink.mockResolvedValue(mock({ id: "document-id", status: "READY" }));
-  files.findByDocumentAndKind.mockResolvedValue(mock({ objectKey: "ready-invoice.pdf" }));
+  files.findByDocumentAndKind.mockResolvedValue(
+    mock({ objectKey: "ready-invoice.pdf", storageProvider: "s3", bucket: "invoice-archive" })
+  );
+  pdfStorage.forFile.mockReturnValue(storage);
   storage.headObject.mockResolvedValue({ exists: true });
   storage.createSignedDownloadUrl.mockResolvedValue(
     mock({ url: "https://storage.example.test/invoice.pdf" })
@@ -72,20 +76,27 @@ function fixture() {
     deliveries,
     documents,
     files,
-    storage,
+    pdfStorage,
     checkouts,
     { WEB_BASE_URL: "https://app.corely.one" }
   );
 
-  return { handler, invoice, invoices, checkouts, sender };
+  return { handler, invoice, invoices, checkouts, sender, pdfStorage, storage };
 }
 
 describe("invoice email client documents link", () => {
   it("uses the existing Corely page and keeps the invoice PDF attached for the verified client", async () => {
-    const { handler, checkouts, sender } = fixture();
+    const { handler, checkouts, sender, pdfStorage, storage } = fixture();
 
     await handler.handle(event);
 
+    expect(pdfStorage.forFile).toHaveBeenCalledWith(
+      expect.objectContaining({ storageProvider: "s3", bucket: "invoice-archive" })
+    );
+    expect(storage.headObject).toHaveBeenCalledWith({
+      tenantId: event.tenantId,
+      objectKey: "ready-invoice.pdf",
+    });
     expect(checkouts.getByEngagement).toHaveBeenCalledWith({
       tenantId: "tenant-id",
       workspaceId: "workspace-id",

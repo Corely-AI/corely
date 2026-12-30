@@ -15,11 +15,13 @@ export function VendorBillReviewCard({
   review,
   dirty,
   afterChange,
+  held,
 }: {
   id: string;
   workspaceId: string;
   review: VendorBillReview;
   dirty: boolean;
+  held?: boolean;
   afterChange: () => void;
 }) {
   const { t } = useTranslation();
@@ -36,8 +38,8 @@ export function VendorBillReviewCard({
       purchasingApi.sendVendorBillReview(id, workspaceId, input, key),
     onSuccess: () => {
       setReason("");
-      afterChange();
     },
+    onSettled: afterChange,
   });
   const schedule = useMutation({
     mutationFn: ({ input, key }: { input: ExternalBillScheduleCommand; key: string }) =>
@@ -100,6 +102,7 @@ export function VendorBillReviewCard({
                 disabled={
                   pending ||
                   dirty ||
+                  (action === "APPROVE" && held) ||
                   (!reason.trim() &&
                     (action === "RETURN" ||
                       action === "REJECT" ||
@@ -149,7 +152,7 @@ export function VendorBillReviewCard({
             })}
           </p>
         )}
-        {review.mayRecordSchedule && !scheduleOpen && (
+        {review.mayRecordSchedule && !held && !scheduleOpen && (
           <Button
             size="sm"
             variant="outline"
@@ -165,7 +168,7 @@ export function VendorBillReviewCard({
             {t("purchasing.billReview.schedule")}
           </Button>
         )}
-        {review.mayRecordSchedule && scheduleOpen && (
+        {review.mayRecordSchedule && !held && scheduleOpen && (
           <form
             className="space-y-2"
             onSubmit={(event) => {

@@ -2148,6 +2148,52 @@
     "noStructuredOutput": "Không có dữ liệu cấu trúc",
     "allowTool": "Trợ lý muốn sử dụng '{{toolName}}'. Bạn có muốn cho phép không?"
   },
+  "financeDocuments": {
+    "title": "Chứng từ tài chính",
+    "source": "Loại bản ghi",
+    "search": "Tìm theo mã tham chiếu và tên",
+    "category": "Danh mục",
+    "supplier": "Nhà cung cấp",
+    "allSuppliers": "Tất cả nhà cung cấp",
+    "audience": "Chế độ xem yêu cầu",
+    "from": "Từ ngày",
+    "to": "Đến ngày",
+    "apply": "Áp dụng bộ lọc",
+    "clear": "Xóa bộ lọc",
+    "document": "Chứng từ",
+    "date": "Ngày",
+    "view": "Xem chứng từ",
+    "loadError": "Không tải được chứng từ tài chính.",
+    "noAccess": "Bạn không có quyền truy cập chứng từ tài chính trong không gian làm việc này.",
+    "empty": "Không có chứng từ nào khớp trên trang này.",
+    "previous": "Trang trước",
+    "next": "Tiếp theo",
+    "openRecord": "Mở bản ghi nghiệp vụ",
+    "fileError": "Không mở được chứng từ.",
+    "noFiles": "Không có chứng từ đã lưu cho bản ghi này.",
+    "revision": "Phiên bản {{revision}}",
+    "earlier": "Phiên bản trước",
+    "preview": "Xem trước",
+    "download": "Tải xuống",
+    "reversed": "Đã đảo ngược",
+    "paymentPdf": "Tạo PDF thanh toán",
+    "sources": {
+      "supplier": "Hóa đơn nhà cung cấp",
+      "expense": "Biên lai chi phí",
+      "claim": "Yêu cầu hoàn tiền",
+      "invoice": "Hóa đơn đã tạo"
+    },
+    "audiences": {
+      "mine": "Yêu cầu của tôi",
+      "review": "Yêu cầu được giao",
+      "bookkeeping": "Kế toán"
+    },
+    "fileKinds": {
+      "original": "Bản gốc",
+      "generated": "PDF đã tạo",
+      "evidence": "Chứng từ hỗ trợ"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Ghi nhận chứng từ",
@@ -5193,6 +5239,36 @@
         "invalid": "Kiểm tra ngày, số lượng và số tiền trên hóa đơn rồi thử lại.",
         "duplicate": "Đã có hóa đơn mang số này. Vui lòng liên hệ với bên mua."
       }
+    },
+    "topUps": {
+      "title": "Mục đích mua hàng",
+      "retry": "Thử lại",
+      "INVOICE": "Hóa đơn thông thường",
+      "BALANCE_TOP_UP": "Nạp số dư nhà cung cấp",
+      "confirmHint": "Mặc định của nhà cung cấp này là nạp số dư. Hãy xác nhận mục đích hóa đơn trước khi phê duyệt.",
+      "purpose": "Mục đích hóa đơn",
+      "sourceReference": "Mã tham chiếu nguồn",
+      "evidence": "Chứng từ hỗ trợ",
+      "reason": "Lý do",
+      "confirm": "Xác nhận mục đích",
+      "payment": "Thanh toán bên ngoài",
+      "supplierCredit": "Số tiền nhà cung cấp ghi có",
+      "followUp": "Liên hệ nhà cung cấp để xác nhận phần ghi có còn lại.",
+      "UNRECORDED": "Chờ ghi có",
+      "PARTIAL": "Đã ghi có một phần",
+      "MATCHED": "Đã khớp",
+      "MISMATCHED": "Chứng từ không khớp",
+      "REVERSED": "Đã đảo",
+      "confirmReverse": "Xác nhận đảo ghi có",
+      "reverse": "Đảo chứng từ ghi có",
+      "creditReference": "Mã tham chiếu ghi có bên ngoài",
+      "creditDate": "Ngày ghi có",
+      "creditAmount": "Số tiền ghi có (đơn vị nhỏ)",
+      "creditCurrency": "Mã tiền tệ ghi có",
+      "creditScale": "Số chữ số thập phân",
+      "recordCredit": "Ghi nhận tiền ghi có",
+      "supplierDefault": "Mặc định cho nhà cung cấp trong không gian làm việc này",
+      "saveDefault": "Lưu mặc định của nhà cung cấp"
     },
     "orderSchedules": {
       "invoiceExceptions": "Sai lệch hóa đơn",
@@ -10477,6 +10553,26 @@
         "notReady": "Một kỳ đã chọn không còn sẵn sàng: kỳ này đã thay đổi hoặc đã được xuất. Hãy tải lại và thử lại.",
         "mixedTimeZones": "Các kỳ đã chọn được duyệt theo các múi giờ khác nhau. Hãy xuất chúng trong các lô riêng."
       }
+    }
+  },
+  "spendSafety": {
+    "requestReview": "Yêu cầu xem xét bản nháp đã lưu",
+    "reviewRequested": "Đã yêu cầu xem xét",
+    "held": "Khoản chi đang bị tạm giữ",
+    "cleared": "Đã gỡ tạm giữ",
+    "reason": "Lý do xác minh",
+    "clear": "Gỡ tạm giữ",
+    "unavailable": "Không thể kiểm tra khoản chi.",
+    "retry": "Thử lại",
+    "clearError": "Không thể gỡ tạm giữ. Hãy tải lại kết quả kiểm tra và thử lại.",
+    "reasons": {
+      "SAME_DOCUMENT": "Chứng từ gốc này đã được dùng cho hóa đơn đã duyệt, đề nghị hoàn chi đã duyệt hoặc biên nhận đã gửi.",
+      "POSSIBLE_DUPLICATE": "Khoản chi này có thể trùng với một mục đã ghi nhận.",
+      "TOTAL_MISMATCH": "Tổng tiền do nhà cung cấp khai khác tổng tiền trên hóa đơn.",
+      "CURRENCY_MISMATCH": "Đơn vị tiền tệ do nhà cung cấp khai khác đơn vị tiền tệ trên hóa đơn.",
+      "MISSING_EVIDENCE": "Chứng từ gốc bắt buộc bị thiếu hoặc không truy cập được.",
+      "DISPUTED": "Mục này đã bị khiếu nại hoặc từ chối.",
+      "VERIFY_BENEFICIARY": "Xác minh hướng dẫn thanh toán của nhà cung cấp qua một kênh độc lập, đáng tin cậy."
     }
   }
 }

@@ -2166,6 +2166,52 @@
     "noStructuredOutput": "No structured data available",
     "allowTool": "The assistant wants to use '{{toolName}}'. Do you want to allow this?"
   },
+  "financeDocuments": {
+    "title": "Finance documents",
+    "source": "Record type",
+    "search": "Search references and names",
+    "category": "Category",
+    "supplier": "Supplier",
+    "allSuppliers": "All suppliers",
+    "audience": "Claim view",
+    "from": "From date",
+    "to": "To date",
+    "apply": "Apply filters",
+    "clear": "Clear filters",
+    "document": "Document",
+    "date": "Date",
+    "view": "View documents",
+    "loadError": "Could not load finance documents.",
+    "noAccess": "You do not have access to finance documents in this workspace.",
+    "empty": "No documents match these filters on this page.",
+    "previous": "Previous",
+    "next": "Next",
+    "openRecord": "Open business record",
+    "fileError": "Could not open this document.",
+    "noFiles": "No stored documents are available for this record.",
+    "revision": "Revision {{revision}}",
+    "earlier": "Earlier revision",
+    "preview": "Preview",
+    "download": "Download",
+    "reversed": "Reversed",
+    "paymentPdf": "Generate payment PDF",
+    "sources": {
+      "supplier": "Supplier invoices",
+      "expense": "Expense receipts",
+      "claim": "Expense claims",
+      "invoice": "Generated invoices"
+    },
+    "audiences": {
+      "mine": "My claims",
+      "review": "Assigned reviews",
+      "bookkeeping": "Bookkeeping"
+    },
+    "fileKinds": {
+      "original": "Original",
+      "generated": "Generated PDF",
+      "evidence": "Supporting evidence"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Capture a receipt",
@@ -5235,6 +5281,36 @@
         "invalid": "Check the invoice dates, quantities and amounts, then try again.",
         "duplicate": "An invoice with this number already exists. Contact the buyer."
       }
+    },
+    "topUps": {
+      "title": "Purchase purpose",
+      "retry": "Retry",
+      "INVOICE": "Ordinary invoice",
+      "BALANCE_TOP_UP": "Supplier balance top-up",
+      "confirmHint": "This supplier defaults to balance top-up. Confirm the current bill’s purpose before approval.",
+      "purpose": "Bill purpose",
+      "sourceReference": "Source reference",
+      "evidence": "Supporting evidence",
+      "reason": "Reason",
+      "confirm": "Confirm purpose",
+      "payment": "External payment",
+      "supplierCredit": "Supplier credit",
+      "followUp": "Follow up with the supplier to confirm the remaining credit.",
+      "UNRECORDED": "Awaiting credit",
+      "PARTIAL": "Partially credited",
+      "MATCHED": "Matched",
+      "MISMATCHED": "Evidence mismatch",
+      "REVERSED": "Reversed",
+      "confirmReverse": "Confirm reversal",
+      "reverse": "Reverse credit evidence",
+      "creditReference": "External credit reference",
+      "creditDate": "Credit date",
+      "creditAmount": "Credit amount (minor units)",
+      "creditCurrency": "Credit currency code",
+      "creditScale": "Decimal places",
+      "recordCredit": "Record supplier credit",
+      "supplierDefault": "Default for this supplier in this workspace",
+      "saveDefault": "Save supplier default"
     },
     "orderSchedules": {
       "invoiceExceptions": "Invoice exceptions",
@@ -10519,6 +10595,26 @@
         "notReady": "A selected period is no longer ready: it changed or was already exported. Reload and try again.",
         "mixedTimeZones": "The selected periods were approved in different time zones. Export them in separate batches."
       }
+    }
+  },
+  "spendSafety": {
+    "requestReview": "Request review of saved draft",
+    "reviewRequested": "Review requested",
+    "held": "Spend on hold",
+    "cleared": "Hold cleared",
+    "reason": "Verification reason",
+    "clear": "Clear hold",
+    "unavailable": "Spend checks are unavailable.",
+    "retry": "Retry",
+    "clearError": "The hold could not be cleared. Refresh the review and try again.",
+    "reasons": {
+      "SAME_DOCUMENT": "This original was already used for an approved bill, claim, or submitted receipt.",
+      "POSSIBLE_DUPLICATE": "This may be the same cost as another recorded item.",
+      "TOTAL_MISMATCH": "The supplier’s declared total differs from the bill total.",
+      "CURRENCY_MISMATCH": "The supplier’s declared currency differs from the bill currency.",
+      "MISSING_EVIDENCE": "Required original evidence is missing or unavailable.",
+      "DISPUTED": "This item was disputed or rejected.",
+      "VERIFY_BENEFICIARY": "Verify the supplier’s payment instructions through an independent, trusted channel."
     }
   }
 }

@@ -1,5 +1,9 @@
+import { SupplierTopUpController } from "./adapters/http/supplier-top-up.controller";
+import { SupplierTopUps } from "./application/supplier-top-ups";
+import { SupplierTopUpStoreAdapter } from "./infrastructure/adapters/supplier-top-up-store.adapter";
 import { RecurringPurchaseOrdersModule } from "./recurring-purchase-orders.module";
 import { Module } from "@nestjs/common";
+import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
 import { DataModule } from "@corely/data";
 import { PurchasingController } from "./adapters/http/purchasing.controller";
 import { PurchasingApplication } from "./application/purchasing.application";
@@ -67,6 +71,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
 @Module({
   imports: [
     DataModule,
+    SpendSafetyModule,
     KernelModule,
     IdentityModule,
     PlatformModule,
@@ -77,7 +82,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     VendorBillExportModule,
     RecurringPurchaseOrdersModule,
   ],
-  controllers: [PurchasingController, VendorBillReviewController],
+  controllers: [PurchasingController, VendorBillReviewController, SupplierTopUpController],
   providers: [
     PrismaPurchaseOrderRepository,
     PrismaVendorBillRepository,
@@ -86,6 +91,26 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     PrismaPurchasingAccountMappingRepository,
     PrismaSupplierQueryAdapter,
     VendorBillReviewStoreAdapter,
+    SupplierTopUpStoreAdapter,
+    {
+      provide: SupplierTopUps,
+      useFactory: (
+        bills: PrismaVendorBillRepository,
+        suppliers: PrismaSupplierQueryAdapter,
+        store: SupplierTopUpStoreAdapter,
+        unitOfWork: UnitOfWorkPort,
+        audit: AuditPort,
+        clock: ClockPort
+      ) => new SupplierTopUps({ bills, suppliers, store, unitOfWork, audit, clock }),
+      inject: [
+        PrismaVendorBillRepository,
+        PrismaSupplierQueryAdapter,
+        SupplierTopUpStoreAdapter,
+        UNIT_OF_WORK,
+        AUDIT_PORT,
+        CLOCK_PORT_TOKEN,
+      ],
+    },
     {
       provide: VendorBillReviewService,
       useFactory: (
@@ -98,7 +123,9 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
         unitOfWork: UnitOfWorkPort,
         audit: AuditPort,
         outbox: OutboxPort,
-        clock: ClockPort
+        clock: ClockPort,
+        safety: SpendSafetyService,
+        topUps: SupplierTopUps
       ) =>
         new VendorBillReviewService({
           bills,
@@ -111,6 +138,8 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
           audit,
           outbox,
           clock,
+          safety,
+          topUps,
         }),
       inject: [
         PrismaVendorBillRepository,
@@ -123,6 +152,8 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
         AUDIT_PORT,
         OUTBOX_PORT,
         CLOCK_PORT_TOKEN,
+        SpendSafetyService,
+        SupplierTopUps,
       ],
     },
     { provide: PURCHASE_ORDER_REPO, useExisting: PrismaPurchaseOrderRepository },
@@ -548,6 +579,6 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     },
     ...purchasingBillProviders,
   ],
-  exports: [PurchasingApplication, PURCHASING_FINANCE_INBOX_READER],
+  exports: [PurchasingApplication, PURCHASING_FINANCE_INBOX_READER, SupplierTopUps],
 })
 export class PurchasingModule {}

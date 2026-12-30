@@ -1,5 +1,6 @@
 import React from "react";
 import { Inject, Injectable } from "@nestjs/common";
+import { InvoicePdfStorage } from "@/shared/infrastructure/invoice-pdf-storage.module";
 import {
   PrismaDocumentRepoAdapter,
   PrismaFileRepoAdapter,
@@ -12,17 +13,8 @@ import { InvoiceEmail, buildInvoiceEmailSubject } from "@corely/email-templates/
 import { mapToInvoiceEmailProps } from "./invoice-email-props.mapper";
 import type { CoachingBookingCheckoutStore } from "../../../../coaching-engagements/public";
 import type { EnvService } from "@corely/config";
-import {
-  EMAIL_SENDER_PORT,
-  INVOICE_DELIVERY_CALLBACK_TAG,
-  OBJECT_STORAGE_PORT,
-} from "@corely/kernel";
-import type {
-  EmailAttachment,
-  EmailSenderPort,
-  ObjectStoragePort,
-  SendEmailRequest,
-} from "@corely/kernel";
+import { EMAIL_SENDER_PORT, INVOICE_DELIVERY_CALLBACK_TAG } from "@corely/kernel";
+import type { EmailAttachment, EmailSenderPort, SendEmailRequest } from "@corely/kernel";
 
 const PDF_ATTACH_WAIT_TIMEOUT_MS = 90_000;
 const PDF_ATTACH_POLL_MS = 1_500;
@@ -53,7 +45,7 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
     private readonly deliveryRepo: PrismaInvoiceEmailDeliveryAdapter,
     private readonly documentRepo: PrismaDocumentRepoAdapter,
     private readonly fileRepo: PrismaFileRepoAdapter,
-    @Inject(OBJECT_STORAGE_PORT) private readonly objectStorage: ObjectStoragePort,
+    @Inject(InvoicePdfStorage) private readonly pdfStorage: Pick<InvoicePdfStorage, "forFile">,
     private readonly checkouts: Pick<CoachingBookingCheckoutStore, "getByEngagement">,
     private readonly env: Pick<EnvService, "WEB_BASE_URL">
   ) {}
@@ -216,13 +208,14 @@ export class InvoiceEmailRequestedHandler implements EventHandler {
           null;
 
         if (generatedFile) {
-          const head = await this.objectStorage.headObject({
+          const storage = this.pdfStorage.forFile(generatedFile);
+          const head = await storage.headObject({
             tenantId: params.tenantId,
             objectKey: generatedFile.objectKey,
           });
 
           if (head.exists) {
-            const signed = await this.objectStorage.createSignedDownloadUrl({
+            const signed = await storage.createSignedDownloadUrl({
               tenantId: params.tenantId,
               objectKey: generatedFile.objectKey,
               expiresInSeconds: PDF_SIGNED_URL_TTL_SECONDS,

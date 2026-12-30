@@ -2147,6 +2147,52 @@
     "noStructuredOutput": "Keine strukturierten Daten verfügbar",
     "allowTool": "Der Assistent möchte '{{toolName}}' verwenden. Möchten Sie dies zulassen?"
   },
+  "financeDocuments": {
+    "title": "Finanzbelege",
+    "source": "Belegart",
+    "search": "Referenzen und Namen suchen",
+    "category": "Kategorie",
+    "supplier": "Lieferant",
+    "allSuppliers": "Alle Lieferanten",
+    "audience": "Ansicht für Auslagen",
+    "from": "Von",
+    "to": "Bis",
+    "apply": "Filter anwenden",
+    "clear": "Filter löschen",
+    "document": "Beleg",
+    "date": "Datum",
+    "view": "Belege ansehen",
+    "loadError": "Finanzbelege konnten nicht geladen werden.",
+    "noAccess": "Du hast in diesem Arbeitsbereich keinen Zugriff auf Finanzbelege.",
+    "empty": "Auf dieser Seite entsprechen keine Belege den Filtern.",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "openRecord": "Geschäftsvorgang öffnen",
+    "fileError": "Dieser Beleg konnte nicht geöffnet werden.",
+    "noFiles": "Für diesen Vorgang sind keine Belege gespeichert.",
+    "revision": "Version {{revision}}",
+    "earlier": "Frühere Version",
+    "preview": "Vorschau",
+    "download": "Herunterladen",
+    "reversed": "Storniert",
+    "paymentPdf": "Zahlungs-PDF erzeugen",
+    "sources": {
+      "supplier": "Lieferantenrechnungen",
+      "expense": "Ausgabenbelege",
+      "claim": "Auslagenerstattungen",
+      "invoice": "Erstellte Rechnungen"
+    },
+    "audiences": {
+      "mine": "Meine Auslagen",
+      "review": "Zugewiesene Prüfungen",
+      "bookkeeping": "Buchhaltung"
+    },
+    "fileKinds": {
+      "original": "Original",
+      "generated": "Erzeugtes PDF",
+      "evidence": "Zahlungsnachweis"
+    }
+  },
   "expenses": {
     "capture": {
       "title": "Beleg erfassen",
@@ -5182,6 +5228,36 @@
         "invalid": "Prüfen Sie die Rechnungsdaten, Mengen und Beträge und versuchen Sie es erneut.",
         "duplicate": "Es gibt bereits eine Rechnung mit dieser Nummer. Kontaktieren Sie den Käufer."
       }
+    },
+    "topUps": {
+      "title": "Einkaufszweck",
+      "retry": "Erneut versuchen",
+      "INVOICE": "Normale Rechnung",
+      "BALANCE_TOP_UP": "Lieferantenguthaben aufladen",
+      "confirmHint": "Standard für diesen Lieferanten ist eine Guthabenaufladung. Bestätigen Sie den Zweck vor der Genehmigung.",
+      "purpose": "Rechnungszweck",
+      "sourceReference": "Quellreferenz",
+      "evidence": "Nachweis",
+      "reason": "Begründung",
+      "confirm": "Zweck bestätigen",
+      "payment": "Externe Zahlung",
+      "supplierCredit": "Lieferantengutschrift",
+      "followUp": "Klären Sie die noch ausstehende Gutschrift mit dem Lieferanten.",
+      "UNRECORDED": "Gutschrift ausstehend",
+      "PARTIAL": "Teilweise gutgeschrieben",
+      "MATCHED": "Abgeglichen",
+      "MISMATCHED": "Abweichender Nachweis",
+      "REVERSED": "Storniert",
+      "confirmReverse": "Stornierung bestätigen",
+      "reverse": "Gutschriftnachweis stornieren",
+      "creditReference": "Externe Gutschriftreferenz",
+      "creditDate": "Gutschriftdatum",
+      "creditAmount": "Gutschriftbetrag (Untereinheiten)",
+      "creditCurrency": "Währungscode der Gutschrift",
+      "creditScale": "Dezimalstellen",
+      "recordCredit": "Lieferantengutschrift erfassen",
+      "supplierDefault": "Standard für diesen Lieferanten in diesem Arbeitsbereich",
+      "saveDefault": "Lieferantenstandard speichern"
     },
     "orderSchedules": {
       "invoiceExceptions": "Rechnungsabweichungen",
@@ -10466,6 +10542,26 @@
         "notReady": "Ein ausgewählter Zeitraum ist nicht mehr bereit: Er wurde geändert oder bereits exportiert. Neu laden und erneut versuchen.",
         "mixedTimeZones": "Die ausgewählten Zeiträume wurden in unterschiedlichen Zeitzonen freigegeben. Exportieren Sie sie in getrennten Exporten."
       }
+    }
+  },
+  "spendSafety": {
+    "requestReview": "Prüfung des gespeicherten Entwurfs anfordern",
+    "reviewRequested": "Prüfung angefordert",
+    "held": "Ausgabe gesperrt",
+    "cleared": "Sperre aufgehoben",
+    "reason": "Begründung der Prüfung",
+    "clear": "Sperre aufheben",
+    "unavailable": "Die Ausgabenprüfung ist nicht verfügbar.",
+    "retry": "Erneut versuchen",
+    "clearError": "Die Sperre konnte nicht aufgehoben werden. Aktualisieren Sie die Prüfung und versuchen Sie es erneut.",
+    "reasons": {
+      "SAME_DOCUMENT": "Dieser Originalbeleg wurde bereits für eine genehmigte Rechnung, einen genehmigten Auslagenantrag oder einen eingereichten Beleg verwendet.",
+      "POSSIBLE_DUPLICATE": "Diese Kosten wurden möglicherweise bereits erfasst.",
+      "TOTAL_MISMATCH": "Der vom Lieferanten angegebene Gesamtbetrag weicht vom Rechnungsbetrag ab.",
+      "CURRENCY_MISMATCH": "Die vom Lieferanten angegebene Währung weicht von der Rechnungswährung ab.",
+      "MISSING_EVIDENCE": "Erforderliche Originalnachweise fehlen oder sind nicht verfügbar.",
+      "DISPUTED": "Dieser Eintrag wurde beanstandet oder abgelehnt.",
+      "VERIFY_BENEFICIARY": "Prüfen Sie die Zahlungsanweisungen des Lieferanten über einen unabhängigen, vertrauenswürdigen Kanal."
     }
   }
 }
