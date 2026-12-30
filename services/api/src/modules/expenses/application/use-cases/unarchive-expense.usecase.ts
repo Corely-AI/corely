@@ -24,14 +24,19 @@ export class UnarchiveExpenseUseCase {
     if (!tenantId) {
       throw new ForbiddenError("Tenant is required");
     }
-    const expense = await this.repo.findById(tenantId, input.expenseId, { includeArchived: true });
+    const routed = isFinanceRoutedExpense(input.expenseId);
+    const expense = await this.repo.findById(
+      routed ? (ctx.workspaceId ?? tenantId) : tenantId,
+      input.expenseId,
+      { includeArchived: true }
+    );
     if (!expense) {
       throw new NotFoundError("Expense not found");
     }
     if (!expense.archivedAt) {
       return;
     }
-    if (isFinanceRoutedExpense(expense.id)) {
+    if (routed) {
       throw new ConflictError("Reclassify the source document in the Finance Inbox");
     }
     expense.unarchive();

@@ -11,6 +11,8 @@ import {
   AddExpenseClaimReceiptSchema,
   CreateExpenseClaimSchema,
   ExpenseClaimListQuerySchema,
+  ExpenseMealParticipantsRequiredCode,
+  isExpenseMealCategory,
   ExpenseClaimVersionSchema,
   MAX_EXPENSE_CLAIM_RECEIPT_BYTES,
   SubmitExpenseClaimDraftSchema,
@@ -46,6 +48,7 @@ import {
   type ExpenseClaimRecord,
 } from "../../domain/claims/expense-claim";
 import { EXPENSE_CLAIM_PERMISSIONS } from "../../expenses.permissions";
+import { MealCustomerService } from "../meal-customer.service";
 import { ClaimAccessService, type ClaimAuthorization } from "./claim-access.service";
 import { ClaimAllocationService } from "./claim-allocation.service";
 import { ClaimCommandsService, type ClaimCommand } from "./claim-commands.service";
@@ -96,11 +99,19 @@ export class ExpenseClaimsUseCase {
     private readonly commands: ClaimCommandsService,
     private readonly routing: ClaimRoutingService,
     private readonly reader: ReceiptReaderPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    @Inject(MealCustomerService)
+    private readonly mealCustomers: Pick<MealCustomerService, "assertReferenceAllowed">
   ) {}
 
   async list(query: unknown, ctx: UseCaseContext): Promise<ExpenseClaimPage> {
-    const { view, status, open, page } = ExpenseClaimListQuerySchema.parse(query);
+    const {
+      view,
+      status,
+      open,
+      page,
+      pageSize = PAGE_SIZE,
+    } = ExpenseClaimListQuerySchema.parse(query);
     const { permission, kind } = VIEWS[view];
     const auth = await this.access.require(ctx, permission);
     const { items, total } = await this.repo.list(auth.scope, {
@@ -108,13 +119,13 @@ export class ExpenseClaimsUseCase {
       status,
       open: kind === "bookkeeper" ? open : undefined,
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
     });
     return {
       items: items.map((claim) => summarizeClaim(claim, auth)),
       total,
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
       access: {
         canSubmit: auth.can(SUBMIT),
         canReview: auth.can(REVIEW),
@@ -135,6 +146,7 @@ export class ExpenseClaimsUseCase {
       allocations,
       limits: settings?.limits ?? [],
       receiptReading: assistantEnabled && this.reader.source !== null,
+      requireMealParticipants: settings?.requireMealParticipants ?? false,
     };
   }
 
@@ -147,14 +159,15 @@ export class ExpenseClaimsUseCase {
     const { draft } = CreateExpenseClaimSchema.parse(raw);
     const command: Command = { action: "created", id: null, input: { draft }, key, ctx };
     return this.run(command, async (auth, now, tx) => {
-      return this.newDraft(draft, auth, now, tx);
+      return this.newDraft(draft, auth, ctx, now, tx);
     });
   }
 
   async update(id: string, raw: unknown, key: string | undefined, ctx: UseCaseContext) {
     const { version, draft } = UpdateExpenseClaimSchema.parse(raw);
     const command: Command = { action: "updated", id, input: { version, draft }, key, ctx };
-    return this.change(command, version, async (claim, now, auth) => {
+    return this.change(command, version, async (claim, now, auth, tx) => {
+      await this.mealCustomers.assertReferenceAllowed(draft.mealDetails?.customerPartyId, ctx, tx);
       await this.allocations.resolve(auth.scope.workspaceId, draft.allocation, false);
       return updateDraft(claim, draft, now);
     });
@@ -165,7 +178,20 @@ export class ExpenseClaimsUseCase {
     const command: Command = { action: "submitted", id, input: { version }, key, ctx };
     return this.change(command, version, async (claim, now, auth, tx) => {
       const { scope } = auth;
-      const { amountCents, currency } = SubmitExpenseClaimDraftSchema.parse(claim.draft);
+      const { amountCents, currency, category, mealDetails } = SubmitExpenseClaimDraftSchema.parse(
+        claim.draft
+      );
+      if (
+        isExpenseMealCategory(category) &&
+        !mealDetails?.participants &&
+        (await this.repo.settings(scope, tx))?.requireMealParticipants
+      ) {
+        throw new BadRequestException({
+          code: ExpenseMealParticipantsRequiredCode,
+          message: "Add the meal participants required by this workspace",
+        });
+      }
+      await this.mealCustomers.assertReferenceAllowed(mealDetails?.customerPartyId, ctx, tx);
       const facts = { amountCents: amountCents ?? 0, currency };
       const route = await this.routing.route(scope, claim.claimantUserId, facts, tx);
       const allocationLabels = await this.allocations.resolve(
@@ -299,10 +325,12 @@ export class ExpenseClaimsUseCase {
   async newDraft(
     draft: ExpenseClaimDraft,
     auth: ClaimAuthorization,
+    ctx: UseCaseContext,
     now: string,
     tx: TransactionContext
   ): Promise<ExpenseClaimRecord> {
     const staff = await this.activeStaff(auth, tx);
+    await this.mealCustomers.assertReferenceAllowed(draft.mealDetails?.customerPartyId, ctx, tx);
     await this.allocations.resolve(auth.scope.workspaceId, draft.allocation, false);
     return {
       id: randomUUID(),

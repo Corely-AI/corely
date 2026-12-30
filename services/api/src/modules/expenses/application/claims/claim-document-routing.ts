@@ -111,7 +111,7 @@ export class ClaimDocumentRouting implements FinanceRoutingTargetOwner, FinanceR
       throw new ValidationError("Enter valid claim fields, including a supported currency");
     }
     const now = this.clock.now().toISOString();
-    const initial = await this.claims.newDraft(draft.data, auth, now, tx);
+    const initial = await this.claims.newDraft(draft.data, auth, actor, now, tx);
     const receiptId = randomUUID();
     const claim = addReceipt(
       initial,

@@ -8,8 +8,8 @@ import {
   FinanceDocumentRoutingResultSchema,
   FinanceDocumentTargetSchema,
   type FinanceDocumentFields,
-  type FinanceDocumentSource,
   type FinanceDocumentRoutingDetails,
+  type FinanceDocumentRoutingSource,
   type FinanceDocumentTarget,
 } from "@corely/contracts";
 
@@ -40,7 +40,7 @@ export type FinanceRoutingRecord = {
 };
 
 export type FinanceRoutingEvidence = {
-  source: { kind: FinanceDocumentSource; id: string };
+  source: { kind: FinanceDocumentRoutingSource; id: string };
   file: { filename: string; mediaType: string; sizeBytes: number; sha256: string };
 };
 
@@ -50,6 +50,7 @@ const stateSchema = z.object({
   payer: FinanceDocumentRouteSchema,
   target: FinanceDocumentTargetSchema.nullable(),
   fields: FinanceDocumentFieldsSchema,
+  heldSourceRevision: z.string().optional(),
 });
 const replaySchema = z.object({
   fingerprint: z.string(),

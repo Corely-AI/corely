@@ -76,9 +76,24 @@ test("confirms a hold from the supplier queue and preserves manual details", asy
         },
       })
   );
+  let originalLinks = 0;
   await page.route("**/api" + desktopPath + "/original", (route) =>
-    route.fulfill({ json: { url: "https://download.example.invalid/juniper-forwarded.pdf" } })
+    route.fulfill({
+      json: {
+        url: "https://download.example.invalid/juniper-forwarded.pdf?link=" + ++originalLinks,
+      },
+    })
   );
+  await page.route("**/api/purchasing/suppliers?*", (route) => {
+    const search = new URL(route.request().url()).searchParams.get("search");
+    return route.fulfill({
+      json: {
+        suppliers:
+          search === "Harbor" ? [{ id: "harbor-supplier", displayName: "Harbor Supply" }] : [],
+        nextCursor: null,
+      },
+    });
+  });
   let posted: FinanceDocumentRoutingRequest | null = null;
   await page.route("**/api" + desktopPath + "/routing", async (route) => {
     expect(route.request().headers()["x-workspace-id"]).toBe("workspace-a");
@@ -105,8 +120,22 @@ test("confirms a hold from the supplier queue and preserves manual details", asy
   await page.getByRole("button", { name: "Get original link" }).click();
   await expect(page.getByRole("link", { name: "Open original" })).toHaveAttribute(
     "href",
-    /download.example.invalid/
+    /link=1$/
   );
+  await page.getByRole("button", { name: "Get original link" }).click();
+  await expect(page.getByRole("link", { name: "Open original" })).toHaveAttribute(
+    "href",
+    /link=2$/
+  );
+  await page.getByRole("radio", { name: "Supplier is still owed" }).check();
+  const search = page.getByRole("searchbox", { name: "Search suppliers" });
+  await search.fill("Harbor");
+  const supplier = page.getByLabel("Supplier", { exact: true });
+  await supplier.selectOption("harbor-supplier");
+  const nextSearch = page.waitForResponse((response) => response.url().includes("search=Other"));
+  await search.fill("Other");
+  await nextSearch;
+  await expect(supplier).toHaveValue("harbor-supplier");
   await page.screenshot({
     path: testInfo.outputPath("document-routing-desktop.png"),
     animations: "disabled",

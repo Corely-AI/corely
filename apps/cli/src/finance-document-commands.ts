@@ -9,7 +9,7 @@ import {
   FinanceDocumentRoutingDetailsSchema,
   FinanceDocumentRoutingPreviewSchema,
   FinanceDocumentRoutingResultSchema,
-  FinanceDocumentSourceSchema,
+  FinanceDocumentRoutingSourceSchema,
   FinanceDocumentSubmissionSchema,
   FinanceDocumentSubmissionResultSchema,
   VENDOR_BILL_ORIGINAL_MAX_BYTES,
@@ -28,7 +28,7 @@ type Options = {
   "idempotency-key"?: string;
 };
 type CliApi = (path: string, options?: Omit<RequestOptions, "url">) => Promise<unknown>;
-type Source = { kind: z.infer<typeof FinanceDocumentSourceSchema>; id: string };
+type Source = { kind: z.infer<typeof FinanceDocumentRoutingSourceSchema>; id: string };
 type Command =
   | { action: "upload" | "recover"; value: string }
   | { action: "preview" | "route" | "submit"; source: Source };
@@ -92,7 +92,7 @@ export function parseFinanceDocumentCommand(positionals: string[], options: Opti
     return usage("Unknown finance document command. Run corely --help.");
   }
   const [kind, id, ...extra] = value.split(":");
-  const source = FinanceDocumentSourceSchema.safeParse(kind);
+  const source = FinanceDocumentRoutingSourceSchema.safeParse(kind);
   if (!source.success || !id || !/^[A-Za-z0-9_-]{1,160}$/.test(id) || extra.length) {
     return usage("Use VENDOR_BILL:<id> or RECEIPT_DRAFT:<id>.");
   }

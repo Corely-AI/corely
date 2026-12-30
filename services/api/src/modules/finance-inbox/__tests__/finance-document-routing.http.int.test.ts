@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { FinanceDocumentRoutingPreviewSchema, type FinanceDocumentFields } from "@corely/contracts";
+import {
+  FinanceDocumentRoutingPreviewSchema,
+  VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
+  VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+  type FinanceDocumentFields,
+} from "@corely/contracts";
 import type { EnvService } from "@corely/config";
 import { PrismaAuditAdapter, PrismaExtKvAdapter, PrismaUnitOfWork } from "@corely/data";
 import { EXPENSE_RECEIPT_DOCUMENT_PREFIX, VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
@@ -250,6 +255,13 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       expect.arrayContaining(["SUPPLIER_UNPAID", "COMPANY_PAID", "PERSONAL_PAID"])
     );
     expect((await preview(imagePath)).evidence.mediaType).toBe("image/png");
+    const receiptOwnerFields = { merchant: "m".repeat(201), category: "c".repeat(81) };
+    await http
+      .patch("/expense-receipts/" + image.id)
+      .set(operator)
+      .send({ ...receiptOwnerFields, expenseDate: null, amountCents: null, currency: null })
+      .expect(200);
+    expect((await preview(imagePath)).suggested).toMatchObject(receiptOwnerFields);
     const fields: FinanceDocumentFields = {
       merchant: "Synthetic rail",
       expenseDate: "2026-03-20",
@@ -263,6 +275,12 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         .post(path + "/routing")
         .set(headers)
         .send(body);
+    await command(receiptPath, {
+      revision: first.revision,
+      idempotencyKey: "unknown-currency",
+      payer: "COMPANY_PAID",
+      fields: { ...fields, currency: "ZZZ" },
+    }).expect(400);
     const held = await command(receiptPath, {
       revision: first.revision,
       idempotencyKey: "hold",
@@ -320,6 +338,10 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
     expect(outcomes[0].body).toEqual(outcomes[1].body);
     const expenseId: string = outcomes[0].body.target.id;
     expect(outcomes[0].body.target.kind).toBe("EXPENSE");
+    await http
+      .post("/expenses/" + expenseId + "/archive")
+      .set(operator)
+      .expect(409);
     expect(
       await prisma.expense.count({ where: { tenantId: mixed.workspaceId, archivedAt: null } })
     ).toBe(1);
@@ -360,6 +382,14 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
     expect(
       (await prisma.expense.findUnique({ where: { id: expenseId } }))?.archivedAt
     ).toBeTruthy();
+    const cleanupEvents = await prisma.outboxEvent.findMany({
+      where: { tenantId: mixed.workspaceId, eventType: "platform.entity.deleted" },
+    });
+    expect(cleanupEvents.map(({ payloadJson }) => JSON.parse(payloadJson))).toContainEqual({
+      tenantId: mixed.workspaceId,
+      entityType: "expense",
+      entityId: expenseId,
+    });
     expect(
       await prisma.expense.count({ where: { tenantId: mixed.workspaceId, archivedAt: null } })
     ).toBe(0);
@@ -415,19 +445,27 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       revision: mobilePreview.revision,
       idempotencyKey: "mobile-company",
       payer: "COMPANY_PAID",
-      fields,
+      fields: { ...fields, ...receiptOwnerFields },
     }).expect(201);
     const companyExpenseId: string = mobileCompany.body.target.id;
-    await http
-      .post("/expenses/" + companyExpenseId + "/transition")
-      .set(operator)
-      .send({ to: "SUBMITTED" })
-      .expect(201);
-    await http
-      .post("/expenses/" + companyExpenseId + "/transition")
-      .set(operator)
-      .send({ to: "APPROVED" })
-      .expect(201);
+    const companyExpensePath = "/expenses/" + companyExpenseId;
+    const transition = (to: string) =>
+      http
+        .post(companyExpensePath + "/transition")
+        .set(operator)
+        .send({ to })
+        .expect(201);
+    await transition("SUBMITTED");
+    await transition("REJECTED");
+    const rejected = await http.get(companyExpensePath).set(operator).expect(200);
+    expect(rejected.body.capabilities.transitions).toContainEqual(
+      expect.objectContaining({ to: "SUBMITTED", enabled: true })
+    );
+    expect(rejected.body.capabilities.actions).not.toContainEqual(
+      expect.objectContaining({ key: "delete" })
+    );
+    await transition("SUBMITTED");
+    await transition("APPROVED");
     const companyQueue = await http.get("/finance-inbox").set(operator).expect(200);
     expect(companyQueue.body.items).toEqual(
       expect.arrayContaining([
@@ -438,6 +476,19 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         }),
       ])
     );
+    const companyRegister = await http
+      .get("/finance-inbox/register")
+      .set(operator)
+      .query({ source: "EXPENSE", recordId: companyExpenseId })
+      .expect(200);
+    expect(companyRegister.body.items).toMatchObject([
+      {
+        id: companyExpenseId,
+        nextAction: "RECONCILE",
+        paymentStatus: "NOT_DUE",
+        register: { hasDocuments: true, outstandingMinor: null },
+      },
+    ]);
     expect((await preview(imagePath)).state).toBe("CORRECTION_REQUIRED");
 
     const supplierBill = await prisma.vendorBill.create({
@@ -488,5 +539,133 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       .get(billPath + "/original")
       .set(operator)
       .expect(404);
+
+    const vietnam = await seedTenant(["purchasing", "expenses", "accounting"], "VN", "VND");
+    const vietnamBuyer = await member(vietnam, [
+      "purchasing.read",
+      "purchasing.write",
+      "expenses.read",
+      "expenses.write",
+    ]);
+    await prisma.accountingSettings.create({
+      data: {
+        tenantId: vietnam.tenantId,
+        baseCurrency: "VND",
+        fiscalYearStartMonthDay: "01-01",
+        reportingProfile: {
+          jurisdiction: "VN",
+          regime: "TT133",
+          legalEntityId: vietnam.legalEntityId,
+          fiscalYear: VIETNAMESE_ACCOUNTING_FISCAL_YEAR,
+          profileVersion: VIETNAMESE_ACCOUNTING_PROFILE_VERSION,
+          confirmedBy: vietnamBuyer["x-user-id"],
+          confirmedAt: createdAt.toISOString(),
+        },
+      },
+    });
+    const emptyBill = await prisma.vendorBill.create({
+      data: {
+        tenantId: vietnam.tenantId,
+        workspaceId: vietnam.workspaceId,
+        sourceFilename: "Whole dong.pdf",
+        subtotalCents: 0,
+        taxCents: 0,
+        totalCents: 0,
+        paidCents: 0,
+        dueCents: 0,
+      },
+    });
+    const draftBillDocument = { ...vietnam, id: emptyBill.id };
+    const stagedDraftBill = await receiptOriginals.stage(
+      draftBillDocument,
+      {
+        filename: "Whole dong.pdf",
+        contentType: "application/pdf",
+        bytes: Buffer.from("%PDF-1.7\n"),
+      },
+      "bill-originals"
+    );
+    await work.withinTransaction((tx) =>
+      receiptOriginals.register(
+        draftBillDocument,
+        stagedDraftBill,
+        tx,
+        VENDOR_BILL_DOCUMENT_PREFIX + emptyBill.id
+      )
+    );
+    const existingBillPath = "/finance-inbox/documents/VENDOR_BILL/" + emptyBill.id;
+    const dongFields = { ...fields, currency: "VND", amountCents: 71_119 };
+    await command(
+      existingBillPath,
+      {
+        fields: dongFields,
+        payer: "UNKNOWN",
+        idempotencyKey: "hold-vnd",
+        revision: (await preview(existingBillPath, vietnamBuyer)).revision,
+      },
+      vietnamBuyer
+    ).expect(201);
+    expect((await preview(existingBillPath, vietnamBuyer)).suggested).toEqual(dongFields);
+    await http
+      .patch("/purchasing/vendor-bills/" + emptyBill.id)
+      .set(vietnamBuyer)
+      .send({ headerPatch: { billDate: "2026-03-21", currency: "EUR" } })
+      .expect(200);
+    const revised = await preview(existingBillPath, vietnamBuyer);
+    expect(revised.suggested.expenseDate).toBe("2026-03-21");
+    await command(
+      existingBillPath,
+      {
+        fields: { ...dongFields, expenseDate: revised.suggested.expenseDate, currency: null },
+        payer: "SUPPLIER_UNPAID",
+        idempotencyKey: "clear-bill-currency",
+        revision: revised.revision,
+      },
+      vietnamBuyer
+    ).expect(201);
+    const cleared = await preview(existingBillPath, vietnamBuyer);
+    expect(cleared.suggested.currency).toBeNull();
+    await command(
+      existingBillPath,
+      {
+        fields: { ...dongFields, expenseDate: cleared.suggested.expenseDate },
+        payer: "SUPPLIER_UNPAID",
+        idempotencyKey: "confirm-vnd",
+        revision: cleared.revision,
+      },
+      vietnamBuyer
+    ).expect(201);
+
+    const vndReceipt = await intake.upload(
+      { ...vietnam, userId: vietnamBuyer["x-user-id"], canReview: true, canWrite: true },
+      upload
+    );
+    const vndReceiptPath = "/finance-inbox/documents/RECEIPT_DRAFT/" + vndReceipt.id;
+    await http
+      .patch("/expense-receipts/" + vndReceipt.id)
+      .set(vietnamBuyer)
+      .send({ ...dongFields, amountScale: 0 })
+      .expect(200);
+    const vndPreview = await preview(vndReceiptPath, vietnamBuyer);
+    expect(vndPreview.suggested).toEqual(dongFields);
+    const vndBill = await command(
+      vndReceiptPath,
+      {
+        fields: vndPreview.suggested,
+        payer: "SUPPLIER_UNPAID",
+        idempotencyKey: "create-vnd",
+        revision: vndPreview.revision,
+      },
+      vietnamBuyer
+    ).expect(201);
+    for (const id of [emptyBill.id, vndBill.body.target.id as string]) {
+      const bill = await prisma.vendorBill.findUniqueOrThrow({
+        where: { id },
+        include: { lines: true },
+      });
+      expect(bill.amountScale).toBe(0);
+      expect(bill.totalCents).toBe(dongFields.amountCents);
+      expect(bill.lines[0]?.unitCostCents).toBe(dongFields.amountCents);
+    }
   });
 });

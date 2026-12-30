@@ -294,6 +294,77 @@ describe("Expense receipt upload (PostgreSQL)", () => {
     expect(await drafts()).toBe(count);
   });
 
+  it("submits a private company-card receipt as a business expense once", async () => {
+    const body = file(pdf, { fileName: "mobile-meal.pdf", companyCapture: true });
+    const initial = ExpenseReceiptDraftSchema.parse(
+      (await upload(writer.headers, body).expect(201)).body
+    );
+    expect(initial.companyReceipt).toEqual({ paymentMethod: null, businessPurpose: "" });
+    expect((await upload(writer.headers, body).expect(201)).body.id).toBe(initial.id);
+    const path = `/expense-receipts/${initial.id}`;
+    const details = {
+      merchant: "Synthetic meal",
+      expenseDate: "2026-12-10",
+      currency: "JPY",
+      amountCents: 500,
+      category: "MEALS_CLIENT_ENTERTAINMENT",
+      submit: true,
+    };
+    const refused = await api().patch(path).set(writer.headers).send(details);
+    expect(refused.status).toBe(400);
+    await api()
+      .patch(path)
+      .set(writer.headers)
+      .send({ ...details, companyReceipt: null })
+      .expect(400);
+    await api().patch(path).set(colleague.headers).send(details).expect(404);
+    const confirmed = {
+      ...details,
+      companyReceipt: {
+        paymentMethod: "COMPANY_CARD",
+        businessPurpose: "Discuss synthetic service requirements",
+        mealDetails: { participants: "Private attendee" },
+      },
+    };
+    await api()
+      .patch(path)
+      .set(writer.headers)
+      .send({
+        ...confirmed,
+        companyReceipt: {
+          ...confirmed.companyReceipt,
+          mealDetails: {
+            ...confirmed.companyReceipt.mealDetails,
+            customerPartyId: "private-customer",
+          },
+        },
+      })
+      .expect(400);
+    const result = await api().patch(path).set(writer.headers).send(confirmed).expect(200);
+    expect(result.body.submittedExpenseId).toBe(initial.id);
+    expect(result.body.companyReceipt.mealDetails).toEqual({ participants: "Private attendee" });
+    expect((await api().patch(path).set(writer.headers).send(confirmed).expect(200)).body).toEqual(
+      result.body
+    );
+    expect(
+      (await inbox(writer.headers)).find(({ id }) => id === initial.id)?.companyReceipt
+    ).toBeUndefined();
+    await api().get(path).set(colleague.headers).expect(404);
+    const expense = await db.client.expense.findUniqueOrThrow({ where: { id: initial.id } });
+    expect(expense).toMatchObject({
+      tenantId: workspaceId,
+      totalAmountCents: 500,
+      currency: "JPY",
+      status: "SUBMITTED",
+      deductiblePercent: null,
+    });
+    expect(
+      await db.client.extKv.count({
+        where: { tenantId, moduleId: "expenses.claims", scope: `workspace:${workspaceId}:records` },
+      })
+    ).toBe(0);
+  });
+
   it("accepts a CLI session only through the trusted ingress and its own workspaces", async () => {
     const token = "R".repeat(43);
     const cli = {

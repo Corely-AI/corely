@@ -1,4 +1,48 @@
 {
+  "financeRegister": {
+    "title": "Registo financeiro",
+    "claimExports": "Exportações contabilísticas de reembolsos",
+    "paymentStatus": "Estado do pagamento",
+    "allStatuses": "Todos os estados",
+    "dateField": "Campo do intervalo de datas",
+    "received": "Recebido",
+    "invoiceDate": "Data do documento",
+    "due": "Data de vencimento",
+    "order": "Ordem de receção",
+    "newest": "Mais recentes primeiro",
+    "oldest": "Mais antigos primeiro",
+    "empty": "Não há registos nesta página",
+    "record": "Registo",
+    "amount": "Montante",
+    "outstanding": "Em dívida",
+    "details": "Detalhes",
+    "category": "Categoria",
+    "description": "Descrição",
+    "reference": "Referência do documento",
+    "review": "Aprovação",
+    "paymentMethod": "Método de pagamento",
+    "paymentDate": "Data de pagamento",
+    "paymentReference": "Referência do pagamento",
+    "submittedBy": "Enviado por",
+    "reviewer": "Revisor atribuído",
+    "nextAction": "Próxima ação",
+    "documents": "Ver documentos de origem",
+    "paymentHistory": "Ver histórico de pagamentos",
+    "pageTotals": "Totais da página por moeda",
+    "restart": "Voltar à primeira página",
+    "status": {
+      "OPEN": "Em dívida",
+      "SETTLED": "Liquidado",
+      "NOT_DUE": "Não exigível",
+      "EXCEPTION": "Exceção"
+    },
+    "method": {
+      "BANK_TRANSFER": "Transferência bancária",
+      "CARD": "Cartão",
+      "CASH": "Numerário",
+      "OTHER": "Outro"
+    }
+  },
   "financeInbox": {
     "title": "Caixa de entrada financeira",
     "back": "Voltar à caixa de entrada financeira",
@@ -56,7 +100,7 @@
     "indicator": {
       "review": "Revisão",
       "payment": "Pagamento",
-      "filing": "Arquivo"
+      "filing": "Exportação contabilística"
     },
     "indicatorValue": {
       "DRAFT": "Rascunho",
@@ -2158,7 +2202,76 @@
     "noStructuredOutput": "Nenhum dado estruturado disponível",
     "allowTool": "O assistente pretende utilizar '{{toolName}}'. Quer permitir isso?"
   },
+  "financeDocuments": {
+    "title": "Documentos financeiros",
+    "source": "Tipo de registo",
+    "search": "Pesquisar referências e nomes",
+    "category": "Categoria",
+    "supplier": "Fornecedor",
+    "allSuppliers": "Todos os fornecedores",
+    "audience": "Vista de pedidos de reembolso",
+    "from": "Data de início",
+    "to": "Data de fim",
+    "apply": "Aplicar filtros",
+    "clear": "Limpar filtros",
+    "document": "Documento",
+    "date": "Data",
+    "view": "Ver documentos",
+    "loadError": "Não foi possível carregar os documentos financeiros.",
+    "noAccess": "Não tem acesso aos documentos financeiros neste espaço de trabalho.",
+    "empty": "Não há documentos nesta página que correspondam aos filtros.",
+    "previous": "Anterior",
+    "next": "Seguinte",
+    "openRecord": "Abrir o registo de origem",
+    "fileError": "Não foi possível abrir este documento.",
+    "noFiles": "Não há documentos guardados para este registo.",
+    "revision": "Versão {{revision}}",
+    "earlier": "Versão anterior",
+    "preview": "Pré-visualizar",
+    "download": "Descarregar",
+    "reversed": "Estornado",
+    "paymentPdf": "Gerar PDF do pagamento",
+    "sources": {
+      "supplier": "Faturas de fornecedores",
+      "expense": "Recibos de despesas",
+      "claim": "Pedidos de reembolso",
+      "invoice": "Faturas geradas"
+    },
+    "audiences": {
+      "mine": "Os meus pedidos",
+      "review": "Revisões atribuídas",
+      "bookkeeping": "Contabilidade"
+    },
+    "fileKinds": {
+      "original": "Original",
+      "generated": "PDF gerado",
+      "evidence": "Comprovativo"
+    }
+  },
   "expenses": {
+    "capture": {
+      "title": "Registar um recibo",
+      "companyOnly": "Para pagamentos com cartão da empresa ou débito direto. Regista uma despesa da empresa sem pedir reembolso.",
+      "personalLink": "Paguei pessoalmente · Criar pedido de reembolso",
+      "camera": "Tirar uma fotografia",
+      "chooseFile": "Escolher um ficheiro",
+      "replace": "Escolher outro ficheiro",
+      "upload": "Carregar recibo",
+      "invalidFile": "Escolha um ficheiro JPEG, PNG ou PDF até 2 MB.",
+      "uploadFailed": "O carregamento não terminou. Volte a carregar o mesmo ficheiro.",
+      "payer": "Quem pagou?",
+      "choosePayer": "Escolha como a empresa pagou",
+      "COMPANY_CARD": "Cartão da empresa",
+      "MEALS_CLIENT_ENTERTAINMENT": "Refeição com cliente",
+      "MEALS_TEAM_EMPLOYEE": "Refeição da equipa",
+      "AUTOMATIC_DEBIT": "Débito direto",
+      "purpose": "Motivo profissional",
+      "participants": "Participantes na refeição",
+      "customer": "Referência do cliente (opcional)",
+      "customerSelected": "Cliente associado",
+      "removeCustomer": "Remover cliente",
+      "customerUnavailable": "A pesquisa de clientes não está disponível. Introduza manualmente os nomes dos participantes."
+    },
     "title": "Despesas",
     "addExpense": "Adicionar despesa",
     "noExpenses": "Ainda não há despesas",
@@ -8910,6 +9023,26 @@
         "notReady": "Um período selecionado já não está pronto: foi alterado ou já foi exportado. Recarregue e tente novamente.",
         "mixedTimeZones": "Os períodos selecionados foram aprovados em fusos horários diferentes. Exporte-os em lotes separados."
       }
+    }
+  },
+  "spendSafety": {
+    "requestReview": "Pedir a revisão do rascunho guardado",
+    "reviewRequested": "Revisão pedida",
+    "held": "Despesa bloqueada",
+    "cleared": "Bloqueio levantado",
+    "reason": "Motivo da verificação",
+    "clear": "Levantar bloqueio",
+    "unavailable": "A verificação de despesas está indisponível.",
+    "retry": "Tentar novamente",
+    "clearError": "Não foi possível levantar o bloqueio. Atualize a revisão e tente novamente.",
+    "reasons": {
+      "SAME_DOCUMENT": "Este original já foi utilizado numa fatura aprovada, num pedido de reembolso aprovado ou num recibo submetido.",
+      "POSSIBLE_DUPLICATE": "Esta despesa poderá corresponder a outra já registada.",
+      "TOTAL_MISMATCH": "O total indicado pelo fornecedor difere do total da fatura.",
+      "CURRENCY_MISMATCH": "A moeda indicada pelo fornecedor difere da moeda da fatura.",
+      "MISSING_EVIDENCE": "Falta o comprovativo original obrigatório ou este não está disponível.",
+      "DISPUTED": "Este item foi contestado ou rejeitado.",
+      "VERIFY_BENEFICIARY": "Verifique as instruções de pagamento do fornecedor através de um canal independente e de confiança."
     }
   }
 }

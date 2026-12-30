@@ -25,6 +25,7 @@ import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import type { VendorBillRepositoryPort } from "./ports/vendor-bill-repository.port";
 import type { VendorBillReviewStore } from "./ports/vendor-bill-review-store.port";
 import type { SupplierQueryPort } from "./ports/supplier-query.port";
+import type { VietnameseVendorBillPosting } from "./vietnamese-vendor-bill-posting";
 
 export class VendorBillDocumentRouting
   implements FinanceRoutingSourceOwner, FinanceRoutingTargetOwner
@@ -38,7 +39,8 @@ export class VendorBillDocumentRouting
     private readonly originals: FinanceOriginalsPort,
     private readonly audit: AuditPort,
     private readonly clock: ClockPort,
-    kv: ExtKvPort
+    kv: ExtKvPort,
+    private readonly vietnamesePosting: Pick<VietnameseVendorBillPosting, "resolveScope">
   ) {
     this.journal = new FinanceRoutingJournal(kv, "purchasing");
   }
@@ -121,14 +123,19 @@ export class VendorBillDocumentRouting
     await this.validateSupplier(actor, fields.supplierPartyId, tx);
     const now = this.clock.now();
     const supplierChanged = fields.supplierPartyId !== bill.supplierPartyId;
-    if (
-      fields.currency &&
-      bill.lineItems.length &&
-      bill.currency &&
-      fields.currency !== bill.currency
-    ) {
+    const currency = fields.currency;
+    const amountScale = bill.amountScale ?? (await this.amountScale(actor, currency, tx));
+    if (bill.lineItems.length && bill.currency && currency !== bill.currency) {
       throw new ValidationError(
         "Edit the currency and detailed lines together in the supplier bill"
+      );
+    }
+    if (amountScale === 0 && bill.amountScale !== 0 && bill.lineItems.length) {
+      throw new ValidationError("Confirm the whole-đồng basis and lines in the supplier bill");
+    }
+    if (bill.pendingWholeDongBasis && currency === "VND" && amountScale !== 0) {
+      throw new ConflictError(
+        "Restore the verified pilot before assigning VND to this imported draft."
       );
     }
     bill.updateHeader(
@@ -137,12 +144,15 @@ export class VendorBillDocumentRouting
         ...(fields.details?.businessPurpose ? { notes: fields.details.businessPurpose } : {}),
         ...(supplierChanged ? { supplierContactPartyId: null } : {}),
         billDate: fields.expenseDate ? parseLocalDate(fields.expenseDate) : null,
-        ...(bill.amountScale === 0 || !fields.currency ? {} : { currency: fields.currency }),
+        currency,
       },
       now
     );
-    if (!bill.lineItems.length && bill.amountScale !== 0 && fields.amountCents && fields.merchant) {
-      bill.replaceLineItems(this.suggestedLines(fields), now);
+    if (amountScale === 0 && bill.amountScale !== 0) {
+      bill.useWholeDong(now);
+    }
+    if (!bill.lineItems.length) {
+      bill.replaceLineItems(this.suggestedLines({ ...fields, currency }, amountScale ?? 2), now);
     }
     await this.bills.save(actor.tenantId, bill, tx);
   }
@@ -157,6 +167,7 @@ export class VendorBillDocumentRouting
       throw new ForbiddenError("Purchasing write permission required");
     }
     await this.validateSupplier(actor, fields.supplierPartyId, tx);
+    const amountScale = await this.amountScale(actor, fields.currency, tx);
     const id = randomUUID();
     const bill = VendorBillAggregate.createDraft({
       id,
@@ -168,7 +179,8 @@ export class VendorBillDocumentRouting
       billDate: fields.expenseDate ? parseLocalDate(fields.expenseDate) : null,
       dueDate: null,
       currency: fields.currency,
-      lineItems: this.suggestedLines(fields),
+      amountScale,
+      lineItems: this.suggestedLines(fields, amountScale ?? 2),
       now: this.clock.now(),
     });
     if (!(await this.bills.createOriginalDraft(bill, tx))) {
@@ -226,14 +238,27 @@ export class VendorBillDocumentRouting
     }
   }
 
-  private suggestedLines(fields: FinanceDocumentFields) {
+  private async amountScale(
+    actor: FinanceRoutingActor,
+    currency: string | null,
+    tx: TransactionContext
+  ) {
+    if (
+      currency === "VND" &&
+      (await this.vietnamesePosting.resolveScope({ ...actor, transaction: tx }, false))
+    ) {
+      return 0 as const;
+    }
+  }
+
+  private suggestedLines(fields: FinanceDocumentFields, amountScale: number) {
     return fields.amountCents && fields.merchant && fields.currency
       ? [
           {
             id: randomUUID(),
             description: fields.merchant,
             quantity: 1,
-            unitCostCents: routingOwnerAmount(fields.amountCents, fields.currency, 2),
+            unitCostCents: routingOwnerAmount(fields.amountCents, fields.currency, amountScale),
           },
         ]
       : [];

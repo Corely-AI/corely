@@ -12,7 +12,7 @@ import {
 import {
   FinanceCliDocumentRoutingRequestSchema,
   FinanceDocumentRoutingRequestSchema,
-  FinanceDocumentSourceSchema,
+  FinanceDocumentRoutingSourceSchema,
   FinanceDocumentSubmissionSchema,
   FinanceDocumentTargetSchema,
 } from "@corely/contracts";
@@ -28,7 +28,7 @@ import {
 import { RouteFinanceDocument } from "../application/route-finance-document";
 
 const sourceParams = z.object({
-  kind: FinanceDocumentSourceSchema,
+  kind: FinanceDocumentRoutingSourceSchema,
   id: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/),
 });
 

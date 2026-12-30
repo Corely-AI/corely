@@ -3,6 +3,10 @@ import { type ObjectStoragePort, type SignedDownload, type SignedUpload } from "
 type StoredObject = { key: string; contentType: string; bytes: Buffer };
 
 export class FakeObjectStoragePort implements ObjectStoragePort {
+  constructor(
+    private readonly storageProvider: ReturnType<ObjectStoragePort["provider"]> = "gcs"
+  ) {}
+
   async getObject(args: { tenantId: string; objectKey: string }): Promise<Buffer> {
     const stored = this.objects.get(args.objectKey);
     if (!stored) {
@@ -13,8 +17,8 @@ export class FakeObjectStoragePort implements ObjectStoragePort {
   bucketName = "fake-bucket";
   objects = new Map<string, StoredObject>();
 
-  provider(): "gcs" {
-    return "gcs";
+  provider() {
+    return this.storageProvider;
   }
 
   bucket(): string {

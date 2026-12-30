@@ -4,9 +4,18 @@ import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Button } from "@corely/ui";
 import type { FinanceInboxItem } from "@corely/contracts";
+import { hasPermission } from "@corely/web-shared/shared/lib/permissions";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 
 export const financeInboxPaths = ["/purchasing/finance-inbox", "/expenses/finance-inbox"] as const;
+
+export function canUploadFinanceDocument(
+  pathname: string,
+  grants: Parameters<typeof hasPermission>[0]
+) {
+  const module = pathname.startsWith("/purchasing/") ? "purchasing" : "expenses";
+  return hasPermission(grants, `${module}.read`) && hasPermission(grants, `${module}.write`);
+}
 
 export function financeInboxRecordPath({ source, id }: Pick<FinanceInboxItem, "source" | "id">) {
   const encoded = encodeURIComponent(id);

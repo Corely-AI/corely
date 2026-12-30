@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { localDateSchema } from "../shared/local-date.schema";
+import { ExpenseReceiptDraftFieldsSchema } from "../expenses/expense-receipt-email.schema";
+import { ExpenseClaimCurrencySchema } from "../expenses/expense-claim.schema";
 
-export const FinanceDocumentSourceSchema = z.enum(["VENDOR_BILL", "RECEIPT_DRAFT"]);
+export const FinanceDocumentRoutingSourceSchema = z.enum(["VENDOR_BILL", "RECEIPT_DRAFT"]);
 export const FinanceDocumentTargetSchema = z.object({
   kind: z.enum(["VENDOR_BILL", "EXPENSE", "CLAIM"]),
   id: z.string().min(1),
@@ -17,15 +19,12 @@ export const FinanceDocumentRouteSchema = z.enum([
 
 export const FinanceDocumentFieldsSchema = z
   .object({
-    merchant: z.string().trim().min(1).max(200).nullable(),
+    merchant: ExpenseReceiptDraftFieldsSchema.shape.merchant.unwrap().min(1).nullable(),
     expenseDate: localDateSchema.nullable(),
     // The existing finance name covers minor units in the selected ISO currency.
     amountCents: z.number().int().positive().max(2147483647).nullable(),
-    currency: z
-      .string()
-      .regex(/^[A-Z]{3}$/)
-      .nullable(),
-    category: z.string().trim().min(1).max(80).nullable(),
+    currency: ExpenseClaimCurrencySchema.nullable(),
+    category: ExpenseReceiptDraftFieldsSchema.shape.category.unwrap().min(1).nullable(),
     supplierPartyId: z.string().trim().min(1).max(100).nullable(),
   })
   .strict();
@@ -78,19 +77,23 @@ export const FinanceDocumentSubmissionResultSchema = z.object({
 
 export const FinanceDocumentRoutingPreviewSchema = FinanceDocumentRoutingResultSchema.extend({
   revision: z.string(),
-  source: FinanceDocumentSourceSchema,
+  source: FinanceDocumentRoutingSourceSchema,
   id: z.string(),
   evidence: z.object({
     filename: z.string(),
     mediaType: z.string(),
     sizeBytes: z.number().int().positive(),
   }),
-  suggested: FinanceDocumentFieldsSchema,
+  suggested: FinanceDocumentFieldsSchema.extend({
+    merchant: ExpenseReceiptDraftFieldsSchema.shape.merchant,
+    currency: ExpenseReceiptDraftFieldsSchema.shape.currency,
+    category: ExpenseReceiptDraftFieldsSchema.shape.category,
+  }),
   availableRoutes: z.array(FinanceDocumentRouteSchema),
   missingFields: z.array(FinanceDocumentFieldsSchema.keyof()),
 });
 
-export type FinanceDocumentSource = z.infer<typeof FinanceDocumentSourceSchema>;
+export type FinanceDocumentRoutingSource = z.infer<typeof FinanceDocumentRoutingSourceSchema>;
 export type FinanceDocumentTarget = z.infer<typeof FinanceDocumentTargetSchema>;
 export type FinanceDocumentRoute = z.infer<typeof FinanceDocumentRouteSchema>;
 export type FinanceDocumentRoutingDetails = z.infer<typeof FinanceDocumentRoutingDetailsSchema>;

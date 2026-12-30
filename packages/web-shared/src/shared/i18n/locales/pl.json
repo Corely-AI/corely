@@ -1,4 +1,48 @@
 {
+  "financeRegister": {
+    "title": "Rejestr finansowy",
+    "claimExports": "Eksport księgowy zwrotów",
+    "paymentStatus": "Stan płatności",
+    "allStatuses": "Wszystkie stany",
+    "dateField": "Pole zakresu dat",
+    "received": "Otrzymano",
+    "invoiceDate": "Data dokumentu",
+    "due": "Termin płatności",
+    "order": "Kolejność według daty otrzymania",
+    "newest": "Od najnowszych",
+    "oldest": "Od najstarszych",
+    "empty": "Brak pozycji na tej stronie",
+    "record": "Pozycja",
+    "amount": "Kwota",
+    "outstanding": "Pozostało do zapłaty",
+    "details": "Szczegóły",
+    "category": "Kategoria",
+    "description": "Opis",
+    "reference": "Numer referencyjny dokumentu",
+    "review": "Zatwierdzenie",
+    "paymentMethod": "Metoda płatności",
+    "paymentDate": "Data płatności",
+    "paymentReference": "Numer referencyjny płatności",
+    "submittedBy": "Przesłane przez",
+    "reviewer": "Przypisana osoba sprawdzająca",
+    "nextAction": "Następne działanie",
+    "documents": "Wyświetl dokumenty źródłowe",
+    "paymentHistory": "Wyświetl historię płatności",
+    "pageTotals": "Sumy na stronie według walut",
+    "restart": "Wróć do pierwszej strony",
+    "status": {
+      "OPEN": "Do zapłaty",
+      "SETTLED": "Rozliczone",
+      "NOT_DUE": "Niewymagalne",
+      "EXCEPTION": "Wyjątek"
+    },
+    "method": {
+      "BANK_TRANSFER": "Przelew bankowy",
+      "CARD": "Karta",
+      "CASH": "Gotówka",
+      "OTHER": "Inna"
+    }
+  },
   "financeInbox": {
     "title": "Skrzynka finansowa",
     "back": "Wróć do skrzynki finansowej",
@@ -34,7 +78,7 @@
     "next": "Dalej",
     "source": {
       "VENDOR_BILL": "Faktura od dostawcy",
-      "RECEIPT_DRAFT": "Szkic potwierdzenia",
+      "RECEIPT_DRAFT": "Szkic paragonu",
       "EXPENSE": "Wydatek",
       "CLAIM": "Wniosek o zwrot kosztów"
     },
@@ -56,7 +100,7 @@
     "indicator": {
       "review": "Weryfikacja",
       "payment": "Płatność",
-      "filing": "Archiwizacja"
+      "filing": "Eksport księgowy"
     },
     "indicatorValue": {
       "DRAFT": "Szkic",
@@ -2158,7 +2202,76 @@
     "noStructuredOutput": "Brak dostępnych danych strukturalnych",
     "allowTool": "Asystent chce użyć „{{toolName}}”. Czy chcesz na to pozwolić?"
   },
+  "financeDocuments": {
+    "title": "Dokumenty finansowe",
+    "source": "Typ rekordu",
+    "search": "Szukaj według numeru lub nazwy",
+    "category": "Kategoria",
+    "supplier": "Dostawca",
+    "allSuppliers": "Wszyscy dostawcy",
+    "audience": "Widok wniosków o zwrot kosztów",
+    "from": "Data od",
+    "to": "Data do",
+    "apply": "Zastosuj filtry",
+    "clear": "Wyczyść filtry",
+    "document": "Dokument",
+    "date": "Data",
+    "view": "Wyświetl dokumenty",
+    "loadError": "Nie udało się załadować dokumentów finansowych.",
+    "noAccess": "Nie masz dostępu do dokumentów finansowych w tym obszarze roboczym.",
+    "empty": "Żaden dokument na tej stronie nie pasuje do filtrów.",
+    "previous": "Poprzednia",
+    "next": "Następna",
+    "openRecord": "Otwórz rekord źródłowy",
+    "fileError": "Nie udało się otworzyć tego dokumentu.",
+    "noFiles": "Brak zapisanych dokumentów dla tego rekordu.",
+    "revision": "Wersja {{revision}}",
+    "earlier": "Wcześniejsza wersja",
+    "preview": "Podgląd",
+    "download": "Pobierz",
+    "reversed": "Wystornowano",
+    "paymentPdf": "Wygeneruj PDF płatności",
+    "sources": {
+      "supplier": "Faktury od dostawców",
+      "expense": "Dowody wydatków",
+      "claim": "Wnioski o zwrot kosztów",
+      "invoice": "Wygenerowane faktury"
+    },
+    "audiences": {
+      "mine": "Moje wnioski",
+      "review": "Przypisane weryfikacje",
+      "bookkeeping": "Księgowość"
+    },
+    "fileKinds": {
+      "original": "Oryginał",
+      "generated": "Wygenerowany PDF",
+      "evidence": "Dokument potwierdzający"
+    }
+  },
   "expenses": {
+    "capture": {
+      "title": "Zarejestruj paragon",
+      "companyOnly": "Dotyczy płatności kartą firmową lub poleceniem zapłaty. Rejestruje wydatek firmowy bez wniosku o zwrot.",
+      "personalLink": "Płatność ze środków własnych · Utwórz wniosek o zwrot",
+      "camera": "Zrób zdjęcie",
+      "chooseFile": "Wybierz plik",
+      "replace": "Wybierz inny plik",
+      "upload": "Prześlij paragon",
+      "invalidFile": "Wybierz plik JPEG, PNG lub PDF o rozmiarze do 2 MB.",
+      "uploadFailed": "Przesyłanie nie zostało zakończone. Spróbuj ponownie przesłać ten sam plik.",
+      "payer": "Kto zapłacił?",
+      "choosePayer": "Wybierz sposób płatności firmy",
+      "COMPANY_CARD": "Karta firmowa",
+      "MEALS_CLIENT_ENTERTAINMENT": "Posiłek z klientem",
+      "MEALS_TEAM_EMPLOYEE": "Posiłek zespołu",
+      "AUTOMATIC_DEBIT": "Polecenie zapłaty",
+      "purpose": "Cel służbowy",
+      "participants": "Uczestnicy posiłku",
+      "customer": "Powiązanie z klientem (opcjonalne)",
+      "customerSelected": "Powiązano klienta",
+      "removeCustomer": "Usuń powiązanie z klientem",
+      "customerUnavailable": "Wyszukiwanie klientów jest niedostępne. Wpisz imiona i nazwiska uczestników ręcznie."
+    },
     "title": "Wydatki",
     "addExpense": "Dodaj wydatek",
     "noExpenses": "Nie ma jeszcze żadnych wydatków",
@@ -8915,6 +9028,26 @@
         "notReady": "Wybrany okres nie jest już gotowy: zmienił się lub został już wyeksportowany. Odśwież i spróbuj ponownie.",
         "mixedTimeZones": "Wybrane okresy zatwierdzono w różnych strefach czasowych. Wyeksportuj je w osobnych partiach."
       }
+    }
+  },
+  "spendSafety": {
+    "requestReview": "Poproś o weryfikację zapisanego szkicu",
+    "reviewRequested": "Poproszono o weryfikację",
+    "held": "Wydatek wstrzymany",
+    "cleared": "Wstrzymanie zniesione",
+    "reason": "Powód weryfikacji",
+    "clear": "Znieś wstrzymanie",
+    "unavailable": "Sprawdzanie wydatków jest niedostępne.",
+    "retry": "Spróbuj ponownie",
+    "clearError": "Nie udało się znieść wstrzymania. Odśwież weryfikację i spróbuj ponownie.",
+    "reasons": {
+      "SAME_DOCUMENT": "Tego oryginału użyto już do zatwierdzonej faktury, zatwierdzonego wniosku o zwrot lub przesłanego paragonu.",
+      "POSSIBLE_DUPLICATE": "Ten koszt może być już zarejestrowany.",
+      "TOTAL_MISMATCH": "Kwota podana przez dostawcę różni się od sumy faktury.",
+      "CURRENCY_MISMATCH": "Waluta podana przez dostawcę różni się od waluty faktury.",
+      "MISSING_EVIDENCE": "Brakuje wymaganego oryginału lub jest on niedostępny.",
+      "DISPUTED": "Pozycja została zakwestionowana lub odrzucona.",
+      "VERIFY_BENEFICIARY": "Zweryfikuj instrukcje płatnicze dostawcy za pośrednictwem niezależnego, zaufanego kanału."
     }
   }
 }

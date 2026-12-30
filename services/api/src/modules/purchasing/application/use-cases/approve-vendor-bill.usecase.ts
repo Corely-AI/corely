@@ -72,6 +72,7 @@ export class ApproveVendorBillUseCase extends BaseUseCase<
     } catch (error) {
       return err(new ValidationError((error as Error).message));
     }
+    await this.services.review?.reserveApprovedBillNumber(vendorBill, tx);
     await this.services.repo.save(tenantId, vendorBill, tx);
 
     await this.services.audit.log(

@@ -218,6 +218,7 @@ export class CreateExpenseUseCase {
       amountCents: number;
       currency: string;
       category: string;
+      companyCapture?: true;
     },
     ctx: { tenantId: string; workspaceId: string; userId: string },
     tx: TransactionContext
@@ -252,6 +253,7 @@ export class CreateExpenseUseCase {
       category?: string;
       financePurpose?: string;
       meal?: Pick<ExpenseDeductibilityMeta, "participants" | "occasion">;
+      companyCapture?: true;
     },
     ctx: { tenantId: string; workspaceId: string; userId: string },
     tx: TransactionContext,
@@ -284,13 +286,15 @@ export class CreateExpenseUseCase {
       null,
       Object.keys(custom).length ? custom : null
     );
-    expense.applyDeductibility(
-      computeDeDeductibility({
-        category: expense.category,
-        totalAmountCents: expense.totalCents,
-        meta: input.meal ?? null,
-      })
-    );
+    if (!input.companyCapture) {
+      expense.applyDeductibility(
+        computeDeDeductibility({
+          category: expense.category,
+          totalAmountCents: expense.totalCents,
+          meta: input.meal ?? null,
+        })
+      );
+    }
     await this.persistCreated(expense, ctx.tenantId, tx, { workspaceId: ctx.workspaceId, source });
     return expense;
   }

@@ -19,6 +19,8 @@ import { InvoiceEmailSettingsAdapter } from "../infrastructure/adapters/invoice-
 import { PrismaVendorBillRepository } from "../infrastructure/adapters/prisma-vendor-bill-repository.adapter";
 import { PrismaIdempotencyStorageAdapter } from "../../../shared/infrastructure/persistence/prisma-idempotency-storage.adapter";
 import { VendorBillReviewStoreAdapter } from "../infrastructure/adapters/vendor-bill-review-store.adapter";
+import { SupplierTopUpStoreAdapter } from "../infrastructure/adapters/supplier-top-up-store.adapter";
+import { SupplierTopUps } from "../application/supplier-top-ups";
 import { VendorBillReviewService } from "../application/vendor-bill-review";
 import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 
@@ -341,10 +343,12 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
     const revoked = new Set<string>();
     const foreign = { ...otherScope, userId };
     const outbox = { enqueue: vi.fn(async () => {}) };
+    const unitOfWork = new PrismaUnitOfWork(prisma);
+    const extensionStore = new PrismaExtKvAdapter(prisma);
     const service = new VendorBillReviewService({
       bills,
       suppliers: supplierQuery,
-      store: new VendorBillReviewStoreAdapter(new PrismaExtKvAdapter(prisma)),
+      store: new VendorBillReviewStoreAdapter(extensionStore),
       policies: {
         getPolicy: async (_tenant, id) => ({
           id,
@@ -378,10 +382,18 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
         }),
       },
       idempotency: new PrismaIdempotencyStorageAdapter(prisma),
-      unitOfWork: new PrismaUnitOfWork(prisma),
+      unitOfWork,
       audit,
       outbox,
       clock,
+      topUps: new SupplierTopUps({
+        bills,
+        suppliers: supplierQuery,
+        store: new SupplierTopUpStoreAdapter(extensionStore, prisma),
+        unitOfWork,
+        audit,
+        clock,
+      }),
     });
     const draft = VendorBillAggregate.createDraft({
       ...scope,

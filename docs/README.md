@@ -101,10 +101,11 @@ Backend specific documentation.
 - [Invoice delivery and receivables](./backend/invoice-receivables.md) — delivery history, payments, credits and reminder policy
 
 - [Incoming supplier invoices](./backend/incoming-invoice-email.md) — upload, workspace forwarding, draft review, and Resend setup
+- [Duplicate spend and payment holds](./backend/spend-safety.md)
 - [Vendor bill review and settlement](./backend/vendor-bill-review.md) — review policies, outstanding balances, and external schedule evidence
 - [Budget plans](./tasks/362-budget-plans.md), [Purchasing spend projection](./tasks/363-budget-source.md), and [advisory variance](./tasks/364-budget-variance.md)
 - [Vendor bill accountant export](./backend/vendor-bill-accountant-export.md) — original files, batch replay, and linked adjustments
-- [Supplier invoice requests](./backend/supplier-invoice-requests.md) — purchase order emails, supplier forms, and payment instructions on vendor bill PDFs
+- [Supplier invoice requests](./backend/supplier-invoice-requests.md) — purchase order emails, recurring invoice collection, supplier forms, payment instructions on vendor bill PDFs, and supplier balance top-ups
 - [Customer invoice issuance and corrections](./backend/invoice-lifecycle.md) — tax and currency checks, issuance retries, correction drafts and optional Accounting
 - [Vietnamese sales journal pilot](./tasks/669-vietnam-sales-postings.md) — sales, cash and bank receipts, corrections, and verification
 - [Invoice accountant handoff](./backend/invoice-accountant-handoff.md) — private PDF and reconciliation package for manual review
@@ -116,7 +117,10 @@ Backend specific documentation.
 - [Appointment invoice drafts](./backend/appointment-invoice-drafts.md) — reviewed billing from OpenBuk appointments
 - [Finance inbox](./backend/finance-inbox.md) — a shared queue in Purchasing and Expenses with per-source access and owner record links
 - [Finance document routing](./backend/finance-document-routing.md) — payer confirmation, owner draft handoff and restricted originals
+- [Finance register](./backend/finance-register.md) — historical and outstanding owner records, currency totals, payment history and accounting exports
 - [Expense claims](./backend/expense-claims.md) — employee claims, original receipts, immutable submissions, access and storage
+- [Finance documents](./backend/finance-documents.md) — native originals, payment evidence and document revisions
+- [Mobile receipt capture verification](./tasks/947-mobile-receipt-capture.md)
 - [Employee claim capture verification](./tasks/342-employee-claim-capture.md)
 - [Claim review routing verification](./tasks/343-claim-review-routing.md)
 - [Claim reimbursement and export verification](./tasks/344-claim-reimbursement-export.md)

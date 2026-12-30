@@ -1,3 +1,4 @@
+import { FinanceRegisterPage } from "./finance-register-page";
 import type { FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Inbox, Upload } from "lucide-react";
@@ -23,10 +24,14 @@ import {
 import { apiClient } from "@corely/web-shared/lib/api-client";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { CrudListPageLayout } from "@corely/web-shared/shared/crud";
-import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { formatMinorUnitMoney } from "@corely/web-shared/shared/lib/formatters";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
-import { financeInboxRecordPath, type FinanceInboxLocationState } from "./finance-inbox-links";
+import {
+  canUploadFinanceDocument,
+  financeInboxRecordPath,
+  type FinanceInboxLocationState,
+} from "./finance-inbox-links";
 
 const filterNames = ["q", "source", "action", "fromDate", "toDate"] as const;
 const sourceOptions = FinanceInboxSourceSchema.options;
@@ -79,6 +84,11 @@ function Indicators({ row }: { row: FinanceInboxItem }) {
 }
 
 export function FinanceInboxPage() {
+  const [params] = useSearchParams();
+  return params.get("view") === "register" ? <FinanceRegisterPage /> : <ExistingFinanceInbox />;
+}
+
+function ExistingFinanceInbox() {
   const { t } = useTranslation();
   const { activeWorkspaceId, isLoading: workspaceLoading } = useWorkspace();
   const { user } = useAuth();
@@ -86,10 +96,7 @@ export function FinanceInboxPage() {
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const { data: effective } = useEffectivePermissions();
-  const canUpload = hasPermission(
-    effective?.permissions,
-    location.pathname.startsWith("/purchasing/") ? "purchasing.write" : "expenses.write"
-  );
+  const canUpload = canUploadFinanceDocument(location.pathname, effective?.permissions);
   const history = (location.state as FinanceInboxLocationState | null)?.pagination;
   const cursors =
     history?.workspaceId === activeWorkspaceId && history.userId === userId ? history.cursors : [];
@@ -212,14 +219,19 @@ export function FinanceInboxPage() {
     <CrudListPageLayout
       title={t("financeInbox.title")}
       primaryAction={
-        canUpload && (
-          <Button asChild>
-            <Link to={location.pathname + "/documents/new"}>
-              <Upload aria-hidden="true" className="size-4" />
-              {t("financeRouting.upload")}
-            </Link>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to="?view=register">{t("financeRegister.title", "Finance register")}</Link>
           </Button>
-        )
+          {canUpload && (
+            <Button asChild>
+              <Link to={location.pathname + "/documents/new"}>
+                <Upload aria-hidden="true" className="size-4" />
+                {t("financeRouting.upload")}
+              </Link>
+            </Button>
+          )}
+        </div>
       }
       filters={
         <form

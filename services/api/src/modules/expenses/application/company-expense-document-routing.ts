@@ -1,7 +1,12 @@
-import type { UnitOfWorkPort } from "@corely/kernel";
 import { randomUUID } from "node:crypto";
 import { ConflictError, ForbiddenError, ValidationError, parseLocalDate } from "@corely/kernel";
-import type { AuditPort, ClockPort, TransactionContext } from "@corely/kernel";
+import type {
+  AuditPort,
+  ClockPort,
+  OutboxPort,
+  TransactionContext,
+  UnitOfWorkPort,
+} from "@corely/kernel";
 import type { FinanceDocumentTarget } from "@corely/contracts";
 import type { FinanceOriginalsPort } from "../../documents/public";
 import {
@@ -32,7 +37,8 @@ export class CompanyExpenseDocumentRouting
     private readonly audit: AuditPort,
     private readonly clock: ClockPort,
     private readonly transition: TransitionExpenseUseCase,
-    private readonly work: UnitOfWorkPort
+    private readonly work: UnitOfWorkPort,
+    private readonly outbox: OutboxPort
   ) {}
 
   async canCreate(actor: FinanceRoutingActor) {
@@ -122,6 +128,14 @@ export class CompanyExpenseDocumentRouting
     }
     expense.archive(this.clock.now(), actor.userId);
     await this.repo.update(expense, tx);
+    await this.outbox.enqueue(
+      {
+        tenantId: expense.tenantId,
+        eventType: "platform.entity.deleted",
+        payload: { tenantId: expense.tenantId, entityType: "expense", entityId: expense.id },
+      },
+      tx
+    );
     await this.audit.log(
       {
         tenantId: actor.tenantId,

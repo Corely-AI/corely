@@ -29,6 +29,7 @@ export type ClaimReviewSettingsRecord = {
   alternatePolicyId: string | null;
   thresholds: Array<{ currency: string; amountCents: number; policyId: string }>;
   limits: ExpenseClaimLimit[];
+  requireMealParticipants?: boolean;
   /** The command that wrote this version, so a lost response can be retried. */
   lastCommand: { key: string; fingerprint: string };
 };
@@ -113,7 +114,8 @@ export abstract class ExpenseClaimRepository {
   abstract similar(
     scope: ClaimScope,
     exceptId: string,
-    match: SimilarClaims
+    match: SimilarClaims,
+    options?: { includeApprovedHistory?: boolean; afterId?: string; tx?: TransactionContext }
   ): Promise<ExpenseClaimRecord[]>;
   abstract reading(scope: ClaimScope, receiptId: string): Promise<StoredReading | null>;
   abstract saveReading(scope: ClaimScope, receiptId: string, reading: StoredReading): Promise<void>;

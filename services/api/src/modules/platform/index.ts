@@ -18,3 +18,4 @@ export { platformPermissions } from "./platform.permissions";
 // Export tokens for dependency injection
 export { APP_REGISTRY_TOKEN } from "./application/ports/app-registry.port";
 export { TENANT_APP_INSTALL_REPOSITORY_TOKEN } from "./application/ports/tenant-app-install-repository.port";
+export { WorkspaceExperienceResolverService } from "./application/services/workspace-experience-resolver.service";

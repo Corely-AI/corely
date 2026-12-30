@@ -202,3 +202,56 @@ test("renders localized payment actions and partial results in Spanish", async (
     animations: "disabled",
   });
 });
+
+test("uses localized receipt and payment terminology in Polish and Turkish", async ({
+  browser,
+}, testInfo) => {
+  const inbox = async (language: "pl" | "tr") => {
+    const page = await open(browser, new ClaimsApiState(), "employee", { language });
+    const response: ListFinanceInboxOutput = {
+      items: [
+        {
+          ...baseRow,
+          source: "RECEIPT_DRAFT",
+          id: "local-receipt",
+          counterparty: "Juniper Rail",
+          nextAction: "COMPLETE_DRAFT",
+        },
+        {
+          ...baseRow,
+          source: "EXPENSE",
+          id: "local-expense",
+          counterparty: "Juniper Studio",
+          paymentStatus: "SETTLED",
+        },
+      ],
+      nextCursor: null,
+      sources: {
+        VENDOR_BILL: "UNAVAILABLE",
+        EXPENSE: "AVAILABLE",
+        CLAIM: "AVAILABLE",
+        RECEIPT_DRAFT: "AVAILABLE",
+      },
+    };
+    await page.route(
+      (url) => url.pathname === "/api/finance-inbox",
+      (route) => route.fulfill({ json: response })
+    );
+    await page.goto("/expenses/finance-inbox");
+    return page;
+  };
+
+  const polish = await inbox("pl");
+  await expect(
+    polish.getByRole("table").getByText("Szkic paragonu", { exact: true })
+  ).toBeVisible();
+  await polish.screenshot({ path: testInfo.outputPath("finance-inbox-polish.png") });
+  const turkish = await inbox("tr");
+  await expect(turkish.getByRole("table").getByText("Ödendi", { exact: true })).toBeVisible();
+  await expect(
+    turkish.getByText(
+      "Bu çalışma alanında veya bu rol için kullanılamayan kaynaklar: Tedarikçi faturası"
+    )
+  ).toBeVisible();
+  await turkish.screenshot({ path: testInfo.outputPath("finance-inbox-turkish.png") });
+});

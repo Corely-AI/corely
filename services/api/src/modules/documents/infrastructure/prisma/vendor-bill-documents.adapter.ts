@@ -1,9 +1,10 @@
+import { FINANCE_OBJECT_STORAGE } from "../../../../shared/infrastructure/document-object-storage";
 import { Inject, Injectable } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { PrismaService } from "@corely/data";
 import { VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
 import type { ObjectStoragePort, TransactionContext } from "@corely/kernel";
-import { GcsObjectStorageAdapter } from "@corely/storage";
+import { InvoicePdfStorage } from "../../../../shared/infrastructure/invoice-pdf-storage.module";
 import type {
   StagedVendorBillDocument,
   VendorBillDocumentOwner,
@@ -17,10 +18,11 @@ export class VendorBillDocumentsAdapter implements VendorBillDocumentsPort {
 
   constructor(
     prisma: PrismaService,
-    @Inject(GcsObjectStorageAdapter) storage: ObjectStoragePort,
-    env: EnvService
+    @Inject(FINANCE_OBJECT_STORAGE) storage: ObjectStoragePort,
+    env: EnvService,
+    fileStorage?: InvoicePdfStorage
   ) {
-    this.originals = new PrivateEmailOriginalsAdapter(prisma, storage, env);
+    this.originals = new PrivateEmailOriginalsAdapter(prisma, storage, env, fileStorage);
   }
 
   stage(

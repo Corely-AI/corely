@@ -11,7 +11,7 @@ import {
   FinanceDocumentRouteSchema,
   FinanceDocumentRoutingPreviewSchema,
   FinanceDocumentRoutingResultSchema,
-  FinanceDocumentSourceSchema,
+  FinanceDocumentRoutingSourceSchema,
   FinanceDocumentTargetSchema,
   type ExpenseReceiptDraft,
   type FinanceDocumentFields,
@@ -23,9 +23,14 @@ import { apiClient } from "@corely/web-shared/lib/api-client";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { purchasingApi } from "@corely/web-shared/lib/purchasing-api";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
-import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
+import { useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
-import { financeInboxRecordPath, type FinanceInboxLocationState } from "./finance-inbox-links";
+import {
+  canUploadFinanceDocument,
+  financeInboxRecordPath,
+  type FinanceInboxLocationState,
+} from "./finance-inbox-links";
+import { FinanceOriginalLink } from "./finance-original-link";
 
 const payerChoices = [
   "SUPPLIER_UNPAID",
@@ -51,7 +56,7 @@ function routingEndpoint(source: string, id: string) {
 export function FinanceDocumentRoutingPage() {
   const { t } = useTranslation();
   const { source: rawSource, id } = useParams();
-  const source = FinanceDocumentSourceSchema.safeParse(rawSource);
+  const source = FinanceDocumentRoutingSourceSchema.safeParse(rawSource);
   const [queryParams] = useSearchParams();
   const target = FinanceDocumentTargetSchema.safeParse({ kind: rawSource, id });
   const { activeWorkspaceId } = useWorkspace();
@@ -86,7 +91,7 @@ export function FinanceDocumentRoutingPage() {
       const options = { workspaceId: activeWorkspaceId ?? undefined, signal };
       const resolved = targetPath
         ? z
-            .object({ kind: FinanceDocumentSourceSchema, id: z.string() })
+            .object({ kind: FinanceDocumentRoutingSourceSchema, id: z.string() })
             .parse(await apiClient.request(targetPath, { method: "GET" }, options))
         : null;
       const ownerPath = resolved ? routingEndpoint(resolved.kind, resolved.id) : path;
@@ -156,14 +161,16 @@ function RoutingForm({
   const [error, setError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [attempt, setAttempt] = useState<{ fingerprint: string; key: string } | null>(null);
-  const enabled = document.availableRoutes.length > 0;
-  const original = useMutation({
-    mutationFn: () =>
-      apiClient.request<{ url: string }>(path + "/original", { method: "GET" }, { workspaceId }),
+  const [supplierSearch, setSupplierSearch] = useState("");
+  const [selectedSupplier, setSelectedSupplier] = useState({
+    id: document.suggested.supplierPartyId ?? "",
+    label: document.suggested.merchant ?? t("financeRouting.savedSupplier"),
   });
+  const enabled = document.availableRoutes.length > 0;
   const supplierQuery = useQuery({
-    queryKey: ["finance-routing-suppliers", workspaceId],
-    queryFn: () => purchasingApi.listSuppliers({ pageSize: 50 }),
+    queryKey: ["finance-routing-suppliers", workspaceId, supplierSearch.trim()],
+    queryFn: () =>
+      purchasingApi.listSuppliers({ pageSize: 50, search: supplierSearch.trim() || undefined }),
     enabled: payer === "SUPPLIER_UNPAID" && enabled,
     retry: false,
   });
@@ -290,29 +297,40 @@ function RoutingForm({
                   }
                   min={field === "amountCents" ? 1 : undefined}
                   step={field === "amountCents" ? 1 : undefined}
-                  maxLength={field === "currency" ? 3 : field === "category" ? 80 : 200}
+                  maxLength={field === "currency" ? 3 : field === "category" ? 120 : 255}
                 />
               </div>
             ))}
             {payer === "SUPPLIER_UNPAID" && (
               <div className="space-y-1">
+                <Label htmlFor="finance-routing-supplier-search">
+                  {t("purchasing.invoiceEmail.searchSuppliers")}
+                </Label>
+                <Input
+                  id="finance-routing-supplier-search"
+                  type="search"
+                  value={supplierSearch}
+                  onChange={(event) => setSupplierSearch(event.target.value)}
+                />
                 <Label htmlFor="finance-routing-supplier">
                   {t("financeRouting.fields.supplierPartyId")}
                 </Label>
                 <select
                   id="finance-routing-supplier"
                   name="supplierPartyId"
-                  defaultValue={document.suggested.supplierPartyId ?? ""}
+                  value={selectedSupplier.id}
+                  onChange={({ currentTarget }) =>
+                    setSelectedSupplier({
+                      id: currentTarget.value,
+                      label: currentTarget.selectedOptions[0]?.label ?? "",
+                    })
+                  }
                   className="h-10 w-full rounded-md border border-input bg-background px-2 text-sm"
                 >
                   <option value="">{t("financeRouting.selectLater")}</option>
-                  {document.suggested.supplierPartyId &&
-                    !supplierQuery.data?.suppliers.some(
-                      ({ id }) => id === document.suggested.supplierPartyId
-                    ) && (
-                      <option value={document.suggested.supplierPartyId}>
-                        {document.suggested.merchant ?? t("financeRouting.savedSupplier")}
-                      </option>
+                  {selectedSupplier.id &&
+                    !supplierQuery.data?.suppliers.some(({ id }) => id === selectedSupplier.id) && (
+                      <option value={selectedSupplier.id}>{selectedSupplier.label}</option>
                     )}
                   {supplierQuery.data?.suppliers.map((supplier) => (
                     <option key={supplier.id} value={supplier.id}>
@@ -352,28 +370,7 @@ function RoutingForm({
             </div>
           </div>
         </div>
-        {original.data ? (
-          <Button asChild size="sm" variant="outline">
-            <a href={original.data.url} target="_blank" rel="noopener noreferrer">
-              {t("financeRouting.openOriginal")}
-            </a>
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={original.isPending}
-            onClick={() => original.mutate()}
-          >
-            {t("financeRouting.getOriginal")}
-          </Button>
-        )}
-        {original.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {t("financeRouting.originalFailed")}
-          </p>
-        )}
+        <FinanceOriginalLink path={path + "/original"} workspaceId={workspaceId} />
         {document.missingFields.length > 0 && (
           <div className="space-y-1 text-sm">
             <h3 className="font-medium">{t("financeRouting.missingFields")}</h3>
@@ -423,9 +420,8 @@ export function FinanceDocumentUploadPage() {
   const navigate = useNavigate();
   const parent = inboxPath(location.pathname);
   const vendor = parent.startsWith("/purchasing/");
-  const permission = vendor ? "purchasing.write" : "expenses.write";
   const permissions = useEffectivePermissions();
-  const canUpload = hasPermission(permissions.data?.permissions, permission);
+  const canUpload = canUploadFinanceDocument(parent, permissions.data?.permissions);
   const accept = vendor
     ? "application/pdf,image/jpeg,image/png,application/xml,text/xml"
     : "application/pdf,image/jpeg,image/png";

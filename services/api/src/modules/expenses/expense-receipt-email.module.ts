@@ -1,6 +1,8 @@
 import { ForbiddenException, Module } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { DataModule, PrismaExtKvAdapter } from "@corely/data";
+import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
+import { ReceiptSpendSafetyReader } from "./infrastructure/adapters/receipt-spend-safety.reader";
 import { AUDIT_PORT, UNIT_OF_WORK, type AuditPort, type UnitOfWorkPort } from "@corely/kernel";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
 import { ResendAttachmentAdapter } from "../../shared/inbound-email/resend-attachment.adapter";
@@ -10,6 +12,11 @@ import { IdentityModule } from "../identity";
 import { GetWorkspacePermissionsUseCase } from "../identity/public";
 import { WorkspacesModule } from "../workspaces";
 import { WORKSPACE_REPOSITORY_PORT, type WorkspaceRepositoryPort } from "../workspaces/public";
+import { PartyModule } from "../party/party.module";
+import { PlatformModule } from "../platform";
+import { MealCustomerService } from "./application/meal-customer.service";
+import { ExpenseClaimRepository } from "./application/claims/claim-repository.port";
+import { ExpenseClaimsModule } from "./expense-claims.module";
 import { ExpensesModule } from "./expenses.module";
 import { ExpenseReceiptEmail } from "./application/expense-receipt-email";
 import { expensePermissions } from "./application/expense-receipt-permissions";
@@ -28,7 +35,17 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
 import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
 
 @Module({
-  imports: [DataModule, DocumentsModule, IdentityModule, WorkspacesModule, ExpensesModule],
+  imports: [
+    SpendSafetyModule,
+    DataModule,
+    DocumentsModule,
+    IdentityModule,
+    WorkspacesModule,
+    ExpensesModule,
+    ExpenseClaimsModule,
+    PartyModule,
+    PlatformModule,
+  ],
   controllers: [
     ExpenseReceiptCollectionController,
     ExpenseReceiptEmailController,
@@ -36,6 +53,7 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
   ],
   providers: [
     ExpenseReceiptAccess,
+    MealCustomerService,
     PrismaExpenseReceiptDraftStore,
     {
       provide: RECEIPT_DOCUMENT_ROUTING,
@@ -58,10 +76,16 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
         create: CreateExpenseUseCase,
         transition: TransitionExpenseUseCase,
         routing: ReceiptDocumentRouting,
-        env: EnvService
+        claimSettings: ExpenseClaimRepository,
+        mealCustomers: MealCustomerService,
+        env: EnvService,
+        safety: SpendSafetyService,
+        spendReceipts: ReceiptSpendSafetyReader
       ) =>
         new ExpenseReceiptEmail({
           store,
+          safety,
+          spendReceipts,
           unitOfWork,
           audit,
           documents,
@@ -85,6 +109,10 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
               throw error;
             }
           },
+          requireMealParticipants: async (scope, tx) =>
+            (await claimSettings.settings(scope, tx))?.requireMealParticipants ?? false,
+          validateMealCustomer: (actor, partyId, tx) =>
+            mealCustomers.assertReferenceAllowed(partyId, actor, tx),
           download: (emailId, attachmentId) => provider.download(emailId, attachmentId),
           routingState: (actor, id, tx) => routing.journal.state(actor, id, tx),
           submit: async (actor, input, tx) => {
@@ -103,10 +131,14 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
         CreateExpenseUseCase,
         TransitionExpenseUseCase,
         RECEIPT_DOCUMENT_ROUTING,
+        ExpenseClaimRepository,
+        MealCustomerService,
         EnvService,
+        SpendSafetyService,
+        ReceiptSpendSafetyReader,
       ],
     },
   ],
-  exports: [RECEIPT_FINANCE_INBOX_READER, RECEIPT_DOCUMENT_ROUTING],
+  exports: [ExpenseReceiptEmail, RECEIPT_FINANCE_INBOX_READER, RECEIPT_DOCUMENT_ROUTING],
 })
 export class ExpenseReceiptEmailModule {}

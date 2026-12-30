@@ -91,7 +91,9 @@ export class RouteFinanceDocument {
       source
     );
     const suggested =
-      state && !state.target ? state.fields : (target?.fields ?? state?.fields ?? record.fields);
+      state && !state.target && state.heldSourceRevision === record.revision
+        ? state.fields
+        : (target?.fields ?? record.fields);
     const availableRoutes =
       locked || !record.canConfirm || (current && !target?.canConfirm)
         ? []
@@ -230,6 +232,7 @@ export class RouteFinanceDocument {
           payer: input.payer,
           target: next,
           fields: input.fields,
+          heldSourceRevision: next ? undefined : record.revision,
         },
         key,
         { fingerprint, result },
