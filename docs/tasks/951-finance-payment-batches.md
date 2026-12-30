@@ -16,6 +16,10 @@ Use the existing Purchasing permissions and workspace capability, the Expenses b
 - The six focused API tests passed. They cover competing reservations, HTTP role/workspace checks and replay, mixed currencies, a held line beside ready items, late source changes, cancellation, and a caller predicting a future version during a racing edit.
 - The focused Playwright spec passed on the Docker-hosted Backoffice in both desktop Chromium at 1440 × 900 and an emulated 390 × 664 phone viewport. The browser used synthetic workspace and finance API responses.
 
+After integrating development, the disposable database applied the inherited recurring-order migration. The six payment-batch cases and four spend matcher cases passed. The batch integration uses the real spend-safety application service and PostgreSQL workspace lock with synthetic owner facts. An item held after preview cannot be reserved, and the remaining eligible bill and claim can still form a batch.
+
+The rebuilt Docker API returned HTTP 200 from `/health` and HTTP 401 to anonymous requests for both payment batches and the Finance Inbox. Both desktop and phone payment-batch scenarios passed again on the rebuilt Docker Backoffice.
+
 ## UI evidence
 
 The desktop and phone cases selected a bill and reimbursement, previewed separate EUR and JPY subtotals, saved the draft, reopened it after a mocked partial payment, removed the stale line, and cancelled it with a reason.
