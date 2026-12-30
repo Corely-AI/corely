@@ -3,6 +3,7 @@ import type {
   ExpenseReceiptDraftFields,
   ExpenseReceiptEmailSettings,
   ListExpenseReceiptDrafts,
+  UploadExpenseReceipt,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
 
@@ -18,6 +19,16 @@ export const expenseReceiptEmailApi = {
   list: (after?: string) =>
     apiClient.get<ListExpenseReceiptDrafts>(
       after ? `${base}?after=${encodeURIComponent(after)}` : base
+    ),
+  upload: (workspaceId: string, input: UploadExpenseReceipt) =>
+    apiClient.request<ExpenseReceiptDraft>(
+      base,
+      {
+        method: "POST",
+        headers: { "X-Workspace-Id": workspaceId, "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      },
+      { workspaceScope: "none", idempotencyKey: input.idempotencyKey }
     ),
   get: (id: string) => apiClient.get<ExpenseReceiptDraft>(draft(id)),
   original: (id: string) => apiClient.get<{ url: string }>(`${draft(id)}/original`),

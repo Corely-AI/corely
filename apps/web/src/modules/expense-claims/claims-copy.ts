@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import {
   ExpenseClaimAllocationCode,
+  ExpenseMealParticipantsRequiredCode,
+  ExpenseMealCustomerUnavailableCode,
   ExpenseClaimCurrencyLockedCode,
   ExpenseClaimExceptionsCode,
   ExpenseClaimExportEmptyCode,
@@ -44,6 +46,10 @@ export function codeOf(error: unknown) {
 /** Turn an API refusal into the next step for the employee. */
 export function claimErrorText(error: unknown, copy: ClaimsCopy) {
   switch (codeOf(error)) {
+    case ExpenseMealCustomerUnavailableCode:
+      return copy.errors.customerUnavailable;
+    case ExpenseMealParticipantsRequiredCode:
+      return copy.errors.mealParticipants;
     case ExpenseClaimReceiptRequiredCode:
       return copy.errors.receiptRequired;
     case ExpenseClaimFutureDateCode:

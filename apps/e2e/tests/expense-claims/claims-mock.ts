@@ -56,6 +56,7 @@ export class ClaimsApiState {
   reading: Omit<ExpenseClaimReading, "receiptId" | "readAt"> | null = null;
   duplicates = new Map<string, ExpenseClaimDuplicates["items"]>();
   failures = new Map<string, number>();
+  readonly failuresAfterCommit = new Map<string, number>();
   /** Pause list responses to review the first load. */
   hold: Promise<void> | null = null;
   commandKeys: string[] = [];
@@ -170,6 +171,7 @@ export class ClaimsApiState {
           currency,
           category,
           purpose,
+          mealDetails: claim.workingDraft.mealDetails,
           allocation,
           missingReceiptReason: claim.receipts.length
             ? null
@@ -238,6 +240,14 @@ export class ClaimsApiState {
     const editable = isOwn && (claim.status === "DRAFT" || claim.status === "RETURNED");
     return structuredClone({
       ...stored,
+      submissions:
+        isOwn || role === "reviewer"
+          ? claim.submissions
+          : claim.submissions.map((submission) => {
+              const facts = { ...submission.facts };
+              delete facts.mealDetails;
+              return { ...submission, facts };
+            }),
       isOwn,
       draft: isOwn ? workingDraft : null,
       reviewer:
@@ -287,6 +297,10 @@ export class ClaimsApiState {
     this.replays.set(key, result);
     return result;
   }
+
+  hasReplay(key: string) {
+    return this.replays.has(key);
+  }
 }
 
 async function handle(route: Route, state: ClaimsApiState, role: Role) {
@@ -294,9 +308,10 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
   const url = new URL(sent.url());
   const path = url.pathname.replace(/^\/api\/expense-claims/, "");
   const method = sent.method();
+  const commandPath = `${method} ${path}`;
   const headers = await sent.allHeaders();
   expect(headers["x-workspace-id"]).toBe("workspace-a");
-  const failure = state.failures.get(`${method} ${path}`);
+  const failure = state.failures.get(commandPath);
   if (failure) {
     return route.fulfill({ status: failure, json: { message: "Synthetic failure" } });
   }
@@ -306,6 +321,7 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
         allocations: state.allocations,
         limits: state.settings.limits,
         receiptReading: state.reading !== null,
+        requireMealParticipants: state.settings.requireMealParticipants,
       },
     });
   }
@@ -392,7 +408,7 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
   expect(key).toBeTruthy();
   const body = method === "DELETE" ? {} : sent.postDataJSON();
   const version = body.version ?? Number(url.searchParams.get("version"));
-  if (claim && claim.version !== version) {
+  if (claim && !state.hasReplay(key) && claim.version !== version) {
     return route.fulfill({ status: 409, json: { message: "stale" } });
   }
   const result = state.replay(key, () => {
@@ -435,6 +451,11 @@ async function handle(route: Route, state: ClaimsApiState, role: Role) {
     }
     return state.view(claim, role);
   });
+  const remainingFailures = state.failuresAfterCommit.get(commandPath) ?? 0;
+  if (remainingFailures > 0) {
+    state.failuresAfterCommit.set(commandPath, remainingFailures - 1);
+    return route.fulfill({ status: 503, json: { message: "Synthetic interrupted response" } });
+  }
   return route.fulfill({ status: claim ? 200 : 201, json: result });
 }
 

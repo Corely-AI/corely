@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ExpenseMealDetailsSchema } from "./deductibility.types";
 import { localDateSchema } from "../shared/local-date.schema";
 
 export const ExpenseReceiptEmailSettingsSchema = z.object({
@@ -8,9 +9,19 @@ export const ExpenseReceiptEmailSettingsSchema = z.object({
   personalAddress: z.string().nullable(),
   canManage: z.boolean(),
   canForward: z.boolean(),
+  requireMealParticipants: z.boolean().optional(),
 });
 export const SetExpenseReceiptEmailSchema = z.object({ enabled: z.boolean() });
 export const AssignExpenseReceiptSchema = z.object({ userId: z.string().min(1) });
+
+export const CompanyReceiptPaymentMethodSchema = z.enum(["COMPANY_CARD", "AUTOMATIC_DEBIT"]);
+export const CompanyReceiptDetailsSchema = z
+  .object({
+    paymentMethod: CompanyReceiptPaymentMethodSchema.nullable(),
+    businessPurpose: z.string().trim().max(500),
+    mealDetails: ExpenseMealDetailsSchema.optional(),
+  })
+  .strict();
 
 export const ExpenseReceiptDraftFieldsSchema = z.object({
   merchant: z.string().trim().max(255).nullable(),
@@ -21,6 +32,7 @@ export const ExpenseReceiptDraftFieldsSchema = z.object({
     .regex(/^[A-Z]{3}$/)
     .nullable(),
   category: z.string().trim().max(120).nullable(),
+  companyReceipt: CompanyReceiptDetailsSchema.optional(),
 });
 
 export const ExpenseReceiptDraftSchema = ExpenseReceiptDraftFieldsSchema.extend({
@@ -54,6 +66,7 @@ export const ExpenseReceiptContentTypeSchema = z.enum([
 export const UploadExpenseReceiptSchema = z
   .object({
     fileName: z.string().trim().min(1).max(255),
+    companyCapture: z.literal(true).optional(),
     contentType: ExpenseReceiptContentTypeSchema,
     base64: z
       .string()

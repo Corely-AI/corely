@@ -125,6 +125,9 @@ function SettingsForm({
   const queryClient = useQueryClient();
   const { activeWorkspace } = useWorkspace();
   const [reviewer, setReviewer] = useState(settings.reviewerUserId ?? "");
+  const [requireMealParticipants, setRequireMealParticipants] = useState(
+    settings.requireMealParticipants ?? false
+  );
   const [alternate, setAlternate] = useState(settings.alternateReviewerUserId ?? "");
   const [thresholds, setThresholds] = useState<AmountRow[]>(() =>
     settings.thresholds.map(({ currency, amountCents, reviewerUserId }) => ({
@@ -154,6 +157,7 @@ function SettingsForm({
       parseMinorUnitDecimal(amount, currencyMinorUnitDigits(currency));
     const input = ExpenseClaimReviewSettingsInputSchema.safeParse({
       version: settings.version,
+      requireMealParticipants,
       reviewerUserId: reviewer,
       alternateReviewerUserId: alternate || null,
       thresholds: thresholds.map((row) => ({
@@ -215,6 +219,18 @@ function SettingsForm({
                 {copy.alternateHint}
               </p>
             </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <label className="flex items-center gap-3 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={requireMealParticipants}
+                onChange={(event) => setRequireMealParticipants(event.target.checked)}
+              />
+              {copy.requireMealParticipants}
+            </label>
           </CardContent>
         </Card>
         <AmountRows

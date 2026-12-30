@@ -2167,6 +2167,29 @@
     "allowTool": "The assistant wants to use '{{toolName}}'. Do you want to allow this?"
   },
   "expenses": {
+    "capture": {
+      "title": "Capture a receipt",
+      "companyOnly": "For a company card payment or automatic debit. This records a business expense without requesting reimbursement.",
+      "personalLink": "I paid personally · Create a claim",
+      "camera": "Take a photo",
+      "chooseFile": "Choose a file",
+      "replace": "Choose another file",
+      "upload": "Upload receipt",
+      "invalidFile": "Choose a JPEG, PNG or PDF up to 2 MB.",
+      "uploadFailed": "The upload did not finish. Try uploading the same file again.",
+      "payer": "Who paid?",
+      "choosePayer": "Choose how the company paid",
+      "COMPANY_CARD": "Company card",
+      "MEALS_CLIENT_ENTERTAINMENT": "Customer meal",
+      "MEALS_TEAM_EMPLOYEE": "Team meal",
+      "AUTOMATIC_DEBIT": "Automatic debit",
+      "purpose": "Business purpose",
+      "participants": "Meal participants",
+      "customer": "Customer reference (optional)",
+      "customerSelected": "Customer linked",
+      "removeCustomer": "Remove customer",
+      "customerUnavailable": "Customer search is unavailable. Enter participant names manually."
+    },
     "receiptEmail": {
       "title": "Emailed expense receipts",
       "enable": "Enable receipt forwarding",
