@@ -121,14 +121,9 @@ export class VendorBillDocumentRouting
     await this.validateSupplier(actor, fields.supplierPartyId, tx);
     const now = this.clock.now();
     const supplierChanged = fields.supplierPartyId !== bill.supplierPartyId;
-    const currency = fields.currency ?? bill.currency;
+    const currency = fields.currency;
     const amountScale = bill.amountScale ?? (await this.amountScale(actor, currency, tx));
-    if (
-      fields.currency &&
-      bill.lineItems.length &&
-      bill.currency &&
-      fields.currency !== bill.currency
-    ) {
+    if (bill.lineItems.length && bill.currency && currency !== bill.currency) {
       throw new ValidationError(
         "Edit the currency and detailed lines together in the supplier bill"
       );
@@ -146,7 +141,7 @@ export class VendorBillDocumentRouting
         supplierPartyId: fields.supplierPartyId,
         ...(supplierChanged ? { supplierContactPartyId: null } : {}),
         billDate: fields.expenseDate ? parseLocalDate(fields.expenseDate) : null,
-        ...(fields.currency ? { currency: fields.currency } : {}),
+        currency,
       },
       now
     );

@@ -275,6 +275,12 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         .post(path + "/routing")
         .set(headers)
         .send(body);
+    await command(receiptPath, {
+      revision: first.revision,
+      idempotencyKey: "unknown-currency",
+      payer: "COMPANY_PAID",
+      fields: { ...fields, currency: "ZZZ" },
+    }).expect(400);
     const held = await command(receiptPath, {
       revision: first.revision,
       idempotencyKey: "hold",
@@ -332,6 +338,10 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
     expect(outcomes[0].body).toEqual(outcomes[1].body);
     const expenseId: string = outcomes[0].body.target.id;
     expect(outcomes[0].body.target.kind).toBe("EXPENSE");
+    await http
+      .post("/expenses/" + expenseId + "/archive")
+      .set(operator)
+      .expect(409);
     expect(
       await prisma.expense.count({ where: { tenantId: mixed.workspaceId, archivedAt: null } })
     ).toBe(1);
@@ -435,19 +445,27 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       revision: mobilePreview.revision,
       idempotencyKey: "mobile-company",
       payer: "COMPANY_PAID",
-      fields,
+      fields: { ...fields, ...receiptOwnerFields },
     }).expect(201);
     const companyExpenseId: string = mobileCompany.body.target.id;
-    await http
-      .post("/expenses/" + companyExpenseId + "/transition")
-      .set(operator)
-      .send({ to: "SUBMITTED" })
-      .expect(201);
-    await http
-      .post("/expenses/" + companyExpenseId + "/transition")
-      .set(operator)
-      .send({ to: "APPROVED" })
-      .expect(201);
+    const companyExpensePath = "/expenses/" + companyExpenseId;
+    const transition = (to: string) =>
+      http
+        .post(companyExpensePath + "/transition")
+        .set(operator)
+        .send({ to })
+        .expect(201);
+    await transition("SUBMITTED");
+    await transition("REJECTED");
+    const rejected = await http.get(companyExpensePath).set(operator).expect(200);
+    expect(rejected.body.capabilities.transitions).toContainEqual(
+      expect.objectContaining({ to: "SUBMITTED", enabled: true })
+    );
+    expect(rejected.body.capabilities.actions).not.toContainEqual(
+      expect.objectContaining({ key: "delete" })
+    );
+    await transition("SUBMITTED");
+    await transition("APPROVED");
     const companyQueue = await http.get("/finance-inbox").set(operator).expect(200);
     expect(companyQueue.body.items).toEqual(
       expect.arrayContaining([
@@ -578,17 +596,29 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
     await http
       .patch("/purchasing/vendor-bills/" + emptyBill.id)
       .set(vietnamBuyer)
-      .send({ headerPatch: { billDate: "2026-03-21" } })
+      .send({ headerPatch: { billDate: "2026-03-21", currency: "EUR" } })
       .expect(200);
     const revised = await preview(existingBillPath, vietnamBuyer);
     expect(revised.suggested.expenseDate).toBe("2026-03-21");
     await command(
       existingBillPath,
       {
-        fields: { ...dongFields, expenseDate: revised.suggested.expenseDate },
+        fields: { ...dongFields, expenseDate: revised.suggested.expenseDate, currency: null },
+        payer: "SUPPLIER_UNPAID",
+        idempotencyKey: "clear-bill-currency",
+        revision: revised.revision,
+      },
+      vietnamBuyer
+    ).expect(201);
+    const cleared = await preview(existingBillPath, vietnamBuyer);
+    expect(cleared.suggested.currency).toBeNull();
+    await command(
+      existingBillPath,
+      {
+        fields: { ...dongFields, expenseDate: cleared.suggested.expenseDate },
         payer: "SUPPLIER_UNPAID",
         idempotencyKey: "confirm-vnd",
-        revision: revised.revision,
+        revision: cleared.revision,
       },
       vietnamBuyer
     ).expect(201);

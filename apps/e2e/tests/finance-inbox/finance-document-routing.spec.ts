@@ -84,6 +84,16 @@ test("confirms a hold from the supplier queue and preserves manual details", asy
       },
     })
   );
+  await page.route("**/api/purchasing/suppliers?*", (route) => {
+    const search = new URL(route.request().url()).searchParams.get("search");
+    return route.fulfill({
+      json: {
+        suppliers:
+          search === "Harbor" ? [{ id: "harbor-supplier", displayName: "Harbor Supply" }] : [],
+        nextCursor: null,
+      },
+    });
+  });
   let posted: FinanceDocumentRoutingRequest | null = null;
   await page.route("**/api" + desktopPath + "/routing", async (route) => {
     expect(route.request().headers()["x-workspace-id"]).toBe("workspace-a");
@@ -121,6 +131,16 @@ test("confirms a hold from the supplier queue and preserves manual details", asy
     path: testInfo.outputPath("document-routing-desktop.png"),
     animations: "disabled",
   });
+
+  await page.getByRole("radio", { name: "Supplier is still owed" }).check();
+  const search = page.getByRole("searchbox", { name: "Search suppliers" });
+  await search.fill("Harbor");
+  const supplier = page.getByLabel("Supplier", { exact: true });
+  await supplier.selectOption("harbor-supplier");
+  const nextSearch = page.waitForResponse((response) => response.url().includes("search=Other"));
+  await search.fill("Other");
+  await nextSearch;
+  await expect(supplier).toHaveValue("harbor-supplier");
 
   await page.getByRole("radio", { name: "Mixed payment" }).check();
   await page.getByLabel("Document date").fill("2026-03-20");

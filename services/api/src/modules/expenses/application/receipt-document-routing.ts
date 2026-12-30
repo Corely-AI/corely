@@ -28,7 +28,8 @@ export class ReceiptDocumentRouting implements FinanceRoutingSourceOwner {
     const draft = tx ? await this.drafts.lock(actor, id, tx) : await this.drafts.find(actor, id);
     if (
       !draft ||
-      (draft.claimantUserId !== actor.userId && (draft.claimantUserId || !actor.canReviewReceipts))
+      (draft.claimantUserId !== actor.userId &&
+        !(actor.canReviewReceipts && (!draft.claimantUserId || draft.submittedExpenseId)))
     ) {
       throw new NotFoundError("Receipt original not found");
     }

@@ -100,7 +100,7 @@ export class TransitionExpenseUseCase {
         DRAFT: ["SUBMITTED"],
         SUBMITTED: ["APPROVED", "REJECTED"],
         APPROVED: ["PAID"],
-        REJECTED: [],
+        REJECTED: isFinanceRoutedExpense(expense.id) ? ["SUBMITTED"] : [],
         PAID: [],
       };
       if (!next[oldStatus].includes(input.to)) {

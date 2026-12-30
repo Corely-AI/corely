@@ -467,7 +467,7 @@
     "uploadFormat": "PDF, PNG oder JPEG bis 2 MB.",
     "invoiceUploadFormat": "PDF, PNG, JPEG oder unterstützte Rechnungs-XML bis 10 MB.",
     "loadFailed": "Dieses Original ist im gewählten Arbeitsbereich nicht verfügbar.",
-    "saveFailed": "Die Zahlungsart konnte nicht gespeichert werden.",
+    "saveFailed": "Die Angabe zum Zahlenden konnte nicht gespeichert werden.",
     "whoPaid": "Wer hat bezahlt?",
     "suggestions": "Belegdetails",
     "evidence": "Originalbeleg",
@@ -476,7 +476,7 @@
     "originalFailed": "Das Original konnte nicht geöffnet werden.",
     "missingFields": "Noch fehlende Angaben",
     "reload": "Beleg neu laden",
-    "confirm": "Zahlungsart bestätigen und zuordnen",
+    "confirm": "Angabe zum Zahlenden bestätigen und zuordnen",
     "hold": "Zurückstellen",
     "openDraft": "Datensatz öffnen",
     "openCorrection": "Datensatz zur Korrektur öffnen",
@@ -502,9 +502,9 @@
       "supplierPartyId": "Lieferant"
     },
     "state": {
-      "UNCLASSIFIED": "Die Zahlungsart muss noch bestätigt werden.",
+      "UNCLASSIFIED": "Die Angabe zum Zahlenden muss noch bestätigt werden.",
       "HELD": "Zurückgestellt, bis die Zahlungsbelege geklärt sind.",
-      "ROUTED": "Zahlungsart bestätigt. Im zugeordneten Datensatz fortfahren.",
+      "ROUTED": "Angabe zum Zahlenden bestätigt. Im zugeordneten Datensatz fortfahren.",
       "CORRECTION_REQUIRED": "Dieser Datensatz kann nur im vorhandenen Korrekturablauf geändert werden."
     }
   },

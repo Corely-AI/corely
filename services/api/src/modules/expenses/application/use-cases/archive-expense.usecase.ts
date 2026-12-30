@@ -1,10 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { ForbiddenError, NotFoundError } from "@corely/domain";
+import { ConflictError } from "@corely/kernel";
 import type { OutboxPort, UseCaseContext } from "@corely/kernel";
 import type { ExpenseRepositoryPort } from "../ports/expense-repository.port";
 import type { ClockPort } from "../../../../shared/ports/clock.port";
 import type { AuditPort } from "../../../../shared/ports/audit.port";
 import { assertCan } from "../../../../shared/policies/assert-can";
+import { isFinanceRoutedExpense } from "../../domain/finance-routed-expense";
 import type {
   CustomFieldsWritePort,
   DimensionsWritePort,
@@ -31,12 +33,20 @@ export class ArchiveExpenseUseCase {
     if (!tenantId) {
       throw new ForbiddenError("Tenant is required");
     }
-    const expense = await this.repo.findById(tenantId, input.expenseId, { includeArchived: true });
+    const routed = isFinanceRoutedExpense(input.expenseId);
+    const expense = await this.repo.findById(
+      routed ? (ctx.workspaceId ?? tenantId) : tenantId,
+      input.expenseId,
+      { includeArchived: true }
+    );
     if (!expense) {
       throw new NotFoundError("Expense not found");
     }
     if (expense.archivedAt) {
       return;
+    }
+    if (routed) {
+      throw new ConflictError("Reclassify the source document in the Finance Inbox");
     }
     expense.archive(this.clock.now(), ctx.userId ?? "system");
     await this.repo.update(expense);

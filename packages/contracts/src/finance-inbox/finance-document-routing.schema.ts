@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { localDateSchema } from "../shared/local-date.schema";
 import { ExpenseReceiptDraftFieldsSchema } from "../expenses/expense-receipt-email.schema";
+import { ExpenseClaimCurrencySchema } from "../expenses/expense-claim.schema";
 
 export const FinanceDocumentRoutingSourceSchema = z.enum(["VENDOR_BILL", "RECEIPT_DRAFT"]);
 export const FinanceDocumentTargetSchema = z.object({
@@ -18,15 +19,12 @@ export const FinanceDocumentRouteSchema = z.enum([
 
 export const FinanceDocumentFieldsSchema = z
   .object({
-    merchant: z.string().trim().min(1).max(200).nullable(),
+    merchant: ExpenseReceiptDraftFieldsSchema.shape.merchant.unwrap().min(1).nullable(),
     expenseDate: localDateSchema.nullable(),
     // The existing finance name covers minor units in the selected ISO currency.
     amountCents: z.number().int().positive().max(2147483647).nullable(),
-    currency: z
-      .string()
-      .regex(/^[A-Z]{3}$/)
-      .nullable(),
-    category: z.string().trim().min(1).max(80).nullable(),
+    currency: ExpenseClaimCurrencySchema.nullable(),
+    category: ExpenseReceiptDraftFieldsSchema.shape.category.unwrap().min(1).nullable(),
     supplierPartyId: z.string().trim().min(1).max(100).nullable(),
   })
   .strict();
@@ -57,6 +55,7 @@ export const FinanceDocumentRoutingPreviewSchema = FinanceDocumentRoutingResultS
   }),
   suggested: FinanceDocumentFieldsSchema.extend({
     merchant: ExpenseReceiptDraftFieldsSchema.shape.merchant,
+    currency: ExpenseReceiptDraftFieldsSchema.shape.currency,
     category: ExpenseReceiptDraftFieldsSchema.shape.category,
   }),
   availableRoutes: z.array(FinanceDocumentRouteSchema),
