@@ -42,6 +42,12 @@ const receiptSchema = z.object({
   sourceKind: z.enum(["BILL", "CLAIM"]),
   fingerprint: z.string(),
 });
+const fileErrors = {
+  FILE_TOO_LARGE: "Choose a file of at most 256 KiB",
+  INVALID_FILE: "Choose a UTF-8 delimited file with a header and at least one entry",
+  TOO_MANY_ROWS: "Choose a file with at most 250 entries",
+  INVALID_HEADER: "Check for missing mapped columns or repeated column names",
+};
 type StatementActor = PaymentBatchActor & { tenantAdminRoleId?: string };
 
 @Injectable()
@@ -271,7 +277,7 @@ export class FinanceStatementImportService {
     const mappingDigest = stableDigest(mapping);
     const parsed = parseFinanceStatement(input.content, mapping);
     if ("error" in parsed)
-      throw new ValidationError("The file does not match this workspace mapping", {
+      throw new ValidationError(fileErrors[parsed.error], {
         issue: parsed.error,
       });
     if (input.source === "SUPPLIER") {

@@ -211,6 +211,14 @@ describe.skipIf(!database || !api)("statement import on the packaged local API",
     };
     await preview(reader(bankWorkspace), bankFile, 403);
     await preview(supplierHeaders, bankFile, 403);
+    const invalidHeader = await preview(
+      bankHeaders,
+      { ...bankFile, content: "Unexpected,Columns\n1,2" },
+      400
+    );
+    expect(invalidHeader.body).toMatchObject({
+      message: "Check for missing mapped columns or repeated column names",
+    });
     const mapped = FinanceStatementPreviewSchema.parse((await preview(bankHeaders, bankFile)).body);
     expect(mapped.rows.map(({ status }) => status)).toEqual([
       "AMBIGUOUS",
