@@ -2,8 +2,7 @@
 
 - Issue and parent: [#996](https://github.com/Corely-AI/corely/issues/996) under [#986](https://github.com/Corely-AI/corely/issues/986).
 - Prerequisites: [#994 founder notifications](https://github.com/Corely-AI/corely/issues/994) and [#995 external agent runbook](https://github.com/Corely-AI/corely/issues/995).
-- Branch: `996-support-email-pilot-validation`, initially based on `origin/development` at `d08e056ad47ded752b00a9107b33153579ac2e30`. Before publishing, verify that the comparison base contains the delivered prerequisites and refresh the tests and links.
-- PR: pending prerequisite integration or a verified stack base.
+- Branch: `996-support-email-pilot-validation`, based on `development` at `01bb84c32939864bb01c6824059cae20f561fd12` with both prerequisites merged.
 
 The [operator runbook](../devops/support-email-pilot.md) covers the protected root
 Zoho Mail baseline, approved receiving subdomain, workspace and pilot delivery,
@@ -15,21 +14,20 @@ provider routing and delivery observations are required for acceptance.
 
 ## Local verification
 
-The [local preflight](../devops/support-email-pilot.md#local-preflight) was exercised
-against disposable PostgreSQL 16. The detached verification checkout `3d36f112`
-joined #991 `7a21367d`, #990 `dddc9116`, #994 `10ed4268`, #993 `5bb7d608` and
-#995 `27b702a9`. The local join preserved
-transaction-scoped review reads and bounded email text normalization with the
-declared content language. Architecture checks passed. Repeat the preflight on
-the final integrated release candidate.
+The [local preflight](../devops/support-email-pilot.md#local-preflight) used
+three freshly migrated disposable PostgreSQL 16 databases. The detached proof
+at `1be76f9f1` included the final CLI, reviewer notes and runner sources.
+The verified application and test paths match the integrated base. The final
+integration passed 26 PostgreSQL cases, 22 focused cases, three DNS cases,
+the separate Docker runner drill, and the architecture check.
 
 | Check                                              | Observation                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | DNS helper                                         | Three fixture tests passed for record sets, drift, incomplete snapshots and resolver failures.                                                                                                                                                                                                                                                                |
 | PostgreSQL migration and routing                   | All 42 migrations applied to fresh disposable databases. An upgrade from the 40-migration `d08e056ad` baseline applied only the two support migrations and preserved an existing synthetic Helpdesk ticket and internal note. Three routing tests passed for signed setup, scope, rotation and saving or clearing exact CC defaults with revision protection. |
-| Helpdesk and review                                | Seventeen PostgreSQL cases passed. Duplicate receipt, attachment retry, quarantine, stale draft, reviewer revocation, provider acknowledgment loss, and follow-up to the approved outbound reference are covered. An actual proposal notice led to an edited approval and a single fake-provider submission.                                                  |
+| Helpdesk and review                                | Twenty PostgreSQL cases passed. Duplicate receipt, attachment retry, quarantine, stale draft, reviewer revocation, provider acknowledgment loss, and follow-up to the approved outbound reference are covered. An actual proposal notice led to an edited approval and a single fake-provider submission.                                                     |
 | Scheduled CLI                                      | Three PostgreSQL cases passed through the scheduled grant transport, using a local test keyring. They cover redaction, ineligible scope, stale and repeated requests, and revoked or expired grants.                                                                                                                                                          |
-| Reply adapter, normalization, timing and redaction | Twenty-one tests passed with a fake provider or synthetic data, including acknowledgment loss, signed callback reconciliation, bounce and daylight-saving transitions. Ten cases cover the outbound path, including exact recipients in the serialized SDK request.                                                                                           |
+| Reply adapter, normalization, timing and redaction | Twenty-two tests passed with a fake provider or synthetic data, including acknowledgment loss, signed callback reconciliation, bounce and daylight-saving transitions. Ten cases cover the outbound path, including exact recipients in the serialized SDK request.                                                                                           |
 | External investigation                             | The [runner drill](../backend/scheduled-support-investigation.md#offline-synthetic-drill) passed with an isolated Docker investigator and a synthetic CLI fixture for the same contract. It covers language, checked source references, revoked access, and replay after a lost response.                                                                     |
 
 The runner drill uses its fixture for the CLI response boundary. The Helpdesk
