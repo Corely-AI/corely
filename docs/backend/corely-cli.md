@@ -440,6 +440,81 @@ corely finance register export <bill-id> --workspace accounting --output account
 
 The export uses Purchasing's existing accounting package, accepts up to five supplier bills and reports why any rows were skipped. Use the same key and bill list to retry a batch. Exporting records the filing action through Purchasing.
 
+## Finance payment batches
+
+Each Finance batch command requires `--workspace <id-or-slug>` and supports `--json`.
+Use `list --cursor <cursor>` to continue from a returned `nextCursor`. `get` reports the
+stored batch version, current outstanding balances, and separate review, delivery and
+payment states. `UNAVAILABLE` means the server did not supply that review or delivery
+state. The returned Backoffice link opens the authorized batch for review and handoff.
+
+```sh
+corely finance batches list --workspace demo-finance --json
+corely finance batches get 2ebbd21d-6055-49c7-bebd-ecbd42d1cd7a --workspace demo-finance
+corely finance batches preview --workspace demo-finance --sources 'BILL:sample-lease,CLAIM:sample-travel'
+```
+
+Preview reads current eligibility and holds. It does not reserve anything. Review the
+eligible and excluded items and check the totals for each currency. Create only with the
+reviewed sources and revisions, using `--yes` and a request key you can reuse if needed.
+
+```sh
+corely finance batches create --workspace demo-finance \
+  --selection 'BILL:sample-lease@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' \
+  --idempotency-key dec-finance-draft-1 --yes
+```
+
+To record a payment already confirmed outside Corely, supply the batch version and each
+line's current reconciliation revision from `get`. Use the source's currency and integer
+minor units at its displayed scale. References are passed to Corely's payment owner and
+are omitted from CLI output. Use `--data @file` or `--data -` to keep references out of
+shell history. For example, a synthetic `payment-proof.json` could contain:
+
+```json
+{
+  "version": 1,
+  "actions": [
+    {
+      "action": "CONFIRM",
+      "source": { "kind": "BILL", "id": "sample-lease" },
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "date": "2026-12-10",
+      "reference": "SYNTHETIC-EXTERNAL-PROOF",
+      "amountMinor": 2500,
+      "currency": "EUR"
+    }
+  ]
+}
+```
+
+```sh
+corely finance batches settlement preview 2ebbd21d-6055-49c7-bebd-ecbd42d1cd7a \
+  --workspace demo-finance --data '@payment-proof.json' --json
+corely finance batches settlement record 2ebbd21d-6055-49c7-bebd-ecbd42d1cd7a \
+  --workspace demo-finance --data '@payment-proof.json' \
+  --idempotency-key confirmed-proof-1 --yes --json
+```
+
+Settlement preview checks current revisions and balances without issuing a write. The
+owner rechecks permission, payment evidence, holds, and balance at confirmation. Recording
+reports accepted, unresolved and stale results separately. When Corely returns a result,
+review current owner facts and retry only unresolved or stale items with fresh evidence as
+needed. If the command reports `OUTCOME_UNKNOWN`, inspect the batch and resend the same
+input under the original key to recover the result. The CLI sends each write once. A
+confirmation command cannot approve requests, send mail, record initiation, change bank
+instructions, or transfer funds.
+
+Finance batch exits are `0` for a completed result, `1` for access, server or unknown
+outcomes, `2` for usage errors, and `3` for settlement previews or confirmations that need item review. The draft preview returns `0` when it reports a completed result with exclusions.
+With `--json`, stdout contains one structured result. Any partial-result diagnostic on
+stderr contains no payment references.
+
+Enable the API and ingress routes before providing these commands to operators. Only list,
+read, draft preview, draft create, and completed-evidence confirmation are forwarded under
+`/sso/cli/finance/cli/payment-batches`. Existing clients keep using their supported routes.
+For rollback, remove the new package release or these ingress routes. Drafts and payment
+evidence remain accessible to authorized users in Corely.
+
 ## Agent grants
 
 Enable `CORELY_CLI_AGENT_GRANTS_ENABLED=true` together with CLI sign-in to

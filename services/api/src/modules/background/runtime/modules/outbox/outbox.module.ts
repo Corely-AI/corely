@@ -22,6 +22,8 @@ import {
 } from "../crm/crm-mail-batch.handlers";
 import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-import.handlers";
 import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
+import { PaymentBatchModule } from "../../../../payment-batches/public";
+import { PaymentBatchHandoffHandler } from "./payment-batch-handoff.handler";
 import { RecurringPurchaseOrderHandler } from "./recurring-purchase-order.handler";
 import {
   RecurringPurchaseOrdersModule,
@@ -170,6 +172,7 @@ import {
     WorkspacesModule,
     SignModule,
     SupplierInvoiceRequestModule,
+    PaymentBatchModule,
     RecurringPurchaseOrdersModule,
     ShiftsModule,
     AssetsFollowUpModule,
@@ -193,6 +196,7 @@ import {
     SignCollectedHandler,
     SignInvitationHandler,
     SupplierInvoiceRequestedHandler,
+    PaymentBatchHandoffHandler,
     RecurringPurchaseOrderHandler,
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
@@ -293,6 +297,7 @@ import {
         appointmentDeliveryHandler: AppointmentDeliveryHandler,
         openBukBookingCreatedHandler: OpenBukBookingCreatedHandler,
         supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler,
+        paymentBatchHandoffHandler: PaymentBatchHandoffHandler,
         recurringPurchaseOrderHandler: RecurringPurchaseOrderHandler,
         crmImportBatch: CrmImportBatchHandler,
         crmImportExpiration: CrmImportExpirationHandler,
@@ -317,6 +322,7 @@ import {
           appointmentDeliveryHandler,
           openBukBookingCreatedHandler,
           supplierInvoiceRequestedHandler,
+          paymentBatchHandoffHandler,
           recurringPurchaseOrderHandler,
           recurringPurchaseOrderHandler.reminderHandler(),
           recurringPurchaseOrderHandler.invitationHandler(),
@@ -424,6 +430,7 @@ import {
         AppointmentDeliveryHandler,
         OpenBukBookingCreatedHandler,
         SupplierInvoiceRequestedHandler,
+        PaymentBatchHandoffHandler,
         RecurringPurchaseOrderHandler,
         CrmImportBatchHandler,
         CrmImportExpirationHandler,

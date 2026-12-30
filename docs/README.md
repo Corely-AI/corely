@@ -102,7 +102,7 @@ Backend specific documentation.
 
 - [Incoming supplier invoices](./backend/incoming-invoice-email.md) — upload, workspace forwarding, draft review, and Resend setup
 - [Duplicate spend and payment holds](./backend/spend-safety.md)
-- [Payment batches](./backend/payment-batches.md)
+- [Payment batches, approval, and Finance handoff](./backend/payment-batches.md)
 - [External payment reconciliation](./backend/payment-reconciliation.md)
 - [Native Finance statuses and payment evidence](./tasks/956-native-finance-status.md)
 - [Vendor bill review and settlement](./backend/vendor-bill-review.md) — review policies, outstanding balances, and external schedule evidence
