@@ -28,6 +28,7 @@ import {
   type PaymentBatchHandoffSettings,
 } from "@corely/contracts";
 import { paymentBatchesClient } from "./payment-batches-api";
+import { PaymentBatchMoney } from "./payment-batches-page";
 
 const path = "/finance/payment-batch-handoff";
 const privateQuery = { persist: false };
@@ -330,7 +331,10 @@ function Handoff({ workspaceId, id }: { workspaceId: string; id: string }) {
         command.current = { revision, key: crypto.randomUUID() };
       return client.send(version, revision, command.current.key);
     },
-    onSuccess: () => setConfirmed(false),
+    onSuccess: () => {
+      setConfirmed(false);
+      preview.reset();
+    },
     onSettled: () => void cache.invalidateQueries({ queryKey: key }),
   });
   const version = historical ?? batch.data?.manifest.version ?? 1;
@@ -412,9 +416,7 @@ function Handoff({ workspaceId, id }: { workspaceId: string; id: string }) {
                 <ul>
                   {batch.data.subtotals.map(({ amountMinor, currency, scale }) => (
                     <li key={currency}>
-                      {new Intl.NumberFormat(undefined, { style: "currency", currency }).format(
-                        amountMinor / 10 ** scale
-                      )}
+                      <PaymentBatchMoney amount={amountMinor} currency={currency} scale={scale} />
                     </li>
                   ))}
                 </ul>

@@ -39,6 +39,7 @@ import {
   type HandoffAttempt,
   type HandoffScope,
 } from "../infrastructure/payment-batch-handoff.store";
+import type { CliPaymentHandoffReader } from "./cli-payment-handoff-reader.token";
 import { PaymentBatchService } from "./payment-batch.service";
 
 export const PAYMENT_BATCH_HANDOFF_QUEUED = "finance.payment-batch.handoff-queued";
@@ -63,7 +64,7 @@ const headings = {
 };
 
 @Injectable()
-export class PaymentBatchHandoffService {
+export class PaymentBatchHandoffService implements CliPaymentHandoffReader {
   constructor(
     @Inject(PaymentBatchService)
     private readonly batches: Pick<PaymentBatchService, "get" | "requireCurrent">,
@@ -125,7 +126,8 @@ export class PaymentBatchHandoffService {
         actor.workspaceId,
         "settings.updated",
         { sendingEnabled: settings.sendingEnabled },
-        tx
+        tx,
+        "Workspace"
       );
       return settings;
     });
@@ -355,6 +357,7 @@ export class PaymentBatchHandoffService {
       await this.access.execute(actor, tx);
       const previous = await this.store.attempt(actor, id, version, tx);
       if (previous?.commandKey === commandKey && previous.requestedBy === actor.userId) {
+        this.requireReadableHandoff(await this.batches.get(id, actor, tx));
         if (previous.previewRevision !== previewRevision)
           throw new ConflictError("This request key was used for a different preview.");
         return PaymentBatchHandoffDeliverySchema.parse(previous);
@@ -722,14 +725,15 @@ export class PaymentBatchHandoffService {
     entityId: string,
     action: string,
     metadata: Record<string, unknown>,
-    tx: TransactionContext
+    tx: TransactionContext,
+    entityType: "PaymentBatch" | "Workspace" = "PaymentBatch"
   ) {
     return this.audit.log(
       {
         tenantId: actor.tenantId,
         userId: actor.userId,
         action: `finance.payment-batch.handoff.${action}`,
-        entityType: "PaymentBatch",
+        entityType,
         entityId,
         metadata: { ...metadata, workspaceId: actor.workspaceId },
       },

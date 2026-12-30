@@ -153,7 +153,7 @@ describe.skipIf(!database)("payment request approval and handoff on disposable P
       ),
       new PaymentBatchApprovalRecords(new PrismaExtKvAdapter(prisma))
     );
-    return { current, id, dispatcher, find, outbox };
+    return { current, id, dispatcher, find, outbox, audit };
   }
 
   async function submit(dispatcher: PaymentBatchHandoffService, id: string, version: number) {
@@ -165,9 +165,17 @@ describe.skipIf(!database)("payment request approval and handoff on disposable P
   }
 
   it("revalidates approval, preview recipients, and required evidence and delivers a confirmed version once", async () => {
-    const { dispatcher, current, id, find, outbox } = fixture();
+    const { dispatcher, current, id, find, outbox, audit } = fixture();
     await expect(dispatcher.configure(buyer, defaults)).rejects.toBeInstanceOf(ForbiddenException);
     await dispatcher.configure(manager, defaults);
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entityType: "Workspace",
+        entityId: workspaceId,
+        action: "finance.payment-batch.handoff.settings.updated",
+      }),
+      expect.anything()
+    );
     await expect(dispatcher.view(stranger, id)).rejects.toBeInstanceOf(ForbiddenError);
     const oldReviewId = await submit(dispatcher, id, 1);
     await expect(
@@ -204,6 +212,11 @@ describe.skipIf(!database)("payment request approval and handoff on disposable P
       dispatcher.send(buyer, id, 1, preview.revision, "same"),
     ]);
     expect(queued.id).toBe(replay.id);
+    current.lines[0].holdReason = "SOURCE_UNAVAILABLE";
+    await expect(dispatcher.send(buyer, id, 1, preview.revision, "same")).rejects.toBeInstanceOf(
+      ForbiddenError
+    );
+    current.lines[0].holdReason = null;
     const mail = {
       sendEmail: vi.fn(async () => ({ provider: "fake", providerMessageId: "fake" })),
     };

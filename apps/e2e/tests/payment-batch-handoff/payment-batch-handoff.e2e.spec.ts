@@ -34,6 +34,7 @@ test("returns a request and previews a corrected approval before confirming deli
   let delivery: PaymentBatchHandoffDelivery | null = null;
   let staleApproval = false;
   let manifestVersion = 1;
+  let sourceUnavailable = false;
   const view = () => ({
     review,
     delivery,
@@ -70,12 +71,15 @@ test("returns a request and previews a corrected approval before confirming deli
               scale: 0,
               currency: "VND",
               dueDate: null,
-              state: "READY",
-              holdReason: null,
+              state: sourceUnavailable ? "INELIGIBLE" : "READY",
+              holdReason: sourceUnavailable ? "SOURCE_UNAVAILABLE" : null,
               spendReasons: [],
             },
           ],
-          subtotals: [{ amountMinor: 12000, scale: 0, currency: "VND" }],
+          subtotals: [
+            { amountMinor: 12025, scale: 2, currency: "VND" },
+            { amountMinor: 200, scale: 2, currency: "ZZZ" },
+          ],
           availableSources: ["BILL"],
         },
       })
@@ -199,6 +203,8 @@ test("returns a request and previews a corrected approval before confirming deli
   );
   await page.goto(route);
   await expect(page.getByRole("heading", { name: "Pending approval" })).toBeVisible();
+  await expect(page.getByText("120.25 VND", { exact: true })).toBeVisible();
+  await expect(page.getByText("Unsupported currency", { exact: true })).toBeVisible();
   await page.getByLabel("Reason").fill("Check the supporting document");
   await page.getByRole("button", { name: "Return for correction" }).click();
   await expect(page.getByRole("heading", { name: "Returned for correction" })).toBeVisible();
@@ -228,6 +234,7 @@ test("returns a request and previews a corrected approval before confirming deli
   await page.getByRole("checkbox", { name: "I confirm the recipients and contents" }).check();
   await page.getByRole("button", { name: "Send approved request" }).click();
   await expect(page.getByText("Delivery failed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send approved request" })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("failed-phone.png"), fullPage: true });
   await page.getByRole("button", { name: "Preview handoff" }).click();
   await page.getByRole("checkbox", { name: "I confirm the recipients and contents" }).check();
@@ -289,4 +296,9 @@ test("returns a request and previews a corrected approval before confirming deli
   await page.getByRole("spinbutton", { name: "Review version" }).press("ArrowDown");
   await expect(page.getByRole("heading", { name: "Approved", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Workspace handoff settings" })).toHaveCount(0);
+
+  sourceUnavailable = true;
+  await page.goto(`/finance/payment-batches/${id}`);
+  await expect(page.getByText("The original record is unavailable.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Payment approval and handoff" })).toHaveCount(0);
 });

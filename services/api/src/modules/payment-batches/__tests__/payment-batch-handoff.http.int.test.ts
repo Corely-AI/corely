@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "@corely/data";
+import { EXPENSE_RECEIPT_DOCUMENT_PREFIX } from "@corely/domain";
 import {
   PaymentBatchDetailSchema,
   PaymentBatchHandoffViewSchema,
@@ -145,6 +146,14 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
     });
     const claimId = randomUUID();
     const today = new Date("2026-03-19T13:00:00Z").toISOString();
+    const originalReceipt = {
+      id: randomUUID(),
+      name: "synthetic-receipt.pdf",
+      mediaType: "application/pdf",
+      size: 150,
+      sha256: "a".repeat(64),
+      addedAt: today,
+    };
     const facts = {
       merchant: "Synthetic restaurant",
       expenseDate: "2026-03-19",
@@ -169,7 +178,7 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
           status: "APPROVED",
           version: 3,
           draft: { ...facts, paidPersonally: true },
-          receipts: [],
+          receipts: [originalReceipt],
           submissions: [
             {
               number: 1,
@@ -177,7 +186,7 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
               submittedAt: today,
               facts,
               allocationLabels: [],
-              receipts: [],
+              receipts: [originalReceipt],
             },
           ],
           approval: { policyId: "synthetic-policy", reviewerUserId: buyer.userId },
@@ -263,6 +272,47 @@ describe.skipIf(!database || !api)("native Finance handoff on the packaged local
       .query({ version: manifest.version })
       .expect(200);
     expect(deliveryPreview.body).toMatchObject({ recipients: [], canSend: false });
+    const claimSource = { kind: "CLAIM", id: claimId };
+    expect(deliveryPreview.body.evidence).toContainEqual(
+      expect.objectContaining({ source: claimSource, available: false })
+    );
+    const receiptOwner = `claim-${claimId}-${originalReceipt.id}`;
+    const registered = await prisma.document.create({
+      data: {
+        id: EXPENSE_RECEIPT_DOCUMENT_PREFIX + receiptOwner,
+        tenantId,
+        type: "UPLOAD",
+        status: "PENDING",
+        title: originalReceipt.name,
+        files: {
+          create: {
+            tenantId,
+            kind: "ORIGINAL",
+            storageProvider: "gcs",
+            bucket: "synthetic-receipts",
+            objectKey: `tenant/${tenantId}/workspaces/${workspaceId}/receipt-originals/${receiptOwner}/${originalReceipt.sha256}`,
+            isPublic: false,
+            contentType: originalReceipt.mediaType,
+            sizeBytes: originalReceipt.size,
+          },
+        },
+      },
+    });
+    const claimEvidence = async () =>
+      (
+        await http
+          .get(`${handoff}/preview`)
+          .set(finance.headers)
+          .query({ version: manifest.version })
+          .expect(200)
+      ).body.evidence;
+    expect(await claimEvidence()).toContainEqual(
+      expect.objectContaining({ source: claimSource, available: false })
+    );
+    await prisma.document.update({ where: { id: registered.id }, data: { status: "READY" } });
+    expect(await claimEvidence()).toContainEqual(
+      expect.objectContaining({ source: claimSource, available: true })
+    );
     await http.get(handoff).set(claimant.headers).expect(403);
     await http
       .get(`${handoff}/preview`)

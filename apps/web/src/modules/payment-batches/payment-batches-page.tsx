@@ -54,8 +54,21 @@ function useRequestKeys() {
   };
 }
 
-function Money({ amount, scale, currency }: { amount: number; scale: number; currency: string }) {
-  const { locale } = usePaymentBatchCopy();
+const supportedCurrencies = new Set(Intl.supportedValuesOf("currency"));
+
+export function PaymentBatchMoney({
+  amount,
+  scale,
+  currency,
+}: {
+  amount: number;
+  scale: number;
+  currency: string;
+}) {
+  const { copy, locale } = usePaymentBatchCopy();
+  if (!supportedCurrencies.has(currency)) {
+    return <span>{copy.unsupportedCurrency}</span>;
+  }
   const decimal = formatMinorUnitDecimal(amount, scale);
   const decimalSeparator =
     new Intl.NumberFormat(locale).formatToParts(1.1).find(({ type }) => type === "decimal")
@@ -107,7 +120,11 @@ function Line({ line, action }: { line: PaymentBatchLine; action?: React.ReactNo
           <dt className="text-muted-foreground">{copy.amount}</dt>
           <dd>
             {line.amountMinor !== null && line.currency && line.scale !== null ? (
-              <Money amount={line.amountMinor} currency={line.currency} scale={line.scale} />
+              <PaymentBatchMoney
+                amount={line.amountMinor}
+                currency={line.currency}
+                scale={line.scale}
+              />
             ) : (
               "—"
             )}
@@ -283,7 +300,7 @@ function Totals({ preview }: { preview: PaymentBatchPreview }) {
       <ul className="space-y-1">
         {preview.subtotals.map(({ currency, amountMinor, scale }) => (
           <li key={currency}>
-            <Money currency={currency} amount={amountMinor} scale={scale} />
+            <PaymentBatchMoney currency={currency} amount={amountMinor} scale={scale} />
           </li>
         ))}
       </ul>
@@ -557,9 +574,12 @@ function BatchDetail({ workspaceId, id }: { workspaceId: string; id: string }) {
         actions={
           data && (
             <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline">
-                <Link to={`${route}/${id}/handoff`}>Payment approval and handoff</Link>
-              </Button>
+              {data.lines.length > 0 &&
+                data.lines.every(({ holdReason }) => holdReason !== "SOURCE_UNAVAILABLE") && (
+                  <Button asChild variant="outline">
+                    <Link to={`${route}/${id}/handoff`}>{copy.handoff}</Link>
+                  </Button>
+                )}
               {active && (
                 <>
                   {edit ? (
