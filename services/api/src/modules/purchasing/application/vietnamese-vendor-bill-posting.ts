@@ -271,7 +271,7 @@ export class VietnameseVendorBillPosting {
       bill.addPayment(payment, now);
       await this.deps.payments.create(tenantId, payment, tx);
       await this.deps.bills.save(tenantId, bill, tx);
-      if (tx && this.deps.outbox && bill.status === "PAID") {
+      if (tx && this.deps.outbox && bill.totals.dueCents === 0) {
         await publishFinanceRuleOwnerEvent(
           this.deps.outbox,
           tenantId,

@@ -8,7 +8,7 @@ import {
 } from "@corely/contracts";
 import { PrismaService } from "@corely/data";
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const database = process.env.FINANCE_RULES_TEST_DATABASE_URL;
 const api = process.env.FINANCE_RULES_TEST_API_URL;
@@ -311,6 +311,12 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
           .expect(201)
       ).body;
       const followUps = "/finance-inbox/follow-ups";
+      // Local noon makes today's scheduled 09:00 reminder due at any UTC test time.
+      const offsetFromUtc = 12 - new Date().getUTCHours();
+      const timeZone =
+        offsetFromUtc === 0
+          ? "UTC"
+          : `Etc/GMT${offsetFromUtc < 0 ? "+" : "-"}${Math.abs(offsetFromUtc)}`;
       const trackReview = async (workspaceId: string, amount: number) => {
         const auth = headers(workspaceId);
         await http
@@ -329,16 +335,13 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
           (await http.get(followUps).set(auth).expect(200)).body
         );
         const settings = initial.settings!;
-        const item = initial.items.find(
-          ({ reference }) => reference.kind === "RECORD" && reference.id === pending.id
-        );
-        expect(item).toBeDefined();
         await http
           .put(`${followUps}/settings`)
           .set(auth)
           .send({
             ...settings,
             active: true,
+            timeZone,
             maximumAttempts: 1,
             rules: {
               ...settings.rules,
@@ -346,6 +349,13 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
             },
           })
           .expect(200);
+        const configured = FinanceFollowUpListSchema.parse(
+          (await http.get(followUps).set(auth).expect(200)).body
+        );
+        const item = configured.items.find(
+          ({ reference }) => reference.kind === "RECORD" && reference.id === pending.id
+        );
+        expect(item).toBeDefined();
         await http
           .post(`${followUps}/actions`)
           .set(auth)
@@ -361,11 +371,21 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
       };
       const pausedReview = await trackReview(seeded.first, 11000);
       const matchedReview = await trackReview(seeded.second, 12000);
+      const dueWhere = { tenantId: seeded.tenantId, eventType: FINANCE_FOLLOW_UP_DUE };
       const dueEvents = await prisma.outboxEvent.findMany({
-        where: { tenantId: seeded.tenantId, eventType: FINANCE_FOLLOW_UP_DUE },
+        where: dueWhere,
       });
       expect(dueEvents).toHaveLength(2);
+      const waitForDelivery = (count: number) =>
+        vi.waitFor(
+          async () => {
+            const sent = await prisma.outboxEvent.count({ where: { ...dueWhere, status: "SENT" } });
+            expect(sent).toBe(count);
+          },
+          { timeout: 15_000 }
+        );
       await drain();
+      await waitForDelivery(2);
       await prisma.outboxEvent.createMany({
         data: dueEvents.map(({ tenantId, eventType, payloadJson }) => ({
           tenantId,
@@ -374,6 +394,7 @@ describe.skipIf(!database || !api)("native finance workspace rules", { timeout: 
         })),
       });
       await drain();
+      await waitForDelivery(4);
       const notices = await prisma.notification.findMany({
         where: { tenantId: seeded.tenantId, type: "finance.follow-up" },
         include: { recipients: true },

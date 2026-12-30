@@ -108,8 +108,10 @@ test("previews an active rule, pauses the policy and presents unknown payer for 
   await page.getByLabel("Category code", { exact: true }).last().fill("travel");
   await expect(loading).toHaveCount(0);
   await page.getByRole("button", { name: "Preview sample" }).click();
-  await expect(page.getByRole("status").getByText("One rule matched")).toBeVisible();
-  await page.getByRole("status").getByText("One rule matched").scrollIntoViewIfNeeded();
+  const match = page.getByRole("status").filter({ hasText: "One rule matched" });
+  await expect(match).toContainText("Rail claims");
+  await expect(match).toContainText("Prepare a payment batch draft");
+  await match.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("finance-rules-desktop.png"), fullPage: true });
   const dryRun = page
     .locator("form")

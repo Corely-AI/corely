@@ -41,7 +41,7 @@ const policySpec = z.object({
   meta: z.object({
     policy: z.object({
       steps: z.tuple([ApprovalPolicyStepSchema]),
-      rules: ApprovalRulesSchema.optional(),
+      rules: ApprovalRulesSchema.nullish(),
     }),
   }),
 });
