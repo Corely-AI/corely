@@ -15,6 +15,7 @@ import {
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
+  EmailSendRejectedError,
   OUTBOX_PORT,
   UNIT_OF_WORK,
   type AuditPort,
@@ -28,7 +29,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { CLOCK_PORT_TOKEN } from "../../../../shared/ports/clock.port";
 import { isSupportTicketOpen, type SupportTicket } from "../../domain/support-ticket.rules";
-import { isAllowedSupportCc } from "../../domain/support-email-cc";
+import { areAllowedSupportRecipients } from "../../domain/support-email-cc";
 import { supportId } from "../support/support-projection";
 import {
   SUPPORT_TICKET_REPOSITORY,
@@ -113,38 +114,44 @@ export class SupportEmailReplies {
       addressing: context?.addressing ?? null,
       defaultCc: context && includeDetails ? await this.routing.replyDefaults(scope) : undefined,
       paused: !this.provider.dispatchEnabled,
-      replies: (await this.store.list(scope)).map((reply) => {
-        const { id, version, from, to, subject, body, approvedBy, approvedAt, deliveredAt } = reply;
-        const expired = this.expiredLease(reply);
-        return {
-          id,
-          version,
-          from,
-          to,
-          subject,
-          body,
-          approvedBy,
-          approvedAt,
-          deliveredAt,
-          status: expired ? ("UNCERTAIN" as const) : reply.status,
-          reason: expired ? ("ACK_UNKNOWN" as const) : reply.reason,
-          canRecover:
-            allowed &&
-            Boolean(
-              this.canLookup(reply) ||
-              (this.provider.dispatchEnabled &&
-                reply.approvedBy === operator.userId &&
-                this.canRequeue(reply))
-            ),
-          ...(includeDetails && allowed
-            ? {
-                cc: reply.cc ?? [],
-                canAcknowledgeUncertainty: this.canAcknowledgeUncertainty(reply),
-                uncertaintyAcknowledgedAt: reply.uncertaintyAcknowledgedAt ?? null,
-              }
-            : {}),
-        };
-      }),
+      replies: await Promise.all(
+        (await this.store.list(scope)).map(async (reply) => {
+          const { id, version, from, to, subject, body, approvedBy, approvedAt, deliveredAt } =
+            reply;
+          const expired = this.expiredLease(reply);
+          return {
+            id,
+            version,
+            from,
+            to,
+            subject,
+            body,
+            approvedBy,
+            approvedAt,
+            deliveredAt,
+            status: expired ? ("UNCERTAIN" as const) : reply.status,
+            reason: expired ? ("ACK_UNKNOWN" as const) : reply.reason,
+            canRecover:
+              allowed &&
+              Boolean(
+                this.canLookup(reply) ||
+                (this.provider.dispatchEnabled &&
+                  reply.approvedBy === operator.userId &&
+                  this.canRequeue(reply))
+              ),
+            ...(includeDetails && allowed
+              ? {
+                  cc: reply.cc ?? [],
+                  ...((await this.canReplacePausedApproval(scope, reply, operator.userId))
+                    ? { canReplace: true }
+                    : {}),
+                  canAcknowledgeUncertainty: this.canAcknowledgeUncertainty(reply),
+                  uncertaintyAcknowledgedAt: reply.uncertaintyAcknowledgedAt ?? null,
+                }
+              : {}),
+          };
+        })
+      ),
     };
   }
 
@@ -196,21 +203,28 @@ export class SupportEmailReplies {
       ) {
         throw new ConflictException("Support reply routing changed. Review it again.");
       }
-      if (!isAllowedSupportCc(cc, [input.from, input.to, route.replyTo])) {
+      if (!areAllowedSupportRecipients(cc, [input.from, input.to, route.replyTo])) {
         throw new BadRequestException(
           "Review the copy recipients and remove support routing or customer addresses"
         );
       }
       const previousReplies = await this.store.list(scope, tx);
-      if (
-        previousReplies.some(
-          (reply) =>
-            reply.status === "PENDING" ||
-            reply.status === "ACCEPTED" ||
-            reply.status === "UNCERTAIN"
-        )
-      ) {
-        throw new ConflictException("An earlier reply needs delivery confirmation");
+      for (const previousReply of previousReplies) {
+        if (await this.canReplacePausedApproval(scope, previousReply, userId, tx)) {
+          const retired = {
+            ...previousReply,
+            status: "FAILED" as const,
+            reason: "REVIEW_REVOKED" as const,
+          };
+          await this.store.save(scope, retired, tx);
+          await this.auditReply(scope, retired, "superseded", tx, userId);
+        } else if (
+          previousReply.status === "PENDING" ||
+          previousReply.status === "ACCEPTED" ||
+          previousReply.status === "UNCERTAIN"
+        ) {
+          throw new ConflictException("An earlier reply needs delivery confirmation");
+        }
       }
       if (
         previousReplies.some(
@@ -325,7 +339,7 @@ export class SupportEmailReplies {
   async dispatch(tenantId: string, raw: unknown) {
     const { workspaceId, ticketId, replyId, generation } = payload.parse(raw);
     const scope = { tenantId, workspaceId, ticketId };
-    const reply = await this.uow.withinTransaction(async (tx) => {
+    const work = await this.uow.withinTransaction(async (tx) => {
       const ticket = await this.lock(scope, tx);
       const current = await this.store.get(scope, replyId, tx);
       if (
@@ -369,12 +383,14 @@ export class SupportEmailReplies {
         leaseUntil: new Date(now.getTime() + leaseDuration).toISOString(),
       };
       await this.store.save(scope, claimed, tx);
-      return claimed;
+      return { reply: claimed, firstAttempt: !current.firstAttemptAt };
     });
-    if (!reply) {
+    if (!work) {
       return;
     }
+    const { reply, firstAttempt } = work;
     let providerId: string | null = null;
+    let explicitlyRejected = false;
     try {
       const sent = await this.provider.sendEmail({
         tenantId,
@@ -391,8 +407,9 @@ export class SupportEmailReplies {
         tags: [{ name: SUPPORT_REPLY_TAG, value: reply.id }],
       });
       providerId = sent.providerMessageId;
-    } catch {
-      // The provider may have accepted the send before the connection failed.
+    } catch (error) {
+      // Rejection of a retry cannot disprove acceptance of an earlier request.
+      explicitlyRejected = firstAttempt && error instanceof EmailSendRejectedError;
     }
     await this.uow.withinTransaction(async (tx) => {
       await this.lock(scope, tx);
@@ -401,16 +418,21 @@ export class SupportEmailReplies {
         return;
       }
       const knownProviderId = current.providerId ?? providerId;
+      const delivery = knownProviderId
+        ? ({ status: "ACCEPTED", reason: null, action: "accepted" } as const)
+        : explicitlyRejected
+          ? ({ status: "FAILED", reason: "PROVIDER_REJECTED", action: "rejected" } as const)
+          : ({ status: "UNCERTAIN", reason: "ACK_UNKNOWN", action: "uncertain" } as const);
       const next = {
         ...current,
         providerId: knownProviderId,
         activeLease: null,
         leaseUntil: null,
-        status: knownProviderId ? ("ACCEPTED" as const) : ("UNCERTAIN" as const),
-        reason: knownProviderId ? null : ("ACK_UNKNOWN" as const),
+        status: delivery.status,
+        reason: delivery.reason,
       };
       await this.store.save(scope, next, tx);
-      await this.auditReply(scope, next, knownProviderId ? "accepted" : "uncertain", tx);
+      await this.auditReply(scope, next, delivery.action, tx);
     });
   }
 
@@ -536,7 +558,10 @@ export class SupportEmailReplies {
       return null;
     }
     const context = await this.inbox.getReplyContext(scope, scope.ticketId, tx);
-    if (!context?.messageId) {
+    if (
+      !context?.messageId ||
+      !areAllowedSupportRecipients([context.to], [identity.from, identity.replyTo])
+    ) {
       return null;
     }
     const originalSubject = context.subject
@@ -599,6 +624,23 @@ export class SupportEmailReplies {
         this.expiredLease(reply) ||
         reply.reason === "PAUSED" ||
         reply.reason === "ACK_UNKNOWN")
+    );
+  }
+
+  private async canReplacePausedApproval(
+    scope: ReplyScope,
+    reply: SupportEmailReplyRecord,
+    userId: string,
+    tx?: TransactionContext
+  ) {
+    return (
+      reply.status === "PENDING" &&
+      reply.reason === "PAUSED" &&
+      !reply.firstAttemptAt &&
+      !reply.activeLease &&
+      !reply.providerId &&
+      reply.approvedBy !== userId &&
+      !(await this.access.canReview(scope, reply.approvedBy, tx))
     );
   }
 

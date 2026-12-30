@@ -16,7 +16,7 @@ import {
   writeState,
 } from "./runtime.mjs";
 
-const counts = () => ({ drafts: 0, needsInvestigation: 0, stale: 0, retries: 0 });
+const counts = () => ({ drafts: 0, needsInvestigation: 0, stale: 0, rejected: 0, retries: 0 });
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 const pageSize = 20;
 const localDay = (instant, timeZone) => {
@@ -111,7 +111,9 @@ function enterDay(config, today) {
       !uuid.test(previous.runId) ||
       !sha.test(previous.revision) ||
       typeof previous.complete !== "boolean" ||
-      !Object.keys(counts()).every((key) => integer(previous.counts?.[key])) ||
+      !Object.keys(counts()).every((key) =>
+        integer(key === "rejected" ? (previous.counts?.rejected ?? 0) : previous.counts?.[key])
+      ) ||
       !integer(previous.skippedDays) ||
       (previous.cursor !== null && !id(previous.cursor)) ||
       (previous.page !== null &&
@@ -134,7 +136,7 @@ function enterDay(config, today) {
       ) {
         throw new RunFailure("configuration-error");
       }
-      return previous;
+      return { ...previous, counts: { rejected: 0, ...previous.counts } };
     }
     if (previous.day === today) return previous;
   }
@@ -241,8 +243,9 @@ export async function runDaily(configPath, now = () => new Date()) {
         }
         state.counts[submission.outcome === "DRAFT" ? "drafts" : "needsInvestigation"] += 1;
       } catch (error) {
-        if (error.category !== "stale") throw error;
-        state.counts.stale += 1;
+        if (error.category === "stale") state.counts.stale += 1;
+        else if (error.category === "proposal-rejected") state.counts.rejected += 1;
+        else throw error;
       }
       state.page.items.shift();
       state.page.submission = null;

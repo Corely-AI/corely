@@ -336,7 +336,8 @@ export class SupportEmailInbox {
   async getReplyContext(scope: SupportEmailScope, ticketId: string, tx?: TransactionContext) {
     const receipts = await this.store.conversation(scope, ticketId, tx);
     const initial = receipts.find((receipt) => receipt.originalMessage)?.payload;
-    const latest = receipts.at(-1)?.payload;
+    const [latestApplied] = await this.store.latestApplied(scope, ticketId, 1, tx);
+    const latest = latestApplied?.payload;
     if (
       !initial?.from ||
       !latest?.from ||

@@ -92,7 +92,7 @@ export interface SupportEmailInboxStore {
     scope: SupportEmailScope,
     ticketId: string,
     take: number,
-    tx: TransactionContext
+    tx?: TransactionContext
   ): Promise<SupportEmailReceipt[]>;
   references(
     scope: SupportEmailScope,

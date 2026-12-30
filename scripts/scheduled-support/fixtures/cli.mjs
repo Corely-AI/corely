@@ -90,9 +90,11 @@ if (positionals.join(" ") === "capabilities list") {
       });
     } else {
       assert.equal(input.ticketVersion, 4);
-      if (example === 3) {
+      if (example === 1 && state.rejectProposal) {
+        problem("Common:Http400");
+      } else if (example === 3) {
         state.conflicts += 1;
-        problem("CONFLICT");
+        problem("Common:Http409");
       } else {
         const key = input.idempotencyKey;
         assert.match(key, /^[a-f0-9-]{36}$/);

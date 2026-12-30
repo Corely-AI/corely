@@ -131,11 +131,15 @@ export class CustomerSupportAccessService {
   }
 
   async settings(ctx: UseCaseContext) {
-    const principal = await this.principal(ctx);
+    return this.readSettings(await this.requireSettingsAdmin(ctx));
+  }
+
+  async requireSettingsAdmin(ctx: UseCaseContext, tx?: TransactionContext) {
+    const principal = await this.principal(ctx, tx);
     if (!principal.canConfigure) {
       throw new ForbiddenException("Workspace administrator required");
     }
-    return this.readSettings(principal);
+    return principal;
   }
 
   async eligibleReviewers(scope: SupportScope, tx?: TransactionContext) {
@@ -188,8 +192,18 @@ export class CustomerSupportAccessService {
       }
       const proposalsEnabled = settings.replyProposalsEnabled ?? current.replyProposalsEnabled;
       const notifications = settings.notifications ?? current.notifications;
+      const websiteChatEnabled = settings.websiteChatEnabled ?? current.websiteChatEnabled;
+      const websiteChatSiteId =
+        settings.websiteChatSiteId === undefined
+          ? current.websiteChatSiteId
+          : settings.websiteChatSiteId;
+      if (websiteChatEnabled && !websiteChatSiteId) {
+        throw new BadRequestException("Select the website for this workspace's support chat");
+      }
       const saved = {
         ...settings,
+        ...(websiteChatEnabled === undefined ? {} : { websiteChatEnabled }),
+        ...(websiteChatSiteId === undefined ? {} : { websiteChatSiteId }),
         ...(proposalsEnabled === undefined ? {} : { replyProposalsEnabled: proposalsEnabled }),
         ...(notifications === undefined ? {} : { notifications }),
       };

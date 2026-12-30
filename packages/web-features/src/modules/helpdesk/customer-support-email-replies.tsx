@@ -150,8 +150,8 @@ export function CustomerSupportEmailReplies({
   const savedCc = proposalQuery.data?.review?.ccOverride;
   const cc = ccOverride ?? savedCc ?? query.data.defaultCc ?? [];
   const blocked = replies.some(
-    ({ status, reason, to }) =>
-      status === "PENDING" ||
+    ({ status, reason, to, canReplace }) =>
+      (status === "PENDING" && !canReplace) ||
       status === "ACCEPTED" ||
       status === "UNCERTAIN" ||
       (to === addressing?.to && (reason === "BOUNCED" || reason === "COMPLAINED"))
@@ -226,7 +226,11 @@ export function CustomerSupportEmailReplies({
             <strong>{t.status[reply.status]}</strong>
             <time dateTime={reply.approvedAt}>{formatInstant(reply.approvedAt, locale)}</time>
           </div>
-          {reply.reason && <p>{t.reason[reply.reason]}</p>}
+          {reply.canReplace && !paused ? (
+            <p>{t.replacePausedApproval}</p>
+          ) : (
+            reply.reason && <p>{t.reason[reply.reason]}</p>
+          )}
           <p className="break-all">
             {t.to} {reply.to}
           </p>

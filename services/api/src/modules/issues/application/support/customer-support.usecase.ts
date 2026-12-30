@@ -15,6 +15,7 @@ import {
   type CustomerSupportDetail,
   type CustomerSupportList,
   type LogCustomerSupportQuestion,
+  type CustomerSupportTicketContact,
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
@@ -136,7 +137,7 @@ export class CustomerSupportUseCase {
     if (!parsed.success) {
       throw new BadRequestException("Enter a contact email, title and customer question");
     }
-    const { idempotencyKey, ...question } = parsed.data;
+    const { idempotencyKey, contact, ...question } = parsed.data;
     const id = await this.uow.withinTransaction(async (tx) => {
       const { scope, userId } = await this.access.requireOperator(ctx, tx);
       const ticketId = supportId([
@@ -148,7 +149,7 @@ export class CustomerSupportUseCase {
       ]);
       await this.recordQuestion(
         scope,
-        { ...question, id: ticketId, channel: "MANUAL" },
+        { ...question, contact, id: ticketId, channel: "MANUAL" },
         userId,
         tx
       );
@@ -160,10 +161,12 @@ export class CustomerSupportUseCase {
   /** Shared queue intake for trusted channel adapters. Caller owns the transaction and dedupe key. */
   async recordQuestion(
     scope: SupportScope,
-    input: Omit<LogCustomerSupportQuestion, "idempotencyKey"> & {
+    input: Omit<LogCustomerSupportQuestion, "idempotencyKey" | "contact"> & {
       id: string;
       channel: CustomerSupportChannel;
+      contact: CustomerSupportTicketContact;
       receivedAt?: Date;
+      deferResponseClock?: boolean;
     },
     actorUserId: string | null,
     tx: TransactionContext
@@ -187,8 +190,10 @@ export class CustomerSupportUseCase {
       version: 0,
       requesterUserId: null,
       assigneeUserId: null,
-      clockStartedAt: createdAt,
-      responseDueAt: responseDueAt(createdAt, responseTargetHours),
+      clockStartedAt: input.deferResponseClock ? null : createdAt,
+      responseDueAt: input.deferResponseClock
+        ? null
+        : responseDueAt(createdAt, responseTargetHours),
       respondedAt: null,
       resolvedAt: null,
       createdAt,
@@ -236,6 +241,7 @@ export class CustomerSupportUseCase {
     const ticket = asCustomerTicket(await this.repo.findForUpdate(lookup, id, tx));
     const now = this.clock.now();
     const reopen = !isSupportTicketOpen(ticket.status);
+    const startClock = reopen || !ticket.clockStartedAt;
     const patch = {
       updatedAt: now,
       ...(ticket.status === "WAITING" ? { status: "IN_PROGRESS" as const } : {}),
@@ -246,6 +252,10 @@ export class CustomerSupportUseCase {
             resolvedByUserId: null,
             closedAt: null,
             respondedAt: null,
+          }
+        : {}),
+      ...(startClock
+        ? {
             clockStartedAt: now,
             responseDueAt: responseDueAt(
               now,
@@ -257,10 +267,16 @@ export class CustomerSupportUseCase {
     if (!(await this.repo.update(lookup, id, ticket.version, patch, tx))) {
       throw staleTicket();
     }
-    if (reopen) {
+    if (startClock) {
       await this.enqueueResponseDue({ ...ticket, ...patch }, tx);
     }
     return ticket.version + 1;
+  }
+
+  async noteIncomingChannelMessage(scope: SupportScope, id: string, tx: TransactionContext) {
+    const version = await this.noteIncomingEmail(scope, id, tx);
+    await this.enqueueNoticeRefresh(scope, id, tx);
+    return version;
   }
 
   async stageIncomingImage(scope: SupportScope, ticketId: string, image: SupportEmailImage) {
@@ -421,7 +437,12 @@ export class CustomerSupportUseCase {
 
   async download(id: string, attachmentId: string, ctx: UseCaseContext) {
     const { scope } = await this.access.requireOperator(ctx);
-    asCustomerTicket(await this.repo.find(scope, id));
+    return this.ownedAttachmentUrl(scope, id, attachmentId);
+  }
+
+  /** Channel adapters must authorize the thread and the specific visible attachment first. */
+  async ownedAttachmentUrl(scope: SupportScope, id: string, attachmentId: string) {
+    asCustomerTicket(await this.repo.find(customerScope(scope), id));
     const attachment = (await this.attachments.listByIssue(scope.tenantId, id)).find(
       (item) => item.id === attachmentId
     );

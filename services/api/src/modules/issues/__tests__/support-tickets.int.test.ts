@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EnvService, envSchema } from "@corely/config";
 import {
@@ -23,12 +23,23 @@ import {
   SupportResponseDueEvent,
 } from "@corely/contracts";
 import type { RawBodyRequest } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import request from "supertest";
 import type { Request } from "express";
+import type { ProcedureDocuments } from "../../documents/public";
+import { ProceduresUseCase } from "../../knowledge/application/procedures.usecase";
+import { ExtProcedureRepository } from "../../knowledge/infrastructure/ext-procedure-repository.adapter";
 import { PrismaDocumentRepoAdapter } from "../../documents/infrastructure/prisma/prisma-document-repo.adapter";
 import { PrivateEmailOriginalsAdapter } from "../../documents/infrastructure/prisma/private-email-originals.adapter";
 import { SupportTicketDocumentsAdapter } from "../../documents/infrastructure/prisma/support-ticket-documents.adapter";
 import { CustomerSupportAccessService } from "../application/support/customer-support-access.service";
 import { CustomerSupportUseCase } from "../application/support/customer-support.usecase";
+import { CustomerChannelConversations } from "../application/support/customer-channel-conversations";
+import { MobileSupportSessions } from "../application/support/mobile-support-sessions";
+import { MobileSupportController } from "../http/mobile-support.controller";
+import { configureMobileSupportTransport } from "../http/mobile-support-transport";
+import { mountMobileSupportReference } from "../testkit/mobile-support-reference";
+import { PrismaCustomerChannelLock } from "../infrastructure/support-channel/prisma-customer-channel-lock";
 import { SupportAttachmentsUseCase } from "../application/support/support-attachments.usecase";
 import { PrismaIssueAttachmentRepositoryAdapter } from "../infrastructure/prisma/prisma-issue-attachment-repository.adapter";
 import { PrismaIssueCommentRepositoryAdapter } from "../infrastructure/prisma/prisma-issue-comment-repository.adapter";
@@ -48,6 +59,7 @@ import { PrismaSupportEmailInbox } from "../infrastructure/support-email/prisma-
 import { PrismaSupportEmailStore } from "../infrastructure/support-email/prisma-support-email-store";
 import { PrismaSupportEmailReplyStore } from "../infrastructure/support-email/prisma-support-email-reply-store";
 import { CustomerSupportReviews } from "../application/support-email/customer-support-reviews";
+import { CustomerSupportInsightsService } from "../application/support-email/customer-support-insights";
 import { CustomerSupportNotifications } from "../application/support-email/customer-support-notifications";
 import { CustomerSupportNoticeSchedule } from "../application/support/customer-support-notice-schedule";
 import { PrismaCustomerNoticeState } from "../infrastructure/support-email/prisma-customer-notice-state";
@@ -89,7 +101,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     if (prisma) await prisma.onModuleDestroy();
   });
 
-  function build(now = () => new Date()) {
+  function build(now = () => new Date(), helpdeskEnabled = () => true) {
     const tenantId = randomUUID();
     const workspaceId = randomUUID();
     const users = {
@@ -112,7 +124,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       }),
     } as never;
     const access = new SupportAccessService(permissions, {
-      getTenantEntitlement: async () => ({ isAppEnabled: () => true }),
+      getTenantEntitlement: async () => ({ isAppEnabled: helpdeskEnabled }),
     } as never);
     const repo = new PrismaSupportTicketRepositoryAdapter(prisma);
     const uow = new PrismaUnitOfWork(prisma);
@@ -253,6 +265,888 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       },
     };
   }
+
+  it("isolates anonymous and mobile chat history, deduplicates messages and delivers only explicitly reviewed replies", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const reviewer = h.as(h.users.customerOperator);
+    const settings = {
+      enabled: true,
+      websiteChatEnabled: true,
+      websiteChatSiteId: "synthetic-booking-site",
+      replyProposalsEnabled: true,
+      reviewerUserIds: [reviewer.userId],
+      responseTargetHours: 8,
+    };
+    const channels = new CustomerChannelConversations(
+      h.customers,
+      h.customerTickets,
+      h.repo,
+      new PrismaExtKvAdapter(prisma),
+      new PrismaCustomerChannelLock(prisma),
+      h.uow,
+      h.audit,
+      h.clock
+    );
+    const visitor = {
+      tenantId: h.tenantId,
+      workspaceId: h.workspaceId,
+      channel: "WEB_CHAT" as const,
+      siteId: settings.websiteChatSiteId,
+      subjectId: randomUUID(),
+    };
+    expect(await channels.available(visitor)).toBe(false);
+    await h.customers.updateSettings(settings, admin);
+    expect(await channels.available(visitor)).toBe(true);
+    expect(await channels.available({ ...visitor, siteId: "different-site" })).toBe(false);
+    expect(
+      await channels.matchesWebsiteSite({ ...visitor, workspaceId: randomUUID() }, visitor.siteId)
+    ).toBe(false);
+    const first = {
+      idempotencyKey: randomUUID(),
+      body: "Synthetic question about my booking",
+      screenshot: { contentType: "image/png", base64: "iVBORw0KGgo=" },
+    };
+    const [started, replay] = await Promise.all([
+      channels.start(visitor, first),
+      channels.start(visitor, first),
+    ]);
+    const id = started.thread.id;
+    expect(replay).toEqual(started);
+    expect(started.messages).toHaveLength(1);
+    const screenshotId = started.messages[0].screenshotId!;
+    expect(await channels.attachment(visitor, id, screenshotId)).toHaveProperty("url");
+    for (const other of [
+      { ...visitor, subjectId: randomUUID() },
+      { ...visitor, workspaceId: randomUUID() },
+      { ...visitor, channel: "MOBILE" as const },
+    ]) {
+      await expect(channels.read(other, id, {})).rejects.toMatchObject({ status: 404 });
+      await expect(channels.attachment(other, id, screenshotId)).rejects.toMatchObject({
+        status: 404,
+      });
+      expect((await channels.list(other, {})).threads).toEqual([]);
+    }
+    await expect(
+      channels.start(visitor, { ...first, body: "Different synthetic question" })
+    ).rejects.toMatchObject({ status: 409 });
+    const next = { idempotencyKey: randomUUID(), body: "Additional synthetic details" };
+    await Promise.all([channels.followUp(visitor, id, next), channels.followUp(visitor, id, next)]);
+    const page = await channels.read(visitor, id, { limit: 1 });
+    expect(page.nextAfter).toBe(1);
+    const remainder = await channels.read(visitor, id, { after: page.nextAfter! });
+    expect(remainder.messages.map(({ body }) => body)).toEqual([next.body]);
+    const quarantine = await channels.followUp(visitor, id, {
+      idempotencyKey: randomUUID(),
+      body: "https://one.invalid https://two.invalid https://three.invalid https://four.invalid",
+      screenshot: first.screenshot,
+    });
+    const moderated = quarantine.messages.at(-1)!;
+    expect(moderated).toMatchObject({ state: "PENDING_REVIEW", body: "", screenshotId: null });
+    expect(quarantine.thread.version).toBe(remainder.thread.version);
+    expect(await channels.reviewAnchor(visitor, id)).toEqual({
+      appliedMessages: 2,
+      acceptedReplies: 0,
+    });
+    await expect(channels.attachment(visitor, id, moderated.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(channels.operatorRead(id, {}, h.as(h.users.employee))).rejects.toMatchObject({
+      status: 403,
+    });
+    const answer = {
+      body: "Synthetic reply",
+      idempotencyKey: randomUUID(),
+      version: quarantine.thread.version,
+    };
+    await channels.moderate(id, moderated.id, "release", quarantine.thread.version, reviewer);
+    expect(await channels.reviewAnchor(visitor, id)).toEqual({
+      appliedMessages: 3,
+      acceptedReplies: 0,
+    });
+    expect(await channels.attachment(visitor, id, moderated.id)).toHaveProperty("url");
+    await expect(channels.operatorReply(id, answer, reviewer)).rejects.toMatchObject({
+      status: 409,
+    });
+    const delayedBody = "https://a.invalid https://b.invalid https://c.invalid https://d.invalid";
+    const updated = await channels.followUp(visitor, id, {
+      idempotencyKey: randomUUID(),
+      body: delayedBody,
+      screenshot: first.screenshot,
+    });
+    const delayed = updated.messages.at(-1)!;
+    expect(delayed.state).toBe("PENDING_REVIEW");
+    const approved = { ...answer, version: updated.thread.version };
+    const [sent, sentReplay] = await Promise.all([
+      channels.operatorReply(id, approved, reviewer),
+      channels.operatorReply(id, approved, reviewer),
+    ]);
+    expect(sent).toEqual(sentReplay);
+    expect((await channels.read(visitor, id, {})).messages.at(-1)).toMatchObject({
+      direction: "OUTBOUND",
+      body: answer.body,
+    });
+    expect(
+      await prisma.outboxEvent.count({
+        where: { tenantId: h.tenantId, eventType: SUPPORT_EMAIL_REPLY_REQUESTED },
+      })
+    ).toBe(0);
+    const investigate = () =>
+      h.uow.withinTransaction((tx) => channels.investigationMessages(visitor, id, 1, tx));
+    expect(await investigate()).toEqual([]);
+    const current = await channels.read(visitor, id, {});
+    await channels.moderate(id, delayed.id, "release", current.thread.version, reviewer);
+    expect(await investigate()).toMatchObject([{ direction: "INBOUND", body: delayedBody }]);
+    const released = await channels.read(visitor, id, {});
+    expect(released.messages.at(-2)?.id).toBe(delayed.id);
+    expect(released.messages.at(-1)?.direction).toBe("OUTBOUND");
+
+    for (let count = 0; count < 2; count++) {
+      await channels.followUp(visitor, id, {
+        idempotencyKey: randomUUID(),
+        body: delayedBody,
+        screenshot: first.screenshot,
+      });
+    }
+    const beforeLimit = await channels.read(visitor, id, {});
+    const capacity = { idempotencyKey: randomUUID(), body: "Follow-up without room for an image" };
+    await expect(
+      channels.followUp(visitor, id, { ...capacity, screenshot: first.screenshot })
+    ).rejects.toMatchObject({ status: 422 });
+    expect(await channels.read(visitor, id, {})).toEqual(beforeLimit);
+    const newMessage = await channels.followUp(visitor, id, capacity);
+    expect(await investigate()).toMatchObject([{ direction: "INBOUND", body: capacity.body }]);
+    const reviews = new CustomerSupportReviews(
+      h.customers,
+      {} as SupportEmailReplies,
+      h.repo,
+      new PrismaExtKvAdapter(prisma),
+      h.uow,
+      h.audit,
+      h.outbox,
+      h.clock,
+      channels
+    );
+    const proposedText = "Synthetic reply from the reviewed investigation";
+    const proposal = await h.uow.withinTransaction((tx) =>
+      reviews.propose(
+        {
+          ticketId: id,
+          ticketVersion: newMessage.thread.version,
+          idempotencyKey: randomUUID(),
+          outcome: "DRAFT",
+          language: "en",
+          body: proposedText,
+          evidence: {
+            summary: "Private synthetic evidence",
+            confidence: "MEDIUM",
+            missingFacts: [],
+            sourceRevision: "a".repeat(40),
+            investigatedAt: new Date().toISOString(),
+            sources: [],
+          },
+        },
+        { ...reviewer, agentId: "synthetic-channel-agent" },
+        tx
+      )
+    );
+    expect(
+      (await channels.read(visitor, id, {})).messages.some(({ body }) => body === proposedText)
+    ).toBe(false);
+    await reviews.command(
+      id,
+      {
+        action: "approve-channel",
+        reviewRevision: proposal.revision,
+        ticketVersion: newMessage.thread.version,
+        confirmation: {
+          version: newMessage.thread.version,
+          idempotencyKey: randomUUID(),
+          body: proposedText,
+        },
+      },
+      reviewer
+    );
+    expect((await channels.read(visitor, id, {})).messages.at(-1)).toMatchObject({
+      direction: "OUTBOUND",
+      body: proposedText,
+    });
+    expect(JSON.stringify(await channels.read(visitor, id, {}))).not.toContain(
+      "Private synthetic evidence"
+    );
+    const firstHeld = await channels.start(visitor, {
+      idempotencyKey: randomUUID(),
+      body: "https://one.invalid https://two.invalid https://three.invalid https://four.invalid",
+    });
+    const lookup = { ...visitor, kind: "CUSTOMER" as const };
+    expect(await h.repo.find(lookup, firstHeld.thread.id)).toMatchObject({
+      clockStartedAt: null,
+      responseDueAt: null,
+    });
+    await channels.moderate(firstHeld.thread.id, firstHeld.messages[0].id, "release", 0, reviewer);
+    expect(await h.repo.find(lookup, firstHeld.thread.id)).toMatchObject({
+      clockStartedAt: expect.any(Date),
+      responseDueAt: expect.any(Date),
+    });
+    const concurrentThread = await channels.start(visitor, {
+      idempotencyKey: randomUUID(),
+      body: "Can I change my booking?",
+    });
+    const concurrentId = concurrentThread.thread.id;
+    await Promise.all([
+      channels.operatorReply(
+        concurrentId,
+        {
+          idempotencyKey: randomUUID(),
+          version: concurrentThread.thread.version,
+          body: "Open the booking details to see the available changes.",
+        },
+        reviewer
+      ),
+      channels.followUp(visitor, concurrentId, {
+        idempotencyKey: randomUUID(),
+        body: "https://one.invalid https://two.invalid https://three.invalid https://four.invalid",
+      }),
+    ]);
+    expect((await channels.read(visitor, concurrentId, {})).messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ state: "PENDING_REVIEW", direction: "INBOUND" }),
+        expect.objectContaining({ state: "VISIBLE", direction: "OUTBOUND" }),
+      ])
+    );
+    expect((await channels.read(visitor, concurrentId, {})).messages).toHaveLength(3);
+    await h.customers.updateSettings({ ...settings, websiteChatEnabled: false }, admin);
+    expect(await channels.available(visitor)).toBe(false);
+    expect((await channels.read(visitor, id, {})).messages.at(-1)?.body).toBe(proposedText);
+    await expect(
+      channels.followUp(visitor, id, { ...next, idempotencyKey: randomUUID() })
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
+  it(
+    "binds signed-in mobile sessions and retries to an external identity without leaking other conversations",
+    async () => {
+      const h = build();
+      const admin = h.as(h.users.agentA);
+      const reviewer = h.as(h.users.customerOperator);
+      const settings = {
+        enabled: true,
+        reviewerUserIds: [reviewer.userId],
+        responseTargetHours: 8,
+      };
+      await h.customers.updateSettings(settings, admin);
+      const store = new PrismaExtKvAdapter(prisma);
+      const lock = new PrismaCustomerChannelLock(prisma);
+      const integrationCredential = randomBytes(32).toString("base64url");
+      const config = new EnvService(
+        envSchema.parse({
+          DATABASE_URL: databaseUrl,
+          SUPPORT_MOBILE_INTEGRATION_REGISTRATION: JSON.stringify({
+            id: "synthetic",
+            tenantId: h.tenantId,
+            workspaceId: h.workspaceId,
+            keyHash: createHash("sha256").update(integrationCredential).digest("hex"),
+          }),
+        })
+      );
+      let time = Date.now();
+      const sessions = new MobileSupportSessions(config, store, lock, h.uow, h.audit, {
+        now: () => new Date(time),
+      });
+      const channels = new CustomerChannelConversations(
+        h.customers,
+        h.customerTickets,
+        h.repo,
+        store,
+        lock,
+        h.uow,
+        h.audit,
+        h.clock
+      );
+      const module = await Test.createTestingModule({
+        controllers: [MobileSupportController],
+        providers: [
+          { provide: MobileSupportSessions, useValue: sessions },
+          { provide: CustomerChannelConversations, useValue: channels },
+        ],
+      }).compile();
+      const app = module.createNestApplication({ logger: false, forceCloseConnections: true });
+      configureMobileSupportTransport(app);
+      const referenceBundle = process.env.HELPDESK_MOBILE_REFERENCE_BUNDLE;
+      let waitForReference: Promise<void> | undefined;
+      if (referenceBundle) {
+        const controlKey = process.env.HELPDESK_MOBILE_REFERENCE_CONTROL_KEY;
+        if (new URL(databaseUrl!).pathname !== "/helpdesk_test_998" || !controlKey) {
+          throw new Error(
+            "The mobile reference requires the dedicated disposable database and fixture control key"
+          );
+        }
+        const fixture = await mountMobileSupportReference(app, {
+          sessions,
+          credential: integrationCredential,
+          bundlePath: referenceBundle,
+          controlKey,
+          review: ({ threadId, reply }) => channels.operatorReply(threadId, reply, reviewer),
+        });
+        waitForReference = fixture.done;
+      }
+      await app.init();
+      const http = request(app.getHttpServer());
+      const root = "/public/support-mobile/synthetic";
+      const product = (subject: string, sessionId: string, ttl = 60 * 60_000) => ({
+        subject,
+        sessionId,
+        signedInUntil: new Date(time + ttl).toISOString(),
+      });
+      const issue = (identity: ReturnType<typeof product>, key = integrationCredential) =>
+        http
+          .post(root + "/session")
+          .auth(key, { type: "bearer" })
+          .send(identity);
+      try {
+        const ownerIdentity = product("account-a", "product-session-a");
+        await http
+          .post(root + "/session")
+          .auth(integrationCredential, { type: "bearer" })
+          .type("form")
+          .send(ownerIdentity)
+          .expect(415, "");
+        await http
+          .post(root + "/session")
+          .auth(integrationCredential, { type: "bearer" })
+          .type("json")
+          .send('{"synthetic":')
+          .expect(400, "");
+        await issue(ownerIdentity, randomBytes(32).toString("base64url")).expect(401);
+        await issue({
+          ...ownerIdentity,
+          tenantId: "untrusted-tenant",
+        } as typeof ownerIdentity).expect(400);
+        const owner = await issue(ownerIdentity)
+          .expect(200)
+          .expect("Cache-Control", /no-store/);
+        expect(Date.parse(owner.body.expiresAt)).toBe(time + 15 * 60_000);
+        const other = await issue(product("account-b", "product-session-b")).expect(200);
+        const question = {
+          body: "Synthetic mobile question",
+          idempotencyKey: randomUUID(),
+          screenshot: { contentType: "image/png", base64: "iVBORw0KGgo=" },
+        };
+        const ownerToken: string = owner.body.accessToken;
+        const otherToken: string = other.body.accessToken;
+        const ownerBinding: string = owner.body.accountBinding;
+        const otherBinding: string = other.body.accountBinding;
+        expect(ownerBinding).not.toBe(otherBinding);
+        await http.get(root + "/status").expect(401);
+        await http
+          .get(root + "/status")
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200, { accepting: true });
+        await http
+          .get(root + "/status")
+          .auth(ownerToken, { type: "bearer" })
+          .expect(401);
+        await http
+          .post(root + "/threads")
+          .auth(otherToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .send(question)
+          .expect(401);
+        const started = await http
+          .post(root + "/threads")
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .send(question)
+          .expect(200);
+        const threadId: string = started.body.thread.id;
+        const screenshotId: string = started.body.messages[0].screenshotId;
+        const detail = `${root}/threads/${threadId}`;
+        await http
+          .get(detail)
+          .auth(otherToken, { type: "bearer" })
+          .set("x-corely-mobile-account", otherBinding)
+          .expect(404);
+        await http
+          .get(`${detail}/attachments/${screenshotId}`)
+          .auth(otherToken, { type: "bearer" })
+          .set("x-corely-mobile-account", otherBinding)
+          .expect(404);
+        await http
+          .get(`${detail}/attachments/${screenshotId}`)
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200);
+        expect(
+          (
+            await http
+              .get(root + "/threads")
+              .auth(otherToken, { type: "bearer" })
+              .set("x-corely-mobile-account", otherBinding)
+              .expect(200)
+          ).body.threads
+        ).toEqual([]);
+        await http
+          .post(root + "/threads")
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .send(question)
+          .expect(200, started.body);
+        await expect(
+          channels.read(
+            {
+              tenantId: h.tenantId,
+              workspaceId: h.workspaceId,
+              channel: "WEB_CHAT",
+              subjectId: (await sessions.principal("synthetic", ownerToken, ownerBinding))
+                .subjectId,
+            },
+            threadId,
+            {}
+          )
+        ).rejects.toMatchObject({ status: 404 });
+        const answer = {
+          body: "Synthetic approved response",
+          version: started.body.thread.version,
+          idempotencyKey: randomUUID(),
+        };
+        await expect(
+          channels.operatorReply(threadId, answer, h.as(h.users.employee))
+        ).rejects.toMatchObject({ status: 403 });
+        await channels.operatorReply(threadId, answer, reviewer);
+        const afterReply = await http
+          .get(detail)
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200);
+        expect(afterReply.body.messages.at(-1)).toMatchObject({
+          direction: "OUTBOUND",
+          body: answer.body,
+        });
+        const follow = { body: "Synthetic offline follow-up", idempotencyKey: randomUUID() };
+        const followed = await http
+          .post(detail + "/messages")
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .send(follow)
+          .expect(200);
+        await http
+          .post(detail + "/messages")
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .send(follow)
+          .expect(200, followed.body);
+        expect(
+          followed.body.messages.filter(({ body }: { body: string }) => body === follow.body)
+        ).toHaveLength(1);
+        const renewed = await issue(ownerIdentity).expect(200);
+        expect(renewed.body.accountBinding).toBe(ownerBinding);
+        await http
+          .get(detail)
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
+        await http
+          .get(detail)
+          .auth(renewed.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200);
+        await http
+          .post(root + "/revoke")
+          .auth(integrationCredential, { type: "bearer" })
+          .send({
+            subject: ownerIdentity.subject,
+            sessionId: ownerIdentity.sessionId,
+          })
+          .expect(204);
+        await http
+          .get(detail)
+          .auth(renewed.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
+        await issue(ownerIdentity).expect(401);
+        const short = await issue(product("account-a", "product-session-c", 30_000)).expect(200);
+        expect(short.body.accountBinding).toBe(ownerBinding);
+        expect(Date.parse(short.body.expiresAt)).toBe(time + 30_000);
+        time += 30_000;
+        await http
+          .get(detail)
+          .auth(short.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
+        const otherSession = await issue(product("account-a", "product-session-d")).expect(200);
+        await h.customers.updateSettings({ ...settings, enabled: false }, admin);
+        await http
+          .get(root + "/status")
+          .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200, { accepting: false });
+        await http
+          .get(detail)
+          .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200);
+        await http
+          .delete(root + "/session")
+          .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(204);
+        await http
+          .get(detail)
+          .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
+        if (waitForReference) {
+          await h.customers.updateSettings(settings, admin);
+          time = Date.now();
+          await app.listen(55999, "127.0.0.1");
+          console.info(
+            "Synthetic mobile support reference ready at http://127.0.0.1:55999/fixture/"
+          );
+          await waitForReference;
+        }
+      } finally {
+        await app.close();
+      }
+    },
+    process.env.HELPDESK_MOBILE_REFERENCE_BUNDLE ? 900_000 : 30_000
+  );
+
+  it("keeps reviewed support insights private and publishes only current workspace knowledge", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const reviewer = h.as(h.users.customerOperator);
+    const observer = h.as(h.users.agentB);
+    const knowledgeManager = h.as(h.users.employee);
+    h.grants.set(knowledgeManager.userId, []);
+    h.grants.set(observer.userId, [CustomerSupportPermissions.manage]);
+    const customerSettings = {
+      enabled: true,
+      reviewerUserIds: [reviewer.userId],
+      responseTargetHours: 8,
+      replyProposalsEnabled: true,
+    };
+    await h.customers.updateSettings(customerSettings, admin);
+    const email = await emailFixture(h, admin);
+    const kv = new PrismaExtKvAdapter(prisma);
+    const store = new PrismaSupportEmailReplyStore(prisma);
+    const provider: SupportEmailReplyProvider = {
+      identity: {
+        tenantId: h.tenantId,
+        workspaceId: h.workspaceId,
+        from: "support@example.invalid",
+        replyTo: "support@example.invalid",
+      },
+      dispatchEnabled: true,
+      sendEmail: vi.fn(async () => ({ provider: "resend", providerMessageId: "unexpected-send" })),
+      lookup: vi.fn(async () => null),
+    };
+    const replies = new SupportEmailReplies(
+      store,
+      provider,
+      h.repo,
+      h.uow,
+      h.outbox,
+      h.audit,
+      h.clock,
+      h.customers,
+      email.inbox,
+      email.routing
+    );
+    const reviews = new CustomerSupportReviews(
+      h.customers,
+      replies,
+      h.repo,
+      kv,
+      h.uow,
+      h.audit,
+      h.outbox,
+      h.clock
+    );
+    const procedureRepo = new ExtProcedureRepository(prisma, kv);
+    const knowledge = new ProceduresUseCase(
+      procedureRepo,
+      {} as ProcedureDocuments,
+      {
+        execute: async ({ userId }) => ({
+          permissions: {
+            allowed:
+              userId === reviewer.userId || userId === knowledgeManager.userId
+                ? ["knowledge.read", "knowledge.manage"]
+                : ["knowledge.read"],
+            denied: [],
+            allowAll: false,
+          },
+        }),
+      },
+      { isAppEnabled: async () => true },
+      { findById: async () => null },
+      h.audit,
+      h.outbox
+    );
+    const service = new CustomerSupportInsightsService(
+      h.customers,
+      reviews,
+      email.inbox,
+      h.repo,
+      store,
+      knowledge,
+      kv,
+      h.uow,
+      h.audit
+    );
+    service.onModuleInit();
+    expect(await service.list(reviewer)).toEqual({
+      enabled: false,
+      limited: false,
+      topics: [],
+      articles: [],
+    });
+    await expect(service.updateSettings({ enabled: true }, reviewer)).rejects.toMatchObject({
+      status: 403,
+    });
+    await service.updateSettings({ enabled: true }, admin);
+    const customer = { name: "佐藤葵", email: "customer@example.invalid" };
+
+    async function approved(delivered: boolean, language: "en" | "vi" = "en") {
+      const emailId = randomUUID();
+      const message = `<${emailId}@example.invalid>`;
+      email.inbound.set(emailId, {
+        ...testEmail(message),
+        from: customer,
+        body: "Synthetic private input: QUOTED-RECORD-100",
+      });
+      await email.deliver(emailId);
+      await email.process(emailId);
+      const receipt = await prisma.supportEmailReceipt.findUniqueOrThrow({
+        where: { providerEmailId: emailId },
+      });
+      const ticketId = receipt.ticketId!;
+      const body =
+        language === "vi"
+          ? "Vui lòng kiểm tra đặt chỗ trong lịch."
+          : `Hi ${customer.name}, open the booking schedule. Customer account reference QUOTED-RECORD-100.`;
+      await h.uow.withinTransaction((tx) =>
+        reviews.propose(
+          {
+            ticketId,
+            ticketVersion: 0,
+            idempotencyKey: randomUUID(),
+            outcome: "DRAFT",
+            body,
+            language,
+            evidence: {
+              summary: "Synthetic private source evidence",
+              sourceRevision: "abcdef12",
+              confidence: "HIGH",
+              investigatedAt: h.clock.now().toISOString(),
+              sources: [{ path: "private/source.ts", line: 42 }],
+              missingFacts: [],
+            },
+          },
+          { ...reviewer, agentId: "fixture-agent" },
+          tx
+        )
+      );
+      const { addressing } = await replies.list(ticketId, reviewer);
+      const approved = await reviews.command(
+        ticketId,
+        {
+          action: "approve",
+          ticketVersion: 0,
+          reviewRevision: 1,
+          confirmation: { ...addressing, body, version: 0, idempotencyKey: randomUUID() },
+        },
+        reviewer
+      );
+      if (delivered) {
+        await h.uow.withinTransaction(async (tx) => {
+          const scope = { ...reviewer, ticketId };
+          const queued = await store.get(scope, approved.replyId!, tx);
+          expect(queued?.status).toBe("PENDING");
+          await store.save(
+            scope,
+            {
+              ...queued!,
+              status: "SENT",
+              deliveredAt: h.clock.now().toISOString(),
+              providerId: randomUUID(),
+            },
+            tx
+          );
+        });
+      }
+      return { ticketId, message, reviewRevision: approved.review.revision };
+    }
+
+    const first = await approved(true);
+    const second = await approved(true, "vi");
+    const pending = await approved(false);
+    await expect(service.list(observer)).rejects.toMatchObject({ status: 403 });
+    await expect(service.list(h.as(reviewer.userId, randomUUID()))).rejects.toMatchObject({
+      status: 403,
+    });
+    const report = await service.list(reviewer);
+    expect(report.articles).toHaveLength(2);
+    expect(report.articles).not.toContainEqual(
+      expect.objectContaining({ ticketId: pending.ticketId })
+    );
+    expect(report.topics).toEqual([expect.objectContaining({ topic: "BOOKING", count: 2 })]);
+    expect(JSON.stringify(report)).not.toMatch(/佐藤葵|private\/source|QUOTE|example\.invalid/i);
+    const engineering = await service.engineering("BOOKING", reviewer);
+    expect(engineering.description).toContain("2 reviewed support conversations");
+    expect(JSON.stringify(engineering)).not.toMatch(
+      /佐藤葵|private\/source|QUOTE|example\.invalid|HD-/i
+    );
+
+    const draft = await service.createKnowledge(first.ticketId, first.reviewRevision, reviewer);
+    const duplicate = await service.createKnowledge(first.ticketId, first.reviewRevision, reviewer);
+    expect(duplicate.id).toBe(draft.id);
+    expect(draft).toMatchObject({
+      requiresSupportApproval: true,
+      published: null,
+      draft: { title: "Bookings and schedules" },
+    });
+    expect(JSON.stringify(draft)).not.toMatch(/佐藤葵|private\/source|QUOTE|example\.invalid/i);
+    await expect(knowledge.detailPublished(draft.id, observer)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      knowledge.command("publish", draft.id, { revision: draft.revision }, randomUUID(), reviewer)
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      knowledge.command(
+        "edit",
+        draft.id,
+        {
+          ...draft.draft,
+          revision: draft.revision,
+          content: { kind: "page", text: "customer@example.invalid" },
+        },
+        randomUUID(),
+        reviewer
+      )
+    ).rejects.toMatchObject({ status: 400 });
+    const unsafeFields = {
+      title: `Booking help for ${customer.name}`,
+      reviewDate: draft.draft!.reviewDate,
+      content: { kind: "page" as const, text: `予約は${customer.name}にご確認ください。` },
+    };
+    for (const fields of [
+      { ...unsafeFields, title: "Booking help" },
+      { ...unsafeFields, content: { kind: "page", text: "Check the schedule." } },
+    ]) {
+      await expect(
+        knowledge.command(
+          "edit",
+          draft.id,
+          { ...fields, revision: draft.revision },
+          randomUUID(),
+          reviewer
+        )
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    expect(await knowledge.detail(draft.id, reviewer)).toEqual(draft);
+
+    // Older builds stored names in ordinary draft fields. Preserve them for authorized cleanup.
+    await procedureRepo.transaction(reviewer, async (tx) => {
+      const current = await procedureRepo.get(reviewer, draft.id, tx);
+      if (!current) throw new Error("Missing knowledge fixture");
+      await procedureRepo.save(reviewer, { ...current, draft: unsafeFields }, tx);
+    });
+    expect((await knowledge.list(knowledgeManager)).items).not.toContainEqual(
+      expect.objectContaining({ id: draft.id })
+    );
+    await expect(knowledge.detail(draft.id, knowledgeManager)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      knowledge.command(
+        "archive",
+        draft.id,
+        { revision: draft.revision },
+        randomUUID(),
+        knowledgeManager
+      )
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      knowledge.command(
+        "edit",
+        draft.id,
+        { ...draft.draft, revision: draft.revision },
+        randomUUID(),
+        knowledgeManager
+      )
+    ).rejects.toMatchObject({ status: 403 });
+    expect((await knowledge.detail(draft.id, reviewer)).draft).toEqual(unsafeFields);
+    await expect(
+      service.publishKnowledge(draft.id, draft.revision, randomUUID(), reviewer)
+    ).rejects.toMatchObject({ status: 400 });
+    const revised = await knowledge.command(
+      "edit",
+      draft.id,
+      {
+        ...draft.draft,
+        revision: draft.revision,
+        content: { kind: "page", text: "The schedule update applies from 2026-04-15." },
+      },
+      randomUUID(),
+      reviewer
+    );
+    const publicationKey = randomUUID();
+    const publication = await service.publishKnowledge(
+      draft.id,
+      revised.revision,
+      publicationKey,
+      reviewer
+    );
+    expect(publication.published).toBeTruthy();
+    expect(await knowledge.detail(draft.id, knowledgeManager)).toMatchObject({
+      draft: null,
+      published: publication.published,
+    });
+    expect(await knowledge.detailPublished(draft.id, observer)).not.toHaveProperty(
+      "requiresSupportApproval"
+    );
+
+    const staleDraft = await service.createKnowledge(
+      second.ticketId,
+      second.reviewRevision,
+      reviewer
+    );
+    for (const original of [first.message, second.message]) {
+      const followup = randomUUID();
+      email.inbound.set(followup, {
+        ...testEmail(`<${followup}@example.invalid>`),
+        from: customer,
+        references: [original],
+        referenced: true,
+      });
+      await email.deliver(followup);
+      await email.process(followup);
+    }
+    await expect(
+      service.publishKnowledge(staleDraft.id, staleDraft.revision, randomUUID(), reviewer)
+    ).rejects.toMatchObject({ status: 409 });
+    expect((await service.list(reviewer)).topics).toHaveLength(0);
+    await service.updateSettings({ enabled: false }, admin);
+    expect((await service.list(reviewer)).enabled).toBe(false);
+    expect(
+      await service.publishKnowledge(draft.id, revised.revision, publicationKey, reviewer)
+    ).toEqual(publication);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { tenantId: h.tenantId, eventType: "knowledge.procedure.publish" },
+      })
+    ).toBe(1);
+    h.grants.set(reviewer.userId, [CustomerSupportPermissions.manage]);
+    await expect(
+      service.publishKnowledge(draft.id, revised.revision, publicationKey, reviewer)
+    ).rejects.toMatchObject({ status: 403 });
+    expect(await knowledge.detailPublished(draft.id, observer)).toMatchObject({ id: draft.id });
+    expect(provider.sendEmail).not.toHaveBeenCalled();
+    expect(provider.lookup).not.toHaveBeenCalled();
+  });
 
   function noticeFixture(
     h: ReturnType<typeof build>,
@@ -502,6 +1396,47 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     expect(await digests()).toHaveLength(2);
     await notices.digest(h.tenantId, recovered);
     expect(await digests()).toHaveLength(3);
+  });
+
+  it("preserves the next digest when tenant Helpdesk is disabled at delivery time", async () => {
+    let time = new Date("2026-03-30T08:00:00Z");
+    let helpdeskEnabled = true;
+    const h = build(
+      () => time,
+      () => helpdeskEnabled
+    );
+    const { admin, reviewer, notices, settings } = noticeFixture(h);
+    await h.customers.updateSettings(settings, admin);
+    await h.customerTickets.log(
+      {
+        title: "Synthetic question",
+        description: "Synthetic details",
+        contact: { email: "customer@example.invalid" },
+        idempotencyKey: randomUUID(),
+      },
+      reviewer
+    );
+    const current = async () => ({
+      workspaceId: h.workspaceId,
+      ...(await h.uow.withinTransaction((tx) => h.noticeSchedule.current(admin, tx))),
+    });
+    const digestCount = () =>
+      prisma.notification.count({
+        where: { tenantId: h.tenantId, type: "helpdesk.customer.digest" },
+      });
+
+    helpdeskEnabled = false;
+    const first = await current();
+    time = new Date(first.dueAt!);
+    await notices.digest(h.tenantId, first);
+    expect(await digestCount()).toBe(0);
+    const next = await current();
+    expect(next.dueAt).toBe("2026-03-31T09:00:00.000Z");
+
+    helpdeskEnabled = true;
+    time = new Date(next.dueAt!);
+    await notices.digest(h.tenantId, next);
+    expect(await digestCount()).toBe(1);
   });
 
   it("reconciles an unanswered response when notifications resume or a reviewer is replaced", async () => {
@@ -844,6 +1779,62 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     ).toMatchObject({
       to: "customer@example.invalid",
       messageId: "<reply@mail.example.invalid>",
+    });
+  });
+
+  it("targets a delayed receipt that was applied after a more recently received message", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const reviewer = h.as(h.users.customerOperator);
+    await h.customers.updateSettings(
+      { enabled: true, reviewerUserIds: [reviewer.userId], responseTargetHours: 8 },
+      admin
+    );
+    const fixture = await emailFixture(h, admin);
+    const initial = randomUUID();
+    const initialReference = "<initial@example.invalid>";
+    fixture.inbound.set(initial, testEmail(initialReference));
+    await fixture.deliver(initial);
+    await fixture.process(initial);
+    const first = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: initial },
+    });
+
+    const delayed = randomUUID();
+    const later = randomUUID();
+    await fixture.deliver(delayed);
+    await fixture.process(delayed);
+    const failed = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: delayed },
+    });
+    expect(failed.status).toBe("FAILED");
+    const followUp = (messageId: string, subject: string) => ({
+      ...testEmail(messageId),
+      subject,
+      referenced: true,
+      references: [initialReference],
+    });
+    fixture.inbound.set(later, followUp("<later@example.invalid>", "Later arrival"));
+    await fixture.deliver(later);
+    await fixture.process(later);
+    fixture.inbound.set(delayed, followUp("<delayed@example.invalid>", "Recovered message"));
+    await fixture.inbox.reviewAction(
+      failed.id,
+      { action: "retry", revision: failed.revision },
+      reviewer
+    );
+    await fixture.process(delayed);
+
+    const ticketId = first.ticketId!;
+    const scope = { tenantId: h.tenantId, workspaceId: h.workspaceId };
+    const conversation = await fixture.inbox.conversation(ticketId, reviewer);
+    expect(conversation.messages.map(({ subject }) => subject).slice(-2)).toEqual([
+      "Recovered message",
+      "Later arrival",
+    ]);
+    expect(await fixture.inbox.getReplyContext(scope, ticketId)).toMatchObject({
+      subject: "Recovered message",
+      messageId: "<delayed@example.invalid>",
     });
   });
 

@@ -89,7 +89,7 @@ export class PrismaSupportEmailInbox implements SupportEmailInboxStore {
     scope: SupportEmailScope,
     ticketId: string,
     take: number,
-    tx: TransactionContext
+    tx?: TransactionContext
   ) {
     const rows = await getPrismaClient(this.prisma, tx).supportEmailReceipt.findMany({
       where: { ...scoped(scope), ticketId, status: "APPLIED" },

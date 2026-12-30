@@ -55,3 +55,32 @@ storage. Commands require an idempotency key. Editing, publishing and archiving
 also require the revision the author reviewed. Audit records and publication
 events commit with the procedure change. The feature uses the existing database
 schemas.
+
+## From reviewed customer support replies
+
+A workspace administrator can enable Knowledge and issue suggestions under **Customer support → Settings**.
+Designated reviewers then open **Customer support reports**. Reports consider the latest 100 customer
+tickets in that workspace and show recurring topics only when at least two eligible tickets match.
+The report includes internal ticket references and counts. Engineering drafts contain a generic
+topic, the count and a prompt to reproduce with synthetic data. Reviewers can copy these private
+drafts for manual handling. Generating suggestions does not use a model or submit external issues.
+
+Creating an article also requires Knowledge management permission. The feature starts with a
+plain-text template selected from a current, delivered [#991](https://github.com/Corely-AI/corely/issues/991)
+email reply approved by a person. It never copies
+customers' message text, names, email addresses, private evidence or case references into the
+article. The same approved source opens the same draft. Knowledge stores its provenance separately
+from both the article and its readers.
+
+Only current designated support reviewers with Knowledge management permission can view or edit
+an unpublished support draft. Draft edits reject known private contact details and ticket references.
+A published version remains visible to workspace Knowledge readers while any new draft stays private.
+
+Review the draft and explicitly confirm publication for Knowledge readers in the current workspace.
+Publication rechecks the approved reply and conversation as well as both apps' permissions. If a
+new customer message, source withdrawal, changed approval or access loss invalidates the source,
+the draft cannot be published. Refresh the report for the current source, or archive the draft.
+If the exact approval already committed, an authorized retry can recover the published version.
+Turning suggestions off stops report and draft actions. Existing published articles remain under
+the normal Knowledge lifecycle and can be archived through Knowledge if their guidance needs to
+be withdrawn.

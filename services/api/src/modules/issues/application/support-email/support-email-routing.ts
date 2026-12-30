@@ -19,7 +19,7 @@ import type {
   SupportEmailSettingsRecord,
   SupportEmailStore,
 } from "./support-email-store.port";
-import { isAllowedSupportCc } from "../../domain/support-email-cc";
+import { areAllowedSupportRecipients } from "../../domain/support-email-cc";
 
 const addressPrefix = "support-";
 const domainSuffix = `@${SUPPORT_EMAIL_DOMAIN}`;
@@ -66,7 +66,12 @@ export class SupportEmailRouting {
         throw new ConflictError("Support email settings changed. Refresh and try again.");
       }
       if (action === "set-default-cc") {
-        if (!isAllowedSupportCc(input.defaultCc, this.deps.excludedReplyAddresses?.(actor) ?? [])) {
+        if (
+          !areAllowedSupportRecipients(
+            input.defaultCc,
+            this.deps.excludedReplyAddresses?.(actor) ?? []
+          )
+        ) {
           throw new ValidationError(
             "A copy recipient conflicts with a support email routing address"
           );

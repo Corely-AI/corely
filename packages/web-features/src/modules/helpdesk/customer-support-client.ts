@@ -1,6 +1,7 @@
 import type { ApiClient } from "@corely/auth-client";
 import {
   CustomerSupportAccessSchema,
+  CustomerThreadPageSchema,
   CustomerSupportDetailSchema,
   CustomerSupportListSchema,
   CustomerSupportSettingsSchema,
@@ -11,8 +12,15 @@ import {
   SupportEmailReviewListSchema,
   SupportEmailRepliesSchema,
   CustomerSupportReviewViewSchema,
+  ListWebsiteSitesOutputSchema,
+  CustomerSupportEngineeringDraftSchema,
+  CustomerSupportInsightsSchema,
+  ProcedureDetailSchema,
+  SupportInsightSettingsSchema,
+  type CustomerSupportTopic,
   type CustomerSupportReviewCommand,
   type ConfirmSupportEmailReply,
+  type CustomerChannelPageQuery,
   type AddCustomerSupportNote,
   type CustomerSupportSettings,
   type LogCustomerSupportQuestion,
@@ -43,6 +51,26 @@ export function createCustomerSupportClient(api: Pick<ApiClient, "request">, wor
       CustomerSupportAccessSchema.parse(await read("access", signal)),
     settings: async (signal?: AbortSignal) =>
       CustomerSupportSettingsSchema.parse(await read("settings", signal)),
+    websites: async (signal?: AbortSignal) =>
+      ListWebsiteSitesOutputSchema.parse(
+        await api.request(
+          "/website/sites?pageSize=100",
+          { cache: "no-store" },
+          { workspaceId, signal }
+        )
+      ),
+    insights: async (signal?: AbortSignal) =>
+      CustomerSupportInsightsSchema.parse(await read("insights", signal)),
+    insightSettings: async (signal?: AbortSignal) =>
+      SupportInsightSettingsSchema.parse(await read("insights/settings", signal)),
+    saveInsightSettings: async (enabled: boolean) =>
+      SupportInsightSettingsSchema.parse(await send("PUT", "insights/settings", { enabled })),
+    engineeringDraft: async (topic: CustomerSupportTopic) =>
+      CustomerSupportEngineeringDraftSchema.parse(await read(`insights/engineering/${topic}`)),
+    createKnowledgeDraft: async (id: string, reviewRevision: number) =>
+      ProcedureDetailSchema.parse(
+        await send("POST", `insights/${ticket(id)}/knowledge`, { reviewRevision })
+      ),
     notificationHealth: async (signal?: AbortSignal) =>
       CustomerSupportNotificationHealthSchema.parse(await read("notification-health", signal)),
     noticeLanding: async (target: string, signal?: AbortSignal) =>
@@ -65,6 +93,24 @@ export function createCustomerSupportClient(api: Pick<ApiClient, "request">, wor
       SupportAttachmentDownloadSchema.parse(
         await read(`${ticket(id)}/attachments/${encodeURIComponent(attachmentId)}/download`)
       ).url,
+    channelConversation: async (id: string, page: CustomerChannelPageQuery = {}) =>
+      CustomerThreadPageSchema.parse(
+        await read(ticket(id) + "/channel?after=" + String(page.after ?? 0))
+      ),
+    approveChannelReply: (
+      id: string,
+      body: { idempotencyKey: string; version: number; body: string }
+    ) => send("POST", ticket(id) + "/channel/reply", body),
+    moderateChannelMessage: (
+      id: string,
+      messageId: string,
+      body: { action: "release" | "dismiss"; version: number }
+    ) =>
+      send(
+        "POST",
+        ticket(id) + "/channel/messages/" + encodeURIComponent(messageId) + "/review",
+        body
+      ),
     emailConversation: async (id: string, signal?: AbortSignal) =>
       SupportEmailConversationSchema.parse(await read(`${ticket(id)}/email`, signal)),
     emailReplies: async (id: string, signal?: AbortSignal) =>

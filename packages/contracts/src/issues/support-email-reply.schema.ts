@@ -46,6 +46,7 @@ export const SupportEmailReplySchema = ConfirmSupportEmailReplySchema.omit({
   approvedAt: z.string().datetime(),
   deliveredAt: z.string().datetime().nullable(),
   canRecover: z.boolean(),
+  canReplace: z.boolean().optional(),
   canAcknowledgeUncertainty: z.boolean().optional(),
   uncertaintyAcknowledgedAt: z.string().datetime().nullable().optional(),
 });

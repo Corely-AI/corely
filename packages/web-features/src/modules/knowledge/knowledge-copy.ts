@@ -40,6 +40,13 @@ const en = {
   archiveDescription: "Staff will lose access to this procedure immediately.",
   publishTitle: "Publish this draft?",
   publishDescription: "Staff with Knowledge access will see this version.",
+  supportDraft:
+    "This draft uses an approved support reply. Review the general guidance and remove customer details before publishing.",
+  supportPublish:
+    "By publishing, you confirm that the article is safe to share with Knowledge readers in this workspace.",
+  supportUnavailable:
+    "The approved support source is no longer available, or you do not have permission to publish it. You can refresh or archive the draft.",
+  supportPrivate: "Remove private details and links from the article, then try again.",
   cancel: "Cancel",
   loading: "Loading…",
   saving: "Saving…",
@@ -109,6 +116,13 @@ const de: KnowledgeCopy = {
   archiveDescription: "Mitarbeitende verlieren sofort den Zugriff auf diese Anleitung.",
   publishTitle: "Entwurf veröffentlichen?",
   publishDescription: "Mitarbeitende mit Zugriff auf Wissen sehen diese Version.",
+  supportDraft:
+    "Dieser Entwurf verwendet eine freigegebene Supportantwort. Prüfe den Inhalt und entferne Kundendaten vor der Veröffentlichung.",
+  supportPublish:
+    "Mit der Veröffentlichung bestätigst du, dass der Artikel für Wissensleser in diesem Arbeitsbereich freigegeben werden kann.",
+  supportUnavailable:
+    "Die freigegebene Supportquelle ist nicht mehr verfügbar oder dir fehlt die Berechtigung. Lade neu oder archiviere den Entwurf.",
+  supportPrivate: "Entferne private Angaben und Links und versuche es erneut.",
   cancel: "Abbrechen",
   loading: "Wird geladen…",
   saving: "Wird gespeichert…",
@@ -175,6 +189,13 @@ const vi: KnowledgeCopy = {
   archiveDescription: "Nhân viên sẽ mất quyền truy cập quy trình này ngay lập tức.",
   publishTitle: "Xuất bản bản nháp này?",
   publishDescription: "Nhân viên có quyền truy cập Kiến thức sẽ thấy phiên bản này.",
+  supportDraft:
+    "Bản nháp dùng câu trả lời hỗ trợ đã duyệt. Hãy xem lại hướng dẫn và xóa thông tin khách hàng trước khi xuất bản.",
+  supportPublish:
+    "Khi xuất bản, bạn xác nhận bài viết có thể chia sẻ với người đọc Kiến thức trong không gian làm việc này.",
+  supportUnavailable:
+    "Nguồn hỗ trợ đã duyệt không còn khả dụng hoặc bạn không có quyền xuất bản. Hãy tải lại hoặc lưu trữ bản nháp.",
+  supportPrivate: "Hãy xóa thông tin riêng tư và liên kết rồi thử lại.",
   cancel: "Hủy",
   loading: "Đang tải…",
   saving: "Đang lưu…",

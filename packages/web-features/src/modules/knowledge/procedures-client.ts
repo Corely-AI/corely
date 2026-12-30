@@ -71,6 +71,19 @@ export function createProceduresClient(
           key
         )
       ),
+    publishSupport: async (id: string, revision: number, key: string) =>
+      ProcedureDetailSchema.parse(
+        await api.request(
+          `/support/customers/insights/knowledge/${encodeURIComponent(id)}/publish`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Workspace-Id": workspaceId },
+            body: JSON.stringify({ revision, audience: "WORKSPACE" }),
+            cache: "no-store",
+          },
+          { workspaceScope: "none", idempotencyKey: key }
+        )
+      ),
     download: async (id: string, fileId: string, publishedOnly = false) =>
       (
         await request<Response>(

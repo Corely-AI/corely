@@ -181,11 +181,19 @@ export function cliRequest(config, runId, action, input) {
   }
   if (code === "USAGE" || code === "CONFIG_REQUIRED") throw new RunFailure("configuration-error");
   if (
-    ["CONFLICT", "NOT_FOUND"].includes(code) &&
+    ["CONFLICT", "NOT_FOUND", "Common:Http404", "Common:Http409"].includes(code) &&
     action !== "capabilities" &&
     action !== "support.tickets.list"
   ) {
     throw new RunFailure("stale");
+  }
+  if (
+    action === "support.reply.propose" &&
+    ["INVALID_REQUEST", "Common:Http400", "Common:Http422", "Common:ValidationFailed"].includes(
+      code
+    )
+  ) {
+    throw new RunFailure("proposal-rejected");
   }
   if (["REQUEST_FAILED", "UPSTREAM_UNAVAILABLE"].includes(code))
     throw new RunFailure("request-unavailable");

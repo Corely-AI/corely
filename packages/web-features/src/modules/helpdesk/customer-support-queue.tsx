@@ -10,12 +10,14 @@ import {
 } from "./customer-support-client";
 import {
   customerSupportStatusCopy,
+  customerSupportChannelLabel,
   customerSupportCopy,
   formatCustomerAge,
   nextCustomerAction,
 } from "./customer-support-copy";
 import type { CustomerSupportViewProps } from "./customer-support-page";
 import { customerEmailCopy } from "./customer-support-email-copy";
+import { supportInsightCopy } from "./support-insight-copy";
 import { formatInstant } from "./helpdesk-copy";
 import { ResponseTargetBadge } from "./response-target-badge";
 import {
@@ -89,6 +91,9 @@ export function CustomerSupportQueue({
               <Link to={`${customerSupportPath}/settings`}>{c.settings}</Link>
             </Button>
           )}
+          <Button asChild variant="outline">
+            <Link to={`${customerSupportPath}/reports`}>{supportInsightCopy(locale).title}</Link>
+          </Button>
           <Button asChild>
             <Link to={`${customerSupportPath}/new`}>{c.log}</Link>
           </Button>
@@ -155,7 +160,7 @@ export function CustomerSupportQueue({
                   </Link>
                   <p className="flex flex-wrap gap-2 text-sm text-muted-foreground">
                     <span>{ticket.reference}</span>
-                    <span>{ticket.channel === "EMAIL" ? c.emailChannel : c.manual}</span>
+                    <span>{customerSupportChannelLabel(ticket.channel, c)}</span>
                     <time
                       dateTime={ticket.createdAt}
                       title={formatInstant(ticket.createdAt, locale)}

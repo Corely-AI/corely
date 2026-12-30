@@ -5,9 +5,11 @@ import {
   Injectable,
   NotFoundException,
   type OnModuleInit,
+  Optional,
 } from "@nestjs/common";
 import {
   ProposeCustomerSupportReplySchema,
+  CustomerChannelSchema,
   SupportAgentConversationSchema,
   SupportAgentListInputSchema,
   SupportAgentListSchema,
@@ -26,6 +28,7 @@ import {
   type SupportTicketRepositoryPort,
 } from "../ports/support-ticket-repository.port";
 import { CustomerSupportAccessService } from "../support/customer-support-access.service";
+import { CustomerChannelConversations } from "../support/customer-channel-conversations";
 import { CustomerSupportReviews } from "./customer-support-reviews";
 import { SUPPORT_EMAIL_INBOX_STORE, type SupportEmailInboxStore } from "./support-email-inbox.port";
 import { SUPPORT_EMAIL_REPLY_STORE, type SupportEmailReplyStore } from "./support-email-reply.port";
@@ -42,7 +45,8 @@ export class CustomerSupportAgent implements OnModuleInit {
     private readonly reviews: CustomerSupportReviews,
     @Inject(SUPPORT_TICKET_REPOSITORY) private readonly tickets: SupportTicketRepositoryPort,
     @Inject(SUPPORT_EMAIL_INBOX_STORE) private readonly inbox: SupportEmailInboxStore,
-    @Inject(SUPPORT_EMAIL_REPLY_STORE) private readonly replies: SupportEmailReplyStore
+    @Inject(SUPPORT_EMAIL_REPLY_STORE) private readonly replies: SupportEmailReplyStore,
+    @Optional() private readonly channels?: CustomerChannelConversations
   ) {}
 
   onModuleInit() {
@@ -95,7 +99,13 @@ export class CustomerSupportAgent implements OnModuleInit {
     limit: number,
     tx: TransactionContext
   ) {
-    const candidates = await this.tickets.scanOpenCustomerEmailIds(scope, cursor, limit + 1, tx);
+    const candidates = await this.tickets.scanOpenCustomerEmailIds(
+      scope,
+      cursor,
+      limit + 1,
+      tx,
+      Boolean(this.channels)
+    );
     const ids = candidates.slice(0, limit);
     const pointers = await this.reviews.stateFor(scope, ids);
     const items = [];
@@ -117,7 +127,7 @@ export class CustomerSupportAgent implements OnModuleInit {
 
   private async read(scope: SupportScope, ticketId: string, tx: TransactionContext) {
     const ticket = await this.tickets.findForUpdate({ ...scope, kind: "CUSTOMER" }, ticketId, tx);
-    if (ticket?.customer?.channel !== "EMAIL") {
+    if (!ticket?.customer || ticket.customer.channel === "MANUAL") {
       throw new NotFoundException("Customer support conversation not found");
     }
     const review = await this.reviews.workState(scope, ticketId, tx);
@@ -127,7 +137,7 @@ export class CustomerSupportAgent implements OnModuleInit {
         "This support conversation is no longer eligible for investigation"
       );
     }
-    const messages = [
+    const messages = work.chatMessages ?? [
       ...work.receipts.flatMap(({ payload, updatedAt }) =>
         payload
           ? [
@@ -173,7 +183,7 @@ export class CustomerSupportAgent implements OnModuleInit {
       messages: currentMessages.map(({ direction, sentAt, subject, body }) => ({
         direction,
         sentAt,
-        subject: redactSupportAgentText(subject, 160),
+        subject: redactSupportAgentText(subject, 160, body),
         body: redactSupportAgentText(body, bodyLimit, subject),
       })),
     });
@@ -186,7 +196,11 @@ export class CustomerSupportAgent implements OnModuleInit {
     tx: TransactionContext,
     take: number
   ) {
-    if (ticket.customer?.channel !== "EMAIL" || !isSupportTicketOpen(ticket.status)) {
+    if (
+      !ticket.customer ||
+      ticket.customer.channel === "MANUAL" ||
+      !isSupportTicketOpen(ticket.status)
+    ) {
       return null;
     }
     const current =
@@ -195,6 +209,24 @@ export class CustomerSupportAgent implements OnModuleInit {
         : null;
     if (current && current.state !== "RETURNED") {
       return null;
+    }
+    const reason: SupportAgentWorkReason =
+      current?.state === "RETURNED"
+        ? "RETURNED"
+        : ticket.status === "REOPENED"
+          ? "REOPENED"
+          : "NEW";
+    if (CustomerChannelSchema.safeParse(ticket.customer.channel).success) {
+      const recent = await this.channels?.investigationMessages(scope, ticket.id, take, tx);
+      if (!recent?.length) {
+        return null;
+      }
+      return {
+        reason,
+        chatMessages: recent.map((message, index) => ({ ...message, surfacedAt: index })),
+        receipts: [],
+        replies: [],
+      };
     }
     const receipts = await this.inbox.latestApplied(scope, ticket.id, take, tx);
     const latest = receipts[0];
@@ -215,12 +247,6 @@ export class CustomerSupportAgent implements OnModuleInit {
     ) {
       return null;
     }
-    const reason: SupportAgentWorkReason =
-      current?.state === "RETURNED"
-        ? "RETURNED"
-        : ticket.status === "REOPENED"
-          ? "REOPENED"
-          : "NEW";
     return { reason, receipts, replies };
   }
 }
