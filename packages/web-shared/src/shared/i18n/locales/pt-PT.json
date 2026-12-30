@@ -8980,5 +8980,25 @@
         "mixedTimeZones": "Os períodos selecionados foram aprovados em fusos horários diferentes. Exporte-os em lotes separados."
       }
     }
+  },
+  "spendSafety": {
+    "requestReview": "Pedir a revisão do rascunho guardado",
+    "reviewRequested": "Revisão pedida",
+    "held": "Despesa bloqueada",
+    "cleared": "Bloqueio levantado",
+    "reason": "Motivo da verificação",
+    "clear": "Levantar bloqueio",
+    "unavailable": "A verificação de despesas está indisponível.",
+    "retry": "Tentar novamente",
+    "clearError": "Não foi possível levantar o bloqueio. Atualize a revisão e tente novamente.",
+    "reasons": {
+      "SAME_DOCUMENT": "Este original já foi utilizado numa fatura aprovada, num pedido de reembolso aprovado ou num recibo submetido.",
+      "POSSIBLE_DUPLICATE": "Esta despesa poderá corresponder a outra já registada.",
+      "TOTAL_MISMATCH": "O total indicado pelo fornecedor difere do total da fatura.",
+      "CURRENCY_MISMATCH": "A moeda indicada pelo fornecedor difere da moeda da fatura.",
+      "MISSING_EVIDENCE": "Falta o comprovativo original obrigatório ou este não está disponível.",
+      "DISPUTED": "Este item foi contestado ou rejeitado.",
+      "VERIFY_BENEFICIARY": "Verifique as instruções de pagamento do fornecedor através de um canal independente e de confiança."
+    }
   }
 }

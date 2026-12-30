@@ -123,7 +123,12 @@ test("a company-paid photo is previewed, uploaded safely and submitted in Expens
   const saved = page.waitForResponse((response) => response.request().method() === "PATCH");
   await page.getByRole("button", { name: "Save draft" }).click();
   expect((await saved).ok()).toBe(true);
-  expect(record).toMatchObject({ amountCents: 650, currency: "EUR", submittedExpenseId: null });
+  expect(record).toMatchObject({
+    amountCents: 650,
+    amountScale: 2,
+    currency: "EUR",
+    submittedExpenseId: null,
+  });
   await page.reload();
   await expect(page.getByLabel("Amount")).toHaveValue("6.50");
   for (const partial of ["", "U", "US"]) {
@@ -142,6 +147,7 @@ test("a company-paid photo is previewed, uploaded safely and submitted in Expens
   await expect(page.getByRole("link", { name: /View expense/i })).toBeVisible();
   expect(record).toMatchObject({
     amountCents: 650,
+    amountScale: 0,
     currency: "JPY",
     companyReceipt: {
       paymentMethod: "AUTOMATIC_DEBIT",

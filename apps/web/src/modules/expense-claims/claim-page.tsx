@@ -41,7 +41,7 @@ function ScopedClaimPage({ scope }: { scope: ReturnType<typeof useClaimsScope> }
   const { copy, locale } = useClaimsCopy();
   const { t } = useTranslation();
   const { client, loading, queryKey } = scope;
-  const { activeWorkspace } = useWorkspace();
+  const { activeWorkspace, activeWorkspaceId } = useWorkspace();
   const effective = useEffectivePermissions();
   const canBookkeep = hasPermission(effective.data?.permissions, "expenses.claims.bookkeeping");
   const queryClient = useQueryClient();
@@ -182,6 +182,7 @@ function ScopedClaimPage({ scope }: { scope: ReturnType<typeof useClaimsScope> }
               key={`${claim.id}:${claim.version}`}
               {...{ client, claim, copy, locale, commands }}
               onChanged={changed}
+              workspaceId={activeWorkspaceId ?? ""}
             />
           )}
           {claim?.bookkeeping && (

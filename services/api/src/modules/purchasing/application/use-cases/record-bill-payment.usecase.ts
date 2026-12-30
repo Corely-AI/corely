@@ -195,6 +195,16 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
         if (bill.totals.dueCents < payment.amountCents) {
           throw new ValidationError("Payment exceeds remaining balance");
         }
+        if (bill.workspaceId && this.services.safety) {
+          if (!tx) {
+            throw new ConflictError("Spend verification requires a transaction.");
+          }
+          await this.services.safety.assertClear(
+            { kind: "BILL", id: bill.id },
+            { tenantId, workspaceId: bill.workspaceId },
+            tx
+          );
+        }
         const created = await this.services.accounting.createJournalEntry.execute(
           createInput,
           ledger
@@ -315,6 +325,11 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
         }
         return stored.result;
       }
+      await this.services.safety?.assertClear(
+        { kind: "BILL", id: bill.id },
+        { tenantId, workspaceId },
+        tx
+      );
       if (
         bill.currency === "VND" &&
         (await this.services.accounting.getSetupStatus.getStatus(tenantId)).settings

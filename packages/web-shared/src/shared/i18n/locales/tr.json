@@ -8975,5 +8975,25 @@
         "mixedTimeZones": "Seçilen dönemler farklı saat dilimlerinde onaylandı. Bunları ayrı toplu işlerde dışa aktarın."
       }
     }
+  },
+  "spendSafety": {
+    "requestReview": "Kaydedilen taslak için inceleme iste",
+    "reviewRequested": "İnceleme istendi",
+    "held": "Harcama bloke edildi",
+    "cleared": "Bloke kaldırıldı",
+    "reason": "Doğrulama nedeni",
+    "clear": "Blokeyi kaldır",
+    "unavailable": "Harcama denetimi kullanılamıyor.",
+    "retry": "Yeniden dene",
+    "clearError": "Bloke kaldırılamadı. İncelemeyi yenileyip tekrar deneyin.",
+    "reasons": {
+      "SAME_DOCUMENT": "Bu asıl belge daha önce onaylanmış bir fatura veya masraf iadesi talebi ya da gönderilmiş bir fiş için kullanıldı.",
+      "POSSIBLE_DUPLICATE": "Bu harcama daha önce kaydedilmiş bir giderle aynı olabilir.",
+      "TOTAL_MISMATCH": "Tedarikçinin bildirdiği toplam, fatura toplamından farklı.",
+      "CURRENCY_MISMATCH": "Tedarikçinin bildirdiği para birimi, fatura para biriminden farklı.",
+      "MISSING_EVIDENCE": "Zorunlu asıl belge eksik veya kullanılamıyor.",
+      "DISPUTED": "Bu kayda itiraz edildi veya kayıt reddedildi.",
+      "VERIFY_BENEFICIARY": "Tedarikçinin ödeme talimatlarını bağımsız ve güvenilir bir kanal üzerinden doğrulayın."
+    }
   }
 }

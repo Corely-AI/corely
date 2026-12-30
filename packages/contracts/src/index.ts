@@ -426,4 +426,5 @@ export * from "./localization";
 
 export * from "./platform/operations-today.schema";
 
+export * from "./shared/spend-safety.schema";
 export * from "./finance-inbox/finance-inbox.schema";
