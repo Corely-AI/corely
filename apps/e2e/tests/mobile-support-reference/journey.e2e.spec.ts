@@ -11,6 +11,75 @@ const narrow = process.env.HELPDESK_MOBILE_REFERENCE_NARROW === "true";
 const testName =
   "signed-in customer can return for a reviewed reply and replay an offline follow-up";
 
+async function verifyReferencePagination(page: Page) {
+  const pattern = "**/public/support-mobile/synthetic/threads**";
+  const createdAt = "2026-01-01T10:00:00.000Z";
+  const thread = (index: number) => ({
+    id: index.toString(16).padStart(64, "0"),
+    version: 1,
+    status: "OPEN",
+    createdAt,
+    updatedAt: createdAt,
+  });
+  const reply = "Synthetic reply on the second message page.";
+  const target = thread(21);
+  const targetRequests: string[] = [];
+  await page.route(pattern, async (route) => {
+    const url = new URL(route.request().url());
+    const after = url.searchParams.get("after");
+    if (url.pathname.endsWith("/threads")) {
+      await route.fulfill({
+        json:
+          after === "20"
+            ? { threads: [target], nextAfter: null }
+            : {
+                threads: Array.from({ length: 20 }, (_, index) => thread(index + 1)),
+                nextAfter: 20,
+              },
+      });
+    } else if (url.pathname.endsWith("/" + target.id)) {
+      targetRequests.push(after ?? "first");
+      const message = (index: number) => ({
+        id: thread(index).id,
+        direction: index === 21 ? "OUTBOUND" : "INBOUND",
+        body: index === 21 ? reply : "Synthetic history message " + index,
+        createdAt,
+        state: "VISIBLE",
+        screenshotId: null,
+      });
+      await route.fulfill({
+        json:
+          after === "20"
+            ? { thread: target, messages: [message(21)], nextAfter: null }
+            : {
+                thread: target,
+                messages: Array.from({ length: 20 }, (_, index) => message(index + 1)),
+                nextAfter: 20,
+              },
+      });
+    } else {
+      await route.continue();
+    }
+  });
+  try {
+    await page.getByRole("button", { name: "New question" }).click();
+    await page.getByRole("button", { name: "Conversation 21", exact: true }).click();
+    await expect(page.getByText(reply, { exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Messages" }).getByRole("listitem")).toHaveCount(
+      21
+    );
+    expect(targetRequests).toEqual(["first", "20"]);
+    const evidence = process.env.HELPDESK_MOBILE_REFERENCE_EVIDENCE;
+    if (evidence) {
+      await mkdir(evidence, { recursive: true });
+      await page.getByText(reply, { exact: true }).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: join(evidence, "narrow-second-page.jpg"), type: "jpeg" });
+    }
+  } finally {
+    await page.unroute(pattern);
+  }
+}
+
 async function journey(page: Page, remote: boolean) {
   const control = process.env.HELPDESK_MOBILE_REFERENCE_CONTROL_KEY;
   if (!control) throw new Error("Start the isolated mobile reference fixture first");
@@ -87,6 +156,7 @@ async function journey(page: Page, remote: boolean) {
     await page.getByText(followUp, { exact: true }).scrollIntoViewIfNeeded();
     await capture("follow-up");
 
+    if (!remote && narrow) await verifyReferencePagination(page);
     await page.getByRole("button", { name: "Sign out" }).click();
     await page.getByRole("button", { name: "Sign in as Demo B" }).click();
     await expect(page.getByText("No conversations yet.")).toBeVisible();

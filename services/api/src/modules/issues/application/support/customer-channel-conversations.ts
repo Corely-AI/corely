@@ -7,6 +7,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import {
   CustomerChannelMessageInputSchema,
@@ -54,9 +55,11 @@ const threadRecord = z.object({
   subjectId: z.string(),
   channel: CustomerChannelSchema,
   messageIds: z.array(CustomerThreadIdSchema).max(200),
+  acceptanceOrder: z.number().int().nonnegative().optional(),
 });
 const messageRecord = CustomerChannelMessageSchema.extend({
   fingerprint: z.string(),
+  acceptedOrder: z.number().int().positive().optional(),
   heldScreenshot: CustomerChannelMessageInputSchema.shape.screenshot,
 });
 type Thread = z.infer<typeof threadRecord>;
@@ -78,6 +81,9 @@ const messages = (scope: SupportScope, id: string) => ({
 });
 const threadKey = (scope: SupportScope, key: string) => ({ ...threads(scope), key });
 const maxThreads = 30;
+// Fall back to the original message positions for rows written before acceptance was recorded.
+const nextAcceptanceOrder = (thread: Thread) =>
+  Math.max(thread.acceptanceOrder ?? 0, thread.messageIds.length) + 1;
 
 @Injectable()
 export class CustomerChannelConversations {
@@ -236,10 +242,15 @@ export class CustomerChannelConversations {
         ({ key, value }) => [key, messageRecord.parse(value)] as const
       )
     );
-    const ordered = thread.messageIds
-      .map((key) => rows.get(key))
-      .filter((row): row is Message => Boolean(row));
-    const visible = ordered.filter((row) => row.state === "VISIBLE");
+    const visible = thread.messageIds
+      .flatMap((key, index) => {
+        const message = rows.get(key);
+        return message?.state === "VISIBLE"
+          ? [{ message, order: message.acceptedOrder ?? index + 1 }]
+          : [];
+      })
+      .sort((a, b) => a.order - b.order)
+      .map(({ message }) => message);
     if (visible.at(-1)?.direction !== "INBOUND") return [];
     return visible.slice(-limit).map(({ direction, createdAt, body }) => ({
       direction,
@@ -283,8 +294,15 @@ export class CustomerChannelConversations {
       if (ticket.version !== version || message.state !== "PENDING_REVIEW") throw staleTicket();
       const { heldScreenshot, ...publicMessage } = message;
       let screenshotId: string | null = null;
+      let acceptedOrder: number | undefined;
       if (action === "release") {
         await this.customers.noteIncomingChannelMessage(scope, id, tx);
+        const thread = await this.thread(scope, id, tx);
+        acceptedOrder = nextAcceptanceOrder(thread);
+        await this.kv.set(
+          { ...threadKey(scope, id), value: { ...thread, acceptanceOrder: acceptedOrder } },
+          tx
+        );
         if (heldScreenshot) {
           const staged = await this.customers.stageIncomingImage(
             scope,
@@ -303,7 +321,7 @@ export class CustomerChannelConversations {
             ...publicMessage,
             screenshotId,
             state: action === "release" ? "VISIBLE" : "DISMISSED",
-            ...(action === "dismiss" ? { body: "" } : {}),
+            ...(acceptedOrder ? { acceptedOrder } : { body: "" }),
           },
         },
         tx
@@ -380,7 +398,7 @@ export class CustomerChannelConversations {
             return message.screenshotId || message.heldScreenshot;
           }).length >= SUPPORT_TICKET_MAX_ATTACHMENTS
         ) {
-          throw new ConflictException("This conversation reached its screenshot limit");
+          throw new UnprocessableEntityException("This conversation reached its screenshot limit");
         }
         if (!quarantined) {
           const staged = await this.customers.stageIncomingImage(actor, id, image);
@@ -527,11 +545,23 @@ export class CustomerChannelConversations {
   ) {
     if (thread.messageIds.length >= 200)
       throw new ConflictException("Conversation message limit reached");
-    await this.kv.set({ ...messages(scope, id), key: message.id, value: message }, tx);
+    const acceptedOrder = message.state === "VISIBLE" ? nextAcceptanceOrder(thread) : undefined;
+    await this.kv.set(
+      {
+        ...messages(scope, id),
+        key: message.id,
+        value: acceptedOrder ? { ...message, acceptedOrder } : message,
+      },
+      tx
+    );
     await this.kv.set(
       {
         ...threadKey(scope, id),
-        value: { ...thread, messageIds: [...thread.messageIds, message.id] },
+        value: {
+          ...thread,
+          messageIds: [...thread.messageIds, message.id],
+          ...(acceptedOrder ? { acceptanceOrder: acceptedOrder } : {}),
+        },
       },
       tx
     );
