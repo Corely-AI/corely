@@ -15,7 +15,8 @@ Use Node.js 22.19 or newer. Build the contracts and CLI, then create and unpack 
 pnpm --filter @corely/contracts build
 pnpm --filter corely-cli build
 pnpm --filter corely-cli pack --pack-destination <local-directory>
-FORCE_FULL_INT=1 pnpm exec vitest run --workspace ./vitest.workspace.int.ts --maxWorkers 1 --minWorkers 1 finance-documents.int.test.ts
+DATABASE_URL="$FINANCE_DOCUMENTS_TEST_DATABASE_URL" FORCE_FULL_INT=1 \
+  pnpm exec vitest run --workspace ./vitest.workspace.int.ts --maxWorkers 1 --minWorkers 1 finance-documents.int.test.ts
 ```
 
 The fixture used native Nest owner services, the OS keyring, and two synthetic workspaces in Docker PostgreSQL. A local transport sent the packed CLI requests to the fixture and supplied synthetic bytes for signed storage requests. The storage boundary asserted that no Corely authorization or cookie header arrived.
