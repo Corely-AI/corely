@@ -265,8 +265,27 @@ test("returns a request and previews a corrected approval before confirming deli
   await context.route("**/api/finance/payment-batch-handoff/settings", (entry) =>
     entry.fulfill({ json: { settings: null } })
   );
+  await context.route("**/api/workspaces/workspace-a/members", (entry) =>
+    entry.fulfill({
+      json: {
+        members: [
+          {
+            membershipId: "member-a",
+            workspaceId: "workspace-a",
+            userId: "user-a",
+            role: "ADMIN",
+            status: "ACTIVE",
+            name: "Alex Example",
+          },
+        ],
+      },
+    })
+  );
   await page.getByRole("button", { name: "Configure handoff" }).click();
   await expect(page.getByRole("heading", { name: "Workspace handoff settings" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Reviewer", exact: true })).toContainText(
+    "Alex Example"
+  );
   await page.getByRole("spinbutton", { name: "Review version" }).press("ArrowDown");
   await expect(page.getByRole("heading", { name: "Approved", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Workspace handoff settings" })).toHaveCount(0);
