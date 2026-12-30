@@ -111,6 +111,38 @@ export class PaymentBatchService {
     return this.present(batch, actor, available);
   }
 
+  async reconciliationManifest(id: string, ctx: UseCaseContext, tx?: TransactionContext) {
+    const actor = this.actor(ctx);
+    return this.manifest(actor, id, await this.availableSources(actor, tx), tx);
+  }
+
+  async lockReconciliationLine(
+    id: string,
+    version: number,
+    source: PaymentBatchSource,
+    ctx: UseCaseContext,
+    tx: TransactionContext
+  ) {
+    const actor = this.actor(ctx);
+    const observed = await this.reconciliationManifest(id, ctx, tx);
+    if (
+      !observed.lines.some((line) => paymentSourceKey(line.source) === paymentSourceKey(source))
+    ) {
+      throw new NotFoundError("Payment batch item not found.");
+    }
+    await this.sources[source.kind].lock(actor, [source.id], tx);
+    await this.store.lock(actor, tx);
+    const current = await this.reconciliationManifest(id, ctx, tx);
+    this.assertEditable(current, version);
+    if (
+      observed.version !== current.version ||
+      (await this.store.reservation(actor, source, tx)) !== id
+    ) {
+      throw new ConflictError("The payment batch item changed. Refresh the reconciliation view.");
+    }
+    return actor;
+  }
+
   create(lines: PaymentBatchSelection[], key: string, ctx: UseCaseContext) {
     return this.command({ action: "CREATED", lines }, key, ctx);
   }

@@ -679,6 +679,7 @@ import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bil
     PURCHASING_FINANCE_INBOX_READER,
     VENDOR_BILL_DOCUMENT_ROUTING,
     SupplierTopUps,
+    VendorBillReviewService,
   ],
 })
 export class PurchasingModule {}

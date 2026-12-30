@@ -100,6 +100,7 @@ import { ClaimDocumentRouting } from "./application/claims/claim-document-routin
     CLAIM_DOCUMENT_ROUTING,
     ExpenseClaimRepository,
     ExpenseClaimsUseCase,
+    ClaimReimbursementUseCase,
   ],
 })
 export class ExpenseClaimsModule {}

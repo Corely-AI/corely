@@ -1,0 +1,563 @@
+import { randomUUID } from "node:crypto";
+import {
+  ForbiddenException,
+  type ExecutionContext,
+  type INestApplication,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import { PrismaUnitOfWork } from "@corely/data";
+import { NoopLogger, parseLocalDate } from "@corely/kernel";
+import type { PaymentReconciliationAction } from "@corely/contracts";
+import request from "supertest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mock, mockDeep } from "vitest-mock-extended";
+import { PrismaIdempotencyStorageAdapter } from "../../../shared/infrastructure/persistence/prisma-idempotency-storage.adapter";
+import type { ContextAwareRequest } from "../../../shared/request-context";
+import type { PaymentBatchActor } from "../../../shared/payment-batches/payment-source";
+import {
+  claimDatabase,
+  claimDraft,
+  claimReviewSettings,
+  createClaimFixture,
+  pngBytes,
+  type ClaimFixture,
+} from "../../expenses/__tests__/claims/claim-fixture";
+import { ClaimPaymentSource } from "../../expenses/claim-payment-source.public";
+import { AuthGuard } from "../../identity/adapters/http/auth.guard";
+import { GetWorkspacePermissionsUseCase } from "../../identity/public";
+import { TenantEntitlementService } from "../../platform/public";
+import { WorkspaceExperienceResolverService } from "../../platform/public/workspace-experience";
+import {
+  PurchasingApplication,
+  VendorBillReviewService,
+} from "../../purchasing/payment-reconciliation.public";
+import { VendorBillPaymentSource } from "../../purchasing/vendor-bill-payment-source.public";
+import { RecordBillPaymentUseCase } from "../../purchasing/application/use-cases/record-bill-payment.usecase";
+import { ReverseBillPaymentUseCase } from "../../purchasing/application/use-cases/reverse-bill-payment.usecase";
+import type { PaymentDeps } from "../../purchasing/application/use-cases/purchasing-payment.deps";
+import { VendorBillAggregate } from "../../purchasing/domain/vendor-bill.aggregate";
+import { PrismaBillPaymentRepository } from "../../purchasing/infrastructure/adapters/prisma-bill-payment-repository.adapter";
+import { PrismaVendorBillRepository } from "../../purchasing/infrastructure/adapters/prisma-vendor-bill-repository.adapter";
+import { VendorBillReviewStoreAdapter } from "../../purchasing/infrastructure/adapters/vendor-bill-review-store.adapter";
+import { SpendSafetyService } from "../../spend-safety/public";
+import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
+import { PaymentBatchService } from "../application/payment-batch.service";
+import { ExtPaymentBatchStore } from "../infrastructure/ext-payment-batch.store";
+import { PaymentReconciliationController } from "../reconciliation/payment-reconciliation.controller";
+import { PaymentReconciliationService } from "../reconciliation/payment-reconciliation.service";
+import { PaymentBatchHandoffDeliveredHandler } from "../reconciliation/payment-batch-handoff-delivered.handler";
+import { PaymentReconciliationStore } from "../infrastructure/payment-reconciliation.store";
+
+const date = "2026-12-10";
+const supplierId = randomUUID();
+const outsider = "outside-role";
+
+function confirmation(
+  source: PaymentReconciliationAction["source"],
+  revision: string,
+  amountMinor: number,
+  currency = "EUR",
+  reference = randomUUID()
+): PaymentReconciliationAction {
+  return { action: "CONFIRM", source, revision, date, reference, amountMinor, currency };
+}
+
+describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL owners", () => {
+  let f: ClaimFixture;
+  let actor: PaymentBatchActor;
+  let other: PaymentBatchActor;
+  let bills: PrismaVendorBillRepository;
+  let app: INestApplication;
+  let service: PaymentReconciliationService;
+  let batchService: PaymentBatchService;
+  let delivery: PaymentBatchHandoffDeliveredHandler;
+  let record: RecordBillPaymentUseCase;
+
+  beforeEach(async () => {
+    f = await createClaimFixture();
+    actor = { tenantId: f.tenantId, workspaceId: f.workspaceId, userId: "bea" };
+    other = { ...actor, workspaceId: `workspace-${randomUUID()}` };
+    const permissions = mock<GetWorkspacePermissionsUseCase>();
+    permissions.execute.mockImplementation(async ({ userId, workspaceId }) => ({
+      permissions: {
+        allowAll: userId === "bea" && workspaceId === actor.workspaceId,
+        allowed: [],
+        denied: [],
+      },
+    }));
+    const entitlement = mock<TenantEntitlementService>();
+    entitlement.isAppEnabled.mockResolvedValue(true);
+    const experience = mock<WorkspaceExperienceResolverService>();
+    experience.resolve.mockImplementation(
+      async ({ workspaceId }) =>
+        ({
+          capabilities: { "purchasing.purchaseOrders": workspaceId === actor.workspaceId },
+        }) as Awaited<ReturnType<WorkspaceExperienceResolverService["resolve"]>>
+    );
+    const supplier = {
+      getSupplierNames: async () => new Map([[supplierId, "Example supplier"]]),
+      getSupplierById: vi.fn(async () => ({
+        id: supplierId,
+        tenantId: f.tenantId,
+        kind: "ORGANIZATION" as const,
+        displayName: "Example supplier",
+        lifecycleStatus: "ACTIVE" as const,
+        roles: ["SUPPLIER" as const],
+        vatId: null,
+        notes: null,
+        tags: [],
+        archivedAt: null,
+        createdAt: f.clock.now().toISOString(),
+        updatedAt: f.clock.now().toISOString(),
+      })),
+    };
+    const tx = new PrismaUnitOfWork(f.prisma);
+    const idem = new PrismaIdempotencyStorageAdapter(f.prisma);
+    const safety = mock<SpendSafetyService>();
+    const clear = {
+      status: "CLEAR" as const,
+      reasons: [],
+      matches: [],
+      revision: "synthetic",
+      clearance: null,
+    };
+    safety.inspect.mockImplementation(async (source) => ({ ...clear, source }));
+    safety.inspectLocked.mockImplementation(async (source) => ({ ...clear, source }));
+    safety.assertClear.mockResolvedValue();
+    bills = new PrismaVendorBillRepository(f.prisma);
+    const billSource = new VendorBillPaymentSource(
+      bills,
+      supplier,
+      permissions,
+      entitlement,
+      experience
+    );
+    const claimSource = new ClaimPaymentSource(f.repo, f.access);
+    const deps = Object.assign(mock<PaymentDeps>(), {
+      logger: new NoopLogger(),
+      billRepo: bills,
+      paymentRepo: new PrismaBillPaymentRepository(f.prisma),
+      idempotency: idem,
+      unitOfWork: tx,
+      idGenerator: { newId: randomUUID },
+      audit: f.audit,
+      clock: f.clock,
+      safety,
+      accounting: mockDeep<PaymentDeps["accounting"]>(),
+    });
+    record = new RecordBillPaymentUseCase(deps);
+    const owner = Object.assign(mock<PurchasingApplication>(), {
+      recordBillPayment: record,
+      reverseBillPayment: new ReverseBillPaymentUseCase(deps),
+    });
+    const reviews = new VendorBillReviewService({
+      bills,
+      suppliers: supplier,
+      store: new VendorBillReviewStoreAdapter(f.kv),
+      policies: f.policies,
+      permissions,
+      idempotency: idem,
+      unitOfWork: tx,
+      audit: f.audit,
+      outbox: f.outbox,
+      clock: f.clock,
+      safety,
+      topUps: {
+        assertForApproval: async () => {},
+        reserveApprovedBillNumber: async () => {},
+      },
+    });
+    batchService = new PaymentBatchService(
+      new ExtPaymentBatchStore(f.kv, f.prisma),
+      safety,
+      { BILL: billSource, CLAIM: claimSource },
+      tx,
+      idem,
+      f.clock,
+      f.audit,
+      f.outbox
+    );
+    const progress = new PaymentReconciliationStore(f.kv, f.prisma);
+    service = new PaymentReconciliationService(
+      batchService,
+      progress,
+      billSource,
+      claimSource,
+      owner,
+      reviews,
+      f.payments,
+      safety,
+      tx,
+      idem,
+      f.audit,
+      f.outbox,
+      f.clock,
+      { read: async () => "MATCHED" }
+    );
+    delivery = new PaymentBatchHandoffDeliveredHandler(progress, tx);
+    const module = await Test.createTestingModule({
+      controllers: [PaymentReconciliationController],
+      providers: [
+        { provide: PaymentReconciliationService, useValue: service },
+        {
+          provide: AuthorizeWorkspaceUseCase,
+          useValue: {
+            execute: async ({ workspaceId }: { workspaceId: string }) => {
+              if (![actor.workspaceId, other.workspaceId].includes(workspaceId)) {
+                throw new ForbiddenException("No workspace access");
+              }
+            },
+          },
+        },
+      ],
+    })
+      .overrideGuard(AuthGuard)
+      .useValue({
+        canActivate(context: ExecutionContext) {
+          const req = context.switchToHttp().getRequest<ContextAwareRequest>();
+          const user = req.headers["x-test-user"];
+          const scope = req.headers["x-workspace-id"];
+          if (typeof user !== "string") {
+            throw new UnauthorizedException();
+          }
+          if (typeof scope !== "string") {
+            throw new ForbiddenException();
+          }
+          req.user = { tenantId: f.tenantId, userId: user };
+          return true;
+        },
+      })
+      .compile();
+    app = module.createNestApplication();
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app?.close();
+    if (f) {
+      await f.prisma.billPayment.deleteMany({ where: { tenantId: f.tenantId } });
+      await f.prisma.vendorBill.deleteMany({ where: { tenantId: f.tenantId } });
+      await f.prisma.idempotencyKey.deleteMany({ where: { tenantId: f.tenantId } });
+      await f.close();
+    }
+  });
+
+  async function createBill() {
+    const bill = VendorBillAggregate.createDraft({
+      ...actor,
+      id: randomUUID(),
+      supplierPartyId: supplierId,
+      currency: "EUR",
+      billNumber: `TEST-${randomUUID()}`,
+      internalBillRef: null,
+      billDate: parseLocalDate(date),
+      dueDate: parseLocalDate(date),
+      lineItems: [
+        { id: randomUUID(), description: "Synthetic purchase", quantity: 1, unitCostCents: 5000 },
+      ],
+      now: f.clock.now(),
+    });
+    bill.approve(f.clock.now(), f.clock.now());
+    await bills.create(actor.tenantId, bill);
+    return { kind: "BILL" as const, id: bill.id };
+  }
+
+  async function batch(sources: PaymentReconciliationAction["source"][], scope = actor) {
+    const preview = await batchService.preview(sources, undefined, scope);
+    const selections = preview.lines.map(({ source, revision }) => {
+      if (!revision) {
+        throw new Error("Synthetic source unavailable");
+      }
+      return { source, revision };
+    });
+    return (await batchService.create(selections, randomUUID(), scope)).manifest;
+  }
+
+  it("keeps mixed results, scopes HTTP access and replays successful items only", async () => {
+    const bill = await createBill();
+    const claim = {
+      kind: "CLAIM" as const,
+      id: (await f.approve(await f.submitted("anna", { currency: "JPY", amountCents: 3000 }))).id,
+    };
+    const draft = await batch([bill, claim]);
+    const url = `/finance/payment-batches/${draft.id}/reconciliation`;
+    const server = request(app.getHttpServer());
+    const get = (workspace: string, user = actor.userId) =>
+      server.get(url).set("x-workspace-id", workspace).set("x-test-user", user);
+    expect((await server.get(url)).status).toBe(401);
+    expect((await get("outside-workspace")).status).toBe(403);
+    expect((await get(actor.workspaceId, outsider)).status).toBe(403);
+    expect((await get(other.workspaceId)).status).toBe(404);
+    const view = await service.get(draft.id, actor);
+    expect(view.lines.map(({ state }) => state)).toEqual(["OPEN", "OPEN"]);
+    expect(view.lines.find(({ source }) => source.kind === "BILL")).toMatchObject({
+      payee: "Example supplier",
+      canConfirm: true,
+      creditVerification: "MATCHED",
+    });
+    const actions = view.lines.map((line) => confirmation(line.source, line.revision, 1500, "JPY"));
+    const send = () =>
+      server
+        .post(url)
+        .set("x-workspace-id", actor.workspaceId)
+        .set("x-test-user", actor.userId)
+        .set("x-idempotency-key", "first-confirmation")
+        .send({ version: draft.version, actions });
+    const response = await send();
+    expect(response.status).toBe(201);
+    expect(response.body.results.map((item: { outcome: string }) => item.outcome)).toEqual([
+      "REJECTED",
+      "RECORDED",
+    ]);
+    expect((await send()).body.results.map((item: { outcome: string }) => item.outcome)).toEqual([
+      "REJECTED",
+      "REPLAYED",
+    ]);
+    expect(
+      (await service.get(draft.id, actor)).lines.find(({ source }) => source.kind === "CLAIM")
+    ).toMatchObject({ state: "PARTIAL", settledMinor: 1500, outstandingMinor: 1500 });
+    await expect(
+      f.payments.record(
+        claim.id,
+        { version: 99, amountCents: 1500, paidOn: date, reference: "SELF" },
+        "self",
+        f.ctx("anna")
+      )
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("serializes a simultaneous owner payment and batch confirmation, then reverses through the owner", async () => {
+    const source = await createBill();
+    const draft = await batch([source]);
+    const view = await service.get(draft.id, actor);
+    const [direct, fromBatch] = await Promise.all([
+      record.execute(
+        {
+          vendorBillId: source.id,
+          amountCents: 2500,
+          currency: "EUR",
+          paymentDate: date,
+          method: "OTHER",
+          confirmedExternally: true,
+          reference: "DIRECT",
+          idempotencyKey: "direct",
+        },
+        actor
+      ),
+      service.reconcile(
+        draft.id,
+        { version: draft.version, actions: [confirmation(source, view.lines[0].revision, 3500)] },
+        "batch",
+        actor
+      ),
+    ]);
+    expect(Number("value" in direct) + Number(fromBatch.results[0].outcome === "RECORDED")).toBe(1);
+    const [partial] = (await service.get(draft.id, actor)).lines;
+    expect(partial.state).toBe("PARTIAL");
+    expect(partial.evidence).toHaveLength(1);
+    const paid = await service.reconcile(
+      draft.id,
+      {
+        version: draft.version,
+        actions: [
+          confirmation(source, partial.revision, partial.outstandingMinor, "EUR", "CLOSING"),
+        ],
+      },
+      "closing",
+      actor
+    );
+    expect(paid.results[0].outcome).toBe("RECORDED");
+    const [settled] = (await service.get(draft.id, actor)).lines;
+    expect(settled).toMatchObject({ state: "SETTLED", outstandingMinor: 0 });
+    for (const payment of settled.evidence) {
+      const [current] = (await service.get(draft.id, actor)).lines;
+      const reversed = await service.reconcile(
+        draft.id,
+        {
+          version: draft.version,
+          actions: [
+            {
+              action: "REVERSE",
+              source,
+              revision: current.revision,
+              evidenceId: payment.id,
+              reason: "Synthetic correction",
+            },
+          ],
+        },
+        randomUUID(),
+        actor
+      );
+      expect(reversed.results[0].outcome).toBe("RECORDED");
+    }
+    expect((await service.get(draft.id, actor)).lines[0]).toMatchObject({
+      state: "REVERSED",
+      outstandingMinor: 5000,
+      evidence: expect.arrayContaining([
+        expect.objectContaining({ reversalReason: "Synthetic correction" }),
+      ]),
+    });
+  });
+
+  it("reconciles an independent Expenses-only workspace and rejects self-reimbursement", async () => {
+    const context = (userId: string) => f.ctx(userId, other.workspaceId);
+    await f.settings.save(claimReviewSettings(), randomUUID(), context("root"));
+    const created = await f.claims.create(
+      { draft: claimDraft({ amountCents: 5000 }) },
+      randomUUID(),
+      context("bea")
+    );
+    const attached = await f.claims.addReceipt(
+      created.id,
+      {
+        version: created.version,
+        name: "synthetic.png",
+        mediaType: "image/png",
+        base64: pngBytes().toString("base64"),
+      },
+      randomUUID(),
+      context("bea")
+    );
+    const submitted = await f.claims.submit(
+      created.id,
+      { version: attached.version },
+      randomUUID(),
+      context("bea")
+    );
+    await f.reviews.decide(
+      created.id,
+      { version: submitted.version, decision: "APPROVE" },
+      randomUUID(),
+      context("rita")
+    );
+    f.grants.set("ben", ["expenses.claims.submit", "expenses.claims.bookkeeping"]);
+    const operator = { ...other, userId: "ben" };
+    const source = { kind: "CLAIM" as const, id: created.id };
+    const draft = await batch([source], operator);
+    const [line] = (await service.get(draft.id, operator)).lines;
+    expect(line).toMatchObject({ state: "OPEN", outstandingMinor: 5000 });
+    expect((await service.get(draft.id, other)).lines).toEqual([]);
+    const actions = [confirmation(source, line.revision, 1000, "EUR", "EXPENSES-ONLY")];
+    const owned = await service.reconcile(
+      draft.id,
+      { version: draft.version, actions },
+      "self",
+      other
+    );
+    expect(owned.results[0].outcome).toBe("REJECTED");
+    const paid = await service.reconcile(
+      draft.id,
+      { version: draft.version, actions },
+      "ben",
+      operator
+    );
+    expect(paid.results[0].outcome).toBe("RECORDED");
+    const [updated] = (await service.get(draft.id, operator)).lines;
+    const duplicate = await service.reconcile(
+      draft.id,
+      {
+        version: draft.version,
+        actions: [confirmation(source, updated.revision, 1000, "EUR", "EXPENSES-ONLY")],
+      },
+      "new-key-same-evidence",
+      operator
+    );
+    expect(duplicate.results[0].outcome).toBe("REJECTED");
+    expect(updated).toMatchObject({
+      state: "PARTIAL",
+      outstandingMinor: 4000,
+      evidence: [expect.any(Object)],
+    });
+  });
+
+  it("distinguishes delivered, scheduled, initiated, failed, and reopened without changing balances", async () => {
+    const bill = await createBill();
+    const claim = await f.approve(await f.submitted());
+    const draft = await batch([bill, { kind: "CLAIM", id: claim.id }]);
+    const event = {
+      tenantId: f.tenantId,
+      eventType: delivery.eventType,
+      payload: {
+        workspaceId: actor.workspaceId,
+        batchId: draft.id,
+        version: draft.version,
+        deliveredAt: f.clock.now().toISOString(),
+        deliveryId: "synthetic-delivery",
+      },
+    };
+    await delivery.handle(event);
+    await delivery.handle(event);
+    const [sent] = (await service.get(draft.id, actor)).lines;
+    expect(sent.state).toBe("SENT");
+    const schedule = await service.reconcile(
+      draft.id,
+      {
+        version: draft.version,
+        actions: [
+          {
+            action: "SCHEDULE",
+            source: bill,
+            revision: sent.revision,
+            date,
+            reference: "schedule",
+          },
+        ],
+      },
+      "schedule",
+      actor
+    );
+    expect(schedule.results[0]).toMatchObject({ outcome: "RECORDED", error: null });
+    const [scheduled] = (await service.get(draft.id, actor)).lines;
+    expect(scheduled).toMatchObject({ state: "SCHEDULED", outstandingMinor: 5000 });
+    const initiate = await service.reconcile(
+      draft.id,
+      {
+        version: draft.version,
+        actions: [
+          {
+            action: "INITIATE",
+            source: bill,
+            revision: scheduled.revision,
+            date,
+            reference: "initiated",
+          },
+        ],
+      },
+      "initiated",
+      actor
+    );
+    expect(initiate.results[0].outcome).toBe("RECORDED");
+    const [initiated] = (await service.get(draft.id, actor)).lines;
+    expect(initiated).toMatchObject({ state: "INITIATED", outstandingMinor: 5000 });
+    await service.reconcile(
+      draft.id,
+      {
+        version: draft.version,
+        actions: [
+          {
+            action: "FAIL",
+            source: bill,
+            revision: initiated.revision,
+            reason: "Synthetic rejection",
+          },
+        ],
+      },
+      "failure",
+      actor
+    );
+    await f.payments.reopen(
+      claim.id,
+      { version: claim.version, reason: "Correction requested" },
+      "reopen-owner-claim",
+      actor
+    );
+    expect((await service.get(draft.id, actor)).lines.map(({ state }) => state)).toEqual([
+      "FAILED",
+      "REOPENED",
+    ]);
+    expect(
+      (await bills.findById(actor.tenantId, bill.id, actor.workspaceId))?.totals.dueCents
+    ).toBe(5000);
+  });
+});
