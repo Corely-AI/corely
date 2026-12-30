@@ -155,6 +155,34 @@ export class ExpenseReceiptEmail {
     });
   }
 
+  async requestSafetyReview(actor: ReceiptActor, id: string) {
+    const { safety } = this.deps;
+    if (!actor.canWrite || !safety) {
+      throw new ForbiddenError("Expense write permission is required to request review");
+    }
+    return this.deps.unitOfWork.withinTransaction(async (tx) => {
+      const draft = this.requireVisible(actor, await this.deps.store.lock(actor, id, tx));
+      if (draft.claimantUserId !== actor.userId) {
+        throw new ForbiddenError("Only the claimant can request review of this receipt");
+      }
+      if (draft.submittedExpenseId) {
+        throw new ConflictError("This expense has already been submitted");
+      }
+      const source = { kind: "RECEIPT" as const, id };
+      const review = await safety.inspectLocked(source, actor, tx);
+      if (!review.canClear) {
+        throw new ConflictError("This receipt has no hold that a reviewer can clear");
+      }
+      if (draft.spendReviewRequested) {
+        return draft;
+      }
+      const next = { ...draft, spendReviewRequested: true };
+      await this.deps.store.save(actor, next, tx);
+      await this.audit(actor, "expense.receipt-email.spend-review-requested", id, tx);
+      return next;
+    });
+  }
+
   async original(actor: ReceiptActor, id: string) {
     await this.get(actor, id);
     const original = await this.deps.documents.downloadUrl({ ...actor, receiptId: id });

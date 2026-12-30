@@ -115,14 +115,22 @@ function ReceiptInbox({ workspaceId }: { workspaceId: string }) {
                 <Button
                   variant="outline"
                   disabled={!after}
-                  onClick={() => setCursors((items) => items.slice(0, -1))}
+                  onClick={() => {
+                    choose();
+                    setCursors((items) => items.slice(0, -1));
+                  }}
                 >
                   {t("expenses.receiptEmail.previous")}
                 </Button>
                 <Button
                   variant="outline"
                   disabled={!next}
-                  onClick={() => next && setCursors((items) => [...items, next])}
+                  onClick={() => {
+                    if (next) {
+                      choose();
+                      setCursors((items) => [...items, next]);
+                    }
+                  }}
                 >
                   {t("expenses.receiptEmail.next")}
                 </Button>

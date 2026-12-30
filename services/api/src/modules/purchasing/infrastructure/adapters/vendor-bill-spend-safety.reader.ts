@@ -176,29 +176,28 @@ export class VendorBillSpendSafetyReader implements SpendSourceReader {
     const client = getPrismaClient(this.prisma, tx);
     const invoice = subject.invoiceNumber && normalizeSpendInvoiceNumber(subject.invoiceNumber);
     if (invoice && (subject.partyId || subject.partyName)) {
-      // Separate supplier records may still represent the same merchant. Preserve that comparison.
-      const ids: string[] = [];
-      let after: string | undefined;
-      do {
-        const references = await client.vendorBill.findMany({
-          where: {
-            ...scope,
-            status: approved,
-            billNumber: { not: null },
-            ...(!subject.partyName && subject.partyId ? { supplierPartyId: subject.partyId } : {}),
-            ...(after ? { id: { gt: after } } : {}),
-          },
-          select: { id: true, billNumber: true },
-          orderBy: { id: "asc" },
-          take: 100,
-        });
-        for (const { id, billNumber } of references) {
-          if (billNumber && normalizeSpendInvoiceNumber(billNumber) === invoice) {
-            ids.push(id);
-          }
-        }
-        after = references.at(-1)?.id;
-      } while (after);
+      const supplier =
+        !subject.partyName && subject.partyId
+          ? Prisma.sql`AND "supplierPartyId" = ${subject.partyId}`
+          : Prisma.empty;
+      // ASCII normalizes identically in PostgreSQL and JavaScript. Keep the Unicode residual
+      // for exact JavaScript matching so the database's locale cannot discard a valid reference.
+      const references = await client.$queryRaw<{ id: string; billNumber: string }[]>`
+        SELECT id, "billNumber"
+        FROM "commerce"."VendorBill"
+        CROSS JOIN LATERAL (SELECT normalize("billNumber", NFKC) AS reference) normalized
+        WHERE "tenantId" = ${scope.tenantId} AND "workspaceId" = ${scope.workspaceId}
+          AND status IN ('APPROVED', 'POSTED', 'PARTIALLY_PAID', 'PAID')
+          AND "billNumber" IS NOT NULL
+          AND (
+            octet_length(reference) <> char_length(reference)
+            OR regexp_replace(lower(reference COLLATE "C"), '[^a-z0-9]', '', 'g') = ${invoice}
+          )
+          ${supplier}
+      `;
+      const ids = references
+        .filter(({ billNumber }) => normalizeSpendInvoiceNumber(billNumber) === invoice)
+        .map(({ id }) => id);
       if (ids.length) {
         predicates.push({ id: { in: ids } });
       }

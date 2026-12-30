@@ -10318,6 +10318,8 @@
     }
   },
   "spendSafety": {
+    "requestReview": "Yêu cầu xem xét bản nháp đã lưu",
+    "reviewRequested": "Đã yêu cầu xem xét",
     "held": "Khoản chi đang bị tạm giữ",
     "cleared": "Đã gỡ tạm giữ",
     "reason": "Lý do xác minh",

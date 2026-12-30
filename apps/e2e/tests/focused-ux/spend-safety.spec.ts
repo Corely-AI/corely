@@ -184,39 +184,53 @@ test("a reviewer clears an assigned held receipt from its redacted inbox summary
   };
   const ownEndpoint = `/api/expense-receipts/${ownReceipt.id}`;
   let cleared = false;
+  let protectedRequests = 0;
   await context.route(
     (url) => url.pathname === "/api/expense-receipts",
     (route) =>
-      route.fulfill({
-        json: {
-          items: [
-            {
-              id,
-              merchant: null,
-              expenseDate: null,
-              amountCents: null,
-              currency: null,
-              category: null,
-              filename: "",
-              receivedAt: billRevision,
-              claimantUserId: null,
-              submittedExpenseId: null,
-              spendReviewRequested: true,
+      new URL(route.request().url()).searchParams.has("after")
+        ? route.fulfill({ json: { items: [], nextCursor: null, canReview: true } })
+        : route.fulfill({
+            json: {
+              items: [
+                {
+                  id,
+                  merchant: null,
+                  expenseDate: null,
+                  amountCents: null,
+                  currency: null,
+                  category: null,
+                  filename: "",
+                  receivedAt: billRevision,
+                  claimantUserId: null,
+                  submittedExpenseId: null,
+                  spendReviewRequested: true,
+                },
+                ownReceipt,
+              ],
+              nextCursor: "synthetic-next",
+              canReview: true,
             },
-            ownReceipt,
-          ],
-          nextCursor: null,
-          canReview: true,
-        },
-      })
+          })
   );
   await context.route(
     (url) => url.pathname === endpoint || url.pathname === `${endpoint}/original`,
-    (route) => route.fulfill({ status: 404 })
+    (route) => {
+      protectedRequests++;
+      return route.fulfill({ status: 404 });
+    }
   );
   await context.route(
     (url) => url.pathname === ownEndpoint,
     (route) => route.fulfill({ json: ownReceipt })
+  );
+  await context.route(
+    (url) => url.pathname === `${ownEndpoint}/spend-safety/request-review`,
+    (route) => {
+      expect(route.request().method()).toBe("POST");
+      ownReceipt.spendReviewRequested = true;
+      return route.fulfill({ json: ownReceipt });
+    }
   );
   await context.route(
     (url) => url.pathname === `${ownEndpoint}/spend-safety`,
@@ -276,6 +290,12 @@ test("a reviewer clears an assigned held receipt from its redacted inbox summary
   await expect(page.getByRole("button", { name: copy.expenses.receiptEmail.original })).toHaveCount(
     0
   );
+  await page.getByRole("button", { name: copy.expenses.receiptEmail.next }).click();
+  await expect(page.getByText(copy.expenses.receiptEmail.empty)).toBeVisible();
+  expect(new URL(page.url()).searchParams.has("receipt")).toBe(false);
+  expect(protectedRequests).toBe(0);
+  await page.getByRole("button", { name: copy.expenses.receiptEmail.previous }).click();
+  await page.getByRole("button", { name: new RegExp(copy.spendSafety.held) }).click();
   await page.getByLabel(copy.spendSafety.reason).fill("Separate journeys");
   await page.getByRole("button", { name: copy.spendSafety.clear }).click();
   await expect(page.getByText("Separate journeys")).toBeVisible();
@@ -291,6 +311,11 @@ test("a reviewer clears an assigned held receipt from its redacted inbox summary
   await expect(
     page.getByRole("button", { name: copy.expenses.receiptEmail.saveDraft })
   ).toBeEnabled();
+  await page.getByRole("button", { name: copy.spendSafety.requestReview }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: copy.spendSafety.reviewRequested })
+  ).toBeVisible();
+  await expect(submit).toBeDisabled();
   await submit.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: info.outputPath("receipt-held-controls.png"),

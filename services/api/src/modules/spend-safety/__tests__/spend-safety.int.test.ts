@@ -316,6 +316,15 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
       submit,
     });
     await expect(service.safety(reviewer, id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(service.requestSafetyReview(reviewer, id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(service.requestSafetyReview(user, id)).resolves.toMatchObject({
+      spendReviewRequested: true,
+      submittedExpenseId: null,
+    });
+    await expect(service.requestSafetyReview(user, id)).resolves.toMatchObject({
+      spendReviewRequested: true,
+    });
+    expect(audit.log).toHaveBeenCalledTimes(1);
     await expect(service.update(user, id, fields, true)).rejects.toBeInstanceOf(ConflictError);
     expect(submit).not.toHaveBeenCalled();
     const { items } = await service.list(reviewer);
@@ -336,9 +345,12 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
       revision: review.revision,
       reason: "Separate journeys",
     });
+    await expect(service.requestSafetyReview(user, id)).rejects.toBeInstanceOf(ConflictError);
+    expect(submit).not.toHaveBeenCalled();
     const submitted = await service.update(user, id, fields, true);
     expect(submitted.submittedExpenseId).toBe(id);
     expect(submit).toHaveBeenCalledTimes(1);
+    await expect(service.requestSafetyReview(user, id)).rejects.toBeInstanceOf(ConflictError);
     expect((await service.list(reviewer)).items.some((item) => item.id === id)).toBe(false);
   });
 
@@ -380,7 +392,7 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
       version: 5,
       draft,
       receipts: [],
-      submissions: [submission],
+      submissions: [submission, { ...submission, number: 2, version: 4 }],
       history: [
         {
           action: "APPROVE",
@@ -413,6 +425,18 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
           recordedByName: null,
           voided: null,
         },
+        {
+          id: randomUUID(),
+          submissionNumber: 2,
+          amountCents: 500,
+          currency: "EUR",
+          paidOn: submission.facts.expenseDate,
+          reference: "Synthetic evidence 2",
+          note: null,
+          recordedAt: instant,
+          recordedByName: null,
+          voided: null,
+        },
       ],
       exportedLines: [],
       createdAt: instant,
@@ -420,7 +444,9 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
     };
     const record = await bill(outside, { sourceFilename: "supplier.pdf" });
     await original(outside, "BILL", record.id, hash);
-    await claims.transaction(outside, (tx) => claims.save(outside, claim, tx));
+    await claims.transaction(outside, (tx) =>
+      claims.save(outside, { ...claim, status: "APPROVED" }, tx)
+    );
     await prisma.extKv.createMany({
       data: Array.from({ length: 101 }, (_, index) => {
         const id = `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
@@ -440,10 +466,15 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
       }),
     });
     const source = { kind: "BILL" as const, id: record.id };
-    await expect(safety.inspect(source, outside)).resolves.toMatchObject({
+    const approvedInspection = await safety.inspect(source, outside);
+    expect(approvedInspection).toMatchObject({
       status: "HELD",
       reasons: ["SAME_DOCUMENT"],
       canClear: false,
+    });
+    await claims.transaction(outside, (tx) => claims.save(outside, claim, tx));
+    await expect(safety.inspect(source, outside)).resolves.toMatchObject({
+      revision: approvedInspection.revision,
     });
     const reimbursements = claim.reimbursements.map((payment) => ({
       ...payment,
@@ -713,7 +744,10 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
     ).toBe("POSSIBLE_DUPLICATE");
   });
 
-  it("finds a normalized invoice reference when two supplier records name the same merchant", async () => {
+  it.each([
+    ["SYN-8000", "syn 8000"],
+    ["SYN-É8000", "ＳＹＮ é8000"],
+  ])("matches invoice references %s and %s across supplier records", async (previous, current) => {
     const invoice = (supplierPartyId: string) => ({
       supplierPartyId,
       currency: "EUR",
@@ -729,14 +763,14 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
     const newSupplier = randomUUID();
     await bill(outside, {
       supplierPartyId: priorSupplier,
-      billNumber: "SYN-8000",
+      billNumber: previous,
       status: "APPROVED",
       supplierInvoiceDetails: invoice(priorSupplier),
     });
     const next = await bill(outside, {
       supplierPartyId: newSupplier,
       billDate: new Date("2026-12-28"),
-      billNumber: "syn 8000",
+      billNumber: current,
       supplierInvoiceDetails: invoice(newSupplier),
     });
     await expect(safety.inspect({ kind: "BILL", id: next.id }, outside)).resolves.toMatchObject({

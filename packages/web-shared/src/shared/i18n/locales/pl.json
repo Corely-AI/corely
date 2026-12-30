@@ -8844,6 +8844,8 @@
     }
   },
   "spendSafety": {
+    "requestReview": "Poproś o weryfikację zapisanego szkicu",
+    "reviewRequested": "Poproszono o weryfikację",
     "held": "Wydatek wstrzymany",
     "cleared": "Wstrzymanie zniesione",
     "reason": "Powód weryfikacji",

@@ -8839,6 +8839,8 @@
     }
   },
   "spendSafety": {
+    "requestReview": "Pedir a revisão do rascunho guardado",
+    "reviewRequested": "Revisão pedida",
     "held": "Despesa bloqueada",
     "cleared": "Bloqueio levantado",
     "reason": "Motivo da verificação",

@@ -8839,6 +8839,8 @@
     }
   },
   "spendSafety": {
+    "requestReview": "Demander la vérification du brouillon enregistré",
+    "reviewRequested": "Vérification demandée",
     "held": "Dépense bloquée",
     "cleared": "Blocage levé",
     "reason": "Motif de la vérification",

@@ -8834,6 +8834,8 @@
     }
   },
   "spendSafety": {
+    "requestReview": "Kaydedilen taslak için inceleme iste",
+    "reviewRequested": "İnceleme istendi",
     "held": "Harcama bloke edildi",
     "cleared": "Bloke kaldırıldı",
     "reason": "Doğrulama nedeni",

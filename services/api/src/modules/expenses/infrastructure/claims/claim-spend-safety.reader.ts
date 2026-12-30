@@ -80,7 +80,7 @@ export class ClaimSpendSafetyReader implements SpendSourceReader {
             submissions.set(submission.number, submission);
           }
         }
-        for (const submission of submissions.values()) {
+        for (const submission of [...submissions.values()].sort((a, b) => b.number - a.number)) {
           const candidate = this.facts(claim, submission);
           if (duplicateSpendReason(subject, candidate)) {
             candidates.push(candidate);

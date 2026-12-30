@@ -48,6 +48,8 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
   const [amountError, setAmountError] = useState(false);
   const needsAssignment = !draft.claimantUserId;
   const held = spendSafety.query.data?.status === "HELD";
+  const reasons = spendSafety.query.data?.reasons;
+  const reviewableHold = held && reasons?.length === 1 && reasons[0] === "POSSIBLE_DUPLICATE";
   const members = useQuery({
     queryKey: ["expense-receipt-claimants", workspaceId],
     queryFn: () => workspacesApi.listMembers(workspaceId),
@@ -62,6 +64,11 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
   const assign = useMutation({
     mutationFn: () => expenseReceiptEmailApi.assign(draft.id, assignee),
     onSuccess: onChange,
+  });
+  const requestReview = useMutation({
+    mutationFn: () => expenseReceiptEmailApi.requestSafetyReview(draft.id),
+    onSuccess: onChange,
+    onSettled: () => void spendSafety.query.refetch(),
   });
   const original = useMutation({ mutationFn: () => expenseReceiptEmailApi.original(draft.id) });
 
@@ -101,7 +108,8 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
   };
   const edit = (field: keyof typeof fields, value: string) =>
     setFields((current) => ({ ...current, [field]: value }));
-  const error = update.error ?? assign.error ?? original.error ?? members.error;
+  const error =
+    update.error ?? assign.error ?? requestReview.error ?? original.error ?? members.error;
 
   return (
     <Card>
@@ -128,6 +136,21 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
       </CardHeader>
       <CardContent className="space-y-4">
         <SpendSafetyPanel {...spendSafety} />
+        {reviewableHold &&
+          !needsAssignment &&
+          !draft.submittedExpenseId &&
+          (draft.spendReviewRequested ? (
+            <p role="status">{t("spendSafety.reviewRequested")}</p>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={requestReview.isPending || update.isPending}
+              onClick={() => requestReview.mutate()}
+            >
+              {t("spendSafety.requestReview")}
+            </Button>
+          ))}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {normalizeError(error).detail}
@@ -230,7 +253,7 @@ export function ReceiptDraftForm({ draft, workspaceId, canReview, onChange }: Pr
               <Button
                 type="button"
                 variant="outline"
-                disabled={update.isPending}
+                disabled={update.isPending || requestReview.isPending}
                 onClick={() => save(false)}
               >
                 {t("expenses.receiptEmail.saveDraft")}

@@ -20,6 +20,8 @@ export const expenseReceiptEmailApi = {
       after ? `${base}?after=${encodeURIComponent(after)}` : base
     ),
   get: (id: string) => apiClient.get<ExpenseReceiptDraft>(draft(id)),
+  requestSafetyReview: (id: string) =>
+    apiClient.post<ExpenseReceiptDraft>(`${draft(id)}/spend-safety/request-review`, {}),
   original: (id: string) => apiClient.get<{ url: string }>(`${draft(id)}/original`),
   assign: (id: string, userId: string) =>
     apiClient.post<ExpenseReceiptDraft>(`${draft(id)}/assignment`, { userId }),

@@ -8839,6 +8839,8 @@
     }
   },
   "spendSafety": {
+    "requestReview": "Solicitar revisión del borrador guardado",
+    "reviewRequested": "Revisión solicitada",
     "held": "Gasto retenido",
     "cleared": "Retención levantada",
     "reason": "Motivo de la verificación",

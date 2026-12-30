@@ -10307,6 +10307,8 @@
     }
   },
   "spendSafety": {
+    "requestReview": "Prüfung des gespeicherten Entwurfs anfordern",
+    "reviewRequested": "Prüfung angefordert",
     "held": "Ausgabe gesperrt",
     "cleared": "Sperre aufgehoben",
     "reason": "Begründung der Prüfung",

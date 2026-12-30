@@ -10360,6 +10360,8 @@
     }
   },
   "spendSafety": {
+    "requestReview": "Request review of saved draft",
+    "reviewRequested": "Review requested",
     "held": "Spend on hold",
     "cleared": "Hold cleared",
     "reason": "Verification reason",

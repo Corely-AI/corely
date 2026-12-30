@@ -8839,6 +8839,8 @@
     }
   },
   "spendSafety": {
+    "requestReview": "Richiedi la verifica della bozza salvata",
+    "reviewRequested": "Verifica richiesta",
     "held": "Spesa sospesa",
     "cleared": "Blocco rimosso",
     "reason": "Motivo della verifica",
