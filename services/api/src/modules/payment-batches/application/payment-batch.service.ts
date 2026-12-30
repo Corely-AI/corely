@@ -36,7 +36,12 @@ import {
   type PaymentSourceLine,
 } from "../../../shared/payment-batches/payment-source";
 import { SpendSafetyService } from "../../spend-safety/public";
-import { paymentBatchSubtotals, paymentSourceKey, sourceKinds } from "../domain/payment-batch";
+import {
+  PaymentBatchChangedError,
+  paymentBatchSubtotals,
+  paymentSourceKey,
+  sourceKinds,
+} from "../domain/payment-batch";
 import { PaymentBatchStore } from "./payment-batch-store";
 
 export const PAYMENT_SOURCE_READERS = Symbol("PAYMENT_SOURCE_READERS");
@@ -125,6 +130,11 @@ export class PaymentBatchService {
   ) {
     const actor = this.actor(ctx);
     const observed = await this.reconciliationManifest(id, ctx, tx);
+    if (observed.version !== version) {
+      throw new PaymentBatchChangedError(
+        "The payment batch changed. Refresh the reconciliation view."
+      );
+    }
     if (
       !observed.lines.some((line) => paymentSourceKey(line.source) === paymentSourceKey(source))
     ) {
@@ -133,12 +143,14 @@ export class PaymentBatchService {
     await this.sources[source.kind].lock(actor, [source.id], tx);
     await this.store.lock(actor, tx);
     const current = await this.reconciliationManifest(id, ctx, tx);
-    this.assertEditable(current, version);
     if (
-      observed.version !== current.version ||
+      current.version !== version ||
+      current.status !== "DRAFT" ||
       (await this.store.reservation(actor, source, tx)) !== id
     ) {
-      throw new ConflictError("The payment batch item changed. Refresh the reconciliation view.");
+      throw new PaymentBatchChangedError(
+        "The payment batch item changed. Refresh the reconciliation view."
+      );
     }
     return actor;
   }
