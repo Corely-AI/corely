@@ -163,6 +163,7 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
         counterparty: expense.merchantName,
         date: expense.expenseDate.toISOString().slice(0, 10),
         amountMinor: expense.totalAmountCents,
+        outstandingMinor: expense.status === "APPROVED" ? expense.totalAmountCents : null,
         currency: expense.currency,
         amountScale: 2,
         nextAction,

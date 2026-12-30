@@ -1,7 +1,7 @@
 # #960 CLI finance inbox
 
 - Issue [#960](https://github.com/Corely-AI/corely/issues/960), part of [#944](https://github.com/Corely-AI/corely/issues/944).
-- Branch `960-cli-finance-inbox`, stacked on [#945](https://github.com/Corely-AI/corely/pull/967). Intended final base is `development`.
+- Branch `960-cli-finance-inbox` targets `development` and builds on [issue #945](https://github.com/Corely-AI/corely/issues/945), delivered in [PR #967](https://github.com/Corely-AI/corely/pull/967).
 - Uses the existing CLI session, workspace discovery, and shared owner-authorized Finance Inbox response. Exact ID lookup goes through the selected source's scoped query. The summary carries the owner revision. Receipt upload and list remain separately scoped.
 - The ingress forwards only the exact Finance Inbox GET collection. No UI flow changes. Package publication is a separate release action.
 

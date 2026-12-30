@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { HttpError } from "@corely/api-client";
 import type { FinanceInboxItem } from "@corely/contracts";
 import { CliError } from "./errors";
 import { parseFinanceInboxCommand, runFinanceInboxCommand } from "./finance-inbox-commands";
@@ -140,4 +141,55 @@ test("distinguishes an empty page from partial errors and rejects records withou
       })),
     isError("UNSUPPORTED_SERVER")
   );
+});
+
+test("maps HTTP failures to actionable inbox errors", async () => {
+  const list = parseFinanceInboxCommand(finance("list"), listFlags);
+  const get = parseFinanceInboxCommand(finance("get", "vendor-bill:shared-id"), {
+    workspace: "warehouse",
+  });
+  for (const [command, status, code] of [
+    [list, 404, "UNSUPPORTED_SERVER"],
+    [get, 400, "UNSUPPORTED_SERVER"],
+    [list, 400, "INVALID_CURSOR"],
+    ...[null, 502, 503, 504].map((status) => [list, status, "UPSTREAM_UNAVAILABLE"] as const),
+  ] as const) {
+    await assert.rejects(
+      () =>
+        runFinanceInboxCommand(command, async () => {
+          throw new HttpError("Synthetic HTTP error", status);
+        }),
+      isError(code)
+    );
+  }
+});
+
+test("explains unavailable sources and falls back when a label is blank", async () => {
+  const workspace = "warehouse";
+  const receiptList = parseFinanceInboxCommand(finance("list"), {
+    workspace,
+    source: "receipt-draft",
+  });
+  const partial = await runFinanceInboxCommand(receiptList, async () => ({
+    items: [],
+    sources,
+    nextCursor: null,
+  }));
+  assert.equal(partial.data.partial, true);
+  assert.match(partial.display, /No records returned from the available sources/);
+  const unavailable = await runFinanceInboxCommand(receiptList, async () => ({
+    items: [],
+    sources: { ...sources, CLAIM: "AVAILABLE" },
+    nextCursor: null,
+  }));
+  assert.match(unavailable.display, /The selected source is unavailable/);
+
+  const bills = parseFinanceInboxCommand(finance("list"), { workspace });
+  const fallback = await runFinanceInboxCommand(bills, async () => ({
+    items: [{ ...item, label: "  \u001b[0m  " }],
+    sources,
+    nextCursor: null,
+  }));
+  assert.equal(fallback.data.items?.[0]?.label, null);
+  assert.match(fallback.display, /Synthetic supplier/);
 });

@@ -439,7 +439,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       const receipts = await seedTenant(["expenses", "people"], "DE", "EUR");
       const buying = await seedTenant(["purchasing"], "CA", "CAD");
       const claimant = await member(receipts, ["expenses.read", "expenses.claims.submit"]);
-      const buyer = await member(buying, ["purchasing.read"]);
+      const peer = await member(receipts, ["expenses.read", "expenses.claims.submit"]);
       const environment = "test";
       const origin = "https://app.corely.one";
       const key = process.env.FINANCE_INBOX_TEST_SSO_PROXY_KEY!;
@@ -478,7 +478,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         };
       };
       const receiptId = await receipt(receipts, claimant["x-user-id"], "Synthetic company travel");
-      const hiddenId = await receipt(receipts, buyer["x-user-id"], "Invisible receipt");
+      const hiddenId = await receipt(receipts, peer["x-user-id"], "Private teammate receipt");
       const cli = await makeSession(claimant["x-user-id"]);
       const scope = { "X-Tenant-Id": receipts.tenantId, "X-Workspace-Id": receipts.workspaceId };
       await http
@@ -511,6 +511,26 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         .set(scope)
         .expect(200);
       expect(hidden.body.items).toEqual([]);
+      const approvedExpense = await prisma.expense.create({
+        data: {
+          tenantId: receipts.workspaceId,
+          merchantName: "Approved synthetic expense",
+          currency: "EUR",
+          status: "APPROVED",
+          expenseDate: createdAt,
+          totalAmountCents: 3200,
+          createdAt,
+        },
+      });
+      const expenseResponse = await http
+        .get("/finance-inbox")
+        .query({ source: "EXPENSE", recordId: approvedExpense.id })
+        .set(cli)
+        .set(scope)
+        .expect(200);
+      expect(ListFinanceInboxOutputSchema.parse(expenseResponse.body).items).toMatchObject([
+        { id: approvedExpense.id, outstandingMinor: 3200, paymentStatus: "OUTSTANDING" },
+      ]);
       await http
         .get("/finance-inbox")
         .query({ recordId: receiptId })
@@ -539,7 +559,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       billNumber: string,
       value: number,
       currency: string,
-      status: "PAID" | "PARTIALLY_PAID",
+      status: "PAID" | "PARTIALLY_PAID" | "VOID",
       date: string
     ) =>
       prisma.vendorBill.create({
@@ -556,7 +576,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
           subtotalCents: value,
           totalCents: value,
           paidCents: status === "PAID" ? value : 200,
-          dueCents: status === "PAID" ? 0 : value - 200,
+          dueCents: status === "PAID" ? -100 : value - 200,
           taxCents: 0,
           createdAt: new Date(date),
           billDate: new Date("2026-03-01T00:00:00Z"),
@@ -667,6 +687,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
       {
         id: paid.id,
         filingStatus: null,
+        outstandingMinor: 0,
         register: { paymentReference: null, outstandingMinor: 0 },
       },
     ]);
@@ -801,6 +822,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         id: claimId,
         paymentStatus: null,
         filingStatus: null,
+        outstandingMinor: null,
         register: {
           description: "Published meal purpose",
           paymentReference: null,
@@ -816,6 +838,7 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
         id: claimId,
         paymentStatus: "PARTIAL",
         filingStatus: "NOT_EXPORTED",
+        outstandingMinor: 3800,
         register: {
           description: "Published meal purpose",
           paymentReference: "Synthetic reimbursement 101",
@@ -824,6 +847,9 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
           hasPaymentHistory: true,
         },
       },
+    ]);
+    expect((await list(claimant, claimQuery)).items).toMatchObject([
+      { id: claimId, outstandingMinor: 3800 },
     ]);
     const claimsExport = "/expense-claims/exports";
     await http
@@ -906,5 +932,11 @@ describe.skipIf(!database || !api)(title, { timeout: 180_000 }, () => {
     const batch = VendorBillExportBatchSchema.parse((await prepare()).body);
     expect(batch.rows.map(({ billId }) => billId).sort()).toEqual([paid.id, partial.id].sort());
     expect((await prepare()).body).toEqual(batch);
+    const voided = await bill("VOID-HISTORY", 5000, "EUR", "VOID", "2026-03-20T14:00:00Z");
+    expect(
+      (await list(reader, { source: "VENDOR_BILL", recordId: voided.id })).items
+    ).toMatchObject([
+      { id: voided.id, outstandingMinor: null, register: { outstandingMinor: null } },
+    ]);
   });
 });

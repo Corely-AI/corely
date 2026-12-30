@@ -505,14 +505,16 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     });
     return bills.map((bill) => {
       const draft = bill.status === "DRAFT";
+      const voided = bill.status === "VOID";
+      const due = moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents);
+      const outstandingMinor = draft || voided || !bill.currency ? null : Math.max(due, 0);
       const incomplete = !bill.supplierPartyId || !bill.billDate || !bill.dueDate || !bill.currency;
       const needsPosting = bill.status === "APPROVED" && bill.amountScale === 0;
       const item: FinanceInboxItem = {
         source: "VENDOR_BILL",
         id: bill.id,
         revision: bill.updatedAt.toISOString(),
-        outstandingMinor:
-          draft || !bill.currency ? null : moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents),
+        outstandingMinor,
         label: bill.billNumber ?? bill.internalBillRef ?? bill.sourceFilename,
         counterparty: null,
         date: fromPrismaDate(bill.billDate) ?? bill.createdAt.toISOString().slice(0, 10),
@@ -549,9 +551,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
           item,
         };
       }
-      const due = moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents);
       const paid = bill.status === "PAID";
-      const voided = bill.status === "VOID";
       const latestPayment = bill.payments?.[0];
       const firstLine = bill.lines?.[0];
       return {
@@ -579,7 +579,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
             dueDate: fromPrismaDate(bill.dueDate),
             description: firstLine?.description ?? null,
             category: firstLine?.category ?? null,
-            outstandingMinor: draft || voided ? null : Math.max(due, 0),
+            outstandingMinor,
             submittedBy: draft ? null : bill.createdByUserId,
             paymentMethod: latestPayment?.method ?? null,
             paymentDate: latestPayment ? fromPrismaDate(latestPayment.paymentDate) : null,

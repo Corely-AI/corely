@@ -101,10 +101,9 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
               ? "DRAFT"
               : "CORRECTION_REQUIRED",
         ];
-        const outstanding =
-          claim.status === "APPROVED" && auth.can(EXPENSE_CLAIM_PERMISSIONS.bookkeeping)
-            ? reimbursementBalance(claim).outstandingCents
-            : null;
+        const outstandingMinor = summary.reimbursementState
+          ? Math.max(0, reimbursementBalance(claim).outstandingCents)
+          : null;
         const item: FinanceInboxItem = {
           source: "CLAIM",
           id: claim.id,
@@ -113,7 +112,7 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
           counterparty: summary.merchant || null,
           date: summary.expenseDate ?? createdAt.toISOString().slice(0, 10),
           amountMinor: summary.amountCents,
-          outstandingMinor: outstanding !== null && outstanding >= 0 ? outstanding : null,
+          outstandingMinor,
           currency: summary.currency,
           amountScale: currencyMinorUnitDigits(summary.currency),
           nextAction,
@@ -163,9 +162,7 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
               assignedReviewer: reviewer,
               paymentDate: latestPayment?.paidOn ?? null,
               paymentReference: latestPayment?.reference ?? null,
-              outstandingMinor: summary.reimbursementState
-                ? Math.max(0, reimbursementBalance(claim).outstandingCents)
-                : null,
+              outstandingMinor,
               hasDocuments: Boolean((own ? claim.receipts : submission?.receipts)?.length),
               hasPaymentHistory: Boolean(summary.reimbursementState && claim.reimbursements.length),
             }),
