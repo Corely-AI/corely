@@ -79,12 +79,12 @@ export function parseFinanceDocumentCommand(positionals: string[], options: Opti
       options.revision ||
       options.data ||
       options["idempotency-key"] ||
-      (action === "recover" && options["upload-key"])
+      (action === "recover" && options["upload-key"] !== undefined)
     ) {
       return usage("Use only --workspace, --json and the upload key options for supplier uploads.");
     }
     const key = action === "recover" ? value : options["upload-key"];
-    if (key && !VendorBillUploadKeySchema.safeParse(key).success) {
+    if (key !== undefined && !VendorBillUploadKeySchema.safeParse(key).success) {
       return usage("Use the 64-character supplier upload key.");
     }
     return { action, value };
@@ -97,7 +97,7 @@ export function parseFinanceDocumentCommand(positionals: string[], options: Opti
   if (!source.success || !id || !/^[A-Za-z0-9_-]{1,160}$/.test(id) || extra.length) {
     return usage("Use VENDOR_BILL:<id> or RECEIPT_DRAFT:<id>.");
   }
-  if (options["upload-key"]) {
+  if (options["upload-key"] !== undefined) {
     return usage("--upload-key is only available for uploads.");
   }
   if (action !== "route" && options.data !== undefined) {
@@ -154,12 +154,12 @@ async function supplierUpload(path: string, options: Options, api: CliApi) {
     return usage("Choose a readable, nonempty supplier document up to 3 MiB.");
   }
   const key = createHash("sha256").update(bytes).digest("hex");
-  if (options["upload-key"] && options["upload-key"] !== key) {
+  if (options["upload-key"] !== undefined && options["upload-key"] !== key) {
     return usage("The upload key does not match the selected file.");
   }
   const upload = new FormData();
   upload.append("file", new Blob([new Uint8Array(bytes)], { type: mediaType }), filename);
-  if (!options["upload-key"]) {
+  if (options["upload-key"] === undefined) {
     process.stderr.write("Supplier upload recovery key: " + key + "\n");
   }
   try {
@@ -201,11 +201,12 @@ export async function runFinanceDocumentCommand(command: Command, options: Optio
       evidence: { mediaType: evidence.mediaType, sizeBytes: evidence.sizeBytes },
     };
   }
-  if (options.revision !== preview.revision) {
+  const retrySubmission = command.action === "submit" && options["idempotency-key"] !== undefined;
+  if (options.revision !== preview.revision && !retrySubmission) {
     throw new CliError("CONFLICT", "The document changed. Preview it again before confirming.");
   }
   const idempotencyKey = options["idempotency-key"] ?? randomUUID();
-  const identity = { revision: preview.revision, idempotencyKey };
+  const identity = { revision: options.revision ?? preview.revision, idempotencyKey };
   let body: object = identity;
   if (command.action === "route") {
     if (!options.data) {
@@ -240,7 +241,9 @@ export async function runFinanceDocumentCommand(command: Command, options: Optio
     if (unconfirmed(error)) {
       throw new CliError(
         "UPSTREAM_UNAVAILABLE",
-        "Corely did not confirm the command. Preview the document. If its revision is still current, retry with the original input and idempotency key."
+        command.action === "submit"
+          ? "Corely did not confirm submission. Retry with the original revision and idempotency key. If the retry conflicts, check the owning record."
+          : "Corely did not confirm the command. Preview the document. If its revision is still current, retry with the original input and idempotency key."
       );
     }
     throw error;

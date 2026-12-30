@@ -101,11 +101,7 @@ export class CompanyExpenseDocumentRouting
     if (!current?.editable || !current.canConfirm || revision !== current.revision) {
       throw new ConflictError("The company expense changed. Preview the document again.");
     }
-    const expense = await this.repo.findById(actor.workspaceId, id, undefined, tx);
-    if (!expense) {
-      throw new ConflictError("The company expense is no longer available");
-    }
-    await this.transition.submitFromReceipt(expense, actor, tx);
+    await this.transition.submitRouted(id, actor, tx);
   }
 
   async retire(actor: FinanceRoutingActor, id: string, tx: TransactionContext) {

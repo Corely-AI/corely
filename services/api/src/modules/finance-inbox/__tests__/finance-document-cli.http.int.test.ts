@@ -111,7 +111,10 @@ describe.skipIf(!database || !api)(
       });
     }
 
-    async function addReceipt(scope: { tenantId: string; workspaceId: string }, userId: string) {
+    async function addReceipt(
+      scope: { tenantId: string; workspaceId: string },
+      userId: string | null
+    ) {
       const id = "email-receipt-cli-" + randomUUID();
       await prisma.extKv.create({
         data: {
@@ -170,13 +173,18 @@ describe.skipIf(!database || !api)(
       const http = request(api!);
       const mixed = await seedTenant(["expenses", "purchasing", "people"], "DE", "EUR");
       const expenseOnly = await seedTenant(["expenses"], "DE", "EUR");
-      const operator = await member(mixed, [
-        "expenses.read",
-        "expenses.write",
-        "purchasing.read",
-        "purchasing.write",
-        "expenses.claims.submit",
-      ]);
+      const operator = await member(
+        mixed,
+        [
+          "expenses.read",
+          "expenses.write",
+          "purchasing.read",
+          "purchasing.write",
+          "expenses.claims.submit",
+        ],
+        "OWNER"
+      );
+      const reviewer = await member(mixed, ["expenses.read", "expenses.write"], "OWNER");
       const memberOnly = await member(expenseOnly, [
         "expenses.read",
         "expenses.write",
@@ -204,7 +212,7 @@ describe.skipIf(!database || !api)(
         },
       });
       const firstId = await addReceipt(mixed, scope.userId);
-      const secondId = await addReceipt(mixed, scope.userId);
+      const secondId = await addReceipt(mixed, null);
       const otherId = await addReceipt(expenseOnly, memberOnly["x-user-id"]);
       const path = (id: string) => "/finance-inbox/documents/cli/RECEIPT_DRAFT/" + id;
       const upload = "/purchasing/vendor-bills/cli-upload";
@@ -329,17 +337,25 @@ describe.skipIf(!database || !api)(
       expect((await command(secondId, route).expect(201)).body).toEqual(routed.body);
       const target = routed.body.target;
       expect(target.kind).toBe("EXPENSE");
+      const active = await preview(secondId);
+      await command(secondId, {
+        ...route,
+        revision: active.revision,
+        idempotencyKey: "empty-details",
+        fields: active.suggested,
+        details: {},
+      }).expect(201, routed.body);
       const readExpense = () => prisma.expense.findUnique({ where: { id: target.id } });
       expect(await readExpense()).toMatchObject({
         status: "DRAFT",
         totalAmountCents: 6800,
         custom: { financeDocumentPurpose: "Synthetic discussion" },
       });
-      const submit = (revision: string) =>
+      const submit = (revision: string, key = "submit-company", headers = reviewer) =>
         http
           .post(path(secondId) + "/submit")
-          .set(operator)
-          .send({ revision, idempotencyKey: "submit-company" });
+          .set(headers)
+          .send({ revision, idempotencyKey: key });
       await submit(company.revision).expect(409);
       await submit((await preview(secondId)).revision).expect(400);
       const expensePath = "/expenses/" + target.id;
@@ -358,6 +374,10 @@ describe.skipIf(!database || !api)(
         merchantName: "Synthetic café",
         custom: { financeDocumentPurpose: "Synthetic discussion", deductibilityMeta: meal },
       });
+      await http.patch(expensePath).set(operator).send({ currency: "ZZZ" }).expect(200);
+      await submit((await preview(secondId)).revision).expect(400);
+      await directSubmit().expect(400);
+      await http.patch(expensePath).set(operator).send({ currency: "EUR" }).expect(200);
 
       const bill = await prisma.vendorBill.create({
         data: {
@@ -407,7 +427,13 @@ describe.skipIf(!database || !api)(
         payer: "COMPANY_PAID",
       });
       expect((await preview(secondId)).state).toBe("CORRECTION_REQUIRED");
-      await submit(current.revision).expect(409);
+      await submit(current.revision).expect(201, {
+        state: "SUBMITTED",
+        target,
+        payer: "COMPANY_PAID",
+      });
+      await submit(company.revision).expect(409);
+      await submit(current.revision, "new-key").expect(409);
       const billSafety = await http
         .get(`/purchasing/vendor-bills/${bill.id}/spend-safety`)
         .set(operator)

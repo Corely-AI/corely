@@ -1,4 +1,8 @@
-import { ExpenseMealParticipantsRequiredCode, isExpenseMealCategory } from "@corely/contracts";
+import {
+  ExpenseClaimCurrencySchema,
+  ExpenseMealParticipantsRequiredCode,
+  isExpenseMealCategory,
+} from "@corely/contracts";
 import { ConflictError, ValidationError, type TransactionContext } from "@corely/kernel";
 import type { FinanceOriginalScope, FinanceOriginalsPort } from "../../documents/public";
 import type { SpendSafetyService } from "../../spend-safety/public";
@@ -43,6 +47,9 @@ export class RoutedExpenseSubmission {
     const expense = active && (await this.expenses.findById(scope.workspaceId, id, undefined, tx));
     if (!expense) {
       throw new ConflictError("The company expense changed. Reload this record.");
+    }
+    if (!ExpenseClaimCurrencySchema.safeParse(expense.currency).success) {
+      throw new ValidationError("Choose a supported currency");
     }
     if (
       isExpenseMealCategory(expense.category) &&

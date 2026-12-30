@@ -62,11 +62,9 @@ export class TransitionExpenseUseCase {
       if (!workspaceId || expense.tenantId !== workspaceId || !this.routed) {
         throw new ForbiddenError("The routed expense must be submitted in its workspace");
       }
-      const { submission, work } = this.routed;
+      const { work } = this.routed;
       await work.withinTransaction((tx) =>
-        submission.run({ tenantId, workspaceId }, expense.id, tx, (current) =>
-          this.transition(current, input, { ...ctx, tenantId }, tx)
-        )
+        this.submitRouted(expense.id, { ...ctx, tenantId, workspaceId }, tx, input.reason)
       );
       return;
     }
@@ -80,22 +78,27 @@ export class TransitionExpenseUseCase {
   ) {
     if (
       expense.tenantId !== ctx.workspaceId ||
+      isFinanceRoutedExpense(expense.id) ||
       expense.createdByUserId !== ctx.userId ||
       expense.status !== "DRAFT"
     ) {
       throw new ForbiddenError("Only the workspace claimant can submit this receipt draft");
     }
-    const input = { expenseId: expense.id, to: "SUBMITTED" } as const;
-    if (isFinanceRoutedExpense(expense.id)) {
-      if (!this.routed) {
-        throw new ForbiddenError("Routed expense submission is unavailable");
-      }
-      await this.routed.submission.run(ctx, expense.id, tx, (current) =>
-        this.transition(current, input, ctx, tx)
-      );
-      return;
+    await this.transition(expense, { expenseId: expense.id, to: "SUBMITTED" }, ctx, tx);
+  }
+
+  async submitRouted(
+    id: string,
+    ctx: UseCaseContext & { tenantId: string; workspaceId: string },
+    tx: TransactionContext,
+    reason?: string
+  ) {
+    if (!isFinanceRoutedExpense(id) || !this.routed) {
+      throw new ForbiddenError("Routed expense submission is unavailable");
     }
-    await this.transition(expense, input, ctx, tx);
+    await this.routed.submission.run(ctx, id, tx, (expense) =>
+      this.transition(expense, { expenseId: id, to: "SUBMITTED", reason }, ctx, tx)
+    );
   }
 
   private async transition(

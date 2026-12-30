@@ -6,6 +6,7 @@ import {
   FinanceDocumentFieldsSchema,
   FinanceDocumentRouteSchema,
   FinanceDocumentRoutingResultSchema,
+  FinanceDocumentSubmissionResultSchema,
   FinanceDocumentTargetSchema,
   type FinanceDocumentFields,
   type FinanceDocumentRoutingDetails,
@@ -55,6 +56,9 @@ const stateSchema = z.object({
 const replaySchema = z.object({
   fingerprint: z.string(),
   result: FinanceDocumentRoutingResultSchema,
+});
+const submissionReplaySchema = replaySchema.extend({
+  result: FinanceDocumentSubmissionResultSchema,
 });
 export type FinanceRoutingState = z.infer<typeof stateSchema>;
 type Replay = z.infer<typeof replaySchema>;
@@ -136,6 +140,23 @@ export class FinanceRoutingJournal {
   async replay(actor: FinanceRoutingActor, key: string, tx: TransactionContext) {
     const row = await this.kv.get(financeRoutingKey(this.owner, actor, "replay:" + key), tx);
     return row ? replaySchema.parse(row.value) : null;
+  }
+
+  async submissionReplay(actor: FinanceRoutingActor, key: string, tx: TransactionContext) {
+    const row = await this.kv.get(financeRoutingKey(this.owner, actor, "submit:" + key), tx);
+    return row ? submissionReplaySchema.parse(row.value) : null;
+  }
+
+  async saveSubmissionReplay(
+    actor: FinanceRoutingActor,
+    key: string,
+    replay: z.infer<typeof submissionReplaySchema>,
+    tx: TransactionContext
+  ) {
+    await this.kv.set(
+      { ...financeRoutingKey(this.owner, actor, "submit:" + key), value: replay },
+      tx
+    );
   }
 
   async save(

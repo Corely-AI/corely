@@ -558,12 +558,16 @@ Supplier CLI upload accepts XML, PDF, PNG, and JPEG up to 3 MiB to fit within th
 within the selected workspace. The CLI writes generated keys to stderr and
 makes one attempt per write. Query `purchasing bills recover <upload-key>` after
 an uncertain response. If the upload is still pending, check again or repeat
-with that key and the same file. On uncertain routing or submission, inspect a
-fresh preview. Retry unchanged revisions with the original input and idempotency
-key. If the revision changed, check the linked owner record for the outcome
-before making a new decision.
+with that key and the same file. After uncertain routing, inspect a fresh
+preview and retry unchanged revisions with the original input and key. To
+recover an uncertain submission, use its original revision and idempotency key.
+If the retry conflicts, check the linked owner record for the outcome before
+making a new decision.
 
-Routing creates an owner draft and reuses the already-stored restricted original.
+The supplier-unpaid, personal-paid and company-paid routes hand the restricted
+original to an owner draft. `UNKNOWN`, `DISPUTED` and `MIXED` put the original
+on hold without creating a draft. `CORRECTION_REQUIRED` directs you to the owning
+app to correct a locked source or draft.
 Run a new preview before `finance documents submit`. The owner applies its
 normal review policy, required fields and permissions. In Purchasing, submit
 requires a configured review flow. The CLI does not offer approval, settlement,

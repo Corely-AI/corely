@@ -173,7 +173,8 @@ export class RouteFinanceDocument {
         throw new ForbiddenException("This payer choice is unavailable in this workspace");
       }
 
-      const { details } = input;
+      const details =
+        input.details && Object.keys(input.details).length ? input.details : undefined;
       if (
         details?.claimantUserId &&
         (input.payer !== "PERSONAL_PAID" || details.claimantUserId !== actor.userId)
@@ -269,6 +270,9 @@ export class RouteFinanceDocument {
   ) {
     const actor = await this.authorize(ctx);
     const { state, target, record, locked, revision } = await this.inspect(actor, source);
+    if (state?.target?.kind === "EXPENSE") {
+      return this.submitCompanyExpense(source, input, ctx);
+    }
     if (!record.canConfirm || (target && !target.canConfirm)) {
       throw new ForbiddenException("Write permission is required for the source and owning draft");
     }
@@ -289,26 +293,48 @@ export class RouteFinanceDocument {
         },
         input.idempotencyKey
       );
-    } else if (selected.kind === "CLAIM") {
-      await this.claims.submit(actor, selected.id, target.revision, input.idempotencyKey);
     } else {
-      await this.work.withinTransaction(async (tx) => {
-        const fresh = await this.inspect(actor, source, tx);
-        if (
-          !fresh.record.canConfirm ||
-          !fresh.target?.canConfirm ||
-          fresh.locked ||
-          fresh.revision !== input.revision ||
-          !sameTarget(fresh.state?.target ?? null, selected)
-        ) {
-          throw new ConflictError(
-            "Preview the active routed draft before submitting it for review"
-          );
-        }
-        await this.expenses.submit(actor, selected.id, fresh.target.revision, tx);
-      });
+      await this.claims.submit(actor, selected.id, target.revision, input.idempotencyKey);
     }
     return { state: "SUBMITTED" as const, payer: state.payer, target: selected };
+  }
+
+  private async submitCompanyExpense(
+    source: FinanceOriginalSource,
+    input: FinanceDocumentSubmission,
+    ctx: UseCaseContext
+  ) {
+    return this.work.withinTransaction(async (tx) => {
+      const actor = await this.authorize(ctx, tx);
+      const { record, state, target, locked, revision } = await this.inspect(actor, source, tx);
+      if (!record.canConfirm || !(await this.expenses.canCreate(actor, tx))) {
+        throw new ForbiddenException(
+          "Write permission is required for the source and owning draft"
+        );
+      }
+      if (state?.target?.kind !== "EXPENSE") {
+        throw new ConflictError("Preview the active routed draft before submitting it for review");
+      }
+      const journal = this.sourceOwner(source).journal;
+      const key = digest([source.kind, source.id, actor.userId, input.idempotencyKey]);
+      const fingerprint = digest(input.revision);
+      const replay = await journal.submissionReplay(actor, key, tx);
+      if (replay) {
+        if (replay.fingerprint !== fingerprint || !sameTarget(state.target, replay.result.target)) {
+          throw new ConflictError(
+            "This submission key was used with a different revision or draft"
+          );
+        }
+        return replay.result;
+      }
+      if (!target?.canConfirm || locked || revision !== input.revision) {
+        throw new ConflictError("Preview the active routed draft before submitting it for review");
+      }
+      await this.expenses.submit(actor, state.target.id, target.revision, tx);
+      const result = { state: "SUBMITTED" as const, payer: state.payer, target: state.target };
+      await journal.saveSubmissionReplay(actor, key, { fingerprint, result }, tx);
+      return result;
+    });
   }
 
   async original(source: FinanceOriginalSource, ctx: UseCaseContext) {

@@ -406,6 +406,7 @@ describe("finance document CLI ingress", () => {
     const origin = CORELY_APP_ORIGIN;
     const upload = "/purchasing/vendor-bills/cli-upload";
     const receipt = "/finance-inbox/documents/cli/RECEIPT_DRAFT/receipt-1";
+    const bill = "/finance-inbox/documents/cli/VENDOR_BILL/bill-1";
     const keyed = upload + "/" + "f".repeat(64);
     const allowed = [
       ["POST", upload],
@@ -413,6 +414,9 @@ describe("finance document CLI ingress", () => {
       ["GET", receipt + "/routing"],
       ["POST", receipt + "/routing"],
       ["POST", receipt + "/submit"],
+      ["GET", bill + "/routing"],
+      ["POST", bill + "/routing"],
+      ["POST", bill + "/submit"],
     ];
     const headers = {
       authorization: "Bearer " + "a".repeat(43),
@@ -421,9 +425,14 @@ describe("finance document CLI ingress", () => {
       "x-idempotency-key": "test-key",
       cookie: "browser-private=value",
     };
+    const original = "%PDF-1.7\nSynthetic invoice";
+    const form = new FormData();
+    form.set("file", new Blob([original], { type: "application/pdf" }), "invoice.pdf");
     for (const [method, path] of allowed) {
+      const body = path === upload ? form : undefined;
       expect(
-        (await middleware(new Request(origin + "/sso/cli" + path, { method, headers })))?.status
+        (await middleware(new Request(origin + "/sso/cli" + path, { method, headers, body })))
+          ?.status
       ).toBe(200);
     }
     const calls = upstream.mock.calls as unknown as Array<[URL, RequestInit]>;
@@ -433,7 +442,15 @@ describe("finance document CLI ingress", () => {
       expect(sent.get("cookie")).toBeNull();
       expect(sent.get("authorization")).toBe(headers.authorization);
       expect(sent.get("x-workspace-id")).toBe("workspace-1");
+      expect(sent.get("x-tenant-id")).toBe("tenant-1");
+      expect(sent.get("x-idempotency-key")).toBe("test-key");
     }
+    const uploadOptions = calls.find(([url]) => url.pathname === upload)?.[1];
+    const uploadResponse = new Response(uploadOptions?.body, { headers: uploadOptions?.headers });
+    const forwarded = (await uploadResponse.formData()).get("file") as File;
+    expect(forwarded.name).toBe("invoice.pdf");
+    expect(forwarded.type).toBe("application/pdf");
+    expect(await forwarded.text()).toBe(original);
     const denied = [
       ["GET", upload],
       ["POST", keyed],

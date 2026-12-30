@@ -202,6 +202,7 @@ function selectWorkspace(workspaces: Account["workspaces"], target?: string) {
 const args = process.argv.slice(2);
 const json = args.includes("--json");
 let commandGroup: string | undefined;
+let financeDocumentCommand = false;
 
 function emit(data: unknown, display: string) {
   process.stdout.write(`${json ? JSON.stringify({ ok: true, data }) : display}\n`);
@@ -263,6 +264,7 @@ async function run() {
     },
   });
   commandGroup = positionals[0];
+  financeDocumentCommand = isFinanceDocumentCommand(positionals);
   const command = positionals.join(" ");
   if (values.version) {
     emit({ version: metadata.version }, metadata.version);
@@ -309,7 +311,7 @@ async function run() {
     emit(result, JSON.stringify(result, null, 2));
     return;
   }
-  const financeDocument = isFinanceDocumentCommand(positionals)
+  const financeDocument = financeDocumentCommand
     ? parseFinanceDocumentCommand(positionals, values)
     : undefined;
   if (financeDocument) {
@@ -582,11 +584,7 @@ try {
                   "REQUEST_FAILED",
                   "Corely could not complete this request. Check the sign-in origin and try again."
                 );
-    if (
-      (commandGroup === "finance" || commandGroup === "purchasing") &&
-      error.status !== 401 &&
-      error.status !== 403
-    ) {
+    if (financeDocumentCommand && error.status !== 401 && error.status !== 403) {
       if (error.status === 404) {
         failure = new CliError(
           "NOT_FOUND",

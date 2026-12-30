@@ -63,6 +63,14 @@ test("requires explicit workspace, source, revision and confirmation before muta
       }),
     /revision/
   );
+  assert.throws(
+    () =>
+      parseFinanceDocumentCommand(["purchasing", "bills", "upload", "invoice.pdf"], {
+        workspace,
+        "upload-key": "",
+      }),
+    /64-character supplier upload key/
+  );
 });
 
 test("uploads the supplier original once and recovers the draft by key", async (t) => {
@@ -188,6 +196,20 @@ test("blocks stale writes and requests one attempt for explicit decisions and su
     path + "/submit",
     { ...request, body: { revision, idempotencyKey: "test-key" } },
   ]);
+  const replay = t.mock.fn(async (_path: string, options?: Options) =>
+    options?.method === "POST"
+      ? { state: "SUBMITTED", target, payer: "PERSONAL_PAID" }
+      : { ...preview, revision: "b".repeat(64), state: "CORRECTION_REQUIRED" }
+  );
+  assert.deepEqual(await runFinanceDocumentCommand(submit, mutation, replay), {
+    state: "SUBMITTED",
+    target,
+    payer: "PERSONAL_PAID",
+  });
+  assert.deepEqual(replay.mock.calls[1].arguments[1]?.body, {
+    revision,
+    idempotencyKey: "test-key",
+  });
 });
 
 test("gives safe recovery guidance after an unconfirmed write without attempting it again", async (t) => {
@@ -199,7 +221,7 @@ test("gives safe recovery guidance after an unconfirmed write without attempting
   });
   await assert.rejects(
     runFinanceDocumentCommand(submit, options, api),
-    /Preview the document.*revision is still current.*original input and idempotency key/
+    /Retry with the original revision and idempotency key.*check the owning record/
   );
   assert.equal(api.mock.callCount(), 2);
   assert.equal(api.mock.calls[1].arguments[1]?.method, "POST");
