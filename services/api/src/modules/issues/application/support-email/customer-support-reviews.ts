@@ -119,6 +119,21 @@ export class CustomerSupportReviews {
     };
   }
 
+  async approvedKnowledgeSource(scope: SupportScope, id: string, tx?: TransactionContext) {
+    const review = await this.current(scope, id, tx);
+    if (review?.state !== "APPROVED" || !review.replyId || !review.anchor) {
+      return null;
+    }
+    const { appliedMessages, acceptedReplies } = await this.replies.reviewAnchor(
+      { ...scope, ticketId: id },
+      tx
+    );
+    return appliedMessages === review.anchor.appliedMessages &&
+      acceptedReplies === review.anchor.acceptedReplies + 1
+      ? { ticketId: id, reviewRevision: review.revision, replyId: review.replyId }
+      : null;
+  }
+
   async isCurrent(scope: SupportScope, id: string, ticketVersion: number, tx?: TransactionContext) {
     const review = await this.current(scope, id, tx);
     return !!review && (await this.isCurrentRevision(scope, id, review, ticketVersion, tx));

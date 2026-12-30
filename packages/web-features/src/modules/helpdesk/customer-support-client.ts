@@ -13,6 +13,11 @@ import {
   SupportEmailRepliesSchema,
   CustomerSupportReviewViewSchema,
   ListWebsiteSitesOutputSchema,
+  CustomerSupportEngineeringDraftSchema,
+  CustomerSupportInsightsSchema,
+  ProcedureDetailSchema,
+  SupportInsightSettingsSchema,
+  type CustomerSupportTopic,
   type CustomerSupportReviewCommand,
   type ConfirmSupportEmailReply,
   type CustomerChannelPageQuery,
@@ -53,6 +58,18 @@ export function createCustomerSupportClient(api: Pick<ApiClient, "request">, wor
           { cache: "no-store" },
           { workspaceId, signal }
         )
+      ),
+    insights: async (signal?: AbortSignal) =>
+      CustomerSupportInsightsSchema.parse(await read("insights", signal)),
+    insightSettings: async (signal?: AbortSignal) =>
+      SupportInsightSettingsSchema.parse(await read("insights/settings", signal)),
+    saveInsightSettings: async (enabled: boolean) =>
+      SupportInsightSettingsSchema.parse(await send("PUT", "insights/settings", { enabled })),
+    engineeringDraft: async (topic: CustomerSupportTopic) =>
+      CustomerSupportEngineeringDraftSchema.parse(await read(`insights/engineering/${topic}`)),
+    createKnowledgeDraft: async (id: string, reviewRevision: number) =>
+      ProcedureDetailSchema.parse(
+        await send("POST", `insights/${ticket(id)}/knowledge`, { reviewRevision })
       ),
     notificationHealth: async (signal?: AbortSignal) =>
       CustomerSupportNotificationHealthSchema.parse(await read("notification-health", signal)),

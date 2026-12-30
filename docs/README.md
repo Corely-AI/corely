@@ -30,6 +30,7 @@ Implementation evidence, target design and unvalidated hypotheses are kept separ
 
 - [Corely Engineering Guide](./engineering-guide.md) — ticket delivery, verification, PRs and UI/UX review
 - [Agent skills](./ai/skills-management.md) — task-specific workflows customized for this repository
+- [Knowledge from reviewed support replies](./backend/knowledge-procedures.md#from-reviewed-customer-support-replies) — scoped reports, private drafts and workspace publication
 
 ## Product direction
 

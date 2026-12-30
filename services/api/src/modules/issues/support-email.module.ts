@@ -16,6 +16,7 @@ import { IdentityModule } from "../identity";
 import { PlatformModule } from "../platform";
 import { TenantEntitlementService } from "../platform/public";
 import { WorkspacesModule } from "../workspaces";
+import { KnowledgeModule } from "../knowledge/knowledge.module";
 import {
   AuthorizeWorkspaceUseCase,
   WORKSPACE_REPOSITORY_PORT,
@@ -44,6 +45,8 @@ import { CustomerSupportNoticeController } from "./http/customer-support-notice.
 import { CustomerSupportReviews } from "./application/support-email/customer-support-reviews";
 import { CustomerSupportAgent } from "./application/support-email/customer-support-agent";
 import { CustomerSupportReviewController } from "./http/customer-support-review.controller";
+import { CustomerSupportInsightsController } from "./http/customer-support-insights.controller";
+import { CustomerSupportInsightsService } from "./application/support-email/customer-support-insights";
 import { SupportEmailReplies } from "./application/support-email/support-email-replies";
 import {
   SUPPORT_EMAIL_REPLY_PROVIDER,
@@ -65,9 +68,11 @@ import { ResendSupportEmailReplyProvider } from "./infrastructure/support-email/
     WorkspacesModule,
     IssuesModule,
     NotificationsModule,
+    KnowledgeModule,
   ],
   controllers: [
     CustomerSupportNoticeController,
+    CustomerSupportInsightsController,
     SupportEmailSettingsController,
     SupportEmailWebhookController,
     SupportEmailReviewController,
@@ -77,6 +82,7 @@ import { ResendSupportEmailReplyProvider } from "./infrastructure/support-email/
   ],
   providers: [
     CustomerSupportNotifications,
+    CustomerSupportInsightsService,
     { provide: SUPPORT_EMAIL_REPLY_STORE, useClass: PrismaSupportEmailReplyStore },
     { provide: SUPPORT_EMAIL_REPLY_PROVIDER, useClass: ResendSupportEmailReplyProvider },
     SupportEmailReplies,

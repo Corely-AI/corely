@@ -26,6 +26,9 @@ import type { RawBodyRequest } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import type { Request } from "express";
+import type { ProcedureDocuments } from "../../documents/public";
+import { ProceduresUseCase } from "../../knowledge/application/procedures.usecase";
+import { ExtProcedureRepository } from "../../knowledge/infrastructure/ext-procedure-repository.adapter";
 import { PrismaDocumentRepoAdapter } from "../../documents/infrastructure/prisma/prisma-document-repo.adapter";
 import { PrivateEmailOriginalsAdapter } from "../../documents/infrastructure/prisma/private-email-originals.adapter";
 import { SupportTicketDocumentsAdapter } from "../../documents/infrastructure/prisma/support-ticket-documents.adapter";
@@ -56,6 +59,7 @@ import { PrismaSupportEmailInbox } from "../infrastructure/support-email/prisma-
 import { PrismaSupportEmailStore } from "../infrastructure/support-email/prisma-support-email-store";
 import { PrismaSupportEmailReplyStore } from "../infrastructure/support-email/prisma-support-email-reply-store";
 import { CustomerSupportReviews } from "../application/support-email/customer-support-reviews";
+import { CustomerSupportInsightsService } from "../application/support-email/customer-support-insights";
 import { CustomerSupportNotifications } from "../application/support-email/customer-support-notifications";
 import { CustomerSupportNoticeSchedule } from "../application/support/customer-support-notice-schedule";
 import { PrismaCustomerNoticeState } from "../infrastructure/support-email/prisma-customer-notice-state";
@@ -779,6 +783,291 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     },
     process.env.HELPDESK_MOBILE_REFERENCE_BUNDLE ? 900_000 : 30_000
   );
+
+  it("keeps reviewed support insights private and publishes only current workspace knowledge", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const reviewer = h.as(h.users.customerOperator);
+    const observer = h.as(h.users.agentB);
+    h.grants.set(observer.userId, [CustomerSupportPermissions.manage]);
+    const customerSettings = {
+      enabled: true,
+      reviewerUserIds: [reviewer.userId],
+      responseTargetHours: 8,
+      replyProposalsEnabled: true,
+    };
+    await h.customers.updateSettings(customerSettings, admin);
+    const email = await emailFixture(h, admin);
+    const kv = new PrismaExtKvAdapter(prisma);
+    const store = new PrismaSupportEmailReplyStore(prisma);
+    const provider: SupportEmailReplyProvider = {
+      identity: {
+        tenantId: h.tenantId,
+        workspaceId: h.workspaceId,
+        from: "support@example.invalid",
+        replyTo: "support@example.invalid",
+      },
+      dispatchEnabled: true,
+      sendEmail: vi.fn(async () => ({ provider: "resend", providerMessageId: "unexpected-send" })),
+      lookup: vi.fn(async () => null),
+    };
+    const replies = new SupportEmailReplies(
+      store,
+      provider,
+      h.repo,
+      h.uow,
+      h.outbox,
+      h.audit,
+      h.clock,
+      h.customers,
+      email.inbox,
+      email.routing
+    );
+    const reviews = new CustomerSupportReviews(
+      h.customers,
+      replies,
+      h.repo,
+      kv,
+      h.uow,
+      h.audit,
+      h.outbox,
+      h.clock
+    );
+    const knowledge = new ProceduresUseCase(
+      new ExtProcedureRepository(prisma, kv),
+      {} as ProcedureDocuments,
+      {
+        execute: async ({ userId }) => ({
+          permissions: {
+            allowed:
+              userId === reviewer.userId
+                ? ["knowledge.read", "knowledge.manage"]
+                : ["knowledge.read"],
+            denied: [],
+            allowAll: false,
+          },
+        }),
+      },
+      { isAppEnabled: async () => true },
+      { findById: async () => null },
+      h.audit,
+      h.outbox
+    );
+    const service = new CustomerSupportInsightsService(
+      h.customers,
+      reviews,
+      email.inbox,
+      h.repo,
+      store,
+      knowledge,
+      kv,
+      h.uow,
+      h.audit
+    );
+    expect(await service.list(reviewer)).toEqual({
+      enabled: false,
+      limited: false,
+      topics: [],
+      articles: [],
+    });
+    await expect(service.updateSettings({ enabled: true }, reviewer)).rejects.toMatchObject({
+      status: 403,
+    });
+    await service.updateSettings({ enabled: true }, admin);
+    const customer = { name: "Private Fixture Name", email: "customer@example.invalid" };
+
+    async function approved(delivered: boolean) {
+      const emailId = randomUUID();
+      const message = `<${emailId}@example.invalid>`;
+      email.inbound.set(emailId, {
+        ...testEmail(message),
+        from: customer,
+        body: "Synthetic private input: QUOTED-RECORD-100",
+      });
+      await email.deliver(emailId);
+      await email.process(emailId);
+      const receipt = await prisma.supportEmailReceipt.findUniqueOrThrow({
+        where: { providerEmailId: emailId },
+      });
+      const ticketId = receipt.ticketId!;
+      const body =
+        "Hi Private Fixture Name, open the booking schedule. Customer account reference QUOTED-RECORD-100.";
+      await h.uow.withinTransaction((tx) =>
+        reviews.propose(
+          {
+            ticketId,
+            ticketVersion: 0,
+            idempotencyKey: randomUUID(),
+            outcome: "DRAFT",
+            body,
+            language: "en",
+            evidence: {
+              summary: "Synthetic private source evidence",
+              sourceRevision: "abcdef12",
+              confidence: "HIGH",
+              investigatedAt: h.clock.now().toISOString(),
+              sources: [{ path: "private/source.ts", line: 42 }],
+              missingFacts: [],
+            },
+          },
+          { ...reviewer, agentId: "fixture-agent" },
+          tx
+        )
+      );
+      const { addressing } = await replies.list(ticketId, reviewer);
+      const approved = await reviews.command(
+        ticketId,
+        {
+          action: "approve",
+          ticketVersion: 0,
+          reviewRevision: 1,
+          confirmation: { ...addressing, body, version: 0, idempotencyKey: randomUUID() },
+        },
+        reviewer
+      );
+      if (delivered) {
+        await h.uow.withinTransaction(async (tx) => {
+          const scope = { ...reviewer, ticketId };
+          const queued = await store.get(scope, approved.replyId!, tx);
+          expect(queued?.status).toBe("PENDING");
+          await store.save(
+            scope,
+            {
+              ...queued!,
+              status: "SENT",
+              deliveredAt: h.clock.now().toISOString(),
+              providerId: randomUUID(),
+            },
+            tx
+          );
+        });
+      }
+      return { ticketId, message, reviewRevision: approved.review.revision };
+    }
+
+    const first = await approved(true);
+    const second = await approved(true);
+    const pending = await approved(false);
+    await expect(service.list(observer)).rejects.toMatchObject({ status: 403 });
+    await expect(service.list(h.as(reviewer.userId, randomUUID()))).rejects.toMatchObject({
+      status: 403,
+    });
+    const report = await service.list(reviewer);
+    expect(report.articles).toHaveLength(2);
+    expect(report.articles).not.toContainEqual(
+      expect.objectContaining({ ticketId: pending.ticketId })
+    );
+    expect(report.topics).toEqual([expect.objectContaining({ topic: "BOOKING", count: 2 })]);
+    expect(JSON.stringify(report)).not.toMatch(
+      /Private Fixture|private\/source|QUOTE|example\.invalid/i
+    );
+    const engineering = await service.engineering("BOOKING", reviewer);
+    expect(engineering.description).toContain("2 reviewed support conversations");
+    expect(JSON.stringify(engineering)).not.toMatch(
+      /Private Fixture|private\/source|QUOTE|example\.invalid|HD-/i
+    );
+
+    const draft = await service.createKnowledge(first.ticketId, first.reviewRevision, reviewer);
+    const duplicate = await service.createKnowledge(first.ticketId, first.reviewRevision, reviewer);
+    expect(duplicate.id).toBe(draft.id);
+    expect(draft).toMatchObject({
+      requiresSupportApproval: true,
+      published: null,
+      draft: { title: "Bookings and schedules" },
+    });
+    expect(JSON.stringify(draft)).not.toMatch(
+      /Private Fixture|private\/source|QUOTE|example\.invalid/i
+    );
+    await expect(knowledge.detailPublished(draft.id, observer)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(
+      knowledge.command("publish", draft.id, { revision: draft.revision }, randomUUID(), reviewer)
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      knowledge.command(
+        "edit",
+        draft.id,
+        {
+          ...draft.draft,
+          revision: draft.revision,
+          content: { kind: "page", text: "customer@example.invalid" },
+        },
+        randomUUID(),
+        reviewer
+      )
+    ).rejects.toMatchObject({ status: 400 });
+    const unsafe = await knowledge.command(
+      "edit",
+      draft.id,
+      {
+        ...draft.draft,
+        revision: draft.revision,
+        content: { kind: "page", text: "Private Fixture Name should open the schedule." },
+      },
+      randomUUID(),
+      reviewer
+    );
+    await expect(
+      service.publishKnowledge(draft.id, unsafe.revision, randomUUID(), reviewer)
+    ).rejects.toMatchObject({ status: 400 });
+    const revised = await knowledge.command(
+      "edit",
+      draft.id,
+      { ...draft.draft, revision: unsafe.revision },
+      randomUUID(),
+      reviewer
+    );
+    const publicationKey = randomUUID();
+    const publication = await service.publishKnowledge(
+      draft.id,
+      revised.revision,
+      publicationKey,
+      reviewer
+    );
+    expect(publication.published).toBeTruthy();
+    expect(await knowledge.detailPublished(draft.id, observer)).not.toHaveProperty(
+      "requiresSupportApproval"
+    );
+
+    const staleDraft = await service.createKnowledge(
+      second.ticketId,
+      second.reviewRevision,
+      reviewer
+    );
+    for (const original of [first.message, second.message]) {
+      const followup = randomUUID();
+      email.inbound.set(followup, {
+        ...testEmail(`<${followup}@example.invalid>`),
+        from: customer,
+        references: [original],
+        referenced: true,
+      });
+      await email.deliver(followup);
+      await email.process(followup);
+    }
+    await expect(
+      service.publishKnowledge(staleDraft.id, staleDraft.revision, randomUUID(), reviewer)
+    ).rejects.toMatchObject({ status: 409 });
+    expect((await service.list(reviewer)).topics).toHaveLength(0);
+    await service.updateSettings({ enabled: false }, admin);
+    expect((await service.list(reviewer)).enabled).toBe(false);
+    expect(
+      await service.publishKnowledge(draft.id, revised.revision, publicationKey, reviewer)
+    ).toEqual(publication);
+    expect(
+      await prisma.outboxEvent.count({
+        where: { tenantId: h.tenantId, eventType: "knowledge.procedure.publish" },
+      })
+    ).toBe(1);
+    h.grants.set(reviewer.userId, [CustomerSupportPermissions.manage]);
+    await expect(
+      service.publishKnowledge(draft.id, revised.revision, publicationKey, reviewer)
+    ).rejects.toMatchObject({ status: 403 });
+    expect(await knowledge.detailPublished(draft.id, observer)).toMatchObject({ id: draft.id });
+    expect(provider.sendEmail).not.toHaveBeenCalled();
+    expect(provider.lookup).not.toHaveBeenCalled();
+  });
 
   function noticeFixture(
     h: ReturnType<typeof build>,
