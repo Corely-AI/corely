@@ -35,6 +35,7 @@ Apply current Prisma migrations to the disposable databases. Use the existing Po
 ```sh
 pnpm --filter @corely/api exec vitest run src/modules/purchasing/__tests__/recurring-supplier-invoice-acceptance.http.int.test.ts --maxWorkers=1 --minWorkers=1
 pnpm --filter @corely/api exec vitest run src/modules/payment-batches/__tests__/payment-batch-handoff.http.int.test.ts src/modules/payment-batches/__tests__/finance-statement-import.http.int.test.ts --maxWorkers=1 --minWorkers=1
+VITE_API_BASE_URL=/api pnpm --filter @corely/web build
 pnpm --filter @corely/e2e exec playwright test -c playwright.expense-claims.config.ts
 pnpm exec tsx --test "apps/cli/src/*.test.ts"
 pnpm exec vitest run apps/web/src/app/corely-sso-ingress.spec.ts --maxWorkers=1 --minWorkers=1

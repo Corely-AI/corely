@@ -184,10 +184,15 @@ describe.skipIf(!database)("recurring supplier invoice through native settlement
     const originalJob = await prisma.outboxEvent.findFirstOrThrow({
       where: { tenantId, eventType: GENERATE_RECURRING_PURCHASE_ORDER, status: "SENT" },
     });
-    await prisma.outboxEvent.create({
+    const replayJob = await prisma.outboxEvent.create({
       data: { tenantId, eventType: originalJob.eventType, payloadJson: originalJob.payloadJson },
     });
     await drain();
+    expect(
+      await prisma.outboxEvent.findUniqueOrThrow({ where: { id: replayJob.id } })
+    ).toMatchObject({
+      status: "SENT",
+    });
     const { body: generated } = await http.get(schedulePath).set(auth).expect(200);
     const orderId: string = generated.schedules[0].lastOrderId;
     expect(orderId).toBeTruthy();
