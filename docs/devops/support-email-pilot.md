@@ -36,8 +36,13 @@ depending on where the upstream provider classifies or rejects the message.
    receiving configuration from their owners. Record current release versions,
    traffic, database connection binding and migration ledger.
 2. Obtain the existing root DKIM selectors from the mail administrator. Use the
-   same complete selector list and resolver environment for every capture. With
-   authorization for controlled mail, send one Zoho inbound and one outbound
+   same complete selector list and resolver environment for every capture.
+   Record the authoritative record values in the approved DNS provider console
+   or a fresh authoritative answer at baseline and after changes. Compare these
+   alongside the captures. If only recursive answers are available, verify that
+   cached baseline answers have expired and corroborate the new answers before
+   accepting the result. With authorization for controlled mail, send one Zoho
+   inbound and one outbound
    probe and retain the timestamps, delivery observations and authentication
    results privately. Repeat with the normal pilot recipient and record which
    route delivered each probe. Investigate discrepancies before activation.
@@ -49,7 +54,12 @@ depending on where the upstream provider classifies or rejects the message.
    ```
 
 4. Verify the release SHA and tests. Validate the additive migrations in clean
-   and upgraded disposable PostgreSQL first. Deploy the approved new version
+   and upgraded disposable PostgreSQL first. Verify the approved application-schema
+   backup can be restored in an isolated database with background processing and
+   external delivery disabled. Check representative records and relationships in
+   the restored schema and keep the result in the private rollout record. Use the
+   [isolated recovery procedure](operational-recovery.md#restore-and-verify-in-isolation).
+   Deploy the approved new version
    through the release procedure. Record the deployed API digest and readiness,
    web deployment identity, migration result and rollback targets. Keep
    outbound dispatch disabled. If candidate staging starts background processing,
@@ -113,20 +123,20 @@ Record a case identifier, time, expected result, observed result and private
 evidence location for each row. Correlate timestamps and identifiers across
 the upstream delivery, provider event, receipt, ticket and outbound records.
 
-| Case                                       | Expected result                                                                                                                                                                                                                                        |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Blank-subject message and screenshot       | Normal delivery persists. One ticket appears in the intended workspace with original sender and timestamp. The authorized operator can inspect the private image.                                                                                      |
-| Non-English message                        | Text is preserved. The suggested reply uses the customer’s language and shows uncertainty when the evidence is insufficient.                                                                                                                           |
-| Duplicate event and delayed receipt replay | The conversation, version and attachment count change once. Retrying interrupted retrieval resumes the same receipt.                                                                                                                                   |
-| Spam-classified copy                       | Both upstream classification and downstream receipt or upstream rejection are observable. The copy reaches quarantine when available. It stays outside agent work until authorized release. Unexplained missing copies alert the operator.             |
-| Follow-up during investigation             | The follow-up appends once, reopens applicable work and makes the older proposal unusable.                                                                                                                                                             |
-| Daily read-only agent                      | The grant selects only eligible redacted conversations. The private proposal identifies source revision, freshness and uncertainty. The reviewer receives a content-free notification.                                                                 |
-| Explicit approval to a controlled address  | The reviewer sees and edits the final text, sender and recipient. One authorized confirmation delivers exactly that body once. No admin note or private source evidence reaches the controlled address.                                                |
-| Approved CC and recipient removal          | Only the controlled customer and approved CC addresses receive one copy each. An address removed before confirmation receives none. A reply to the approved message stays on the original ticket and the CC copy creates no intake loop or new ticket. |
-| Empty CC and restored defaults             | In the local fake-provider harness, clear CC for a reply and confirm that the customer is the only recipient. After the controlled pilot cases, restore the previous workspace defaults and verify the saved settings.                                 |
-| Uncertain delivery                         | The queue records the uncertainty and supports recovery without a duplicate send. Test injected uncertainty against the local fake provider.                                                                                                           |
-| Customer follow-up to the approved message | The controlled reply attaches to the original ticket and keeps the normal delivery path.                                                                                                                                                               |
-| Reviewer or agent revocation               | The former reviewer loses queue and attachment access. Revoked agent runs fail. An authorized operator can still handle the ticket manually.                                                                                                           |
+| Case                                       | Expected result                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Blank-subject message and screenshot       | Normal delivery persists. One ticket appears in the intended workspace with original sender and timestamp. The authorized operator can inspect the private image.                                                                                                                                                           |
+| Non-English message                        | Text is preserved. The suggested reply uses the customer’s language and shows uncertainty when the evidence is insufficient.                                                                                                                                                                                                |
+| Duplicate event and delayed receipt replay | The conversation, version and attachment count change once. Retrying interrupted retrieval resumes the same receipt.                                                                                                                                                                                                        |
+| Spam-classified copy                       | Both upstream classification and downstream receipt or upstream rejection are observable. The copy reaches quarantine when available. It stays outside agent work until authorized release. Unexplained missing copies alert the operator.                                                                                  |
+| Follow-up during investigation             | The follow-up appends once, reopens applicable work and makes the older proposal unusable.                                                                                                                                                                                                                                  |
+| Daily read-only agent                      | The grant selects only eligible redacted conversations. The private proposal identifies source revision, freshness and uncertainty. The reviewer receives a content-free notification.                                                                                                                                      |
+| Explicit approval to a controlled address  | The reviewer sees and edits the final text, sender and recipient. One authorized confirmation delivers exactly that body once. No admin note or private source evidence reaches the controlled address.                                                                                                                     |
+| Approved CC and recipient removal          | Only the controlled customer and approved CC addresses receive one copy each. An address removed before confirmation receives none. A reply to the approved message stays on the original ticket and the CC copy creates no intake loop or new ticket.                                                                      |
+| Empty CC and restored defaults             | In the local fake-provider harness, clear CC for a reply and confirm that the customer is the only recipient. After the controlled pilot cases, restore the previous workspace defaults and verify the saved settings.                                                                                                      |
+| Uncertain delivery                         | The queue records the uncertainty and supports recovery without a duplicate send. Test injected uncertainty against the local fake provider.                                                                                                                                                                                |
+| Customer follow-up to the approved message | The controlled reply attaches to the original ticket and keeps the normal delivery path.                                                                                                                                                                                                                                    |
+| Reviewer or agent revocation               | The former reviewer cannot open the notice or private review. Verify queue and attachment permissions separately. If the person must lose those paths, revoke their separate operator or workspace access and confirm denial. A revoked agent cannot continue. An authorized operator can still handle the ticket manually. |
 
 Use controlled recipients for the approved To and CC fields and keep real
 customer sending gated on pilot sign-off. Save the prior workspace CC defaults.
@@ -156,7 +166,8 @@ node scripts/support-email/check-support-mail-dns.mjs capture EXISTING_SELECTOR 
 node scripts/support-email/check-support-mail-dns.mjs compare "$SUPPORT_PILOT_RECORD/before-dns.json" "$SUPPORT_PILOT_RECORD/after-dns.json"
 ```
 
-The comparison verifies the captured DNS record sets. Verify existing Zoho and
+The comparison verifies the captured DNS record sets. Confirm the authoritative
+root records as described in the baseline step before accepting a match. Verify existing Zoho and
 finance routing separately against the private baseline and repeat the controlled
 Zoho inbound and outbound and normal pilot delivery probes. Investigate any
 unexpected DNS or routing difference, lost copy, mistaken recipient or duplicate
