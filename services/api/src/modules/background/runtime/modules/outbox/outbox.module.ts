@@ -426,6 +426,7 @@ import {
           shiftsRosterPublished,
           supportResponseDue,
           customerSupportResponseDue,
+          ...customerSupportResponseDue.related(),
           supportEmailIntake,
           supportEmailReply,
           customerSupportEmailReceived,

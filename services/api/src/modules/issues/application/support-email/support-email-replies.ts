@@ -10,6 +10,7 @@ import {
 import {
   ConfirmSupportEmailReplySchema,
   SUPPORT_EMAIL_REPLY_REQUESTED,
+  CustomerSupportNoticeRefreshEvent,
   type SupportEmailReplyAddressing,
 } from "@corely/contracts";
 import {
@@ -500,6 +501,15 @@ export class SupportEmailReplies {
           ticket.id,
           ticket.version,
           { updatedAt: now, ...(startsResponse ? { respondedAt: deliveredAt } : {}) },
+          tx
+        );
+        await this.outbox.enqueue(
+          {
+            tenantId: scope.tenantId,
+            eventType: CustomerSupportNoticeRefreshEvent,
+            payload: { workspaceId: scope.workspaceId, ticketId: ticket.id },
+            dispatch: "outbox-only",
+          },
           tx
         );
       }

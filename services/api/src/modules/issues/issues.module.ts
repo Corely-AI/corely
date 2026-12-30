@@ -12,6 +12,11 @@ import {
 import { WorkspacesModule } from "../workspaces";
 import { KnowledgeModule } from "../knowledge/knowledge.module";
 import { NotificationsModule, PublishNotificationUseCase } from "../notifications/public";
+import {
+  CUSTOMER_NOTICE_STATE,
+  CustomerSupportNoticeSchedule,
+} from "./application/support/customer-support-notice-schedule";
+import { PrismaCustomerNoticeState } from "./infrastructure/support-email/prisma-customer-notice-state";
 import { OperationalRequestsModule } from "../requests/requests.module";
 import { OperationalRequestsUseCase } from "../requests/public";
 import { TasksModule } from "../tasks/tasks.module";
@@ -98,6 +103,8 @@ import {
   ],
   controllers: [IssuesController, SupportTicketsController, CustomerSupportController],
   providers: [
+    { provide: CUSTOMER_NOTICE_STATE, useClass: PrismaCustomerNoticeState },
+    CustomerSupportNoticeSchedule,
     // Corely Helpdesk (#294): internal support tickets stored in the Issues tables.
     SupportAccessService,
     CustomerSupportAccessService,
@@ -410,6 +417,8 @@ import {
     },
   ],
   exports: [
+    CUSTOMER_NOTICE_STATE,
+    CustomerSupportNoticeSchedule,
     SUPPORT_TICKET_REPOSITORY,
     CreateIssueUseCase,
     DeliverClientUpdateUseCase,

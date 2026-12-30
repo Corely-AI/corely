@@ -91,11 +91,11 @@ export class CustomerSupportReviews {
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
 
-  async stateFor(scope: SupportScope, ids: string[]) {
+  async stateFor(scope: SupportScope, ids: string[], tx?: TransactionContext) {
     if (!ids.length) {
       return new Map<string, CustomerSupportReviewPointer>();
     }
-    const entries = await this.kv.list({ ...currentScope(scope), keys: ids });
+    const entries = await this.kv.list({ ...currentScope(scope), keys: ids }, tx);
     return new Map(
       entries.map(({ key, value }) => [key, CustomerSupportReviewPointerSchema.parse(value)])
     );

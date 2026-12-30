@@ -10,6 +10,7 @@ import {
   privateCustomerQuery,
 } from "./customer-support-client";
 import { customerProposalCopy } from "./customer-support-proposal";
+import { supportNoticeCopy } from "./customer-support-notice-copy";
 import { customerSupportCopy, customerSupportStatusCopy } from "./customer-support-copy";
 import type { CustomerSupportViewProps } from "./customer-support-page";
 import { fill } from "./helpdesk-copy";
@@ -24,6 +25,7 @@ export function CustomerSupportSettingsView({
 }: CustomerSupportViewProps) {
   const c = customerSupportCopy(locale);
   const t = customerSupportStatusCopy(locale);
+  const notices = supportNoticeCopy(locale);
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Partial<CustomerSupportSettings>>({});
   const [saved, setSaved] = useState(false);
@@ -33,6 +35,13 @@ export function CustomerSupportSettingsView({
     queryFn: ({ signal }) => client.settings(signal),
   });
   const members = useSupportMembers(scope, loadMembers, settings.isSuccess);
+  const healthKey = [...customerSupportKeys.settings(scope), "notification-health"];
+  const health = useQuery({
+    ...privateCustomerQuery,
+    queryKey: healthKey,
+    queryFn: ({ signal }) => client.notificationHealth(signal),
+    enabled: settings.isSuccess,
+  });
   const save = useMutation({
     mutationFn: client.saveSettings,
     onSuccess: async (result) => {
@@ -42,6 +51,7 @@ export function CustomerSupportSettingsView({
       await queryClient.invalidateQueries({ queryKey: customerSupportKeys.access(scope) });
       await queryClient.invalidateQueries({ queryKey: customerSupportKeys.lists(scope) });
       await queryClient.invalidateQueries({ queryKey: customerSupportKeys.reviews(scope) });
+      await queryClient.invalidateQueries({ queryKey: healthKey });
     },
     onError: (error) => {
       if (isDenied(error)) {
@@ -50,6 +60,11 @@ export function CustomerSupportSettingsView({
     },
   });
   const data = settings.data && { ...settings.data, ...draft };
+  const notificationSettings = data?.notifications ?? {
+    enabled: false,
+    digestTime: "09:00",
+    timeZone: "UTC",
+  };
 
   function update(patch: Partial<CustomerSupportSettings>) {
     setSaved(false);
@@ -169,6 +184,78 @@ export function CustomerSupportSettingsView({
               </select>
               {members.isError && <p role="status">{t.loadFailed}</p>}
             </div>
+            <fieldset className="grid gap-3 rounded-md border p-3">
+              <legend className="px-1 text-sm font-medium">{notices.title}</legend>
+              <label className="flex min-h-10 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4"
+                  checked={notificationSettings.enabled}
+                  onChange={(event) =>
+                    update({
+                      notifications: {
+                        ...notificationSettings,
+                        enabled: event.currentTarget.checked,
+                      },
+                    })
+                  }
+                />
+                {notices.enable}
+              </label>
+              {notificationSettings.enabled && (
+                <>
+                  <div className="grid gap-1">
+                    <Label htmlFor="customer-digest-time">{notices.digestTime}</Label>
+                    <Input
+                      id="customer-digest-time"
+                      className="max-w-40"
+                      type="time"
+                      required
+                      value={notificationSettings.digestTime}
+                      onChange={(event) =>
+                        update({
+                          notifications: {
+                            ...notificationSettings,
+                            digestTime: event.currentTarget.value,
+                          },
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="customer-digest-zone">{notices.timeZone}</Label>
+                    <Input
+                      id="customer-digest-zone"
+                      className="max-w-64"
+                      required
+                      value={notificationSettings.timeZone}
+                      aria-describedby="customer-digest-zone-hint"
+                      onChange={(event) =>
+                        update({
+                          notifications: {
+                            ...notificationSettings,
+                            timeZone: event.currentTarget.value,
+                          },
+                        })
+                      }
+                    />
+                    <p id="customer-digest-zone-hint" className="text-sm text-muted-foreground">
+                      {notices.timeZoneHint}
+                    </p>
+                  </div>
+                  {health.isError && <p role="status">{notices.healthError}</p>}
+                  {(!data.reviewerUserIds.length ||
+                    (health.data?.eligibleReviewers === 0 && !draft.reviewerUserIds) ||
+                    (!!health.data?.unavailableReviewers && !draft.reviewerUserIds)) && (
+                    <p role="status" className="border-l-2 border-destructive pl-3 text-sm">
+                      {!data.reviewerUserIds.length || health.data?.eligibleReviewers === 0
+                        ? notices.missing
+                        : notices.revoked}
+                    </p>
+                  )}
+                </>
+              )}
+            </fieldset>
             {saved && <p role="status">{c.saved}</p>}
             {save.isError && (
               <p role="alert" className="text-sm text-destructive">

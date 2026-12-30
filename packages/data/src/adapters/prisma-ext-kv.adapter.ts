@@ -113,8 +113,8 @@ export class PrismaExtKvAdapter implements ExtKvPort {
     return result.length === 1;
   }
 
-  async list(input: KvListInput): Promise<KvEntry[]> {
-    const records = await this.prisma.extKv.findMany({
+  async list(input: KvListInput, tx?: TransactionContext): Promise<KvEntry[]> {
+    const records = await getPrismaClient(this.prisma, tx).extKv.findMany({
       where: {
         tenantId: input.tenantId,
         moduleId: input.moduleId,

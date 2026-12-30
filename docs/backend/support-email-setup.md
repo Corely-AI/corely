@@ -1,5 +1,29 @@
 # Customer support email setup
 
+## Reviewer notifications
+
+The Customer Support settings screen lets a workspace administrator select eligible reviewers,
+turn on notifications, and set the daily summary's local time and IANA time zone. Reviewers
+need both customer support grants. The settings screen flags missing reviewers or selected
+reviewers who have lost access. Unassigned conversations remain in the customer queue.
+
+A current reply draft or insufficient-evidence outcome alerts designated reviewers. Urgent and
+overdue unanswered conversations surface without waiting for the summary, including manual work
+and overdue questions without a proposal. A summary reports new or reopened conversations, ready
+drafts, further investigation and overdue responses. Its link opens current counts and grouped
+ticket links after checking the reviewer's access. Notification previews contain only generic
+labels and counts. Message bodies, contact details, titles and private evidence stay in the ticket.
+
+The existing API outbox schedules the next summary. Replays and overlapping workers share a
+workspace schedule and notification keys. A skipped clock hour uses the next valid minute, and
+shifting a time zone cannot produce another summary within 20 hours of the last one. Pausing
+reviewer notifications marks outstanding notices read and preserves conversations, assignments,
+and response clocks. The queue stays usable independently of the notification schedule. A
+superseded review or response notice stops linking to obsolete work. Replacing a reviewer takes
+effect on opening an existing notice, even if the person still has ordinary queue access.
+
+## Receiving addresses
+
 In **Settings → Workspace → Email forwarding**, a workspace administrator with Helpdesk enabled
 can generate, copy, test, pause and rotate a customer support receiving address. The workspace
 keeps its address when paused and resumed. Rotation stops the old address immediately, clears the

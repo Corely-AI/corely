@@ -12,6 +12,9 @@ import {
 import {
   CUSTOMER_SUPPORT_REVIEW_CHANGED,
   CustomerSupportPermissions,
+  CUSTOMER_SUPPORT_REVIEW_CHANGED,
+  CustomerSupportDigestEvent,
+  NotificationResourceSchema,
   CustomerSupportResponseDueEvent,
   SupportEmailIntakeRequestedEvent,
   SUPPORT_EMAIL_REPLY_REQUESTED,
@@ -44,6 +47,11 @@ import { PrismaSupportEmailInbox } from "../infrastructure/support-email/prisma-
 import { PrismaSupportEmailStore } from "../infrastructure/support-email/prisma-support-email-store";
 import { PrismaSupportEmailReplyStore } from "../infrastructure/support-email/prisma-support-email-reply-store";
 import { CustomerSupportReviews } from "../application/support-email/customer-support-reviews";
+import { CustomerSupportNotifications } from "../application/support-email/customer-support-notifications";
+import { CustomerSupportNoticeSchedule } from "../application/support/customer-support-notice-schedule";
+import { PrismaCustomerNoticeState } from "../infrastructure/support-email/prisma-customer-notice-state";
+import { PrismaNotificationRepository } from "../../notifications/infrastructure/prisma-notification.repository";
+import { PublishNotificationUseCase } from "../../notifications/public/publish-notification";
 import { SupportEmailReplies } from "../application/support-email/support-email-replies";
 import type { SupportEmailReplyProvider } from "../application/support-email/support-email-reply.port";
 
@@ -80,7 +88,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     if (prisma) await prisma.onModuleDestroy();
   });
 
-  function build() {
+  function build(now = () => new Date()) {
     const tenantId = randomUUID();
     const workspaceId = randomUUID();
     const users = {
@@ -108,7 +116,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const repo = new PrismaSupportTicketRepositoryAdapter(prisma);
     const uow = new PrismaUnitOfWork(prisma);
     const audit = new PrismaAuditAdapter(prisma);
-    const clock = { now: () => new Date() };
+    const clock = { now };
     const settings = new SupportSettingsStore(new PrismaExtKvAdapter(prisma));
     const links = new SupportLinksService(new PrismaExtEntityLinkAdapter(prisma), {
       task: { canRead: async (id) => /^task-\d+$/.test(id) },
@@ -171,6 +179,16 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     );
     const attachments = new PrismaIssueAttachmentRepositoryAdapter(prisma);
     const outbox = new PrismaOutboxAdapter(prisma);
+    const noticeState = new PrismaCustomerNoticeState(prisma);
+    const notificationRepo = new PrismaNotificationRepository(prisma);
+    const notificationPublisher = new PublishNotificationUseCase(notificationRepo);
+    const noticeSchedule = new CustomerSupportNoticeSchedule(
+      noticeState,
+      new PrismaExtKvAdapter(prisma),
+      outbox,
+      clock,
+      notificationPublisher
+    );
     const customers = new CustomerSupportAccessService(
       access,
       permissions,
@@ -179,7 +197,8 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       } as never,
       new PrismaExtKvAdapter(prisma),
       uow,
-      audit
+      audit,
+      noticeSchedule
     );
     const customerTickets = new CustomerSupportUseCase(
       customers,
@@ -205,6 +224,9 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     );
     const as = (userId: string, ws = workspaceId) => ({ tenantId, workspaceId: ws, userId });
     return {
+      noticeSchedule,
+      noticeState,
+      notificationPublisher,
       tenantId,
       workspaceId,
       users,
@@ -230,6 +252,170 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       },
     };
   }
+
+  it("deduplicates private proposal notices and clock-driven summaries, marks obsolete alerts, and denies a revoked link", async () => {
+    let time = new Date("2026-03-28T07:00:00Z");
+    const h = build(() => time);
+    const admin = h.as(h.users.agentA);
+    const reviewer = h.as(h.users.customerOperator);
+    const backup = h.as(h.users.agentB);
+    h.grants.set(backup.userId, Object.values(CustomerSupportPermissions));
+    const settings = {
+      enabled: true,
+      reviewerUserIds: [reviewer.userId, backup.userId],
+      responseTargetHours: 1,
+      replyProposalsEnabled: true,
+      notifications: { enabled: true, digestTime: "09:00", timeZone: "Europe/Berlin" },
+    };
+    await h.customers.updateSettings(settings, admin);
+    const manual = await h.customerTickets.log(
+      {
+        title: "Synthetic private title",
+        description: "Synthetic private body",
+        contact: { email: "secret@example.invalid" },
+        idempotencyKey: randomUUID(),
+      },
+      reviewer
+    );
+    const ticketId = manual.ticket.id;
+    const reviews = new CustomerSupportReviews(
+      h.customers,
+      {} as SupportEmailReplies,
+      h.repo,
+      new PrismaExtKvAdapter(prisma),
+      h.uow,
+      h.audit,
+      h.outbox,
+      h.clock
+    );
+    const notices = new CustomerSupportNotifications(
+      h.customers,
+      h.noticeSchedule,
+      reviews,
+      h.notificationPublisher,
+      h.repo,
+      h.noticeState,
+      h.uow,
+      h.clock
+    );
+    // A verified integration thread carries evidence that must remain private to reviewers.
+    const email = await emailFixture(h, admin);
+    const emailId = randomUUID();
+    email.inbound.set(emailId, {
+      ...testEmail(`<${emailId}@example.invalid>`),
+      sentAt: time.toISOString(),
+    });
+    await email.deliver(emailId);
+    await email.process(emailId);
+    const row = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: emailId },
+    });
+    const emailTicketId = row.ticketId!;
+    await h.uow.withinTransaction((tx) =>
+      reviews.propose(
+        {
+          outcome: "NEEDS_INVESTIGATION",
+          ticketId: emailTicketId,
+          ticketVersion: 0,
+          idempotencyKey: randomUUID(),
+          reason: "Synthetic confidential reason",
+          evidence: {
+            summary: "Synthetic private evidence",
+            confidence: "LOW",
+            missingFacts: [],
+            sourceRevision: "abcdef12",
+            investigatedAt: time.toISOString(),
+            sources: [{ path: "private/source.ts", line: 42 }],
+          },
+        },
+        { ...reviewer, agentId: "fixture-agent" },
+        tx
+      )
+    );
+    const reviewJob = await prisma.outboxEvent.findFirstOrThrow({
+      where: { tenantId: h.tenantId, eventType: CUSTOMER_SUPPORT_REVIEW_CHANGED },
+    });
+    const reviewPayload: unknown = JSON.parse(reviewJob.payloadJson);
+    await Promise.all([
+      notices.changed(h.tenantId, reviewPayload),
+      notices.changed(h.tenantId, reviewPayload),
+    ]);
+    const reviewNotice = await prisma.notification.findMany({
+      where: { tenantId: h.tenantId, type: "helpdesk.customer.review" },
+      include: { recipients: true },
+    });
+    expect(reviewNotice).toHaveLength(1);
+    expect(reviewNotice[0].recipients.map(({ userId }) => userId).sort()).toEqual(
+      [reviewer.userId, backup.userId].sort()
+    );
+    expect(JSON.stringify(reviewNotice)).not.toMatch(
+      /Synthetic private evidence|private\/source|confidential reason|example\.invalid/
+    );
+    expect(await notices.landing(emailTicketId, reviewer)).toEqual({ ticketId: emailTicketId });
+
+    await h.customers.updateSettings({ ...settings, reviewerUserIds: [backup.userId] }, admin);
+    await expect(notices.landing(emailTicketId, reviewer)).rejects.toMatchObject({ status: 403 });
+    time = new Date("2026-03-28T08:01:00Z");
+    await notices.refreshTicket(h.tenantId, { workspaceId: h.workspaceId, ticketId });
+    const digestJob = await prisma.outboxEvent.findFirstOrThrow({
+      where: { tenantId: h.tenantId, eventType: CustomerSupportDigestEvent },
+    });
+    const digestPayload: unknown = JSON.parse(digestJob.payloadJson);
+    await Promise.all([
+      notices.digest(h.tenantId, digestPayload),
+      notices.digest(h.tenantId, digestPayload),
+    ]);
+    const summaries = await prisma.notification.findMany({
+      where: { tenantId: h.tenantId, type: "helpdesk.customer.digest" },
+      include: { recipients: true },
+    });
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0].body).toContain("Further investigation: 1");
+    expect(summaries[0].body).toContain("Overdue responses: 2");
+    expect(summaries[0].recipients.map(({ userId }) => userId)).toEqual([backup.userId]);
+    expect(await notices.landing("queue", backup)).toMatchObject({
+      ticketId: null,
+      groups: { investigation: { count: 1, ticketIds: [emailTicketId] }, overdue: { count: 2 } },
+    });
+    expect(
+      await prisma.notificationRecipient.findFirstOrThrow({
+        where: { notificationId: reviewNotice[0].id, userId: reviewer.userId },
+      })
+    ).toMatchObject({ readAt: expect.any(Date) });
+    await h.customers.updateSettings(
+      {
+        ...settings,
+        reviewerUserIds: [backup.userId],
+        notifications: { enabled: true, digestTime: "08:05", timeZone: "UTC" },
+      },
+      admin
+    );
+    const updatedSchedule = await h.uow.withinTransaction((tx) =>
+      h.noticeSchedule.current(admin, tx)
+    );
+    time = new Date("2026-03-28T08:06:00Z");
+    await notices.digest(h.tenantId, { workspaceId: h.workspaceId, ...updatedSchedule });
+    expect(
+      await prisma.notification.count({
+        where: { tenantId: h.tenantId, type: "helpdesk.customer.digest" },
+      })
+    ).toBe(1);
+    await h.customers.updateSettings(
+      {
+        ...settings,
+        reviewerUserIds: [backup.userId],
+        notifications: { ...settings.notifications, enabled: false },
+      },
+      admin
+    );
+    await notices.digest(h.tenantId, digestPayload);
+    expect(
+      await prisma.notificationRecipient.count({ where: { tenantId: h.tenantId, readAt: null } })
+    ).toBe(0);
+    expect(
+      (await h.customerTickets.detail(ticketId, backup)).ticket.queue.responseTarget?.state
+    ).toBe("OVERDUE");
+  });
 
   it("persists one receipt, retries a missing screenshot, and applies a verified follow-up once", async () => {
     const h = build();
@@ -739,7 +925,12 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const reviewer = h.as(h.users.customerOperator);
     const colleague = h.as(h.users.agentB);
     h.grants.set(colleague.userId, [CustomerSupportPermissions.manage]);
-    const settings = { enabled: true, reviewerUserIds: [reviewer.userId], responseTargetHours: 8 };
+    const settings = {
+      enabled: true,
+      reviewerUserIds: [reviewer.userId],
+      responseTargetHours: 8,
+      notifications: { enabled: true, digestTime: "09:00", timeZone: "UTC" },
+    };
     await h.customers.updateSettings(settings, admin);
     const fixture = await emailFixture(h, admin);
     const id = randomUUID();
@@ -827,6 +1018,28 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const repeated = await Promise.all([submit(submission), submit(submission)]);
     expect(repeated[0]).toEqual(repeated[1]);
     expect(repeated[0]).toMatchObject({ revision: 1, state: "AWAITING_REVIEW" });
+    const notices = new CustomerSupportNotifications(
+      h.customers,
+      h.noticeSchedule,
+      reviews,
+      h.notificationPublisher,
+      h.repo,
+      h.noticeState,
+      h.uow,
+      h.clock
+    );
+    const proposalJob = await prisma.outboxEvent.findFirstOrThrow({
+      where: { tenantId: h.tenantId, eventType: CUSTOMER_SUPPORT_REVIEW_CHANGED },
+    });
+    await notices.changed(h.tenantId, JSON.parse(proposalJob.payloadJson));
+    const notice = await prisma.notification.findFirstOrThrow({
+      where: { tenantId: h.tenantId, type: "helpdesk.customer.review" },
+    });
+    const target = decodeURIComponent(
+      NotificationResourceSchema.parse(notice.resource).url!.split("/").at(-1)!
+    );
+    expect(await notices.landing(target, reviewer)).toEqual({ ticketId });
+    await expect(notices.landing(target, colleague)).rejects.toMatchObject({ status: 403 });
     expect((await reviews.view(ticketId, colleague)).review).toBeNull();
     await expect(reviews.view(ticketId, h.as(h.users.employee))).rejects.toMatchObject({
       status: 403,

@@ -18,6 +18,17 @@ export interface ListNotificationsResult {
 
 export interface NotificationRepositoryPort {
   publish(payload: NotificationIntentPayload, tx?: TransactionContext): Promise<void>;
+  retireSuperseded(
+    input: {
+      tenantId: string;
+      workspaceId: string;
+      dedupePrefix: string;
+      keepKey?: string;
+      keepUserIds?: string[];
+      markedAt: Date;
+    },
+    tx?: TransactionContext
+  ): Promise<void>;
   list(params: ListNotificationsParams): Promise<ListNotificationsResult>;
   countUnread(tenantId: string, workspaceId: string, userId: string): Promise<number>;
   markRead(

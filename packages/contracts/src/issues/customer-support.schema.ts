@@ -12,6 +12,49 @@ import {
 } from "./support-ticket.schema";
 
 export const CustomerSupportResponseDueEvent = "helpdesk.customer.response-due";
+export const CustomerSupportDigestEvent = "helpdesk.customer.digest";
+export const CustomerSupportNoticeRefreshEvent = "helpdesk.customer.notice-refresh";
+
+export const CustomerSupportNotificationSettingsSchema = z
+  .object({
+    enabled: z.boolean(),
+    digestTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+    timeZone: z
+      .string()
+      .max(64)
+      .refine((value) => {
+        try {
+          new Intl.DateTimeFormat("en", { timeZone: value });
+          return true;
+        } catch {
+          return false;
+        }
+      }, "Enter an IANA time zone"),
+  })
+  .strict();
+export type CustomerSupportNotificationSettings = z.infer<
+  typeof CustomerSupportNotificationSettingsSchema
+>;
+
+export const CustomerSupportNotificationHealthSchema = z.object({
+  eligibleReviewers: z.number().int().nonnegative(),
+  unavailableReviewers: z.number().int().nonnegative(),
+});
+const digestGroup = z.object({
+  count: z.number().int().nonnegative(),
+  ticketIds: z.array(z.string()),
+});
+export const CustomerSupportNoticeLandingSchema = z.object({
+  ticketId: z.string().nullable(),
+  groups: z
+    .object({
+      newWork: digestGroup,
+      ready: digestGroup,
+      investigation: digestGroup,
+      overdue: digestGroup,
+    })
+    .optional(),
+});
 
 export const CustomerSupportPermissions = {
   manage: "helpdesk.customer.manage",
@@ -32,6 +75,7 @@ export type CustomerSupportChannel = z.infer<typeof CustomerSupportChannelSchema
 export const CustomerSupportSettingsSchema = SupportSettingsSchema.extend({
   enabled: z.boolean(),
   replyProposalsEnabled: z.boolean().optional(),
+  notifications: CustomerSupportNotificationSettingsSchema.optional(),
   reviewerUserIds: z.array(z.string().min(1).max(160)).max(25),
 }).strict();
 export type CustomerSupportSettings = z.infer<typeof CustomerSupportSettingsSchema>;
