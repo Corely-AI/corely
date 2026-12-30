@@ -71,14 +71,16 @@ import { CompanyExpenseDocumentRouting } from "./application/company-expense-doc
         create: CreateExpenseUseCase,
         originals: FinanceOriginalsPort,
         audit: AuditPort,
-        clock: ClockPort
-      ) => new CompanyExpenseDocumentRouting(repo, create, originals, audit, clock),
+        clock: ClockPort,
+        outbox: OutboxPort
+      ) => new CompanyExpenseDocumentRouting(repo, create, originals, audit, clock, outbox),
       inject: [
         PrismaExpenseRepository,
         CreateExpenseUseCase,
         FINANCE_ORIGINALS,
         AUDIT_PORT,
         CLOCK_PORT_TOKEN,
+        OUTBOX_PORT,
       ],
     },
     { provide: SourceTaxSnapshotWriter, useClass: PrismaSourceTaxSnapshotWriter },

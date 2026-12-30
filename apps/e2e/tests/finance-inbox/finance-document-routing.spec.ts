@@ -76,8 +76,13 @@ test("confirms a hold from the supplier queue and preserves manual details", asy
         },
       })
   );
+  let originalLinks = 0;
   await page.route("**/api" + desktopPath + "/original", (route) =>
-    route.fulfill({ json: { url: "https://download.example.invalid/juniper-forwarded.pdf" } })
+    route.fulfill({
+      json: {
+        url: "https://download.example.invalid/juniper-forwarded.pdf?link=" + ++originalLinks,
+      },
+    })
   );
   let posted: FinanceDocumentRoutingRequest | null = null;
   await page.route("**/api" + desktopPath + "/routing", async (route) => {
@@ -105,7 +110,12 @@ test("confirms a hold from the supplier queue and preserves manual details", asy
   await page.getByRole("button", { name: "Get original link" }).click();
   await expect(page.getByRole("link", { name: "Open original" })).toHaveAttribute(
     "href",
-    /download.example.invalid/
+    /link=1$/
+  );
+  await page.getByRole("button", { name: "Get original link" }).click();
+  await expect(page.getByRole("link", { name: "Open original" })).toHaveAttribute(
+    "href",
+    /link=2$/
   );
   await page.screenshot({
     path: testInfo.outputPath("document-routing-desktop.png"),

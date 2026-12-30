@@ -44,6 +44,7 @@ const stateSchema = z.object({
   payer: FinanceDocumentRouteSchema,
   target: FinanceDocumentTargetSchema.nullable(),
   fields: FinanceDocumentFieldsSchema,
+  heldSourceRevision: z.string().optional(),
 });
 const replaySchema = z.object({
   fingerprint: z.string(),

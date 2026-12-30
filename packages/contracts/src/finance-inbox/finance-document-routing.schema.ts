@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { localDateSchema } from "../shared/local-date.schema";
+import { ExpenseReceiptDraftFieldsSchema } from "../expenses/expense-receipt-email.schema";
 
 export const FinanceDocumentSourceSchema = z.enum(["VENDOR_BILL", "RECEIPT_DRAFT"]);
 export const FinanceDocumentTargetSchema = z.object({
@@ -54,7 +55,10 @@ export const FinanceDocumentRoutingPreviewSchema = FinanceDocumentRoutingResultS
     mediaType: z.string(),
     sizeBytes: z.number().int().positive(),
   }),
-  suggested: FinanceDocumentFieldsSchema,
+  suggested: FinanceDocumentFieldsSchema.extend({
+    merchant: ExpenseReceiptDraftFieldsSchema.shape.merchant,
+    category: ExpenseReceiptDraftFieldsSchema.shape.category,
+  }),
   availableRoutes: z.array(FinanceDocumentRouteSchema),
   missingFields: z.array(FinanceDocumentFieldsSchema.keyof()),
 });

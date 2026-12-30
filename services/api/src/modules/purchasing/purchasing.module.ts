@@ -71,6 +71,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
 import { DocumentsModule } from "../documents";
 import { FINANCE_ORIGINALS, type FinanceOriginalsPort } from "../documents/public";
 import { VendorBillDocumentRouting } from "./application/vendor-bill-document-routing";
+import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bill-posting";
 
 @Module({
   imports: [
@@ -97,8 +98,19 @@ import { VendorBillDocumentRouting } from "./application/vendor-bill-document-ro
         originals: FinanceOriginalsPort,
         audit: AuditPort,
         clock: ClockPort,
-        kv: PrismaExtKvAdapter
-      ) => new VendorBillDocumentRouting(bills, suppliers, reviews, originals, audit, clock, kv),
+        kv: PrismaExtKvAdapter,
+        vietnamesePosting: VietnameseVendorBillPosting
+      ) =>
+        new VendorBillDocumentRouting(
+          bills,
+          suppliers,
+          reviews,
+          originals,
+          audit,
+          clock,
+          kv,
+          vietnamesePosting
+        ),
       inject: [
         PrismaVendorBillRepository,
         PrismaSupplierQueryAdapter,
@@ -107,6 +119,7 @@ import { VendorBillDocumentRouting } from "./application/vendor-bill-document-ro
         AUDIT_PORT,
         CLOCK_PORT_TOKEN,
         PrismaExtKvAdapter,
+        VietnameseVendorBillPosting,
       ],
     },
     PrismaPurchaseOrderRepository,

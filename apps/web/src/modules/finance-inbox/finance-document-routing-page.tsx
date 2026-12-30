@@ -26,6 +26,7 @@ import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { hasPermission, useEffectivePermissions } from "@corely/web-shared/shared/lib/permissions";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
 import { financeInboxRecordPath, type FinanceInboxLocationState } from "./finance-inbox-links";
+import { FinanceOriginalLink } from "./finance-original-link";
 
 const payerChoices = [
   "SUPPLIER_UNPAID",
@@ -157,10 +158,6 @@ function RoutingForm({
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [attempt, setAttempt] = useState<{ fingerprint: string; key: string } | null>(null);
   const enabled = document.availableRoutes.length > 0;
-  const original = useMutation({
-    mutationFn: () =>
-      apiClient.request<{ url: string }>(path + "/original", { method: "GET" }, { workspaceId }),
-  });
   const supplierQuery = useQuery({
     queryKey: ["finance-routing-suppliers", workspaceId],
     queryFn: () => purchasingApi.listSuppliers({ pageSize: 50 }),
@@ -352,28 +349,7 @@ function RoutingForm({
             </div>
           </div>
         </div>
-        {original.data ? (
-          <Button asChild size="sm" variant="outline">
-            <a href={original.data.url} target="_blank" rel="noopener noreferrer">
-              {t("financeRouting.openOriginal")}
-            </a>
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={original.isPending}
-            onClick={() => original.mutate()}
-          >
-            {t("financeRouting.getOriginal")}
-          </Button>
-        )}
-        {original.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {t("financeRouting.originalFailed")}
-          </p>
-        )}
+        <FinanceOriginalLink path={path + "/original"} workspaceId={workspaceId} />
         {document.missingFields.length > 0 && (
           <div className="space-y-1 text-sm">
             <h3 className="font-medium">{t("financeRouting.missingFields")}</h3>
