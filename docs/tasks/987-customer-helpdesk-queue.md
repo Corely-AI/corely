@@ -26,7 +26,10 @@ The Issues owner reuses the Helpdesk repository, ticket lifecycle, private Docum
 
 ## UI/UX evidence
 
-Redacted desktop and phone captures are being collected from the isolated production Backoffice preview. The phone flow uses a 390 by 844 viewport, keyboard note submission and a synthetic competing edit to check stale recovery and preservation of the note.
+Both screenshots were inspected after the passing Playwright run against the local production Backoffice preview. They show the customer support operator in English using synthetic data, with response times in Europe/Berlin.
+
+- [Desktop customer queue](./987-customer-helpdesk-queue-assets/customer-queue-desktop.jpg), 1440 × 900. Search returned the logged question with its channel, age, status, priority, next action, and first-response target.
+- [Phone stale-note recovery](./987-customer-helpdesk-queue-assets/customer-stale-note-phone.jpg), 390 × 844. A competing edit prompted the operator to retry while retaining the typed note. Keyboard submission, retry, and absence of horizontal overflow were verified.
 
 ## Impact and remaining work
 
