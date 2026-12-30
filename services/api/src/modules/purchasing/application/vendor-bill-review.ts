@@ -61,6 +61,11 @@ export class VendorBillReviewService {
       audit: AuditPort;
       outbox: OutboxPort;
       clock: ClockPort;
+      assertRoutingResolved?: (
+        scope: WorkspaceScope,
+        id: string,
+        tx?: TransactionContext
+      ) => Promise<void>;
       safety?: SpendSafetyService;
       topUps: Pick<SupplierTopUps, "assertForApproval" | "reserveApprovedBillNumber">;
     }
@@ -101,6 +106,7 @@ export class VendorBillReviewService {
       return;
     }
     const scope = { tenantId: bill.tenantId, workspaceId: bill.workspaceId };
+    await this.deps.assertRoutingResolved?.(scope, bill.id, tx);
     await this.deps.topUps.assertForApproval(bill, tx);
     const [policyId, record] = await Promise.all([
       this.deps.store.route(scope, tx),
@@ -225,6 +231,7 @@ export class VendorBillReviewService {
       input.billRevision,
       key,
       async (bill, record, policyId, tx) => {
+        await this.deps.assertRoutingResolved?.(scope, bill.id, tx);
         const current = record.history.at(-1);
         const pending = current?.action === "SUBMIT" ? current : null;
         if (bill.status !== "DRAFT") {

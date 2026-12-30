@@ -59,7 +59,7 @@ export class ClaimPaymentSource implements PaymentSourceReader {
   }
 
   async lock(actor: PaymentBatchActor, _ids: string[], tx: TransactionContext) {
-    await this.claims.lockScope(actor, tx);
+    await this.claims.lock(actor, tx);
   }
 
   private project(claim: ExpenseClaimRecord): PaymentSourceLine {

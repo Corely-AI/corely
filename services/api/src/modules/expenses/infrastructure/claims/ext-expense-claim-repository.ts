@@ -57,6 +57,7 @@ const exportedLineSchema = z.object({
   reversesLineId: z.string().nullable(),
 });
 const recordSchema = z.object({
+  routedDocument: z.boolean().optional(),
   id: z.string().uuid(),
   claimantUserId: z.string(),
   staffId: z.string(),
@@ -124,14 +125,14 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
     return this.prisma.$transaction(
       async (client) => {
         const tx = client as unknown as TransactionContext;
-        await this.lockScope(scope, tx);
+        await this.lock(scope, tx);
         return work(tx);
       },
       { timeout: 15000 }
     );
   }
 
-  async lockScope(scope: ClaimScope, tx: TransactionContext) {
+  async lock(scope: ClaimScope, tx: TransactionContext) {
     const lock = JSON.stringify([moduleId, scope.tenantId, scope.workspaceId]);
     await getPrismaClient(this.prisma, tx)
       .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;

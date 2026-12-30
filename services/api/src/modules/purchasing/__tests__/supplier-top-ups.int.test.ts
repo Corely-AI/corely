@@ -3,6 +3,7 @@ import { PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/dat
 import { parseLocalDate, type LoggerPort } from "@corely/kernel";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mock } from "vitest-mock-extended";
+import type { SpendSafetyService } from "../../spend-safety/public";
 import { SupplierTopUps } from "../application/supplier-top-ups";
 import { ApproveVendorBillUseCase } from "../application/use-cases/approve-vendor-bill.usecase";
 import type { VendorBillDeps } from "../application/use-cases/purchasing-bill.deps";
@@ -167,8 +168,10 @@ describe.skipIf(!database)("supplier top-ups against disposable PostgreSQL", () 
     const printedNumber = "SUPPLIER TOP UP 42";
     const id = await draft(topUpSupplier, actor.workspaceId, printedNumber);
     await service.confirmPurpose(actor, id, purpose("Source PREPAY42"));
+    const safety = mock<SpendSafetyService>();
     const review = new VendorBillReviewService(
       Object.assign(mock<ConstructorParameters<typeof VendorBillReviewService>[0]>(), {
+        safety,
         topUps: service,
         store: new VendorBillReviewStoreAdapter(new PrismaExtKvAdapter(prisma)),
       })
@@ -185,6 +188,11 @@ describe.skipIf(!database)("supplier top-ups against disposable PostgreSQL", () 
       })
     );
     expect(await approve.execute({ vendorBillId: id }, actor)).toMatchObject({ ok: true });
+    expect(safety.assertClear).toHaveBeenCalledWith(
+      { kind: "BILL", id },
+      { tenantId, workspaceId: actor.workspaceId },
+      expect.anything()
+    );
 
     await expect(
       service.confirmPurpose(actor, await draft(), purpose("supplier  top up 42"))

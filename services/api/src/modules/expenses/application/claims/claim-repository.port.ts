@@ -53,7 +53,7 @@ export abstract class ExpenseClaimRepository {
     scope: ClaimScope,
     work: (tx: TransactionContext) => Promise<T>
   ): Promise<T>;
-  abstract lockScope(scope: ClaimScope, tx: TransactionContext): Promise<void>;
+  abstract lock(scope: ClaimScope, tx: TransactionContext): Promise<void>;
   abstract get(
     scope: ClaimScope,
     id: string,

@@ -1,5 +1,6 @@
 import {
   FINANCE_OBJECT_STORAGE,
+  FINANCE_PRIVATE_ORIGINALS,
   documentObjectStorage,
 } from "../../shared/infrastructure/document-object-storage";
 import { SupportTicketDocuments } from "./application/ports/support-ticket-documents.port";
@@ -16,6 +17,7 @@ import { OperationalRequestDocumentsAdapter } from "./infrastructure/prisma/oper
 import { OperationalRequestDocuments } from "./public";
 import { PersonnelDocumentsAdapter } from "./infrastructure/prisma/personnel-documents.adapter";
 import {
+  FINANCE_ORIGINALS,
   EXPENSE_RECEIPT_DOCUMENTS,
   INVOICE_PDF_PUBLICATION,
   PERSONNEL_DOCUMENTS,
@@ -98,6 +100,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     PersonnelDocumentsAdapter,
     VendorBillDocumentsAdapter,
     PrivateEmailOriginalsAdapter,
+    { provide: FINANCE_ORIGINALS, useExisting: FINANCE_PRIVATE_ORIGINALS },
     { provide: VietnameseEInvoiceXmlPort, useClass: VietnameseEInvoiceXmlAdapter },
     TaskAttachmentsAdapter,
     { provide: CRM_NOTE_DOCUMENTS, useClass: CrmNoteDocumentsAdapter },
@@ -429,6 +432,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     ReadStoredInvoicePdfUseCase,
     TASK_ATTACHMENTS,
     EQUIPMENT_DOCUMENTS,
+    FINANCE_ORIGINALS,
     EXPENSE_RECEIPT_DOCUMENTS,
     FINANCE_EVIDENCE_DOCUMENTS,
     VENDOR_BILL_DOCUMENTS,

@@ -510,6 +510,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       const item: FinanceInboxItem = {
         source: "VENDOR_BILL",
         id: bill.id,
+        canRouteDocument: Boolean(bill.sourceFilename),
         label: bill.billNumber ?? bill.internalBillRef ?? bill.sourceFilename,
         counterparty: null,
         date: fromPrismaDate(bill.billDate) ?? bill.createdAt.toISOString().slice(0, 10),

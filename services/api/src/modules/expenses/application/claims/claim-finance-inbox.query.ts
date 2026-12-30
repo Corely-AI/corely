@@ -104,6 +104,8 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
         const item: FinanceInboxItem = {
           source: "CLAIM",
           id: claim.id,
+          canRouteDocument:
+            own && auth.can(EXPENSE_CLAIM_PERMISSIONS.submit) && claim.routedDocument,
           label: null,
           counterparty: summary.merchant || null,
           date: summary.expenseDate ?? createdAt.toISOString().slice(0, 10),

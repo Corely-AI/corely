@@ -13,7 +13,7 @@ import { PlatformModule } from "../platform";
 import { PlatformCustomAttributesModule } from "../platform-custom-attributes";
 import { ClaimAccessService } from "./application/claims/claim-access.service";
 import { ClaimFinanceInboxQuery } from "./application/claims/claim-finance-inbox.query";
-import { CLAIM_FINANCE_INBOX_READER } from "./public/finance-inbox-readers";
+import { CLAIM_DOCUMENT_ROUTING, CLAIM_FINANCE_INBOX_READER } from "./public/finance-inbox-readers";
 import { ClaimAllocationService } from "./application/claims/claim-allocation.service";
 import { ClaimCommandsService } from "./application/claims/claim-commands.service";
 import { ClaimDuplicatesUseCase } from "./application/claims/claim-duplicates.usecase";
@@ -31,6 +31,11 @@ import { ExpenseClaimSuggestionsController } from "./http/expense-claim-suggesti
 import { ExpenseClaimsController } from "./http/expense-claims.controller";
 import { AiSdkReceiptReader } from "./infrastructure/claims/ai-sdk-receipt-reader";
 import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-claim-repository";
+
+import { FINANCE_ORIGINALS, type FinanceOriginalsPort } from "../documents/public";
+import { StaffOperationsLookup } from "../people/public";
+import { CLOCK_PORT_TOKEN, type ClockPort } from "../../shared/ports/clock.port";
+import { ClaimDocumentRouting } from "./application/claims/claim-document-routing";
 
 /** Employee claims of the Expenses domain. They never write Expense, tax or ledger records. */
 @Module({
@@ -53,6 +58,27 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     ExpenseClaimsController,
   ],
   providers: [
+    {
+      provide: CLAIM_DOCUMENT_ROUTING,
+      useFactory: (
+        repo: ExpenseClaimRepository,
+        access: ClaimAccessService,
+        claims: ExpenseClaimsUseCase,
+        commands: ClaimCommandsService,
+        originals: FinanceOriginalsPort,
+        staff: StaffOperationsLookup,
+        clock: ClockPort
+      ) => new ClaimDocumentRouting(repo, access, claims, commands, originals, staff, clock),
+      inject: [
+        ExpenseClaimRepository,
+        ClaimAccessService,
+        ExpenseClaimsUseCase,
+        ClaimCommandsService,
+        FINANCE_ORIGINALS,
+        StaffOperationsLookup,
+        CLOCK_PORT_TOKEN,
+      ],
+    },
     MealCustomerService,
     ClaimAccessService,
     { provide: CLAIM_FINANCE_INBOX_READER, useClass: ClaimFinanceInboxQuery },
@@ -69,6 +95,11 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     { provide: ReceiptReaderPort, useClass: AiSdkReceiptReader },
     { provide: ExpenseClaimRepository, useClass: ExtExpenseClaimRepository },
   ],
-  exports: [ExpenseClaimRepository, ExpenseClaimsUseCase, CLAIM_FINANCE_INBOX_READER],
+  exports: [
+    CLAIM_FINANCE_INBOX_READER,
+    CLAIM_DOCUMENT_ROUTING,
+    ExpenseClaimRepository,
+    ExpenseClaimsUseCase,
+  ],
 })
 export class ExpenseClaimsModule {}

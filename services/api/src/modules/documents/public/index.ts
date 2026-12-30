@@ -56,6 +56,13 @@ export {
   type EquipmentDocumentScope,
 } from "../application/ports/equipment-documents.port";
 export {
+  FINANCE_ORIGINALS,
+  type FinanceOriginal,
+  type FinanceOriginalsPort,
+  type FinanceOriginalScope,
+  type FinanceOriginalSource,
+} from "../application/ports/finance-originals.port";
+export {
   FINANCE_EVIDENCE_DOCUMENTS,
   type FinanceEvidenceDocumentsPort,
   type FinanceEvidenceOwner,
