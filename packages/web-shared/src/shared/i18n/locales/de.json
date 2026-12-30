@@ -5135,6 +5135,7 @@
       },
       "details": {
         "billingTitle": "Rechnungsdaten",
+        "prefillHint": "Wir haben Angaben aus Ihrer letzten Einreichung übernommen. Prüfen und aktualisieren Sie diese vor dem Einreichen.",
         "legalName": "Rechtlicher Name des Lieferanten",
         "billingAddress": "Rechnungsadresse",
         "billingEmail": "Rechnungs-E-Mail",

@@ -10,6 +10,8 @@ Enter prices and VAT without thousands separators, with up to two decimal places
 
 For an IBAN or local bank transfer, the supplier can also enter the bank name. The saved bill and PDF show the bank name with the other payment instructions when supplied.
 
+The next request prefills editable billing details and bank fields from the latest submitted bill for the same supplier, workspace, and invitation email. If the supplier's primary email changes, the form uses the supplier profile defaults. Invoice fields, attachments, payment references, and free-form payment instructions are entered for each invoice.
+
 The buyer reviews the resulting draft, supplier submission and original under **Purchasing → Vendor bills**. **Export PDF** shows the buyer's company details, the saved bill amounts and the payment instructions. The supplier's billing details and declared totals are available in Backoffice. A discrepancy warning appears on the bill and in the PDF when the supplier's total differs. Finance reconciles differences and verifies new or changed payment instructions before transferring funds outside Corely.
 
 For voided bills, the PDF omits payment instructions and the amount due. A supplier-submitted draft stays linked to the supplier and purchase order on the request. If another submission already won, the form tells the supplier when their changes were not saved.

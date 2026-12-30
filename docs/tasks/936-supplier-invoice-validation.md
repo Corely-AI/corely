@@ -13,13 +13,15 @@ The public Backoffice route uses validation paths from the Purchasing contracts 
 
 For composed requests, the database accepts a completed submission with its fingerprint even when no original is attached. Original files that are supplied go through the existing content checks. See [supplier invoice requests](../backend/supplier-invoice-requests.md) for deployment order and the wide-money rollout prerequisite.
 
+The form also reuses editable billing and bank details from the latest submitted bill for the same tenant, workspace, supplier, and current invitation recipient. A new recipient receives the supplier profile defaults. Invoice-specific fields and original files stay with their own bill.
+
 ## Verification
 
-| Check                                                                                                                                                                                                  | Result                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm --filter @corely/data exec prisma migrate deploy` against disposable Docker PostgreSQL                                                                                                           | Optional-original migration applied.                                                                                                                        |
-| `pnpm exec vitest run src/modules/purchasing/__tests__/supplier-invoice-request.int.test.ts src/modules/purchasing/application/validate-vendor-bill-original.spec.ts` from the API workspace in Docker | 15 passed. Covered HTTP field paths, corrupt files, attachment-free retries, unchanged EUR limits, and exact VND storage with and without expanded columns. |
-| `pnpm arch:check`                                                                                                                                                                                      | Passed.                                                                                                                                                     |
+| Check                                                                                                                                                                                                  | Result                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm --filter @corely/data exec prisma migrate deploy` against disposable Docker PostgreSQL                                                                                                           | Optional-original migration applied.                                                                                                     |
+| `pnpm exec vitest run src/modules/purchasing/__tests__/supplier-invoice-request.int.test.ts src/modules/purchasing/application/validate-vendor-bill-original.spec.ts` from the API workspace in Docker | 16 passed. Covered field-level failures, optional uploads, currency limits, exact VND storage, edited prefills, and recipient isolation. |
+| `pnpm arch:check`                                                                                                                                                                                      | Passed.                                                                                                                                  |
 
 ## UI/UX evidence
 
@@ -27,3 +29,4 @@ The local Docker Backoffice served `/supplier/invoice-request` with synthetic re
 
 - [Bank details and keyboard focus](./936-assets/bank-errors-en-desktop.png) on English desktop, 1440 × 900.
 - [Price and service-period errors](./936-assets/price-and-service-errors-de-mobile.png) and [optional upload rejection](./936-assets/original-error-de-mobile.png) on German mobile, 390 × 844.
+- [Saved payment details](./936-assets/saved-bank-details-en-desktop.png) on English desktop, 1440 × 900. The browser test edits the billing address and local account number before submitting the new invoice.

@@ -16,25 +16,32 @@ const bankTransfer = z.object({
   reference: text(140).optional(),
 });
 
+const ibanPayment = bankTransfer.extend({
+  method: z.literal("IBAN"),
+  iban: z
+    .string()
+    .trim()
+    .regex(/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/i),
+});
+const localPayment = bankTransfer.extend({
+  method: z.literal("LOCAL"),
+  accountNumber: text(64),
+  routingCode: text(64).optional(),
+});
+
 export const SupplierInvoicePaymentSchema = z.discriminatedUnion("method", [
-  bankTransfer
-    .extend({
-      method: z.literal("IBAN"),
-      iban: z
-        .string()
-        .trim()
-        .regex(/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/i),
-    })
-    .strict(),
-  bankTransfer
-    .extend({
-      method: z.literal("LOCAL"),
-      accountNumber: text(64),
-      routingCode: text(64).optional(),
-    })
-    .strict(),
+  ibanPayment.strict(),
+  localPayment.strict(),
   z.object({ method: z.literal("OTHER"), instructions: text(500) }).strict(),
 ]);
+
+export const SupplierInvoicePaymentPrefillSchema = z.discriminatedUnion("method", [
+  ibanPayment.omit({ reference: true }),
+  localPayment.omit({ reference: true }),
+  z.object({ method: z.literal("OTHER") }),
+]);
+
+export type SupplierInvoicePaymentPrefill = z.infer<typeof SupplierInvoicePaymentPrefillSchema>;
 
 export const SupplierInvoiceDetailsSchema = z
   .object({

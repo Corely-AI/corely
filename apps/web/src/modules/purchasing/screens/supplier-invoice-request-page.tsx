@@ -336,6 +336,11 @@ function InvoiceForm({
         })}
       </p>
       <fieldset disabled={pending} className="space-y-5">
+        {review.payment && (
+          <p className="text-sm text-muted-foreground">
+            {t("purchasing.supplierInvoice.details.prefillHint")}
+          </p>
+        )}
         <SupplierBillingFields
           errors={fieldErrors}
           supplierName={review.supplierName}
@@ -483,7 +488,11 @@ function InvoiceForm({
           errors={fieldErrors}
           onRemove={() => clearFieldError("supplier-original")}
         />
-        <SupplierPaymentFields errors={fieldErrors} />
+        <SupplierPaymentFields
+          errors={fieldErrors}
+          payment={review.payment}
+          bankName={review.bankName}
+        />
         <div className="space-y-1">
           <Label htmlFor="supplier-notes">{t("purchasing.supplierInvoice.notes")}</Label>
           <Textarea

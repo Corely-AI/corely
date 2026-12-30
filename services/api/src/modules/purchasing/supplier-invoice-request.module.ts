@@ -68,6 +68,7 @@ import { PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-ven
           suppliers,
           createBill: (bill, tx, details, exceptions) =>
             bills.createSupplierInvoiceDraft(bill, tx, details, exceptions),
+          latestSubmission: (scope) => bills.findLatestSupplierInvoiceSubmission(scope),
           documents,
           wholeDongForVnd: async (scope, tx) =>
             Boolean(

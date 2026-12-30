@@ -17,7 +17,10 @@ import type {
   SupplierInvoiceReview,
   SupplierInvoiceSubmission,
 } from "@corely/contracts";
-import { checkSupplierInvoiceAmounts } from "@corely/contracts";
+import {
+  checkSupplierInvoiceAmounts,
+  SupplierInvoicePaymentPrefillSchema,
+} from "@corely/contracts";
 import {
   parseLocalDate,
   type AuditPort,
@@ -57,6 +60,12 @@ type Dependencies = {
     details?: SubmittedSupplierInvoice,
     scheduleExceptions?: SupplierInvoiceScheduleExceptions
   ) => Promise<boolean>;
+  latestSubmission: (
+    scope: Pick<
+      SupplierInvoiceRequest,
+      "tenantId" | "workspaceId" | "supplierPartyId" | "recipient"
+    >
+  ) => Promise<SubmittedSupplierInvoice | null>;
   documents: Pick<VendorBillDocumentsPort, "stage" | "register" | "discardUnregisteredAttempt">;
   wholeDongForVnd: (scope: WorkspaceScope, tx: TransactionContext) => Promise<boolean>;
   unitOfWork: UnitOfWorkPort;
@@ -212,10 +221,31 @@ export class SupplierInvoiceRequests {
     if (request.vendorBillId) {
       return { submitted: true };
     }
+    const header = {
+      submitted: false as const,
+      buyerName,
+      orderReference: order.poNumber ?? order.id,
+      currency: order.currency,
+      lineItems: order.lineItems.slice(0, 100),
+    };
     const supplier = await this.deps.suppliers.getSupplierById(
       request.tenantId,
       request.supplierPartyId
     );
+    if (!supplier?.archivedAt && supplier?.email?.trim() === request.recipient) {
+      const previous = await this.deps.latestSubmission(request);
+      if (previous) {
+        return {
+          ...header,
+          billingAddress: previous.details.billingAddress,
+          vatId: previous.details.vatId,
+          billingEmail: previous.details.billingEmail,
+          supplierName: previous.details.legalName,
+          bankName: previous.bankName,
+          payment: SupplierInvoicePaymentPrefillSchema.parse(previous.details.payment),
+        };
+      }
+    }
     const address = supplier?.billingAddress;
     const locality = [address?.postalCode, address?.city].filter(Boolean).join(" ");
     const billingAddress = [address?.line1, address?.line2, locality, address?.country]
@@ -224,15 +254,11 @@ export class SupplierInvoiceRequests {
       .join(", ");
     const vatId = supplier?.vatId?.trim();
     return {
-      submitted: false,
-      buyerName,
-      orderReference: order.poNumber ?? order.id,
-      currency: order.currency,
+      ...header,
       billingAddress: billingAddress && billingAddress.length <= 500 ? billingAddress : undefined,
       vatId: vatId && vatId.length <= 60 ? vatId : undefined,
       billingEmail: request.recipient,
       supplierName: supplier?.displayName,
-      lineItems: order.lineItems.slice(0, 100),
     };
   }
 

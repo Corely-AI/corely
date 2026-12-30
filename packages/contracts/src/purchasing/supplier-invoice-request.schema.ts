@@ -5,6 +5,7 @@ import { VendorBillLineInputSchema } from "./create-vendor-bill.schema";
 import {
   SupplierInvoiceBankNameSchema,
   SupplierInvoiceDetailsSchema,
+  SupplierInvoicePaymentPrefillSchema,
 } from "./supplier-invoice-details.schema";
 import { supplierInvoiceAmountLimit, SUPPLIER_INVOICE_VND_LIMIT } from "./supplier-invoice-amounts";
 
@@ -102,6 +103,8 @@ export const SupplierInvoiceReviewSchema = z.discriminatedUnion("submitted", [
     vatId: z.string().min(1).max(60).optional(),
     billingEmail: z.string().email().optional(),
     supplierName: z.string().optional(),
+    bankName: SupplierInvoiceBankNameSchema.optional(),
+    payment: SupplierInvoicePaymentPrefillSchema.optional(),
     lineItems: z.array(SuggestedOrderLineSchema),
   }),
 ]);

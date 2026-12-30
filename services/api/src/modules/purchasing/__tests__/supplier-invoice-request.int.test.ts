@@ -101,6 +101,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       workspaceName: async (scope) =>
         scope.tenantId === tenantId && scope.workspaceId === workspaceId ? "Example Buyer" : null,
       createBill: (bill, tx, details) => bills.createSupplierInvoiceDraft(bill, tx, details),
+      latestSubmission: (scope) => bills.findLatestSupplierInvoiceSubmission(scope),
       documents: {
         stage: async (_owner, file, attemptId) => ({
           filename: file.filename,
@@ -659,13 +660,10 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
         },
       ],
     });
-    expect(await requests.review(token)).toEqual({
+    expect(await requests.review(token)).toMatchObject({
       submitted: false,
       buyerName: "Example Buyer",
       supplierName: "Example Supplier",
-      billingEmail: supplierEmail,
-      billingAddress: "12 Example Street, Building B Floor 2, 10115 Berlin, DE",
-      vatId: "DE123456789",
       orderReference: order.poNumber,
       currency: "EUR",
       lineItems: [
@@ -881,5 +879,98 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     await expect(requests.request(buyer, (await createOrder("DRAFT")).id)).rejects.toMatchObject({
       status: 409,
     });
+  });
+
+  it("prefills the latest submitted billing and bank details for the same workspace and recipient", async () => {
+    async function nextRequest() {
+      const order = await createOrder();
+      await requests.request(buyer, order.id);
+      await requests.deliver(tenantId, (await eventFor(order.id)).payload, { sendEmail });
+      return { order, token: latestToken() };
+    }
+
+    const first = await nextRequest();
+    const saved = SubmitSupplierInvoiceSchema.parse({
+      ...invoice(first.token, "PREFILL-1"),
+      bankName: "Example Bank",
+      details: {
+        legalName: "Updated Supplier Legal Name",
+        billingAddress: "42 Example Street",
+        billingEmail: "accounts@example.invalid",
+        serviceFrom: "2026-11-01",
+        serviceTo: "2026-11-30",
+        declaredVatCents: 500,
+        payment: {
+          method: "LOCAL",
+          bankCountry: "United States",
+          accountHolder: "Example Supplier",
+          accountNumber: "00001234",
+          routingCode: "LOCAL-TEST",
+          reference: "PREFILL-1",
+        },
+      },
+    });
+    const priorTime = now;
+    now = new Date(now.getTime() + 1_000);
+    await submitMultipart(saved).expect(201);
+    const next = await nextRequest();
+    const review = (token: string) =>
+      supertest(app.getHttpServer())
+        .post("/public/supplier-invoice-requests/review")
+        .send({ token })
+        .expect(201);
+    expect((await review(next.token)).body).toEqual({
+      submitted: false,
+      buyerName: "Example Buyer",
+      supplierName: "Updated Supplier Legal Name",
+      billingAddress: "42 Example Street",
+      billingEmail: "accounts@example.invalid",
+      orderReference: next.order.poNumber,
+      currency: "EUR",
+      bankName: "Example Bank",
+      payment: {
+        method: "LOCAL",
+        bankCountry: "United States",
+        accountHolder: "Example Supplier",
+        accountNumber: "00001234",
+        routingCode: "LOCAL-TEST",
+      },
+      lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],
+    });
+    expect(
+      await bills.findLatestSupplierInvoiceSubmission({
+        ...otherWorkspace,
+        supplierPartyId,
+        recipient: supplierEmail,
+      })
+    ).toBeNull();
+
+    now = new Date(now.getTime() + 1_000);
+    await submitMultipart({
+      ...saved,
+      token: next.token,
+      billNumber: "PREFILL-2",
+      details: { ...saved.details, billingAddress: "43 Example Street" },
+    }).expect(201);
+    const later = await nextRequest();
+    expect((await review(later.token)).body).toMatchObject({ billingAddress: "43 Example Street" });
+
+    const contact = { tenantId, partyId: supplierPartyId, type: "EMAIL" as const, isPrimary: true };
+    try {
+      const newRecipient = "new-recipient@example.invalid";
+      await prisma.contactPoint.updateMany({ where: contact, data: { value: newRecipient } });
+      const replacement = await nextRequest();
+      const oldLinkReview = await review(later.token);
+      const replacementReview = await review(replacement.token);
+      expect(oldLinkReview.body).not.toHaveProperty("payment");
+      expect(replacementReview.body).not.toHaveProperty("payment");
+      expect(replacementReview.body).toMatchObject({
+        billingEmail: newRecipient,
+        billingAddress: "12 Example Street, Building B Floor 2, 10115 Berlin, DE",
+      });
+    } finally {
+      now = priorTime;
+      await prisma.contactPoint.updateMany({ where: contact, data: { value: supplierEmail } });
+    }
   });
 });

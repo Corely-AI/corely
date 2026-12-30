@@ -1,9 +1,9 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Input, Label } from "@corely/ui";
-import type { SupplierInvoiceDetails } from "@corely/contracts";
+import type { SupplierInvoicePaymentPrefill } from "@corely/contracts";
 
-type PaymentMethod = SupplierInvoiceDetails["payment"]["method"];
+type PaymentMethod = SupplierInvoicePaymentPrefill["method"];
 type FieldErrors = Readonly<Record<string, string>>;
 
 export function invoiceErrorProps(id: string, message?: string, hintId?: string) {
@@ -185,9 +185,18 @@ export function SupplierInvoiceOriginalFields({
   );
 }
 
-export function SupplierPaymentFields({ errors }: { errors: FieldErrors }) {
+export function SupplierPaymentFields({
+  errors,
+  payment,
+  bankName,
+}: {
+  errors: FieldErrors;
+  payment?: SupplierInvoicePaymentPrefill;
+  bankName?: string;
+}) {
   const { t } = useTranslation();
-  const [method, setMethod] = useState<PaymentMethod>("IBAN");
+  const [method, setMethod] = useState<PaymentMethod>(payment?.method ?? "IBAN");
+  const bank = payment?.method === method && payment.method !== "OTHER" ? payment : undefined;
   return (
     <section className="space-y-3">
       <h2 className="font-semibold">{t("purchasing.supplierInvoice.details.paymentTitle")}</h2>
@@ -230,6 +239,7 @@ export function SupplierPaymentFields({ errors }: { errors: FieldErrors }) {
               errors={errors}
               label={t("purchasing.supplierInvoice.details.bankCountry")}
               maxLength={80}
+              defaultValue={bank?.bankCountry}
               required
             />
             <Field
@@ -237,12 +247,14 @@ export function SupplierPaymentFields({ errors }: { errors: FieldErrors }) {
               errors={errors}
               label={t("purchasing.supplierInvoice.details.bankNameInput")}
               maxLength={160}
+              defaultValue={bank ? bankName : undefined}
             />
             <Field
               name="accountHolder"
               errors={errors}
               label={t("purchasing.supplierInvoice.details.accountHolder")}
               maxLength={160}
+              defaultValue={bank?.accountHolder}
               required
             />
             {method === "IBAN" ? (
@@ -252,6 +264,7 @@ export function SupplierPaymentFields({ errors }: { errors: FieldErrors }) {
                 errors={errors}
                 label={t("purchasing.supplierInvoice.details.iban")}
                 maxLength={42}
+                defaultValue={bank?.method === "IBAN" ? bank.iban : undefined}
                 required
               />
             ) : (
@@ -262,6 +275,7 @@ export function SupplierPaymentFields({ errors }: { errors: FieldErrors }) {
                   errors={errors}
                   label={t("purchasing.supplierInvoice.details.accountNumber")}
                   maxLength={64}
+                  defaultValue={bank?.method === "LOCAL" ? bank.accountNumber : undefined}
                   required
                 />
                 <Field
@@ -269,6 +283,7 @@ export function SupplierPaymentFields({ errors }: { errors: FieldErrors }) {
                   errors={errors}
                   label={t("purchasing.supplierInvoice.details.routingCode")}
                   maxLength={64}
+                  defaultValue={bank?.method === "LOCAL" ? bank.routingCode : undefined}
                 />
               </>
             )}
@@ -277,6 +292,7 @@ export function SupplierPaymentFields({ errors }: { errors: FieldErrors }) {
               errors={errors}
               label={t("purchasing.supplierInvoice.details.swiftBic")}
               maxLength={11}
+              defaultValue={bank?.swiftBic}
             />
             <Field
               name="reference"

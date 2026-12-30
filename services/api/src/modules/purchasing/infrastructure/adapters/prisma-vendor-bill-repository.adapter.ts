@@ -20,7 +20,7 @@ import {
   PrismaService,
   PrismaExtKvAdapter,
 } from "@corely/data";
-import type { Prisma, VendorBill } from "@prisma/client";
+import { Prisma, type VendorBill } from "@prisma/client";
 import type {
   VendorBillRepositoryPort,
   ListVendorBillsResult,
@@ -343,6 +343,33 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     });
     const result = SubmittedSupplierInvoiceSchema.safeParse(bill?.supplierInvoiceDetails);
     return result.success ? result.data : undefined;
+  }
+
+  async findLatestSupplierInvoiceSubmission({
+    tenantId,
+    workspaceId,
+    supplierPartyId,
+    recipient,
+  }: {
+    tenantId: string;
+    workspaceId: string;
+    supplierPartyId: string;
+    recipient: string;
+  }): Promise<SubmittedSupplierInvoice | null> {
+    const bill = await this.prisma.vendorBill.findFirst({
+      where: {
+        tenantId,
+        workspaceId,
+        supplierPartyId,
+        status: { not: "VOID" },
+        supplierInvoiceDetails: { not: Prisma.AnyNull },
+        supplierInvoiceRequest: { is: { tenantId, workspaceId, supplierPartyId, recipient } },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { supplierInvoiceDetails: true },
+    });
+    const parsed = SubmittedSupplierInvoiceSchema.safeParse(bill?.supplierInvoiceDetails);
+    return parsed.success && parsed.data.supplierPartyId === supplierPartyId ? parsed.data : null;
   }
 
   async findByIdForUpdate(
