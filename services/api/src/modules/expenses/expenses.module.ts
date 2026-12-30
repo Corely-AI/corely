@@ -30,6 +30,7 @@ import { UpdateExpenseUseCase } from "./application/use-cases/update-expense.use
 import { UnarchiveExpenseUseCase } from "./application/use-cases/unarchive-expense.usecase";
 import { TransitionExpenseUseCase } from "./application/use-cases/transition-expense.usecase";
 import { PrismaExpenseRepository } from "./infrastructure/adapters/prisma-expense-repository.adapter";
+import { EXPENSE_FINANCE_INBOX_READER } from "./public/finance-inbox-readers";
 import { PrismaGiftThresholdQueryAdapter } from "./infrastructure/adapters/prisma-gift-threshold-query.adapter";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import {
@@ -60,6 +61,7 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
     ExpenseMcpUseCase,
     // Repository
     PrismaExpenseRepository,
+    { provide: EXPENSE_FINANCE_INBOX_READER, useExisting: PrismaExpenseRepository },
     { provide: EXPENSE_REPOSITORY, useExisting: PrismaExpenseRepository },
 
     // Gift threshold query (DE deductibility)
@@ -199,6 +201,11 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
       ],
     },
   ],
-  exports: [CreateExpenseUseCase, ExpenseMcpUseCase, TransitionExpenseUseCase],
+  exports: [
+    CreateExpenseUseCase,
+    ExpenseMcpUseCase,
+    TransitionExpenseUseCase,
+    EXPENSE_FINANCE_INBOX_READER,
+  ],
 })
 export class ExpensesModule {}

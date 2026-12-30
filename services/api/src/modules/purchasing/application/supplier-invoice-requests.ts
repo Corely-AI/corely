@@ -1,3 +1,5 @@
+import { RECURRING_ORDER_INVITATION_DELIVERED } from "./recurring-order-invitation.event";
+import { compareRecurringInvoiceLines } from "../domain/recurring-invoice-comparison";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   BadRequestException,
@@ -10,6 +12,7 @@ import type {
   PurchaseOrderStatus,
   SendSupplierInvoiceRequestInput,
   SubmittedSupplierInvoice,
+  SupplierInvoiceScheduleExceptions,
   SubmitSupplierInvoiceInput,
   SupplierInvoiceRequestStatus,
   SupplierInvoiceReview,
@@ -52,7 +55,8 @@ type Dependencies = {
   createBill: (
     bill: VendorBillAggregate,
     tx: TransactionContext,
-    details?: SubmittedSupplierInvoice
+    details?: SubmittedSupplierInvoice,
+    scheduleExceptions?: SupplierInvoiceScheduleExceptions
   ) => Promise<boolean>;
   documents: Pick<VendorBillDocumentsPort, "stage" | "register" | "discardUnregisteredAttempt">;
   wholeDongForVnd: (scope: WorkspaceScope, tx: TransactionContext) => Promise<boolean>;
@@ -89,10 +93,12 @@ export class SupplierInvoiceRequests {
   constructor(private readonly deps: Dependencies) {}
 
   async status(scope: WorkspaceScope, orderId: string): Promise<SupplierInvoiceRequestStatus> {
-    const order = await this.order(scope.tenantId, orderId);
+    const order = await this.order(scope, orderId);
     const [existing, supplierEmail] = await Promise.all([
       this.deps.requests.findByOrder(scope.tenantId, order.id),
-      ORDER_STATUSES.has(order.status) ? this.recipient(scope.tenantId, order) : null,
+      ORDER_STATUSES.has(order.status)
+        ? this.scheduleRecipient(scope.tenantId, order.supplierPartyId)
+        : null,
     ]);
     return this.statusFor(scope, existing, supplierEmail, order.status === "CANCELED");
   }
@@ -106,7 +112,7 @@ export class SupplierInvoiceRequests {
     this.requestUrl();
     return this.deps.unitOfWork.withinTransaction(async (tx) => {
       await this.deps.requests.lockOrder(buyer.tenantId, orderId, tx);
-      const order = await this.order(buyer.tenantId, orderId, tx);
+      const order = await this.order(buyer, orderId, tx);
       if (!ORDER_STATUSES.has(order.status)) {
         throw new ConflictException("Approve the purchase order before requesting an invoice.");
       }
@@ -114,7 +120,7 @@ export class SupplierInvoiceRequests {
       if (existing && !this.inWorkspace(existing, buyer)) {
         throw new ConflictException("An invoice was already requested for this purchase order.");
       }
-      const supplierEmail = await this.recipient(buyer.tenantId, order, tx);
+      const supplierEmail = await this.scheduleRecipient(buyer.tenantId, order.supplierPartyId, tx);
       const now = this.deps.clock.now();
       if (
         existing &&
@@ -297,14 +303,26 @@ export class SupplierInvoiceRequests {
           }),
           now: this.deps.clock.now(),
         });
+        const scheduleExceptions =
+          order.schedulePriceToleranceMinor == null
+            ? undefined
+            : compareRecurringInvoiceLines(
+                order.lineItems,
+                bill.lineItems.map((line) => ({
+                  ...line,
+                  unitCostCents: wholeDong ? line.unitCostCents * 100 : line.unitCostCents,
+                })),
+                order.schedulePriceToleranceMinor
+              );
         const submittedDetails = input.details && {
           details: input.details,
           ...(input.bankName ? { bankName: input.bankName } : {}),
           supplierPartyId: request.supplierPartyId,
           currency: order.currency,
           netCents: bill.totals.subtotalCents * (wholeDong ? 100 : 1),
+          scheduleExceptions,
         };
-        if (!(await this.deps.createBill(bill, tx, submittedDetails))) {
+        if (!(await this.deps.createBill(bill, tx, submittedDetails, scheduleExceptions))) {
           throw new ConflictException(
             "An invoice with this number already exists. Contact the buyer."
           );
@@ -414,8 +432,11 @@ export class SupplierInvoiceRequests {
     ) {
       return;
     }
+    let recurringOrder = false;
     try {
       const { order, buyerName } = await this.activeOrder(request);
+      recurringOrder =
+        order.workspaceId === request.workspaceId && order.schedulePriceToleranceMinor != null;
       const link = this.requestUrl();
       link.hash = this.tokenFor(request);
       await sender.sendEmail({
@@ -439,7 +460,95 @@ export class SupplierInvoiceRequests {
       }
       throw new Error("Supplier invoice request delivery failed");
     }
-    await this.deps.requests.recordDelivery(request, "sent", this.deps.clock.now());
+    if (!recurringOrder) {
+      await this.deps.requests.recordDelivery(request, "sent", this.deps.clock.now());
+      return;
+    }
+    await this.deps.unitOfWork.withinTransaction(async (tx) => {
+      await this.deps.requests.lockOrder(request.tenantId, request.purchaseOrderId, tx);
+      const current = await this.deps.requests.findById(request.id, tx);
+      if (!current || current.deliveryId !== request.deliveryId || current.deliveredAt) {
+        return;
+      }
+      await this.deps.requests.recordDelivery(current, "sent", this.deps.clock.now(), tx);
+      const order = await this.deps.requests.findOrder(
+        request.tenantId,
+        request.purchaseOrderId,
+        tx
+      );
+      if (order?.workspaceId === request.workspaceId && order.schedulePriceToleranceMinor != null) {
+        await this.deps.outbox.enqueue(
+          {
+            tenantId: request.tenantId,
+            eventType: RECURRING_ORDER_INVITATION_DELIVERED,
+            payload: {
+              workspaceId: request.workspaceId,
+              orderId: order.id,
+              deliveryId: current.deliveryId,
+              expiresAt: current.expiresAt.toISOString(),
+            },
+            dispatch: "outbox-only",
+          },
+          tx
+        );
+      }
+    });
+  }
+
+  async deliverScheduledReminder(
+    scope: WorkspaceScope,
+    orderId: string,
+    confirmedRecipient: string,
+    idempotencyKey: string,
+    sender: EmailSenderPort,
+    tx: TransactionContext,
+    expectedDeliveryId?: string
+  ): Promise<"WAIT" | "STOP" | "SENT"> {
+    await this.deps.requests.lockOrder(scope.tenantId, orderId, tx);
+    const order = await this.deps.requests.findOrder(scope.tenantId, orderId, tx);
+    if (
+      !order ||
+      order.workspaceId !== scope.workspaceId ||
+      order.status === "CANCELED" ||
+      (await this.scheduleRecipient(scope.tenantId, order.supplierPartyId, tx)) !==
+        confirmedRecipient
+    ) {
+      return "STOP";
+    }
+    const request = await this.deps.requests.findByOrder(scope.tenantId, orderId, tx);
+    if (!request) {
+      return "WAIT";
+    }
+    if (
+      !this.inWorkspace(request, scope) ||
+      request.vendorBillId ||
+      (expectedDeliveryId && request.deliveryId !== expectedDeliveryId) ||
+      request.recipient !== confirmedRecipient ||
+      request.expiresAt <= this.deps.clock.now() ||
+      request.supplierPartyId !== order.supplierPartyId ||
+      !ORDER_STATUSES.has(order.status)
+    ) {
+      return "STOP";
+    }
+    if (!request.deliveredAt) {
+      return "WAIT";
+    }
+    const buyerName = await this.buyerName(scope);
+    const link = this.requestUrl();
+    link.hash = this.tokenFor(request);
+    await sender.sendEmail({
+      tenantId: scope.tenantId,
+      fromName: senderName(buyerName),
+      to: [request.recipient],
+      idempotencyKey,
+      subject: "Reminder to submit your invoice",
+      text: [
+        `${buyerName} is waiting for your invoice for purchase order ${order.poNumber ?? order.id}.`,
+        "Use your private link to submit the invoice before it expires:",
+        link.href,
+      ].join("\n\n"),
+    });
+    return "SENT";
   }
 
   async deliverReceipt(
@@ -525,16 +634,16 @@ export class SupplierInvoiceRequests {
     return request.tenantId === scope.tenantId && request.workspaceId === scope.workspaceId;
   }
 
-  private async order(tenantId: string, orderId: string, tx?: TransactionContext) {
-    const order = await this.deps.requests.findOrder(tenantId, orderId, tx);
-    if (!order) {
+  private async order(scope: WorkspaceScope, orderId: string, tx?: TransactionContext) {
+    const order = await this.deps.requests.findOrder(scope.tenantId, orderId, tx);
+    if (!order || (order.workspaceId && order.workspaceId !== scope.workspaceId)) {
       throw new NotFoundException("Purchase order not found.");
     }
     return order;
   }
 
-  private async recipient(tenantId: string, order: SupplierInvoiceOrder, tx?: TransactionContext) {
-    const supplier = await this.deps.suppliers.getSupplierById(tenantId, order.supplierPartyId, tx);
+  async scheduleRecipient(tenantId: string, supplierPartyId: string, tx?: TransactionContext) {
+    const supplier = await this.deps.suppliers.getSupplierById(tenantId, supplierPartyId, tx);
     const email = emailSchema.safeParse(supplier?.email?.trim());
     return !supplier?.archivedAt && email.success ? email.data : null;
   }
@@ -559,6 +668,7 @@ export class SupplierInvoiceRequests {
     const order = await this.deps.requests.findOrder(request.tenantId, request.purchaseOrderId, tx);
     if (
       !order ||
+      (order.workspaceId && order.workspaceId !== request.workspaceId) ||
       order.supplierPartyId !== request.supplierPartyId ||
       !ORDER_STATUSES.has(order.status)
     ) {

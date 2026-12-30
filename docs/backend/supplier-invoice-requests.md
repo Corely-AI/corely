@@ -33,3 +33,17 @@ For a top-up, enter the supplier source reference and describe the supporting ev
 After approval, **External payment** and **Supplier credit** show separate balances. Use **Record supplier credit** to enter the amount, currency, precision, date, supplier credit reference, and supporting evidence. Purchasing shows partial matches and amounts or currencies that need review. An unresolved credit remains visible after external payment. Use **Reverse credit evidence** with a reason when a record needs correction. Existing payment history stays intact, and the original evidence remains in the credit history.
 
 The source of the payable is the vendor bill. Supplier usage after the prepayment follows the existing expense or purchasing process. Each workspace maintains its own supplier defaults and credit evidence.
+
+## Recurring purchase orders
+
+Open **Purchasing → Purchase Orders → Recurring purchase orders** to set a workspace's supplier, recurrence, time zone, active dates, invoice due offset, currency, and expected lines. Weekly schedules repeat on the original weekday. Monthly, quarterly, and yearly schedules use the original day of the month and use the last valid date in shorter months. The schedule runs at local noon. Blank unit prices represent variable-price items, while zero is a confirmed price.
+
+A schedule produces one draft purchase order per period. An authorized buyer approves it and uses the existing invoice request form to confirm and send the first invitation. The recurring schedule never approves an order automatically. If reminders are authorized for the previewed supplier email, they begin after the invitation was delivered and the invoice is due. They stop when the request is submitted or canceled, the link expires, the recipient changes, or the schedule or its author's access no longer permits sending. The configured count is a maximum within the current link's validity period.
+
+Use **Pause** to stop future generation and reminders. **Resume** authorizes future execution again. When you pause or change reminder settings, previous reminder jobs are retired. **Skip next period** skips one scheduled draft while preserving reminders on already-invited orders. **End schedule** permanently stops generation and reminders. It remains available when the last period is generated or skipped and existing orders could still send reminders. These controls preserve historical orders and submissions.
+
+When you change the recurrence dates, frequency, or time zone, Corely recalculates the next period using the new settings and keeps previously generated periods intact.
+
+Scheduled orders appear only in their owning workspace. On supplier submission the vendor bill details flag unexpected lines, missing lines, quantity changes, and prices beyond the configured tolerance. Variable-price lines still flag missing or changed quantities. A buyer continues reviewing the bill through Purchasing.
+
+Apply the compatible database migration before enabling the code. Schedules are opt-in. To disable a schedule, pause or end it in Purchasing and retain the generated order and document history.

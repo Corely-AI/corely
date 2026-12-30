@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
-import { SubmittedSupplierInvoiceSchema } from "./supplier-invoice-details.schema";
+import {
+  SubmittedSupplierInvoiceSchema,
+  SupplierInvoiceScheduleExceptionsSchema,
+} from "./supplier-invoice-details.schema";
 
 export const VendorBillStatusSchema = z.enum([
   "DRAFT",
@@ -68,6 +71,7 @@ export const VendorBillDtoSchema = z.object({
   sourceFilename: z.string().optional(),
   supplierLocked: z.boolean().optional(),
   supplierInvoiceDetails: SubmittedSupplierInvoiceSchema.optional(),
+  scheduleExceptions: SupplierInvoiceScheduleExceptionsSchema.optional(),
   supplierPartyId: z.string().nullable(),
   supplierName: z.string().optional(),
   supplierContactPartyId: z.string().nullable().optional(),

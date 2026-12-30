@@ -145,7 +145,9 @@ export class VendorBillSuggestionsService {
             },
           })
         : null,
-      bill.purchaseOrderId ? this.deps.orders.findById(scope.tenantId, bill.purchaseOrderId) : null,
+      bill.purchaseOrderId
+        ? this.deps.orders.findById(scope.tenantId, bill.purchaseOrderId, scope.workspaceId)
+        : null,
     ]);
     const duplicates = new Map<string, VendorBillComparisons["duplicates"][number]>();
     for (const [result, reason] of [

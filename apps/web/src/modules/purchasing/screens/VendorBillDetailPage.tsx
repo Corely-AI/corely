@@ -30,7 +30,10 @@ import { VendorBillSettlement } from "../components/vendor-bill-settlement";
 import { VendorBillLines, type VendorBillDraftLine } from "../components/vendor-bill-lines";
 import { VendorBillMoneyBasisStatus } from "../components/vendor-bill-money-basis-status";
 import { VendorBillPrint } from "../components/vendor-bill-print";
-import { SubmittedSupplierInvoice } from "../components/submitted-supplier-invoice";
+import {
+  RecurringInvoiceExceptions,
+  SubmittedSupplierInvoice,
+} from "../components/submitted-supplier-invoice";
 import { SupplierTopUpCard } from "../components/supplier-top-up-card";
 import { VendorBillReviewCard } from "../components/vendor-bill-review-card";
 import { VendorBillSuggestionsCard } from "../components/vendor-bill-suggestions-card";
@@ -509,6 +512,7 @@ export default function VendorBillDetailPage() {
               bill={data}
             />
           )}
+          <RecurringInvoiceExceptions exceptions={data.scheduleExceptions} />
           {data.supplierInvoiceDetails && (
             <Card>
               <CardContent className="pt-6">

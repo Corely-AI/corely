@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { Plus, Receipt } from "lucide-react";
@@ -65,6 +66,7 @@ export function ClaimsListPage({ view = "own" }: { view?: ClaimView }) {
     retry: retryOutage,
     meta: { persist: false },
   });
+  const { t } = useTranslation();
   const data = claims.data;
   const waiting = claims.isPending && (Boolean(client) || loading);
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
@@ -101,6 +103,13 @@ export function ClaimsListPage({ view = "own" }: { view?: ClaimView }) {
               </Link>
             </Button>
           </>
+        )
+      }
+      afterHeading={
+        data && (
+          <Button asChild size="sm" variant="outline">
+            <Link to="/expenses/finance-inbox">{t("financeInbox.title")}</Link>
+          </Button>
         )
       }
       toolbar={

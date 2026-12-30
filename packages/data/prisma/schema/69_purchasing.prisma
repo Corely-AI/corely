@@ -33,6 +33,8 @@ enum BillPaymentMethod {
 model PurchaseOrder {
   id                     String              @id @default(cuid())
   tenantId               String
+  workspaceId            String?
+  schedulePriceToleranceMinor Int?
   poNumber               String?
   status                 PurchaseOrderStatus @default(DRAFT)
   supplierPartyId        String
@@ -58,6 +60,7 @@ model PurchaseOrder {
   supplierInvoiceRequest SupplierInvoiceRequest?
 
   @@unique([tenantId, poNumber])
+  @@index([tenantId, workspaceId, createdAt], map: "purchase_order_workspace_created_idx")
   @@index([tenantId, status])
   @@index([tenantId, supplierPartyId])
   @@index([tenantId, createdAt])
