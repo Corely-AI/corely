@@ -1,11 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { CustomerSupportPermissions, CustomerThreadPageSchema } from "@corely/contracts";
-import { expect, test, type Browser, type TestInfo } from "@playwright/test";
+import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { getPrisma } from "../directory/helpers/db";
 import { helpdeskFixture, type Actor } from "./helpdesk-fixture";
 
 test.skip(!process.env.SUPPORT_WEBSITE_CHAT_E2E, "Requires the isolated website and API fixture");
 const loopback = new Set(["127.0.0.1", "localhost"]);
+
+async function signIn(page: Page, actor: Actor) {
+  await page.goto("/auth/login");
+  await page.locator('input[type="email"]').fill(actor.credentials.email);
+  await page.locator('input[type="password"]').fill(actor.credentials.password);
+  await page.locator('button[type="submit"]').click();
+  await expect(page).not.toHaveURL(/\/auth\/login/);
+}
 
 async function approveInBackoffice(
   browser: Browser,
@@ -19,12 +27,9 @@ async function approveInBackoffice(
   const context = await browser.newContext({ baseURL: origin, viewport, locale: "en" });
   try {
     const page = await context.newPage();
-    await page.goto("/auth/login");
-    await page.locator('input[type="email"]').fill(reviewer.credentials.email);
-    await page.locator('input[type="password"]').fill(reviewer.credentials.password);
-    await page.locator('button[type="submit"]').click();
-    await expect(page).not.toHaveURL(/\/auth\/login/);
+    await signIn(page, reviewer);
     await page.goto("/support/customers/" + ticketId);
+    await expect(page.getByText("Website chat", { exact: true })).toBeVisible();
     const conversation = page.getByRole("region", { name: "Customer conversation" });
     await conversation.getByLabel("Reply in the conversation").fill(body);
     await conversation.getByRole("button", { name: "Review reply", exact: true }).click();
@@ -149,6 +154,28 @@ for (const viewport of [
         data: "x".repeat(300 * 1024 + 1),
       });
       expect(oversized.status()).toBe(413);
+      if (backoffice && viewport.width >= 500) {
+        const admin = await browser.newContext({ baseURL: backoffice, viewport, locale: "en" });
+        try {
+          const adminPage = await admin.newPage();
+          await signIn(adminPage, h.agent);
+          await adminPage.goto("/support/customers/settings");
+          await expect(adminPage.getByRole("checkbox", { name: "Website chat" })).toBeChecked();
+          const selectedSite = adminPage.getByLabel("Website for support chat");
+          await expect(
+            selectedSite.locator("option").filter({ hasText: site.name })
+          ).toBeAttached();
+          await expect(selectedSite).toHaveValue(site.id);
+          await selectedSite.locator("..").screenshot({
+            path: testInfo.outputPath("website-selection.jpg"),
+            type: "jpeg",
+            quality: 85,
+            animations: "disabled",
+          });
+        } finally {
+          await admin.close();
+        }
+      }
       const first = await browser.newContext({ viewport, locale: "en" });
       const second = await browser.newContext({ viewport, locale: "en" });
       const page = await first.newPage();
