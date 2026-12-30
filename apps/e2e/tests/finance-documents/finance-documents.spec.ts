@@ -347,3 +347,53 @@ test("opens privately attached receipts from an ordinary expense", async ({
     `/expenses/${expense.id}`
   );
 });
+
+test("finds a supporting-only expense by its filename and opens its evidence", async ({
+  context,
+  page,
+}, info) => {
+  const item = {
+    id: "manual:expense-963",
+    recordId: "expense-963",
+    title: "travel-confirmation.pdf",
+    reference: "EXP-963",
+    counterparty: "Example Rail",
+    category: "Travel",
+    date: "2026-11-19",
+  };
+  const evidence = { ...original, id: "evidence-963", title: item.title, kind: "evidence" };
+  await context.route(
+    (url) => url.pathname.startsWith(prefix),
+    async (route) => {
+      const request = route.request();
+      expect(request.headers()["x-workspace-id"]).toBe("workspace-a");
+      const url = new URL(request.url());
+      if (url.pathname === prefix) {
+        expect(url.searchParams.get("source")).toBe("expense");
+        const found = url.searchParams.get("search") === "travel-confirmation";
+        return route.fulfill({ json: { items: found ? [item] : [], nextCursor: null } });
+      }
+      if (decodeURIComponent(url.pathname) === `${prefix}/expense/${item.id}`) {
+        return route.fulfill({ json: { item, files: [evidence], paymentPdfs: [] } });
+      }
+      return route.fulfill({ status: 404 });
+    }
+  );
+  await page.goto("/finance/documents?source=expense");
+  await expect(page.getByText("No documents match these filters on this page.")).toBeVisible();
+  await page.getByLabel("Search references and names").fill("travel-confirmation");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  const row = page.getByRole("row").filter({ hasText: item.title });
+  await expect(row.getByText("EXP-963 · Example Rail")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("desktop-supporting-expense-search.png") });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await row.getByRole("button", { name: "View documents" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Supporting evidence · Revision 1")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Open business record" })).toHaveAttribute(
+    "href",
+    `/expenses/${item.recordId}`
+  );
+  await page.screenshot({ path: info.outputPath("phone-supporting-expense-detail.png") });
+});

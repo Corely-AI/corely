@@ -37,5 +37,12 @@ export interface FinanceEvidenceDocumentsPort {
   ): Promise<boolean>;
   /** Authorize the owning record before reading or signing its files. */
   list(owner: FinanceEvidenceOwner): Promise<FinanceDocumentFile[]>;
+  /** Select one supporting title per previously authorized owner on a catalog page. */
+  previewTitles(
+    scope: FinanceEvidenceScope,
+    kind: "VENDOR_BILL" | "EXPENSE",
+    ownerIds: readonly string[],
+    search?: string
+  ): Promise<ReadonlyMap<string, string>>;
   downloadUrl(owner: FinanceEvidenceOwner, fileId: string): Promise<{ url: string } | null>;
 }

@@ -100,6 +100,12 @@ const paymentOnlyBill = {
   sourceFilename: null,
   billNumber: "PAYMENT-ONLY-2026",
 };
+const supportingOnlyBill = {
+  ...bill,
+  id: `supporting-only-bill-${runId}`,
+  sourceFilename: null,
+  billNumber: "SUPPORTING-ONLY-2026",
+};
 const invoice = {
   id: `synthetic-invoice-${runId}`,
   number: "SALES-2026-1",
@@ -158,7 +164,10 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
           if (ctx.workspaceId !== primary) return ok({ items: [], nextCursor: null });
           if (!query.cursor) return ok({ items: [], nextCursor: "older-bill-page" });
           const numberMatches = !query.search || bill.billNumber.includes(query.search);
-          return ok({ items: numberMatches ? [bill, paymentOnlyBill] : [], nextCursor: null });
+          return ok({
+            items: numberMatches ? [bill, paymentOnlyBill, supportingOnlyBill] : [],
+            nextCursor: null,
+          });
         },
       },
       getVendorBill: {
@@ -167,7 +176,9 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
             vendorBill:
               vendorBillId === paymentOnlyBill.id
                 ? { ...paymentOnlyBill, payments: [{ ...payment, vendorBillId }] }
-                : bill,
+                : vendorBillId === supportingOnlyBill.id
+                  ? supportingOnlyBill
+                  : bill,
           }),
       },
       listBillPayments: { execute: async () => ok({ payments: [payment] }) },
@@ -206,7 +217,8 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
       .overrideProvider(VendorBillLinkAccess)
       .useValue({
         find: async (id: string, ctx: { workspaceId: string }) =>
-          (id === bill.id || id === paymentOnlyBill.id) && ctx.workspaceId === primary
+          [bill.id, paymentOnlyBill.id, supportingOnlyBill.id].includes(id) &&
+          ctx.workspaceId === primary
             ? { vendorBillId: id }
             : null,
       });
@@ -529,11 +541,79 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
     expect(detail.body.files).toEqual([first.body]);
     await api().get(`${route}/files/${first.body.id}`).set(owner).expect(200);
     await api().get(`${route}/files/${first.body.id}`).set(otherWorkspace).expect(404);
+    const query = {
+      source: "expense",
+      search: "SUPPORTING.PDF",
+      from: "2026-12-19",
+      to: "2026-12-19",
+    };
+    const found = await api().get(base).set(owner).query(query).expect(200);
+    expect(found.body.items).toMatchObject([
+      {
+        id: FINANCE_MANUAL_EXPENSE_PREFIX + expenseId,
+        recordId: expenseId,
+        title: "supporting.pdf",
+      },
+    ]);
+    const outside = await api().get(base).set(otherWorkspace).query(query).expect(200);
+    expect(outside.body.items).toEqual([]);
+    const permissions = vi.spyOn(module.get(GetWorkspacePermissionsUseCase), "execute");
+    permissions.mockResolvedValue({
+      permissions: { allowAll: false, allowed: ["expenses.read"], denied: ["documents.read"] },
+    });
+    try {
+      const denied = await api().get(base).set(owner).query(query).expect(200);
+      expect(denied.body.items).toEqual([]);
+      await api()
+        .get(base)
+        .set(owner)
+        .query({ ...query, cursor: "manual:1" })
+        .expect(403);
+    } finally {
+      permissions.mockRestore();
+    }
+
     await api()
       .post(`${route}/supporting-files`)
       .set(owner)
       .send({ ...input, fileName: "different.pdf" })
       .expect(409);
+  });
+
+  it("lists a supplier bill with only native supporting evidence for authorized document readers", async () => {
+    const owner = headers(ownerId, primary);
+    await api()
+      .post(`${base}/supplier/${supportingOnlyBill.id}/supporting-files`)
+      .set(owner)
+      .send({
+        fileName: "supplement_963.pdf",
+        contentType: "application/pdf",
+        base64: bytes.toString("base64"),
+        idempotencyKey: "supporting-only-bill-" + runId,
+        confirmed: true,
+      })
+      .expect(201);
+    const query = { source: "supplier", search: "SUPPLEMENT_963" };
+    const found = await api().get(base).set(owner).query(query).expect(200);
+    expect(found.body.items).toMatchObject([
+      { recordId: supportingOnlyBill.id, title: "supplement_963.pdf" },
+    ]);
+    const literal = await api()
+      .get(base)
+      .set(owner)
+      .query({ ...query, search: "SUPPLEMENT%963" })
+      .expect(200);
+    expect(literal.body.items).toEqual([]);
+    const permissions = vi.spyOn(module.get(GetWorkspacePermissionsUseCase), "execute");
+    permissions.mockResolvedValue({
+      permissions: { allowAll: false, allowed: ["purchasing.read"], denied: ["documents.read"] },
+    });
+    try {
+      const denied = await api().get(base).set(owner).query(query).expect(200);
+      expect(denied.body.items).toEqual([]);
+    } finally {
+      permissions.mockRestore();
+    }
   });
 
   it.skipIf(!packedBin)(
@@ -751,6 +831,22 @@ describe("Native finance documents through HTTP and PostgreSQL", () => {
           data: { file: { title: "support.pdf", kind: "evidence" } },
         });
         expect(await cli.run(...upload, "--workspace", primary, "--yes")).toEqual(stored);
+        expect(
+          await cli.run(
+            "finance",
+            "documents",
+            "list",
+            "--source",
+            "expense",
+            "--q",
+            "support.pdf",
+            "--workspace",
+            primary
+          )
+        ).toMatchObject({
+          ok: true,
+          data: { items: [{ recordId: expenseId, title: "support.pdf" }] },
+        });
 
         const output = join(cli.directory, "retrieved.pdf");
         const download = [

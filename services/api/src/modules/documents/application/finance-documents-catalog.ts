@@ -198,13 +198,18 @@ export class FinanceDocumentsCatalog {
             const scoped = unwrap(
               await this.purchasing.getVendorBill.execute({ vendorBillId: bill.id }, actor)
             ).vendorBill;
-            return original || scoped.payments?.length ? itemForBill(scoped) : null;
+            const item = itemForBill(scoped);
+            return {
+              item,
+              existing: Boolean(original || scoped.payments?.length) && matches(item, query),
+            };
           })
         );
+        const authorized = owners.filter((owner) => owner !== null);
         return {
-          items: owners.filter((item): item is FinanceDocumentItem =>
-            Boolean(item && matches(item, query))
-          ),
+          items: (await this.canReadDocuments(actor))
+            ? await this.includeSupportingDocuments(actor, "VENDOR_BILL", query, authorized)
+            : authorized.filter(({ existing }) => existing).map(({ item }) => item),
           nextCursor: nextCursor ?? null,
         };
       }
@@ -560,20 +565,45 @@ export class FinanceDocumentsCatalog {
       actor,
       result.items.map(({ id }) => id)
     );
-    const rows = result.items.flatMap((expense) => {
-      const files = attachments.get(expense.id);
-      if (!files?.length) {
-        return [];
-      }
+    const rows = result.items.map((expense) => {
+      const files = attachments.get(expense.id) ?? [];
       const item = itemForManualExpense(expense, files);
-      return files.some(({ view }) => matches({ ...item, title: view.title }, query)) ? [item] : [];
+      return {
+        item,
+        existing: files.some(({ view }) => matches({ ...item, title: view.title }, query)),
+      };
     });
     return {
-      items: rows,
+      items: await this.includeSupportingDocuments(actor, "EXPENSE", query, rows),
       nextCursor: result.pageInfo.hasNextPage
         ? FINANCE_MANUAL_EXPENSE_PREFIX + String(page + 1)
         : null,
     };
+  }
+
+  private async includeSupportingDocuments(
+    actor: FinanceDocumentActor,
+    kind: "VENDOR_BILL" | "EXPENSE",
+    query: FinanceDocumentListQuery,
+    rows: Array<{ item: FinanceDocumentItem; existing: boolean }>
+  ) {
+    const metadataMatches: string[] = [];
+    const needsTitleMatch: string[] = [];
+    for (const { item, existing } of rows) {
+      if (existing || !matches(item, { ...query, search: undefined })) {
+        continue;
+      }
+      const needsTitle = query.search && !matches({ ...item, title: "" }, query);
+      (needsTitle ? needsTitleMatch : metadataMatches).push(item.recordId);
+    }
+    const [byOwner, byTitle] = await Promise.all([
+      this.evidence.previewTitles(actor, kind, metadataMatches),
+      this.evidence.previewTitles(actor, kind, needsTitleMatch, query.search),
+    ]);
+    return rows.flatMap(({ item, existing }) => {
+      const title = byOwner.get(item.recordId) ?? byTitle.get(item.recordId);
+      return existing ? [item] : title ? [{ ...item, title }] : [];
+    });
   }
 
   private async manualExpenseDetail(actor: FinanceDocumentActor, id: string): Promise<Detail> {

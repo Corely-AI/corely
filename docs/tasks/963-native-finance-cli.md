@@ -26,3 +26,12 @@ Packed CLI: upload confirmation, exact replay, foreign workspace denial, support
 Test Files  1 passed (1)
 Tests  14 passed (14)
 ```
+
+## Supporting files in the catalog
+
+Authorized users can find a supplier bill or ordinary expense by the filename of a supporting document even when the record has no original document. A PostgreSQL regression covers owner metadata, literal filename search, workspace isolation, and the Documents read permission. The packed CLI verification also searches the newly uploaded file.
+
+The Backoffice browser inspection used synthetic API responses. The 1440 × 900 desktop flow exercised the empty result, filename filter, and matching expense. The 390 × 844 phone flow opened and verified the supporting file and expense link. The suite exercised authorization independently over real HTTP and PostgreSQL.
+
+- [Desktop supporting document search](963-assets/desktop-supporting-expense-search.png)
+- [Phone supporting document detail](963-assets/phone-supporting-expense-detail.png)

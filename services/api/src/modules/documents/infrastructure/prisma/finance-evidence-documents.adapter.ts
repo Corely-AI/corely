@@ -199,6 +199,53 @@ export class FinanceEvidenceDocumentsAdapter implements FinanceEvidenceDocuments
     }));
   }
 
+  async previewTitles(
+    scope: FinanceEvidenceScope,
+    kind: "VENDOR_BILL" | "EXPENSE",
+    ownerIds: readonly string[],
+    search?: string
+  ) {
+    const titles = new Map<string, string>();
+    if (!ownerIds.length) {
+      return titles;
+    }
+    const owners = new Map(ownerIds.map((id) => [this.binding({ ...scope, kind, id }), id]));
+    const escapedSearch = search?.replace(/[\\%_]/g, "\\$&");
+    const fileScope = this.scopedFiles(scope);
+    const groups = await this.prisma.documentLink.groupBy({
+      by: ["entityId"],
+      where: {
+        tenantId: scope.tenantId,
+        entityType: "OTHER",
+        entityId: { in: [...owners.keys()] },
+        document: {
+          ...fileScope.document,
+          files: { some: fileScope },
+          ...(escapedSearch && { title: { contains: escapedSearch, mode: "insensitive" } }),
+        },
+      },
+      _max: { documentId: true },
+    });
+    if (!groups.length) {
+      return titles;
+    }
+    const documents = await this.prisma.document.findMany({
+      where: {
+        ...fileScope.document,
+        id: { in: groups.flatMap(({ _max }) => (_max.documentId ? [_max.documentId] : [])) },
+      },
+      select: { id: true, title: true },
+    });
+    const documentsById = new Map(documents.map(({ id, title }) => [id, title]));
+    for (const { entityId, _max } of groups) {
+      const ownerId = owners.get(entityId);
+      if (ownerId && _max.documentId && documentsById.has(_max.documentId)) {
+        titles.set(ownerId, documentsById.get(_max.documentId) ?? "Supporting document");
+      }
+    }
+    return titles;
+  }
+
   async downloadUrl(owner: FinanceEvidenceOwner, fileId: string) {
     const file = await this.prisma.file.findFirst({
       where: { ...this.linkedFiles(owner), id: fileId },
