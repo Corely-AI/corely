@@ -568,6 +568,7 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
       store,
       safety,
       unitOfWork,
+      topUps: deps.topUps,
     });
     const record = await bill(outside, {
       supplierInvoiceDetails: {
