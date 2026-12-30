@@ -877,6 +877,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       },
       reviewer
     );
+    expect(await reviews.isCurrent(reviewer, ticketId, 1)).toBe(true);
     await submit({
       ticketId,
       evidence: submission.evidence,

@@ -269,7 +269,7 @@ export class CustomerSupportReviews {
 
       const next = {
         ...current,
-        ...(current.anchor === undefined && freshness === "CURRENT" ? { anchor } : {}),
+        anchor,
         revision: current.revision + 1,
         ticketVersion: ticket.version,
         updatedAt: this.clock.now().toISOString(),
