@@ -1,3 +1,5 @@
+import { PartyModule } from "../party/party.module";
+import { MealCustomerService } from "./application/meal-customer.service";
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { KernelModule } from "../../shared/kernel/kernel.module";
@@ -42,6 +44,7 @@ import { ClaimDocumentRouting } from "./application/claims/claim-document-routin
     PromptModule,
     IdentityModule,
     PlatformModule,
+    PartyModule,
     PeopleModule,
     DocumentsModule,
     ApprovalPoliciesModule,
@@ -74,6 +77,7 @@ import { ClaimDocumentRouting } from "./application/claims/claim-document-routin
         CLOCK_PORT_TOKEN,
       ],
     },
+    MealCustomerService,
     ClaimAccessService,
     { provide: CLAIM_FINANCE_INBOX_READER, useClass: ClaimFinanceInboxQuery },
     ClaimAllocationService,
@@ -89,6 +93,6 @@ import { ClaimDocumentRouting } from "./application/claims/claim-document-routin
     { provide: ReceiptReaderPort, useClass: AiSdkReceiptReader },
     { provide: ExpenseClaimRepository, useClass: ExtExpenseClaimRepository },
   ],
-  exports: [CLAIM_FINANCE_INBOX_READER, CLAIM_DOCUMENT_ROUTING],
+  exports: [CLAIM_FINANCE_INBOX_READER, CLAIM_DOCUMENT_ROUTING, ExpenseClaimRepository],
 })
 export class ExpenseClaimsModule {}

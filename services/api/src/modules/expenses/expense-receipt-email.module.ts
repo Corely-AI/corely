@@ -10,6 +10,11 @@ import { IdentityModule } from "../identity";
 import { GetWorkspacePermissionsUseCase } from "../identity/public";
 import { WorkspacesModule } from "../workspaces";
 import { WORKSPACE_REPOSITORY_PORT, type WorkspaceRepositoryPort } from "../workspaces/public";
+import { PartyModule } from "../party/party.module";
+import { PlatformModule } from "../platform";
+import { MealCustomerService } from "./application/meal-customer.service";
+import { ExpenseClaimRepository } from "./application/claims/claim-repository.port";
+import { ExpenseClaimsModule } from "./expense-claims.module";
 import { ExpensesModule } from "./expenses.module";
 import { ExpenseReceiptEmail } from "./application/expense-receipt-email";
 import { expensePermissions } from "./application/expense-receipt-permissions";
@@ -28,7 +33,16 @@ import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma
 import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
 
 @Module({
-  imports: [DataModule, DocumentsModule, IdentityModule, WorkspacesModule, ExpensesModule],
+  imports: [
+    DataModule,
+    DocumentsModule,
+    IdentityModule,
+    WorkspacesModule,
+    ExpensesModule,
+    ExpenseClaimsModule,
+    PartyModule,
+    PlatformModule,
+  ],
   controllers: [
     ExpenseReceiptCollectionController,
     ExpenseReceiptEmailController,
@@ -36,6 +50,7 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
   ],
   providers: [
     ExpenseReceiptAccess,
+    MealCustomerService,
     PrismaExpenseReceiptDraftStore,
     {
       provide: RECEIPT_DOCUMENT_ROUTING,
@@ -58,6 +73,8 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
         create: CreateExpenseUseCase,
         transition: TransitionExpenseUseCase,
         routing: ReceiptDocumentRouting,
+        claimSettings: ExpenseClaimRepository,
+        mealCustomers: MealCustomerService,
         env: EnvService
       ) =>
         new ExpenseReceiptEmail({
@@ -85,6 +102,10 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
               throw error;
             }
           },
+          requireMealParticipants: async (scope, tx) =>
+            (await claimSettings.settings(scope, tx))?.requireMealParticipants ?? false,
+          validateMealCustomer: (actor, partyId, tx) =>
+            mealCustomers.assertReferenceAllowed(partyId, actor, tx),
           download: (emailId, attachmentId) => provider.download(emailId, attachmentId),
           routingState: (actor, id, tx) => routing.journal.state(actor, id, tx),
           submit: async (actor, input, tx) => {
@@ -103,6 +124,8 @@ import { ReceiptDocumentRouting } from "./application/receipt-document-routing";
         CreateExpenseUseCase,
         TransitionExpenseUseCase,
         RECEIPT_DOCUMENT_ROUTING,
+        ExpenseClaimRepository,
+        MealCustomerService,
         EnvService,
       ],
     },

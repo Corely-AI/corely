@@ -1,3 +1,4 @@
+import { RecurringPurchaseOrdersModule } from "./recurring-purchase-orders.module";
 import { Module } from "@nestjs/common";
 import { DataModule, PrismaExtKvAdapter } from "@corely/data";
 import { PurchasingController } from "./adapters/http/purchasing.controller";
@@ -80,6 +81,7 @@ import { VendorBillDocumentRouting } from "./application/vendor-bill-document-ro
     ApprovalPoliciesModule,
     VendorBillExportModule,
     DocumentsModule,
+    RecurringPurchaseOrdersModule,
   ],
   controllers: [PurchasingController, VendorBillReviewController],
   providers: [
