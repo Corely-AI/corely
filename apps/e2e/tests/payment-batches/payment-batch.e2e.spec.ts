@@ -156,6 +156,8 @@ test("prepares a safe mixed batch and cancels it after removing a stale line", a
   await page.goto("/finance/payment-batches?source=BILL");
   const held = page.getByRole("listitem").filter({ hasText: "Example held supplier" });
   await expect(held.getByText("On hold", { exact: true })).toBeVisible({ timeout: 45_000 });
+  await expect(held).toContainText("Review the hold on the source record.");
+  await expect(held).toContainText("This may be the same cost as another recorded item.");
   await expect(held.getByRole("checkbox")).toHaveCount(0);
   await held.screenshot({ path: info.outputPath("candidate-held.png"), animations: "disabled" });
   await page.getByRole("checkbox", { name: "Select INV-001" }).check();
@@ -163,8 +165,10 @@ test("prepares a safe mixed batch and cancels it after removing a stale line", a
   await page.getByRole("checkbox", { name: "Select CL-001" }).check();
   await page.getByRole("button", { name: "Preview selection" }).click();
   await expect(page.getByText("Subtotals by currency")).toBeVisible();
-  await expect(page.getByText("2,100 JPY").last()).toBeVisible();
   const review = page.getByText("Review selection", { exact: true }).locator("../..");
+  const subtotals = review.getByText("Subtotals by currency").locator("..");
+  await expect(subtotals).toContainText("2,100 JPY");
+  await expect(subtotals).toContainText("125.00 EUR");
   await review.screenshot({ path: info.outputPath("mixed-preview.png"), animations: "disabled" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width
@@ -191,3 +195,27 @@ test("prepares a safe mixed batch and cancels it after removing a stale line", a
       animations: "disabled",
     });
 });
+
+for (const canRead of [false, true]) {
+  test(`matches the vendor bills payment link to Purchasing access (read: ${canRead})`, async ({
+    page,
+    context,
+  }) => {
+    await legacyInvoiceTransport(context);
+    await context.addInitScript(() => localStorage.setItem("Corely One ERP-language", "en"));
+    await context.route("**/api/identity/permissions/effective", (route) =>
+      route.fulfill({
+        json: {
+          permissions: {
+            allowAll: false,
+            allowed: canRead ? ["purchasing.read", "purchasing.write"] : ["purchasing.write"],
+            denied: [],
+          },
+        },
+      })
+    );
+    await page.goto("/purchasing/vendor-bills");
+    await expect(page.getByRole("button", { name: /new bill/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Payment batches" })).toHaveCount(canRead ? 1 : 0);
+  });
+}

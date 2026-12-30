@@ -180,6 +180,7 @@ export class PaymentBatchService {
             "The idempotency key is already used for a different payment batch command."
           );
         }
+        // A retry preserves the write, then reads the current owner data with the actor's current access.
         return this.present(
           await this.manifest(actor, replay.id, available, tx),
           actor,
@@ -293,11 +294,13 @@ export class PaymentBatchService {
       current.lines.filter(({ source }) => !retained.has(paymentSourceKey(source))),
       tx
     );
-    const kinds = new Set([
-      ...current.sourceKinds,
-      ...sourceKinds(input.lines.map(({ source }) => source)),
-    ]);
-    return { ...versioned, lines: input.lines, sourceKinds: [...kinds].sort() };
+    const kinds = sourceKinds(input.lines.map(({ source }) => source));
+    return {
+      ...versioned,
+      lines: input.lines,
+      // Empty drafts retain their prior access scope while the operator corrects a selection.
+      sourceKinds: kinds.length ? kinds : current.sourceKinds,
+    };
   }
 
   private async reserveAdded(

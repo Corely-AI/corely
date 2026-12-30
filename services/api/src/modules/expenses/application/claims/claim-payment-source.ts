@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
-import { currencyMinorUnitDigits } from "@corely/contracts";
+import { ExpenseClaimCurrencySchema, currencyMinorUnitDigits } from "@corely/contracts";
+import { z } from "zod";
 import type { TransactionContext } from "@corely/kernel";
 import {
   paymentSourceRevision,
@@ -35,21 +36,14 @@ export class ClaimPaymentSource implements PaymentSourceReader {
   }
 
   async list(actor: PaymentBatchActor, cursor?: string) {
-    const page = cursor ? Number(cursor) : 1;
-    if (!Number.isSafeInteger(page) || page < 1 || page > 10000) {
-      throw new BadRequestException("Invalid claim page");
+    if (cursor && !z.string().uuid().safeParse(cursor).success) {
+      throw new BadRequestException("Invalid claim cursor");
     }
-    const { items, total } = await this.claims.list(actor, {
-      audience: { kind: "bookkeeper", userId: actor.userId },
-      excludeClaimant: actor.userId,
-      status: "APPROVED",
-      open: "reimbursement",
-      page,
-      pageSize: PAGE_SIZE,
-    });
+    const items = await this.claims.listPayableClaims(actor, actor.userId, PAGE_SIZE + 1, cursor);
+    const page = items.slice(0, PAGE_SIZE);
     return {
-      lines: items.map((item) => this.project(item)),
-      nextCursor: total > page * PAGE_SIZE ? String(page + 1) : null,
+      lines: page.map((item) => this.project(item)),
+      nextCursor: items.length > PAGE_SIZE ? (page.at(-1)?.id ?? null) : null,
     };
   }
 
@@ -65,24 +59,29 @@ export class ClaimPaymentSource implements PaymentSourceReader {
   }
 
   private project(claim: ExpenseClaimRecord): PaymentSourceLine {
-    const { outstandingCents, currency } = reimbursementBalance(claim);
+    const { outstandingCents, currency: storedCurrency } = reimbursementBalance(claim);
+    const currency = ExpenseClaimCurrencySchema.safeParse(storedCurrency).data ?? null;
     const amountMinor = Math.max(outstandingCents, 0);
     const payee = claim.employeeName.trim() || null;
     return {
       source: { kind: "CLAIM", id: claim.id },
-      ownerRevision: paymentSourceRevision([claim.version, amountMinor, currency]),
+      ownerRevision: paymentSourceRevision([claim.version, amountMinor, storedCurrency]),
       payee,
       documentRef: claim.id,
       amountMinor,
-      currency: currency || null,
+      currency,
       scale: currency ? currencyMinorUnitDigits(currency) : null,
       dueDate: null,
       issue:
         claim.status !== "APPROVED"
           ? "NOT_APPROVED"
-          : !amountMinor || !currency
+          : !amountMinor
             ? "NO_BALANCE"
-            : null,
+            : !currency
+              ? "INVALID_CURRENCY"
+              : !payee
+                ? "MISSING_PAYEE"
+                : null,
     };
   }
 }

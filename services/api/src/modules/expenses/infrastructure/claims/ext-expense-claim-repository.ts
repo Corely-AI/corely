@@ -186,6 +186,35 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
     };
   }
 
+  async listPayableClaims(
+    claimScope: ClaimScope,
+    bookkeeperId: string,
+    take: number,
+    afterId?: string
+  ) {
+    const { tenantId, scope } = keyFor(claimScope, "records", "");
+    const anchor = afterId ? { tenantId, moduleId, scope, key: afterId } : null;
+    const rows = await this.prisma.extKv.findMany({
+      where: {
+        tenantId,
+        moduleId,
+        scope,
+        key: afterId ? { not: afterId } : undefined,
+        AND: [
+          field("index.approved", true),
+          field("index.openReimbursement", true),
+          field("status", "APPROVED"),
+          { NOT: field("claimantUserId", bookkeeperId) },
+        ],
+      },
+      orderBy: [{ createdAt: "desc" }, { key: "desc" }],
+      ...(anchor ? { cursor: { tenantId_moduleId_scope_key: anchor } } : {}),
+      take,
+      select: { value: true },
+    });
+    return rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord);
+  }
+
   private audienceConditions(audience: ClaimListFilter["audience"]): Prisma.ExtKvWhereInput[] {
     return {
       claimant: [field("claimantUserId", audience.userId)],

@@ -45,6 +45,7 @@ describe.skipIf(!database)("payment batch reservations in disposable PostgreSQL"
   const outbox = { enqueue: vi.fn(async () => {}) };
   const facts = new Map<string, PaymentSourceLine>();
   const holds = new Set<string>();
+  const unavailable = new Set<PaymentBatchSource["kind"]>();
 
   const rowKey = (
     scope: Pick<PaymentBatchActor, "tenantId" | "workspaceId">,
@@ -55,9 +56,10 @@ describe.skipIf(!database)("payment batch reservations in disposable PostgreSQL"
     return {
       async canAccess(scope) {
         return (
-          scope.userId === "operator" ||
-          (scope.userId === "buyer" && kind === "BILL") ||
-          (scope.userId === "bookkeeper" && kind === "CLAIM")
+          !unavailable.has(kind) &&
+          (scope.userId === "operator" ||
+            (scope.userId === "buyer" && kind === "BILL") ||
+            (scope.userId === "bookkeeper" && kind === "CLAIM"))
         );
       },
       async list(scope) {
@@ -248,6 +250,22 @@ describe.skipIf(!database)("payment batch reservations in disposable PostgreSQL"
     const replay = await client.post(route).set(headers).send({ lines }).expect(201);
     expect(replay.body).toEqual(first.body);
     expect(first.headers["cache-control"]).toContain("no-store");
+    const live = facts.get(rowKey(actor, source))!;
+    facts.set(rowKey(actor, source), {
+      ...live,
+      ownerRevision: "partially-paid-v2",
+      amountMinor: 5000,
+    });
+    const refreshedReplay = await client.post(route).set(headers).send({ lines }).expect(201);
+    expect(refreshedReplay.body.manifest).toEqual(first.body.manifest);
+    expect(refreshedReplay.body.lines[0]).toMatchObject({ state: "STALE", amountMinor: 5000 });
+    expect(refreshedReplay.body.subtotals).toEqual([]);
+    try {
+      unavailable.add("CLAIM");
+      await client.post(route).set(headers).send({ lines }).expect(403);
+    } finally {
+      unavailable.delete("CLAIM");
+    }
     await client
       .get(`${route}/${first.body.manifest.id}`)
       .set({ ...headers, "x-workspace-id": outside.workspaceId })
@@ -277,6 +295,22 @@ describe.skipIf(!database)("payment batch reservations in disposable PostgreSQL"
     expect(
       (await service.history(undefined, reviewer)).items.some(({ id }) => id === batch.manifest.id)
     ).toBe(false);
+    const remaining = await service.update(
+      batch.manifest.id,
+      batch.manifest.version,
+      batch.manifest.lines.filter(({ source }) => source.kind === "CLAIM"),
+      randomUUID(),
+      actor
+    );
+    expect(remaining.manifest.sourceKinds).toEqual(["CLAIM"]);
+    await expect(service.get(batch.manifest.id, buyer)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(service.get(batch.manifest.id, reviewer)).resolves.toMatchObject({
+      manifest: { sourceKinds: ["CLAIM"] },
+    });
+    expect((await service.history(undefined, reviewer)).items).toContainEqual(
+      expect.objectContaining({ id: batch.manifest.id, lineCount: 1 })
+    );
+    await expect(store.reservation(actor, bill)).resolves.toBeNull();
     const claimOnly = storeLine("CLAIM");
     await expect(
       service.create(await select([claimOnly], reviewer), randomUUID(), reviewer)

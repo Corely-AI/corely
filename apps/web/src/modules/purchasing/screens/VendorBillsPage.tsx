@@ -33,6 +33,7 @@ export default function VendorBillsPage() {
   const { activeWorkspaceId } = useWorkspace();
   const permissions = useEffectivePermissions().data?.permissions;
   const canWrite = hasPermission(permissions, "purchasing.write");
+  const canRead = hasPermission(permissions, "purchasing.read");
   const [payable, setPayable] = useState<ListVendorBillsInput["payable"]>();
   const [pagination, setPagination] = useState<{
     workspaceId: string | null | undefined;
@@ -75,7 +76,7 @@ export default function VendorBillsPage() {
       primaryAction={
         canWrite && (
           <div className="flex flex-wrap gap-2">
-            {activeWorkspaceId && (
+            {activeWorkspaceId && canRead && (
               <Button variant="outline" asChild>
                 <Link to="/finance/payment-batches?source=BILL">{batches.title}</Link>
               </Button>
