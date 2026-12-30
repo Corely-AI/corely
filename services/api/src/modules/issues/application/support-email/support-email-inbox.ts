@@ -29,6 +29,7 @@ import {
 } from "@corely/kernel";
 import { z } from "zod";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
+import { clipSupportEmailText } from "../../domain/support-email-text";
 import { canonicalSupportMessageId, chooseSupportThread } from "../../domain/support-email-thread";
 import { CustomerSupportAccessService } from "../support/customer-support-access.service";
 import { CustomerSupportUseCase } from "../support/customer-support.usecase";
@@ -179,7 +180,8 @@ export class SupportEmailInbox {
             {
               id: ticketId,
               title: payload.subject || "Email without a subject",
-              description: payload.body.slice(0, 4000) || "This email had no message text.",
+              description:
+                clipSupportEmailText(payload.body, 4000) || "This email had no message text.",
               contact: payload.from,
               channel: "EMAIL",
               receivedAt: new Date(payload.sentAt),
@@ -239,7 +241,7 @@ export class SupportEmailInbox {
           from: receipt.payload.from,
           sentAt: receipt.payload.sentAt,
           subject: receipt.payload.subject,
-          excerpt: receipt.payload.body.slice(0, 1200),
+          excerpt: clipSupportEmailText(receipt.payload.body, 1200),
           senderVerified: receipt.payload.senderVerified,
         },
       })),
@@ -258,23 +260,35 @@ export class SupportEmailInbox {
       if (!receipt) {
         throw new NotFoundException("Support email receipt not found");
       }
-      const allowed =
-        action === "retry"
-          ? receipt.status === "FAILED" ||
-            receipt.status === "PAUSED" ||
-            isStalled(receipt, this.clock.now())
-          : receipt.status === "QUARANTINED";
-      if (!allowed || (action === "release" && !receipt.payload?.from)) {
-        throw new ConflictException("This support email review action is unavailable");
+      let patch: SupportEmailReceiptPatch = { status: "PENDING", reason: null };
+      const unavailable = () =>
+        new ConflictException("This support email review action is unavailable");
+      if (action === "retry") {
+        if (
+          receipt.status !== "FAILED" &&
+          receipt.status !== "PAUSED" &&
+          !isStalled(receipt, this.clock.now())
+        ) {
+          throw unavailable();
+        }
+      } else if (action === "continue-without-unavailable-attachments") {
+        if (
+          receipt.status !== "FAILED" ||
+          receipt.reason !== "ATTACHMENT_UNAVAILABLE" ||
+          !receipt.payload
+        ) {
+          throw unavailable();
+        }
+        patch.payload = { ...receipt.payload, skipUnavailableAttachments: true };
+      } else {
+        if (receipt.status !== "QUARANTINED" || (action === "release" && !receipt.payload?.from)) {
+          throw unavailable();
+        }
+        patch =
+          action === "dismiss"
+            ? { status: "DISMISSED", payload: null }
+            : { ...patch, released: true };
       }
-      const patch: SupportEmailReceiptPatch =
-        action === "dismiss"
-          ? { status: "DISMISSED", payload: null }
-          : {
-              status: "PENDING",
-              reason: null,
-              ...(action === "release" ? { released: true } : {}),
-            };
       if (!(await this.store.change(scope, id, revision, patch, tx))) {
         throw new ConflictException("Support email receipt changed. Refresh and retry.");
       }
@@ -425,7 +439,7 @@ export class SupportEmailInbox {
     payload: SupportEmailPayload
   ) {
     const images: StagedImage[] = [];
-    let skipped = false;
+    let skipped = Boolean(payload.attachmentsOverflow);
     for (const attachment of payload.attachments) {
       if (attachment.inline) {
         continue;
@@ -439,29 +453,36 @@ export class SupportEmailInbox {
         skipped = true;
         continue;
       }
-      const bytes = await this.provider.download(receipt.providerEmailId, attachment.id);
-      if (!bytes) {
-        throw new Error("Support screenshot unavailable");
-      }
       const signature =
         contentType === "image/png"
           ? Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
           : Buffer.from([255, 216, 255]);
-      if (
-        bytes.length > SUPPORT_TICKET_MAX_ATTACHMENT_BYTES ||
-        !bytes.subarray(0, signature.length).equals(signature)
-      ) {
+      try {
+        const bytes = await this.provider.download(receipt.providerEmailId, attachment.id);
+        if (!bytes) {
+          throw new Error("Support screenshot unavailable");
+        }
+        if (
+          bytes.length > SUPPORT_TICKET_MAX_ATTACHMENT_BYTES ||
+          !bytes.subarray(0, signature.length).equals(signature)
+        ) {
+          skipped = true;
+          continue;
+        }
+        images.push({
+          id: supportId([ticketId, "support-email-image", receipt.id, attachment.id]),
+          document: await this.customers.stageIncomingImage(scope, ticketId, {
+            filename: attachment.filename,
+            contentType,
+            bytes,
+          }),
+        });
+      } catch (error) {
+        if (!payload.skipUnavailableAttachments) {
+          throw error;
+        }
         skipped = true;
-        continue;
       }
-      images.push({
-        id: supportId([ticketId, "support-email-image", receipt.id, attachment.id]),
-        document: await this.customers.stageIncomingImage(scope, ticketId, {
-          filename: attachment.filename,
-          contentType,
-          bytes,
-        }),
-      });
     }
     return { images, skipped };
   }

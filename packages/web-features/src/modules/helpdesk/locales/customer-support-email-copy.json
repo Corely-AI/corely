@@ -6,6 +6,8 @@
     "previous": "Previous",
     "next": "Next",
     "retryIntake": "Retry intake",
+    "continueWithoutAttachments": "Continue without unavailable screenshots",
+    "continueWithoutAttachmentsConfirm": "The email text and any screenshots that can be retrieved will be kept. The conversation will show a warning if a screenshot is skipped.",
     "release": "Release into a new conversation",
     "dismiss": "Dismiss email",
     "dismissConfirm": "The email will be removed from review and its contents deleted from the queue.",
@@ -36,10 +38,11 @@
       "SPAM_CLASSIFIED": "The email was marked as spam.",
       "THREAD_UNRESOLVED": "The referenced conversation could not be identified.",
       "THREAD_AMBIGUOUS": "The email refers to more than one conversation.",
+      "THREAD_REFERENCES_EXCEEDED": "The email has too many or overly long conversation references.",
       "SENDER_MISMATCH": "The sender does not match the conversation’s customer.",
       "MESSAGE_ID_COLLISION": "An existing message uses the same email identifier.",
       "ATTACHMENT_UNAVAILABLE": "A screenshot could not be retrieved or stored.",
-      "ATTACHMENT_SKIPPED": "An attachment was outside the supported image limits."
+      "ATTACHMENT_SKIPPED": "Some attachments were unavailable or outside the supported image limits."
     }
   },
   "de": {
@@ -49,6 +52,8 @@
     "previous": "Zurück",
     "next": "Weiter",
     "retryIntake": "Verarbeitung wiederholen",
+    "continueWithoutAttachments": "Ohne nicht verfügbare Screenshots fortfahren",
+    "continueWithoutAttachmentsConfirm": "Der E-Mail-Text und alle abrufbaren Screenshots bleiben erhalten. Falls ein Screenshot übersprungen wird, erscheint ein Hinweis in der Konversation.",
     "release": "Als neue Konversation freigeben",
     "dismiss": "E-Mail verwerfen",
     "dismissConfirm": "Die E-Mail wird aus der Prüfung entfernt und ihr Inhalt aus der Warteschlange gelöscht.",
@@ -79,10 +84,11 @@
       "SPAM_CLASSIFIED": "Die E-Mail wurde als Spam markiert.",
       "THREAD_UNRESOLVED": "Die referenzierte Konversation konnte nicht ermittelt werden.",
       "THREAD_AMBIGUOUS": "Die E-Mail verweist auf mehrere Konversationen.",
+      "THREAD_REFERENCES_EXCEEDED": "Die E-Mail enthält zu viele oder zu lange Konversationsverweise.",
       "SENDER_MISMATCH": "Der Absender stimmt nicht mit dem Kunden der Konversation überein.",
       "MESSAGE_ID_COLLISION": "Eine vorhandene Nachricht verwendet dieselbe E-Mail-Kennung.",
       "ATTACHMENT_UNAVAILABLE": "Ein Screenshot konnte nicht abgerufen oder gespeichert werden.",
-      "ATTACHMENT_SKIPPED": "Ein Anhang lag außerhalb der unterstützten Bildgrenzen."
+      "ATTACHMENT_SKIPPED": "Einige Anhänge waren nicht verfügbar oder lagen außerhalb der unterstützten Bildgrenzen."
     }
   },
   "vi": {
@@ -92,6 +98,8 @@
     "previous": "Trước",
     "next": "Tiếp",
     "retryIntake": "Thử xử lý lại",
+    "continueWithoutAttachments": "Tiếp tục khi thiếu ảnh chụp màn hình",
+    "continueWithoutAttachmentsConfirm": "Nội dung email và các ảnh có thể lấy được sẽ được giữ lại. Cuộc trò chuyện sẽ hiển thị cảnh báo nếu bỏ qua ảnh chụp màn hình.",
     "release": "Chuyển thành cuộc trò chuyện mới",
     "dismiss": "Loại bỏ email",
     "dismissConfirm": "Email sẽ được bỏ khỏi danh sách kiểm tra và nội dung bị xóa khỏi hàng chờ.",
@@ -122,10 +130,11 @@
       "SPAM_CLASSIFIED": "Email được đánh dấu là thư rác.",
       "THREAD_UNRESOLVED": "Không tìm được cuộc trò chuyện được tham chiếu.",
       "THREAD_AMBIGUOUS": "Email tham chiếu nhiều cuộc trò chuyện.",
+      "THREAD_REFERENCES_EXCEEDED": "Email có quá nhiều tham chiếu cuộc trò chuyện hoặc tham chiếu quá dài.",
       "SENDER_MISMATCH": "Người gửi không khớp khách hàng trong cuộc trò chuyện.",
       "MESSAGE_ID_COLLISION": "Một thư hiện có sử dụng cùng mã định danh email.",
       "ATTACHMENT_UNAVAILABLE": "Không lấy hoặc lưu được ảnh chụp màn hình.",
-      "ATTACHMENT_SKIPPED": "Một tệp đính kèm vượt giới hạn ảnh được hỗ trợ."
+      "ATTACHMENT_SKIPPED": "Một số tệp đính kèm không có sẵn hoặc vượt giới hạn ảnh được hỗ trợ."
     }
   }
 }

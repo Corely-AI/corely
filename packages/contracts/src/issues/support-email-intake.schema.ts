@@ -17,6 +17,7 @@ export const SupportEmailIntakeReasonSchema = z.enum([
   "SPAM_CLASSIFIED",
   "THREAD_UNRESOLVED",
   "THREAD_AMBIGUOUS",
+  "THREAD_REFERENCES_EXCEEDED",
   "SENDER_MISMATCH",
   "MESSAGE_ID_COLLISION",
   "ATTACHMENT_UNAVAILABLE",
@@ -55,7 +56,7 @@ export const SupportEmailReviewQuerySchema = z.object({
 export const SupportEmailReviewCommandSchema = z
   .object({
     revision: z.number().int().nonnegative(),
-    action: z.enum(["retry", "release", "dismiss"]),
+    action: z.enum(["retry", "release", "dismiss", "continue-without-unavailable-attachments"]),
   })
   .strict();
 export type SupportEmailReviewCommand = z.infer<typeof SupportEmailReviewCommandSchema>;

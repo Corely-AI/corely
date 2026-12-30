@@ -2,7 +2,7 @@ import type { SupportEmailIntakeReason } from "@corely/contracts";
 
 export function canonicalSupportMessageId(value: string) {
   const token = value.trim();
-  if (token.length > 255 || !/^<[-A-Za-z0-9._%+!#$&'*=?^{}|~]+@[A-Za-z0-9.-]+>$/.test(token)) {
+  if (token.length > 255 || !/^<[-A-Za-z0-9._%+!#$&'*/=?^\x60{}|~]+@[A-Za-z0-9.-]+>$/.test(token)) {
     return null;
   }
   const at = token.lastIndexOf("@");

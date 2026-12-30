@@ -335,6 +335,73 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     });
   });
 
+  it("requires a fresh reviewer decision to process text and available screenshots after attachment failure", async () => {
+    const h = build();
+    const admin = h.as(h.users.agentA);
+    const operator = h.as(h.users.customerOperator);
+    await h.customers.updateSettings(
+      { enabled: true, reviewerUserIds: [operator.userId], responseTargetHours: 8 },
+      admin
+    );
+    const fixture = await emailFixture(h, admin);
+    const original = randomUUID();
+    const availableId = randomUUID();
+    const excerpt = "ế".repeat(1199);
+    const description = excerpt + "🙂" + "界".repeat(2798);
+    const body = description + "🙂 Phần tiếp theo.";
+    fixture.inbound.set(original, {
+      ...testEmail("<attachments@mail.example.invalid>"),
+      body,
+      attachments: [randomUUID(), availableId].map((id) => ({
+        id,
+        filename: "screen.png",
+        contentType: "image/png",
+        size: 12,
+        inline: false,
+      })),
+    });
+    fixture.screenshots.set(
+      availableId,
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0])
+    );
+    await fixture.deliver(original);
+    const pending = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: original },
+    });
+    const action = "continue-without-unavailable-attachments";
+    await expect(
+      fixture.inbox.reviewAction(pending.id, { revision: pending.revision, action }, operator)
+    ).rejects.toMatchObject({ status: 409 });
+    await fixture.process(original);
+    const failure = (await fixture.inbox.review({}, operator)).items.find(
+      ({ id }) => id === pending.id
+    )!;
+    expect(failure).toMatchObject({
+      status: "FAILED",
+      reason: "ATTACHMENT_UNAVAILABLE",
+      message: { excerpt },
+    });
+    await expect(
+      fixture.inbox.reviewAction(failure.id, { revision: failure.revision, action }, admin)
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      fixture.inbox.reviewAction(failure.id, { revision: pending.revision, action }, operator)
+    ).rejects.toMatchObject({ status: 409 });
+    await fixture.inbox.reviewAction(failure.id, { revision: failure.revision, action }, operator);
+    await Promise.all([fixture.process(original), fixture.process(original)]);
+    const applied = await prisma.supportEmailReceipt.findUniqueOrThrow({
+      where: { providerEmailId: original },
+    });
+    expect(applied).toMatchObject({ status: "APPLIED", reason: "ATTACHMENT_SKIPPED" });
+    const detail = await h.customerTickets.detail(applied.ticketId!, operator);
+    expect(detail.ticket.description).toBe(description);
+    expect(detail.attachments).toHaveLength(1);
+    const conversation = await fixture.inbox.conversation(applied.ticketId!, operator);
+    expect(conversation.messages).toEqual([
+      expect.objectContaining({ body, attachmentWarning: true }),
+    ]);
+  });
+
   it("keeps quarantine private and preserves pinned work when a receiving address rotates", async () => {
     const h = build();
     const admin = h.as(h.users.agentA);

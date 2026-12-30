@@ -64,6 +64,10 @@ describe("support mail normalization", () => {
 
   it("isolates unknown, conflicting and colliding references", () => {
     expect(canonicalSupportMessageId("<Ref@EXAMPLE.INVALID>")).toBe("<Ref@example.invalid>");
+    const grave = String.fromCharCode(96);
+    expect(canonicalSupportMessageId("<Example/" + grave + "Ref@EXAMPLE.INVALID>")).toBe(
+      "<Example/" + grave + "Ref@example.invalid>"
+    );
     expect(canonicalSupportMessageId("invalid reference")).toBeNull();
     expect(
       chooseSupportThread({ referenced: false, candidates: [], messageIdAlreadyUsed: false })
@@ -81,5 +85,69 @@ describe("support mail normalization", () => {
     expect(
       chooseSupportThread({ referenced: true, candidates: ["one"], messageIdAlreadyUsed: true })
     ).toMatchObject({ reason: "MESSAGE_ID_COLLISION" });
+  });
+
+  it("keeps Unicode valid when the subject, name, filename or body reaches its limit", () => {
+    const short = "ế".repeat(159);
+    const medium = "界".repeat(149);
+    const long = "ế".repeat(19_999);
+    const result = normalizeSupportEmail(
+      {
+        ...message,
+        from: short + "🙂 <customer@example.invalid>",
+        headers: {},
+        subject: short + "🙂",
+        text: long + "🙂",
+        attachments: [
+          { id: randomUUID(), filename: medium + "🙂", size: 12, content_type: "image/png" },
+        ],
+      },
+      id
+    );
+    expect(result).toMatchObject({
+      from: { name: short },
+      subject: short,
+      body: long,
+      attachments: [{ filename: medium }],
+    });
+  });
+
+  it("quarantines reference overflow before retaining any references", () => {
+    for (const header of [
+      "<original@example.invalid> ".repeat(51),
+      "<original@example.invalid> " + "x".repeat(16_000),
+    ]) {
+      expect(
+        normalizeSupportEmail({ ...message, headers: { References: header } }, id)
+      ).toMatchObject({
+        referenced: true,
+        references: [],
+        quarantineReason: "THREAD_REFERENCES_EXCEEDED",
+      });
+    }
+  });
+
+  it("keeps ordinary screenshots after inline images and marks metadata overflow", () => {
+    const inlineImages = Array.from({ length: 20 }, () => ({
+      id: randomUUID(),
+      size: 12,
+      content_type: "image/png",
+      content_disposition: "Inline; filename=inline.png",
+    }));
+    const screenshots = Array.from({ length: 21 }, () => ({
+      id: randomUUID(),
+      size: 12,
+      content_type: "image/png",
+      content_disposition: "Attachment",
+      content_id: "explicit-attachment",
+    }));
+    const result = normalizeSupportEmail(
+      { ...message, attachments: [...inlineImages, ...screenshots] },
+      id
+    );
+    expect(result.attachmentsOverflow).toBe(true);
+    expect(result.attachments.map(({ id }) => id)).toEqual(
+      screenshots.slice(0, 20).map(({ id }) => id)
+    );
   });
 });

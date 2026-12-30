@@ -53,6 +53,18 @@ export function CustomerSupportEmailIntake({ client, scope, locale }: CustomerSu
     onError: () => void query.refetch(),
   });
   const denied = query.isError && isDenied(query.error);
+  const confirmationCopy = {
+    dismiss: { title: c.dismiss, description: c.dismissConfirm },
+    release: { title: c.release, description: c.releaseConfirm },
+    "continue-without-unavailable-attachments": {
+      title: c.continueWithoutAttachments,
+      description: c.continueWithoutAttachmentsConfirm,
+    },
+  };
+  const confirmAction =
+    confirmation && confirmation.input.action !== "retry"
+      ? confirmationCopy[confirmation.input.action]
+      : undefined;
   const run = (action: ReviewAction) => {
     setSuccess("");
     update.mutate(action);
@@ -128,6 +140,25 @@ export function CustomerSupportEmailIntake({ client, scope, locale }: CustomerSu
                     {c.retryIntake}
                   </Button>
                 )}
+                {receipt.status === "FAILED" && receipt.reason === "ATTACHMENT_UNAVAILABLE" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={update.isPending}
+                    onClick={(event) => {
+                      actionTrigger.current = event.currentTarget;
+                      setConfirmation({
+                        id: receipt.id,
+                        input: {
+                          revision: receipt.revision,
+                          action: "continue-without-unavailable-attachments",
+                        },
+                      });
+                    }}
+                  >
+                    {c.continueWithoutAttachments}
+                  </Button>
+                )}
                 {receipt.status === "QUARANTINED" && (
                   <>
                     {receipt.message?.from && (
@@ -197,17 +228,13 @@ export function CustomerSupportEmailIntake({ client, scope, locale }: CustomerSu
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {confirmation?.input.action === "dismiss" ? c.dismiss : c.release}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirmation?.input.action === "dismiss" ? c.dismissConfirm : c.releaseConfirm}
-            </AlertDialogDescription>
+            <AlertDialogTitle>{confirmAction?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{confirmAction?.description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
             <AlertDialogAction onClick={() => confirmation && run(confirmation)}>
-              {confirmation?.input.action === "dismiss" ? c.dismiss : c.release}
+              {confirmAction?.title}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

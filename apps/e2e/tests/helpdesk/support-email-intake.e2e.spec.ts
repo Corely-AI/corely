@@ -85,7 +85,12 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
     });
     expect(response.status()).toBe(expectedStatus);
   }
-  async function fixture(id: string, subject: string, verified: boolean) {
+  async function fixture(
+    id: string,
+    subject: string,
+    verified: boolean,
+    missingScreenshot = false
+  ) {
     await writeFile(
       join(providerDirectory!, `${id}.json`),
       JSON.stringify({
@@ -97,7 +102,9 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
         text: "Xin chào, tôi cần trợ giúp.",
         html: null,
         message_id: `<${id}@example.invalid>`,
-        attachments: [],
+        attachments: missingScreenshot
+          ? [{ id: randomUUID(), filename: "screen.png", size: 12, content_type: "image/png" }]
+          : [],
         authentication: { dmarc: verified ? "pass" : "fail" },
         headers: {},
       }),
@@ -124,7 +131,9 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
   const slow = randomUUID();
   const suspicious = randomUUID();
   const stalled = randomUUID();
+  const missingImage = randomUUID();
   await fixture(suspicious, "Synthetic sender needs review", false);
+  await fixture(missingImage, "Synthetic email with unavailable screenshot", true, true);
   const paused = await request.patch(`${api}/support-email/settings`, {
     headers: buildAuthHeaders(h.agent.auth),
     data: { action: "pause", expectedRevision: 1 },
@@ -138,6 +147,7 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
   expect(resumed.status()).toBe(200);
   await deliver(slow);
   await deliver(suspicious);
+  await deliver(missingImage);
   await pollOutbox();
   await fixture(stalled, "Synthetic stalled delivery", true);
   await deliver(stalled);
@@ -182,10 +192,32 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(page.getByText("Email retrieval failed.")).toHaveCount(0);
 
-  const releaseButton = page.getByRole("button", { name: "Release into a new conversation" });
-  await releaseButton.focus();
-  await page.keyboard.press("Enter");
   const dialog = page.getByRole("alertdialog");
+  const continueButton = page.getByRole("button", {
+    name: "Continue without unavailable screenshots",
+  });
+  await expect(page.getByText("A screenshot could not be retrieved or stored.")).toBeVisible();
+  await continueButton.click();
+  await expect(
+    dialog.getByText("The email text and any screenshots", { exact: false })
+  ).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("phone-email-without-screenshot.jpg"),
+    type: "jpeg",
+    quality: 82,
+    animations: "disabled",
+  });
+  await dialog.getByRole("button", { name: "Continue without unavailable screenshots" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(continueButton).toHaveCount(0);
+  await pollOutbox();
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Synthetic email with unavailable screenshot" })
+  ).toHaveCount(0);
+
+  const releaseButton = page.getByRole("button", { name: "Release into a new conversation" });
+  await releaseButton.press("Enter");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -204,6 +236,24 @@ test("reviewers can retry delayed retrieval, inspect quarantine, and release a s
   await page.getByRole("link", { name: "Customer queue" }).click();
   await expect(page.getByRole("link", { name: "Email without a subject" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Synthetic stalled delivery" })).toHaveCount(1);
+  const screenshotConversation = page.getByRole("link", {
+    name: "Synthetic email with unavailable screenshot",
+  });
+  await expect(screenshotConversation).toHaveCount(1);
+  await screenshotConversation.click();
+  await expect(
+    page.getByText("Some attachments were not accepted. The email text was retained.")
+  ).toBeVisible();
+  await expect(page.getByText("Xin chào, tôi cần trợ giúp.")).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.screenshot({
+    path: testInfo.outputPath("desktop-email-attachment-warning.jpg"),
+    type: "jpeg",
+    quality: 82,
+    animations: "disabled",
+  });
+  await page.getByRole("link", { name: "Customer queue" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("link", { name: "Synthetic sender needs review" }).click();
   await expect(page.getByText("Sender unverified")).toBeVisible();
   await expect(page.getByText("Xin chào, tôi cần trợ giúp.")).toBeVisible();

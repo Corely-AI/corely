@@ -9,8 +9,12 @@ import type {
   SupportEmailProvider,
 } from "../../application/support-email/support-email-inbox.port";
 import { canonicalSupportMessageId } from "../../domain/support-email-thread";
+import { clipSupportEmailText } from "../../domain/support-email-text";
 
 const maxResponseBytes = 2 * 1024 * 1024;
+const maxReferenceHeaderLength = 16_000;
+const maxReferenceCount = 50;
+const maxAttachmentMetadata = 20;
 const receivingEmail = z.object({
   object: z.literal("email"),
   id: z.string().uuid(),
@@ -53,53 +57,68 @@ export function normalizeSupportEmail(raw: unknown, emailId: string): SupportEma
     (headerFrom === undefined || mailbox(headerFrom)?.email === from.email)
   );
   const automatic = headers.get("auto-submitted")?.split(";")[0].trim().toLowerCase();
-  const references = [headers.get("in-reply-to"), headers.get("references")].filter(
-    (value): value is string => Boolean(value?.trim())
+  const referenceHeaders = [headers.get("in-reply-to"), headers.get("references")].flatMap(
+    (value) => (value?.trim() ? [value.trim()] : [])
   );
+  const referenceLength = referenceHeaders.reduce((length, header) => length + header.length, 0);
+  const rawReferences =
+    referenceLength > maxReferenceHeaderLength
+      ? []
+      : referenceHeaders.flatMap((header) => [...header.matchAll(/<[^<>]+>/g)]);
+  const referencesExceeded =
+    referenceLength > maxReferenceHeaderLength || rawReferences.length > maxReferenceCount;
+  const attachments = data.attachments.filter((attachment) => {
+    const disposition = attachment.content_disposition?.split(";")[0].trim().toLowerCase();
+    return disposition !== "inline" && (!attachment.content_id || disposition === "attachment");
+  });
+  let quarantineReason: SupportEmailPayload["quarantineReason"] = null;
+  if (referencesExceeded) {
+    quarantineReason = "THREAD_REFERENCES_EXCEEDED";
+  } else if (automatic && automatic !== "no") {
+    quarantineReason = "AUTOMATED_MESSAGE";
+  } else if (headers.get("x-spam-flag")?.trim().toLowerCase() === "yes") {
+    quarantineReason = "SPAM_CLASSIFIED";
+  } else if (!senderVerified) {
+    quarantineReason = "SENDER_UNVERIFIED";
+  }
   const body = data.text?.trim() || plainText(data.html ?? "");
 
   return {
     from,
     senderVerified,
     sentAt: new Date(data.created_at).toISOString(),
-    subject: stripControls(data.subject ?? "")
-      .replace(/\s+/gu, " ")
-      .trim()
-      .slice(0, 160),
-    body: stripControls(body).slice(0, 20_000),
+    subject: clipSupportEmailText(
+      stripControls(data.subject ?? "")
+        .replace(/\s+/gu, " ")
+        .trim(),
+      160
+    ),
+    body: clipSupportEmailText(stripControls(body), 20_000),
     messageId: data.message_id ? canonicalSupportMessageId(data.message_id) : null,
-    referenced: references.length > 0,
-    references: [
-      ...new Set(
-        references
-          .flatMap((header) =>
-            [...header.slice(0, 16_000).matchAll(/<[^<>]+>/g)].map(([token]) =>
-              canonicalSupportMessageId(token)
-            )
-          )
-          .filter((token): token is string => token !== null)
-      ),
-    ].slice(0, 50),
-    quarantineReason:
-      automatic && automatic !== "no"
-        ? "AUTOMATED_MESSAGE"
-        : headers.get("x-spam-flag")?.trim().toLowerCase() === "yes"
-          ? "SPAM_CLASSIFIED"
-          : senderVerified
-            ? null
-            : "SENDER_UNVERIFIED",
-    attachments: data.attachments.slice(0, 20).map((attachment) => ({
+    referenced: referenceHeaders.length > 0,
+    references: referencesExceeded
+      ? []
+      : [
+          ...new Set(
+            rawReferences
+              .map(([token]) => canonicalSupportMessageId(token))
+              .filter((token): token is string => token !== null)
+          ),
+        ],
+    quarantineReason,
+    attachmentsOverflow: attachments.length > maxAttachmentMetadata,
+    attachments: attachments.slice(0, maxAttachmentMetadata).map((attachment) => ({
       id: attachment.id,
       filename:
-        stripControls(attachment.filename ?? "")
-          .replace(/[\\/]/g, "_")
-          .trim()
-          .slice(0, 150) || "screenshot",
+        clipSupportEmailText(
+          stripControls(attachment.filename ?? "")
+            .replace(/[\\/]/g, "_")
+            .trim(),
+          150
+        ) || "screenshot",
       contentType: attachment.content_type.split(";")[0].trim().toLowerCase(),
       size: attachment.size,
-      inline:
-        attachment.content_disposition?.toLowerCase() === "inline" ||
-        (Boolean(attachment.content_id) && attachment.content_disposition !== "attachment"),
+      inline: false,
     })),
   };
 }
@@ -107,7 +126,8 @@ export function normalizeSupportEmail(raw: unknown, emailId: string): SupportEma
 function stripControls(text: string) {
   return text
     .replace(/\r\n?/g, "\n")
-    .replace(/\p{Cc}/gu, (value) => (value === "\n" || value === "\t" ? value : ""));
+    .replace(/\p{Cc}/gu, (value) => (value === "\n" || value === "\t" ? value : ""))
+    .replace(/\p{Cs}/gu, "\uFFFD");
 }
 
 function mailbox(value: string) {
@@ -118,7 +138,7 @@ function mailbox(value: string) {
   const name = display?.[1].trim().replace(/^"|"$/g, "");
   const parsed = CustomerSupportContactSchema.safeParse({
     email,
-    ...(name ? { name: stripControls(name).trim().slice(0, 160) } : {}),
+    ...(name ? { name: clipSupportEmailText(stripControls(name).trim(), 160) } : {}),
   });
   return parsed.success ? parsed.data : null;
 }

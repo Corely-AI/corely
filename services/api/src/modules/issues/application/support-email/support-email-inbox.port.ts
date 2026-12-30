@@ -17,6 +17,8 @@ export const supportEmailPayloadSchema = z.object({
   references: z.array(z.string()),
   referenced: z.boolean(),
   quarantineReason: SupportEmailIntakeReasonSchema.nullable(),
+  attachmentsOverflow: z.boolean().optional(),
+  skipUnavailableAttachments: z.boolean().optional(),
   attachments: z.array(
     z.object({
       id: z.string(),
