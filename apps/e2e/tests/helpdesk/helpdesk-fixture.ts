@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { SupportTicketDetailSchema } from "@corely/contracts";
 import { expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
-import { seedTestData } from "../../utils/testData.ts";
+import { seedTestData, type TestData } from "../../utils/testData.ts";
 import { getPrisma } from "../directory/helpers/db.ts";
 import { buildAuthHeaders, loginAsSeededUser, type AuthContext } from "../helpers/auth.ts";
 
@@ -12,13 +12,14 @@ type Credentials = { email: string; password: string };
 export type Actor = { auth: AuthContext; credentials: Credentials; userId: string };
 
 /** One tenant with a support agent (the owner) and employees who only have their own tickets. */
-export async function helpdeskFixture(request: APIRequestContext) {
-  const seeded = await seedTestData();
+export async function helpdeskFixture(request: APIRequestContext, preseeded?: TestData) {
+  const seeded = preseeded ?? (await seedTestData());
   if (!seeded) {
     throw new Error("Test data could not be seeded");
   }
-  const tenantId = seeded.tenant.id;
-  const workspaceId = seeded.workspace.id;
+  const { tenant, workspace, user: seededUser } = seeded;
+  const tenantId = tenant.id;
+  const workspaceId = workspace.id;
   const agent = await loginAsSeededUser(request, seeded);
   const prisma = getPrisma();
 
@@ -37,7 +38,8 @@ export async function helpdeskFixture(request: APIRequestContext) {
   }
 
   // Helpdesk ships disabled. Enabling apps needs a host administrator, so the opt-in is seeded.
-  await prisma.tenantFeatureOverride.create({
+  await prisma.tenantFeatureOverride.createMany({
+    skipDuplicates: true,
     data: {
       tenantId,
       featureKey: "app.helpdesk.enabled",
@@ -45,7 +47,8 @@ export async function helpdeskFixture(request: APIRequestContext) {
       updatedBy: seeded.user.id,
     },
   });
-  await prisma.tenantAppInstall.create({
+  await prisma.tenantAppInstall.createMany({
+    skipDuplicates: true,
     data: {
       tenantId,
       appId: "helpdesk",
@@ -56,7 +59,9 @@ export async function helpdeskFixture(request: APIRequestContext) {
     },
   });
 
-  const role = await prisma.role.create({ data: { tenantId, name: "Employee" } });
+  const role = await prisma.role.create({
+    data: { tenantId, name: preseeded ? `Employee ${randomUUID()}` : "Employee" },
+  });
   await prisma.rolePermissionGrant.createMany({
     data: requesterPermissions.map((permissionKey) => ({
       tenantId,
@@ -77,10 +82,11 @@ export async function helpdeskFixture(request: APIRequestContext) {
       data: { workspaceId, userId: user.id, role: "MEMBER", status: "ACTIVE" },
     });
     const auth = await loginAsSeededUser(request, {
-      ...seeded!,
-      user: { ...seeded!.user, id: user.id, email },
+      tenant,
+      workspace,
+      user: { ...seededUser, id: user.id, email },
     });
-    return { auth, userId: user.id, credentials: { email, password: seeded!.user.password } };
+    return { auth, userId: user.id, credentials: { email, password: seededUser.password } };
   }
 
   async function submit(actor: Actor, title: string, description: string, category = "ACCESS") {

@@ -152,7 +152,12 @@ export class CustomerSupportAccessService {
           );
         }
       }
-      await this.kv.set({ ...keyFor(principal), value: settings }, tx);
+      const proposalsEnabled = settings.replyProposalsEnabled ?? current.replyProposalsEnabled;
+      const saved = {
+        ...settings,
+        ...(proposalsEnabled === undefined ? {} : { replyProposalsEnabled: proposalsEnabled }),
+      };
+      await this.kv.set({ ...keyFor(principal), value: saved }, tx);
       await this.audit.log(
         {
           tenantId: principal.tenantId,
@@ -160,11 +165,11 @@ export class CustomerSupportAccessService {
           action: "helpdesk.customer.settings.updated",
           entityType: "Workspace",
           entityId: principal.workspaceId,
-          metadata: settings,
+          metadata: saved,
         },
         tx
       );
-      return settings;
+      return saved;
     });
   }
 

@@ -9,6 +9,7 @@ import {
   customerSupportPath,
   privateCustomerQuery,
 } from "./customer-support-client";
+import { customerProposalCopy } from "./customer-support-proposal";
 import { customerSupportCopy, customerSupportStatusCopy } from "./customer-support-copy";
 import type { CustomerSupportViewProps } from "./customer-support-page";
 import { fill } from "./helpdesk-copy";
@@ -40,6 +41,7 @@ export function CustomerSupportSettingsView({
       setSaved(true);
       await queryClient.invalidateQueries({ queryKey: customerSupportKeys.access(scope) });
       await queryClient.invalidateQueries({ queryKey: customerSupportKeys.lists(scope) });
+      await queryClient.invalidateQueries({ queryKey: customerSupportKeys.reviews(scope) });
     },
     onError: (error) => {
       if (isDenied(error)) {
@@ -88,6 +90,15 @@ export function CustomerSupportSettingsView({
                 onChange={(event) => update({ enabled: event.target.checked })}
               />
               {c.enable}
+            </label>
+            <label className="flex min-h-10 items-center gap-2 text-sm font-medium">
+              <input
+                className="size-4"
+                type="checkbox"
+                checked={data.replyProposalsEnabled ?? false}
+                onChange={(event) => update({ replyProposalsEnabled: event.currentTarget.checked })}
+              />
+              {customerProposalCopy(locale).enabled}
             </label>
             <div className="grid gap-1">
               <Label htmlFor="customer-response-target">{c.firstResponseHours}</Label>
