@@ -399,15 +399,23 @@ function Reconciliation({ workspaceId, id }: { workspaceId: string; id: string }
         back={{ label: copy.back, to: `/finance/payment-batches/${encodeURIComponent(id)}` }}
         actions={
           batch &&
-          !batch.cancelled &&
-          queued.length > 0 && (
-            <Button
-              type="button"
-              disabled={submit.isPending}
-              onClick={() => submit.mutate({ version: batch.version, actions: queued })}
-            >
-              {retried ? copy.retryItems : copy.submit} ({queued.length})
-            </Button>
+          !batch.cancelled && (
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="outline">
+                <Link to={`/finance/statement-import?batch=${encodeURIComponent(id)}`}>
+                  Import statement evidence
+                </Link>
+              </Button>
+              {queued.length > 0 && (
+                <Button
+                  type="button"
+                  disabled={submit.isPending}
+                  onClick={() => submit.mutate({ version: batch.version, actions: queued })}
+                >
+                  {retried ? copy.retryItems : copy.submit} ({queued.length})
+                </Button>
+              )}
+            </div>
           )
         }
       />

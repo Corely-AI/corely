@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
 import {
   Badge,
   Button,
@@ -215,6 +216,13 @@ function TopUpDetails({
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-lg font-semibold">{label("title")}</h2>
           <Badge variant="outline">{label(record.purpose ?? record.suggestedPurpose)}</Badge>
+          {canWrite && record.purpose === "BALANCE_TOP_UP" && (
+            <Button asChild size="sm" variant="outline">
+              <Link to={`/finance/statement-import?bill=${encodeURIComponent(bill.id)}`}>
+                Import supplier credit
+              </Link>
+            </Button>
+          )}
         </div>
         {error && (
           <p role="alert" className="text-sm text-destructive">

@@ -1,9 +1,9 @@
 import React, { useMemo } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { UploadFileOutput } from "@corely/contracts";
+import { localDateSchema, type UploadFileOutput } from "@corely/contracts";
 import { Button } from "@corely/ui";
 import { LoadingSkeleton, Card, CardContent } from "@corely/ui";
 import { Skeleton } from "@corely/web-shared/shared/components/Skeleton";
@@ -58,6 +58,7 @@ export default function NewExpensePage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const { state } = useLocation();
   const queryClient = useQueryClient();
 
   const { data: queryResult, isLoading } = useQuery({
@@ -156,7 +157,19 @@ export default function NewExpensePage() {
 
   const defaultValues: ExpenseFormValues | undefined = useMemo(() => {
     if (!expense) {
-      return undefined;
+      if (isEdit || !state || typeof state !== "object") return undefined;
+      const value: unknown = (state as Record<string, unknown>).expenseStatementFee;
+      if (!value || typeof value !== "object") return undefined;
+      const { expenseDate, currency, amount } = value as Record<string, unknown>;
+      const date = localDateSchema.safeParse(expenseDate);
+      if (
+        !date.success ||
+        (currency !== "EUR" && currency !== "USD") ||
+        typeof amount !== "string" ||
+        !/^\d{1,14}(?:\.\d{1,2})?$/.test(amount)
+      )
+        return undefined;
+      return { expenseDate: date.data, currency, amount };
     }
     const recipient = expense.deductibility?.meta?.recipient;
     return {
@@ -172,7 +185,7 @@ export default function NewExpensePage() {
           : "0",
       notes: expense.notes ?? "",
     };
-  }, [expense]);
+  }, [expense, isEdit, state]);
 
   return (
     <div className="p-6 lg:p-8 space-y-6 animate-fade-in">

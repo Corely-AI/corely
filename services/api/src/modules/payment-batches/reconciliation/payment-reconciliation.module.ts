@@ -12,6 +12,9 @@ import { PaymentBatchModule } from "../public";
 import { PaymentReconciliationController } from "./payment-reconciliation.controller";
 import { PaymentReconciliationService } from "./payment-reconciliation.service";
 import { PaymentReconciliationStore } from "../infrastructure/payment-reconciliation.store";
+import { FinanceStatementSettingsStore } from "../infrastructure/finance-statement-settings.store";
+import { FinanceStatementImportController } from "./finance-statement-import.controller";
+import { FinanceStatementImportService } from "./finance-statement-import.service";
 
 @Module({
   imports: [
@@ -26,7 +29,12 @@ import { PaymentReconciliationStore } from "../infrastructure/payment-reconcilia
     WorkspacesModule,
     IdentityModule,
   ],
-  controllers: [PaymentReconciliationController],
-  providers: [PaymentReconciliationService, PaymentReconciliationStore],
+  controllers: [PaymentReconciliationController, FinanceStatementImportController],
+  providers: [
+    PaymentReconciliationService,
+    PaymentReconciliationStore,
+    FinanceStatementImportService,
+    FinanceStatementSettingsStore,
+  ],
 })
 export class PaymentReconciliationModule {}

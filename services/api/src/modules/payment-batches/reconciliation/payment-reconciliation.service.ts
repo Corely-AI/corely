@@ -124,6 +124,17 @@ export class PaymentReconciliationService {
     return { results };
   }
 
+  confirmImportedPayment(
+    id: string,
+    version: number,
+    command: Extract<PaymentReconciliationAction, { action: "CONFIRM" }>,
+    requestKey: string,
+    actor: PaymentBatchActor,
+    tx: TransactionContext
+  ) {
+    return this.apply(actor, id, version, command, requestKey, tx);
+  }
+
   private async inspect(
     actor: PaymentBatchActor,
     id: string,
@@ -179,7 +190,8 @@ export class PaymentReconciliationService {
     id: string,
     version: number,
     command: PaymentReconciliationAction,
-    key: string
+    key: string,
+    transaction?: TransactionContext
   ) {
     const { source } = command;
     const sourceKey = paymentSourceKey(source);
@@ -191,7 +203,7 @@ export class PaymentReconciliationService {
       sourceKey,
     ]);
     const fingerprint = paymentSourceRevision([version, command]);
-    return this.unitOfWork.withinTransaction(async (tx) => {
+    const applyCommand = async (tx: TransactionContext) => {
       // The receipt lock is private to this operation and acquired before the shared owner/batch locks.
       await this.idempotency.lock?.(actionKey, actor.tenantId, key, tx);
       await this.batches.reconciliationManifest(id, actor, tx);
@@ -398,7 +410,10 @@ export class PaymentReconciliationService {
       );
       await this.idempotency.store(actionKey, actor.tenantId, key, { body: { fingerprint } }, tx);
       return "RECORDED" as const;
-    });
+    };
+    return transaction
+      ? applyCommand(transaction)
+      : this.unitOfWork.withinTransaction(applyCommand);
   }
 
   private checkConfirmedDate(date: string) {

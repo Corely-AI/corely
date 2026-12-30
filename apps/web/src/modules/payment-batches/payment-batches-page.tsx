@@ -417,13 +417,18 @@ function BatchesIndex({ workspaceId }: { workspaceId: string }) {
     <CrudListPageLayout
       title={copy.title}
       primaryAction={
-        <Button
-          type="button"
-          disabled={!history.data?.availableSources.length}
-          onClick={() => setPreparing((value) => !value)}
-        >
-          {copy.newDraft}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to="/finance/statement-import">Import statement evidence</Link>
+          </Button>
+          <Button
+            type="button"
+            disabled={!history.data?.availableSources.length}
+            onClick={() => setPreparing((value) => !value)}
+          >
+            {copy.newDraft}
+          </Button>
+        </div>
       }
       afterHeading={
         preparing &&
