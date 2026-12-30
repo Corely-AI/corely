@@ -51,6 +51,12 @@ import type { GiftThresholdQueryPort } from "./application/ports/gift-threshold-
 import { DocumentsModule } from "../documents";
 import { FINANCE_ORIGINALS, type FinanceOriginalsPort } from "../documents/public";
 import { CompanyExpenseDocumentRouting } from "./application/company-expense-document-routing";
+import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
+import { ExpenseClaimsModule } from "./expense-claims.module";
+import { ExpenseClaimRepository } from "./application/claims/claim-repository.port";
+import { PrismaExpenseReceiptDraftStore } from "./infrastructure/adapters/prisma-expense-receipt-draft-store";
+import { ReceiptSpendSafetyReader } from "./infrastructure/adapters/receipt-spend-safety.reader";
+import { RoutedExpenseSubmission } from "./application/routed-expense-submission";
 
 @Module({
   imports: [
@@ -61,6 +67,8 @@ import { CompanyExpenseDocumentRouting } from "./application/company-expense-doc
     PlatformModule,
     WorkspacesModule,
     DocumentsModule,
+    ExpenseClaimsModule,
+    SpendSafetyModule,
   ],
   controllers: [ExpensesController],
   providers: [
@@ -73,7 +81,6 @@ import { CompanyExpenseDocumentRouting } from "./application/company-expense-doc
         audit: AuditPort,
         clock: ClockPort,
         transition: TransitionExpenseUseCase,
-        work: UnitOfWorkPort,
         outbox: OutboxPort
       ) =>
         new CompanyExpenseDocumentRouting(
@@ -83,7 +90,6 @@ import { CompanyExpenseDocumentRouting } from "./application/company-expense-doc
           audit,
           clock,
           transition,
-          work,
           outbox
         ),
       inject: [
@@ -93,7 +99,6 @@ import { CompanyExpenseDocumentRouting } from "./application/company-expense-doc
         AUDIT_PORT,
         CLOCK_PORT_TOKEN,
         TransitionExpenseUseCase,
-        UNIT_OF_WORK,
         OUTBOX_PORT,
       ],
     },
@@ -110,6 +115,25 @@ import { CompanyExpenseDocumentRouting } from "./application/company-expense-doc
     { provide: GIFT_THRESHOLD_QUERY_PORT, useExisting: PrismaGiftThresholdQueryAdapter },
 
     // Use Cases
+    {
+      provide: RoutedExpenseSubmission,
+      useFactory: (
+        repo: PrismaExpenseRepository,
+        originals: FinanceOriginalsPort,
+        receipts: PrismaExpenseReceiptDraftStore,
+        claims: ExpenseClaimRepository,
+        receiptFacts: ReceiptSpendSafetyReader,
+        safety: SpendSafetyService
+      ) => new RoutedExpenseSubmission(repo, originals, receipts, claims, receiptFacts, safety),
+      inject: [
+        EXPENSE_REPOSITORY,
+        FINANCE_ORIGINALS,
+        PrismaExpenseReceiptDraftStore,
+        ExpenseClaimRepository,
+        ReceiptSpendSafetyReader,
+        SpendSafetyService,
+      ],
+    },
     {
       provide: CreateExpenseUseCase,
       useFactory: (
@@ -183,9 +207,18 @@ import { CompanyExpenseDocumentRouting } from "./application/company-expense-doc
     },
     {
       provide: TransitionExpenseUseCase,
-      useFactory: (repo: PrismaExpenseRepository, audit: AuditPort, outbox: OutboxPort) =>
-        new TransitionExpenseUseCase(repo, audit, outbox, expenseSubmissionPolicies),
-      inject: [EXPENSE_REPOSITORY, AUDIT_PORT, OUTBOX_PORT],
+      useFactory: (
+        repo: PrismaExpenseRepository,
+        audit: AuditPort,
+        outbox: OutboxPort,
+        submission: RoutedExpenseSubmission,
+        work: UnitOfWorkPort
+      ) =>
+        new TransitionExpenseUseCase(repo, audit, outbox, expenseSubmissionPolicies, {
+          submission,
+          work,
+        }),
+      inject: [EXPENSE_REPOSITORY, AUDIT_PORT, OUTBOX_PORT, RoutedExpenseSubmission, UNIT_OF_WORK],
     },
     {
       provide: ListExpensesUseCase,

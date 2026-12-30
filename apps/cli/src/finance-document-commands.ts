@@ -12,7 +12,6 @@ import {
   FinanceDocumentRoutingSourceSchema,
   FinanceDocumentSubmissionSchema,
   FinanceDocumentSubmissionResultSchema,
-  VENDOR_BILL_ORIGINAL_MAX_BYTES,
   VendorBillUploadKeySchema,
 } from "@corely/contracts";
 import { z } from "zod";
@@ -39,6 +38,8 @@ const mediaTypes = {
   ".jpeg": "image/jpeg",
   ".xml": "application/xml",
 } as const;
+// Leave room for multipart framing within the Backoffice ingress's 4 MB body cap.
+const cliSupplierUploadMaxBytes = 3 * 1024 * 1024;
 const cliUploadPath = "purchasing/vendor-bills/cli-upload";
 const editsSchema = z
   .object({
@@ -142,15 +143,15 @@ async function supplierUpload(path: string, options: Options, api: CliApi) {
   let bytes: Buffer;
   try {
     const file = await stat(path);
-    if (!file.isFile() || !file.size || file.size > VENDOR_BILL_ORIGINAL_MAX_BYTES) {
+    if (!file.isFile() || !file.size || file.size > cliSupplierUploadMaxBytes) {
       throw new Error();
     }
     bytes = await readFile(path);
   } catch {
-    return usage("Choose a readable, nonempty supplier document up to 10 MiB.");
+    return usage("Choose a readable, nonempty supplier document up to 3 MiB.");
   }
-  if (!bytes.length || bytes.length > VENDOR_BILL_ORIGINAL_MAX_BYTES) {
-    return usage("Choose a readable, nonempty supplier document up to 10 MiB.");
+  if (!bytes.length || bytes.length > cliSupplierUploadMaxBytes) {
+    return usage("Choose a readable, nonempty supplier document up to 3 MiB.");
   }
   const key = createHash("sha256").update(bytes).digest("hex");
   if (options["upload-key"] && options["upload-key"] !== key) {

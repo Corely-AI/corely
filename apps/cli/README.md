@@ -58,7 +58,7 @@ corely finance documents submit RECEIPT_DRAFT:<id> --workspace demo-team --revis
 
 Open a fresh preview after routing to obtain the revision for submission. Use `--data -` to read JSON from standard input. The routing command saves a draft or records a hold. Submission starts the owner's existing review workflow.
 
-Purchasing accepts supported invoice XML, PDF, PNG and JPEG up to 10 MiB. An upload prints its content-based recovery key on stderr. Use `recover` with that key if the server response is lost. For receipt uploads, repeat the existing command with the same file and `--upload-key`. Finance commands return exit status 0 on success, 2 for usage errors and 1 for other failures. With `--json`, stdout contains one JSON result and retry keys stay on stderr.
+The CLI accepts supported supplier invoice XML, PDF, PNG and JPEG up to 3 MiB. An upload prints its content-based recovery key on stderr. Use `recover` with that key if the server response is lost. For receipt uploads, repeat the existing command with the same file and `--upload-key`. Finance commands return exit status 0 on success, 2 for usage errors and 1 for other failures. With `--json`, stdout contains one JSON result and retry keys stay on stderr.
 
 ### Finance inbox
 

@@ -553,8 +553,7 @@ personal claim. Authorized reviewers can first assign a receipt in Backoffice.
 The `details.meal` object accepts `participants` and `occasion` for company-paid
 client meals. For personal meals the claim stores category and business purpose.
 
-Upload accepts supplier XML, PDF, PNG, and JPEG at the existing Purchasing
-10 MiB limit. Existing expense receipt upload and list use their current
+Supplier CLI upload accepts XML, PDF, PNG, and JPEG up to 3 MiB to fit within the Backoffice multipart request limit. Existing expense receipt upload and list use their current
 2 MiB limit and retry keys. A supplier upload key identifies the file contents
 within the selected workspace. The CLI writes generated keys to stderr and
 makes one attempt per write. Query `purchasing bills recover <upload-key>` after

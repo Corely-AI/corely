@@ -182,3 +182,12 @@ export interface FinanceRoutingTargetOwner {
 export interface FinanceRoutingSubmitOwner {
   submit(actor: FinanceRoutingActor, id: string, revision: string, key: string): Promise<void>;
 }
+
+export interface FinanceRoutingExpenseSubmitOwner {
+  submit(
+    actor: FinanceRoutingActor,
+    id: string,
+    revision: string,
+    tx: TransactionContext
+  ): Promise<void>;
+}

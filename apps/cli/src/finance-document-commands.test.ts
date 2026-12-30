@@ -114,6 +114,26 @@ test("uploads the supplier original once and recovers the draft by key", async (
   assert.equal(api.mock.callCount(), 4);
 });
 
+test("enforces the supplier CLI multipart file limit before requesting upload", async (t) => {
+  const file = join(tmpdir(), randomUUID() + ".pdf");
+  t.after(() => unlink(file));
+  const api = t.mock.fn(async () => ({ id: "bill-1" }));
+  t.mock.method(process.stderr, "write", () => true);
+  const command = parseFinanceDocumentCommand(["purchasing", "bills", "upload", file], {
+    workspace,
+  });
+  const maxBytes = 3 * 1024 * 1024;
+  await writeFile(file, Buffer.alloc(maxBytes + 1));
+  await assert.rejects(runFinanceDocumentCommand(command, { workspace }, api), /up to 3 MiB/);
+  assert.equal(api.mock.callCount(), 0);
+
+  await writeFile(file, Buffer.alloc(maxBytes));
+  assert.deepEqual(await runFinanceDocumentCommand(command, { workspace }, api), {
+    source: "VENDOR_BILL:bill-1",
+  });
+  assert.equal(api.mock.callCount(), 1);
+});
+
 test("blocks stale writes and requests one attempt for explicit decisions and submission", async (t) => {
   const target = { kind: "CLAIM", id: "claim-1" };
   const path = "finance-inbox/documents/cli/RECEIPT_DRAFT/receipt-1";

@@ -42,6 +42,7 @@ import {
 } from "../../purchasing/public/finance-inbox-reader";
 import type {
   FinanceRoutingActor,
+  FinanceRoutingExpenseSubmitOwner,
   FinanceRoutingSourceOwner,
   FinanceRoutingTargetOwner,
   FinanceRoutingSubmitOwner,
@@ -73,7 +74,7 @@ export class RouteFinanceDocument {
     @Inject(CLAIM_DOCUMENT_ROUTING)
     private readonly claims: FinanceRoutingTargetOwner & FinanceRoutingSubmitOwner,
     @Inject(COMPANY_EXPENSE_DOCUMENT_ROUTING)
-    private readonly expenses: FinanceRoutingTargetOwner & FinanceRoutingSubmitOwner,
+    private readonly expenses: FinanceRoutingTargetOwner & FinanceRoutingExpenseSubmitOwner,
     @Inject(VENDOR_BILL_DOCUMENT_REVIEW)
     private readonly purchasingReview: VendorBillDocumentReviewPort,
     @Inject(FINANCE_ORIGINALS) private readonly originals: FinanceOriginalsPort,
@@ -190,6 +191,9 @@ export class RouteFinanceDocument {
       const fields = { ...input.fields, details };
       const kind =
         input.payer in targetKind ? targetKind[input.payer as keyof typeof targetKind] : null;
+      if (!kind && details?.businessPurpose) {
+        throw new ValidationError("Choose a payment route before adding a business purpose");
+      }
       const keepSourceBill = source.kind === "VENDOR_BILL" && !state?.retiredSource;
       const nativeBill = keepSourceBill ? source.id : null;
       const sameKind = Boolean(current && current.kind === kind);
@@ -285,9 +289,24 @@ export class RouteFinanceDocument {
         },
         input.idempotencyKey
       );
+    } else if (selected.kind === "CLAIM") {
+      await this.claims.submit(actor, selected.id, target.revision, input.idempotencyKey);
     } else {
-      const owner = selected.kind === "CLAIM" ? this.claims : this.expenses;
-      await owner.submit(actor, selected.id, target.revision, input.idempotencyKey);
+      await this.work.withinTransaction(async (tx) => {
+        const fresh = await this.inspect(actor, source, tx);
+        if (
+          !fresh.record.canConfirm ||
+          !fresh.target?.canConfirm ||
+          fresh.locked ||
+          fresh.revision !== input.revision ||
+          !sameTarget(fresh.state?.target ?? null, selected)
+        ) {
+          throw new ConflictError(
+            "Preview the active routed draft before submitting it for review"
+          );
+        }
+        await this.expenses.submit(actor, selected.id, fresh.target.revision, tx);
+      });
     }
     return { state: "SUBMITTED" as const, payer: state.payer, target: selected };
   }

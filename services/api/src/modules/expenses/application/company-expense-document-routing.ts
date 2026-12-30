@@ -1,12 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { ConflictError, ForbiddenError, ValidationError, parseLocalDate } from "@corely/kernel";
-import type {
-  AuditPort,
-  ClockPort,
-  OutboxPort,
-  TransactionContext,
-  UnitOfWorkPort,
-} from "@corely/kernel";
+import type { AuditPort, ClockPort, OutboxPort, TransactionContext } from "@corely/kernel";
 import type { FinanceDocumentTarget } from "@corely/contracts";
 import type { FinanceOriginalsPort } from "../../documents/public";
 import {
@@ -16,7 +10,7 @@ import {
   type FinanceRoutingActor,
   type FinanceRoutingEvidence,
   type FinanceRoutingFields,
-  type FinanceRoutingSubmitOwner,
+  type FinanceRoutingExpenseSubmitOwner,
   type FinanceRoutingTargetOwner,
 } from "../../../shared/finance-inbox/finance-document-owner";
 import {
@@ -28,7 +22,7 @@ import type { TransitionExpenseUseCase } from "./use-cases/transition-expense.us
 import type { CreateExpenseUseCase } from "./use-cases/create-expense.usecase";
 
 export class CompanyExpenseDocumentRouting
-  implements FinanceRoutingTargetOwner, FinanceRoutingSubmitOwner
+  implements FinanceRoutingTargetOwner, FinanceRoutingExpenseSubmitOwner
 {
   constructor(
     private readonly repo: ExpenseRepositoryPort,
@@ -37,7 +31,6 @@ export class CompanyExpenseDocumentRouting
     private readonly audit: AuditPort,
     private readonly clock: ClockPort,
     private readonly transition: TransitionExpenseUseCase,
-    private readonly work: UnitOfWorkPort,
     private readonly outbox: OutboxPort
   ) {}
 
@@ -103,18 +96,16 @@ export class CompanyExpenseDocumentRouting
     return { kind: "EXPENSE", id };
   }
 
-  async submit(actor: FinanceRoutingActor, id: string, revision: string) {
-    await this.work.withinTransaction(async (tx) => {
-      const current = await this.readTarget(actor, id, tx);
-      if (!current?.editable || !current.canConfirm || revision !== current.revision) {
-        throw new ConflictError("The company expense changed. Preview the document again.");
-      }
-      const expense = await this.repo.findById(actor.workspaceId, id, undefined, tx);
-      if (!expense) {
-        throw new ConflictError("The company expense is no longer available");
-      }
-      await this.transition.submitFromReceipt(expense, actor, tx);
-    });
+  async submit(actor: FinanceRoutingActor, id: string, revision: string, tx: TransactionContext) {
+    const current = await this.readTarget(actor, id, tx);
+    if (!current?.editable || !current.canConfirm || revision !== current.revision) {
+      throw new ConflictError("The company expense changed. Preview the document again.");
+    }
+    const expense = await this.repo.findById(actor.workspaceId, id, undefined, tx);
+    if (!expense) {
+      throw new ConflictError("The company expense is no longer available");
+    }
+    await this.transition.submitFromReceipt(expense, actor, tx);
   }
 
   async retire(actor: FinanceRoutingActor, id: string, tx: TransactionContext) {

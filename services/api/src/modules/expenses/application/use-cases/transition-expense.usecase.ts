@@ -6,7 +6,13 @@ import {
 } from "@corely/expenses/extensions";
 import { ValidationError } from "@corely/kernel";
 import { ConflictError, ForbiddenError, NotFoundError } from "@corely/domain";
-import type { OutboxPort, UseCaseContext, TransactionContext } from "@corely/kernel";
+import type {
+  OutboxPort,
+  UnitOfWorkPort,
+  UseCaseContext,
+  TransactionContext,
+} from "@corely/kernel";
+import type { RoutedExpenseSubmission } from "../routed-expense-submission";
 import type { ExpenseRepositoryPort } from "../ports/expense-repository.port";
 import type { AuditPort } from "../../../../shared/ports/audit.port";
 import { assertCan } from "../../../../shared/policies/assert-can";
@@ -26,7 +32,8 @@ export class TransitionExpenseUseCase {
     private readonly repo: Pick<ExpenseRepositoryPort, "findById" | "update">,
     private readonly audit: AuditPort,
     private readonly outbox: OutboxPort,
-    private readonly policies: readonly ExpenseSubmissionRegistration[] = []
+    private readonly policies: readonly ExpenseSubmissionRegistration[] = [],
+    private readonly routed?: { submission: RoutedExpenseSubmission; work: UnitOfWorkPort }
   ) {}
 
   async execute(input: TransitionExpenseInput, ctx: UseCaseContext): Promise<void> {
@@ -47,6 +54,22 @@ export class TransitionExpenseUseCase {
       throw new NotFoundError("Expense not found");
     }
 
+    if (
+      isFinanceRoutedExpense(expense.id) &&
+      input.to === "SUBMITTED" &&
+      expense.status !== "SUBMITTED"
+    ) {
+      if (!workspaceId || expense.tenantId !== workspaceId || !this.routed) {
+        throw new ForbiddenError("The routed expense must be submitted in its workspace");
+      }
+      const { submission, work } = this.routed;
+      await work.withinTransaction((tx) =>
+        submission.run({ tenantId, workspaceId }, expense.id, tx, (current) =>
+          this.transition(current, input, { ...ctx, tenantId }, tx)
+        )
+      );
+      return;
+    }
     await this.transition(expense, input, { ...ctx, tenantId });
   }
 
@@ -62,7 +85,17 @@ export class TransitionExpenseUseCase {
     ) {
       throw new ForbiddenError("Only the workspace claimant can submit this receipt draft");
     }
-    await this.transition(expense, { expenseId: expense.id, to: "SUBMITTED" }, ctx, tx);
+    const input = { expenseId: expense.id, to: "SUBMITTED" } as const;
+    if (isFinanceRoutedExpense(expense.id)) {
+      if (!this.routed) {
+        throw new ForbiddenError("Routed expense submission is unavailable");
+      }
+      await this.routed.submission.run(ctx, expense.id, tx, (current) =>
+        this.transition(current, input, ctx, tx)
+      );
+      return;
+    }
+    await this.transition(expense, input, ctx, tx);
   }
 
   private async transition(

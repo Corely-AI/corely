@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { FinanceDocumentRoutingPreviewSchema, type FinanceDocumentFields } from "@corely/contracts";
 import { PrismaService } from "@corely/data";
-import { EXPENSE_RECEIPT_DOCUMENT_PREFIX } from "@corely/domain";
+import { EXPENSE_RECEIPT_DOCUMENT_PREFIX, VENDOR_BILL_DOCUMENT_PREFIX } from "@corely/domain";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -248,6 +248,17 @@ describe.skipIf(!database || !api)(
       await http
         .post(path(otherId) + "/routing")
         .set(memberOnly)
+        .send({
+          revision: other.revision,
+          idempotencyKey: "hold-with-purpose",
+          payer: "UNKNOWN",
+          fields,
+          details: { businessPurpose: "Synthetic meeting" },
+        })
+        .expect(400);
+      await http
+        .post(path(otherId) + "/routing")
+        .set(memberOnly)
         .send({ revision: other.revision, idempotencyKey: "hold", payer: "UNKNOWN", fields })
         .expect(201, { payer: "UNKNOWN", state: "HELD", target: null });
       await http
@@ -285,15 +296,29 @@ describe.skipIf(!database || !api)(
       });
 
       const company = await preview(secondId);
+      await prisma.extKv.create({
+        data: {
+          tenantId: mixed.tenantId,
+          moduleId: "expenses.claims",
+          scope: `workspace:${mixed.workspaceId}:settings`,
+          key: "review",
+          value: {
+            version: 1,
+            defaultPolicyId: "fixture-policy",
+            alternatePolicyId: null,
+            thresholds: [],
+            limits: [],
+            requireMealParticipants: true,
+            lastCommand: { key: "fixture", fingerprint: "fixture" },
+          },
+        },
+      });
       const route = {
         revision: company.revision,
         idempotencyKey: "company",
         payer: "COMPANY_PAID",
         fields,
-        details: {
-          businessPurpose: "Synthetic discussion",
-          meal: { participants: "Synthetic participants", occasion: "Synthetic client lunch" },
-        },
+        details: { businessPurpose: "Synthetic discussion" },
       };
       await http
         .post("/finance-inbox/documents/RECEIPT_DRAFT/" + secondId + "/routing")
@@ -304,25 +329,78 @@ describe.skipIf(!database || !api)(
       expect((await command(secondId, route).expect(201)).body).toEqual(routed.body);
       const target = routed.body.target;
       expect(target.kind).toBe("EXPENSE");
-      const expense = await prisma.expense.findUnique({ where: { id: target.id } });
-      expect(expense).toMatchObject({
+      const readExpense = () => prisma.expense.findUnique({ where: { id: target.id } });
+      expect(await readExpense()).toMatchObject({
         status: "DRAFT",
         totalAmountCents: 6800,
-        custom: {
-          financeDocumentPurpose: "Synthetic discussion",
-          deductibilityMeta: {
-            participants: "Synthetic participants",
-            occasion: "Synthetic client lunch",
-          },
-        },
+        custom: { financeDocumentPurpose: "Synthetic discussion" },
       });
-      const current = await preview(secondId);
       const submit = (revision: string) =>
         http
           .post(path(secondId) + "/submit")
           .set(operator)
           .send({ revision, idempotencyKey: "submit-company" });
       await submit(company.revision).expect(409);
+      await submit((await preview(secondId)).revision).expect(400);
+      const expensePath = "/expenses/" + target.id;
+      const directSubmit = () =>
+        http
+          .post(expensePath + "/transition")
+          .set(operator)
+          .send({ to: "SUBMITTED" });
+      await directSubmit().expect(400);
+
+      const meal = { participants: "Synthetic participants", occasion: "Synthetic client lunch" };
+      await http.patch(expensePath).set(operator).send({ deductibilityMeta: meal }).expect(200);
+      await http.patch(expensePath).set(operator).send({ merchant: "Synthetic café" }).expect(200);
+      await http.patch(expensePath).set(operator).send({ customFieldValues: {} }).expect(200);
+      expect(await readExpense()).toMatchObject({
+        merchantName: "Synthetic café",
+        custom: { financeDocumentPurpose: "Synthetic discussion", deductibilityMeta: meal },
+      });
+
+      const bill = await prisma.vendorBill.create({
+        data: {
+          tenantId: mixed.tenantId,
+          workspaceId: mixed.workspaceId,
+          status: "APPROVED",
+          billDate: createdAt,
+          currency: "EUR",
+          subtotalCents: 6800,
+          taxCents: 0,
+          totalCents: 6800,
+          paidCents: 0,
+          dueCents: 6800,
+          sourceFilename: "synthetic.pdf",
+        },
+      });
+      const digest = createHash("sha256").update("%PDF-1.7\n").digest("hex");
+      await prisma.document.create({
+        data: {
+          id: VENDOR_BILL_DOCUMENT_PREFIX + bill.id,
+          tenantId: mixed.tenantId,
+          type: "UPLOAD",
+          status: "READY",
+          files: {
+            create: {
+              tenantId: mixed.tenantId,
+              kind: "ORIGINAL",
+              storageProvider: "gcs",
+              bucket: "synthetic",
+              objectKey: `tenant/${mixed.tenantId}/workspaces/${mixed.workspaceId}/bill-originals/${bill.id}/${digest}`,
+              contentType: "application/pdf",
+              sizeBytes: 9,
+              isPublic: false,
+            },
+          },
+        },
+      });
+      const current = await preview(secondId);
+      await submit(current.revision).expect(409);
+      await directSubmit().expect(409);
+      expect(await readExpense()).toMatchObject({ status: "DRAFT" });
+
+      await prisma.vendorBill.update({ where: { id: bill.id }, data: { status: "DRAFT" } });
       await submit(current.revision).expect(201, {
         state: "SUBMITTED",
         target,
@@ -330,8 +408,13 @@ describe.skipIf(!database || !api)(
       });
       expect((await preview(secondId)).state).toBe("CORRECTION_REQUIRED");
       await submit(current.revision).expect(409);
+      const billSafety = await http
+        .get(`/purchasing/vendor-bills/${bill.id}/spend-safety`)
+        .set(operator)
+        .expect(200);
+      expect(billSafety.body).toMatchObject({ status: "HELD", reasons: ["SAME_DOCUMENT"] });
       expect(await prisma.expense.count({ where: { tenantId: mixed.workspaceId } })).toBe(1);
-      expect(await prisma.file.count({ where: { tenantId: mixed.tenantId } })).toBe(2);
+      expect(await prisma.file.count({ where: { tenantId: mixed.tenantId } })).toBe(3);
     });
   }
 );
