@@ -86,6 +86,20 @@ export class MemorySupportRepository implements SupportTicketRepositoryPort {
     const start = (page.page - 1) * page.pageSize;
     return { items: items.slice(start, start + page.pageSize), total: items.length };
   }
+  async scanOpenCustomerEmailIds(scope: SupportScope, cursor: string | undefined, take: number) {
+    return [...this.tickets.values()]
+      .filter(
+        (ticket) =>
+          inScope(ticket, scope) &&
+          ticket.customer?.channel === "EMAIL" &&
+          OPEN.has(ticket.status) &&
+          (!cursor || ticket.id > cursor)
+      )
+      .map(({ id }) => id)
+      .sort()
+      .slice(0, take);
+  }
+
   async update(
     s: SupportScope,
     id: string,

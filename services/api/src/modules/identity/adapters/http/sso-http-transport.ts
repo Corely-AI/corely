@@ -6,6 +6,7 @@ import { isRemoteMcpOAuthPath } from "./remote-mcp-oauth-transport";
 /** Install before the legacy body parsers. Keep credentialed legacy CORS off SSO. */
 export function configureSsoHttpTransport(app: INestApplication) {
   const parseJson = json({ limit: "4kb" });
+  const parseSupportProposal = json({ limit: "128kb" });
   const parseForm = urlencoded({ limit: "4kb", extended: false });
   app.use((req: Request, res: Response, next: NextFunction) => {
     // Match the public-workspace middleware, including prefixes and URL
@@ -22,7 +23,12 @@ export function configureSsoHttpTransport(app: INestApplication) {
       return next();
     }
     res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
-    parseJson(req, res, (error) => {
+    const parseBody =
+      req.method === "POST" &&
+      req.path === "/sso/cli/scheduled-support/operations/support.reply.propose"
+        ? parseSupportProposal
+        : parseJson;
+    parseBody(req, res, (error) => {
       if (error) {
         return res.status(400).json({ message: "Invalid or oversized sign-in request" });
       }

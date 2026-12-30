@@ -12,11 +12,19 @@ import {
 import { WorkspacesModule } from "../workspaces";
 import { KnowledgeModule } from "../knowledge/knowledge.module";
 import { NotificationsModule, PublishNotificationUseCase } from "../notifications/public";
+import {
+  CUSTOMER_NOTICE_STATE,
+  CustomerSupportNoticeSchedule,
+} from "./application/support/customer-support-notice-schedule";
+import { PrismaCustomerNoticeState } from "./infrastructure/support-email/prisma-customer-notice-state";
 import { OperationalRequestsModule } from "../requests/requests.module";
 import { OperationalRequestsUseCase } from "../requests/public";
 import { TasksModule } from "../tasks/tasks.module";
 import { EmployeeTasksUseCase } from "../tasks/public";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
+import { CustomerSupportController } from "./http/customer-support.controller";
+import { CustomerSupportAccessService } from "./application/support/customer-support-access.service";
+import { CustomerSupportUseCase } from "./application/support/customer-support.usecase";
 import { SupportTicketsController } from "./http/support-tickets.controller";
 import { PrismaSupportTicketRepositoryAdapter } from "./infrastructure/prisma/prisma-support-ticket-repository.adapter";
 import {
@@ -93,10 +101,14 @@ import {
     OperationalRequestsModule,
     KnowledgeModule,
   ],
-  controllers: [IssuesController, SupportTicketsController],
+  controllers: [IssuesController, SupportTicketsController, CustomerSupportController],
   providers: [
+    { provide: CUSTOMER_NOTICE_STATE, useClass: PrismaCustomerNoticeState },
+    CustomerSupportNoticeSchedule,
     // Corely Helpdesk (#294): internal support tickets stored in the Issues tables.
     SupportAccessService,
+    CustomerSupportAccessService,
+    CustomerSupportUseCase,
     SupportSettingsStore,
     SupportLinksService,
     SupportTicketsUseCase,
@@ -405,8 +417,13 @@ import {
     },
   ],
   exports: [
+    CUSTOMER_NOTICE_STATE,
+    CustomerSupportNoticeSchedule,
+    SUPPORT_TICKET_REPOSITORY,
     CreateIssueUseCase,
     DeliverClientUpdateUseCase,
+    CustomerSupportAccessService,
+    CustomerSupportUseCase,
     SupportTicketsUseCase,
     SupportAttachmentsUseCase,
   ],

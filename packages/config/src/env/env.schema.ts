@@ -198,6 +198,15 @@ export const envSchema = z.object({
   RESEND_WEBHOOK_SECRET: z.string().optional(),
   INVOICE_EMAIL_RESEND_WEBHOOK_SECRET: z.string().optional(),
   EXPENSE_EMAIL_RESEND_WEBHOOK_SECRET: z.string().optional(),
+  SUPPORT_EMAIL_RESEND_WEBHOOK_SECRET: z.string().trim().optional(),
+  SUPPORT_EMAIL_OUTBOUND_ENABLED: z.enum(["false", "true"]).optional(),
+  SUPPORT_EMAIL_OUTBOUND_TENANT_ID: z.string().trim().optional(),
+  SUPPORT_EMAIL_OUTBOUND_WORKSPACE_ID: z.string().trim().optional(),
+  SUPPORT_EMAIL_OUTBOUND_FROM: z.string().trim().optional(),
+  SUPPORT_EMAIL_OUTBOUND_REPLY_TO: z.string().trim().optional(),
+  SUPPORT_EMAIL_OUTBOUND_RESEND_API_KEY: z.string().trim().optional(),
+  SUPPORT_EMAIL_OUTBOUND_LOOKUP_API_KEY: z.string().trim().optional(),
+  SUPPORT_EMAIL_OUTBOUND_WEBHOOK_SECRET: z.string().trim().optional(),
   EXPENSE_EMAIL_DOMAIN: z.preprocess(
     (value) => (typeof value === "string" ? value.trim().toLowerCase() || undefined : value),
     z
@@ -316,6 +325,10 @@ export const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  CORELY_CLI_SCHEDULED_SUPPORT_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   CORELY_REMOTE_MCP_TRANSPORT_ENABLED: z
     .enum(["true", "false"])
     .default("false")
@@ -397,6 +410,10 @@ export const SECRET_ENV_KEYS: ReadonlySet<keyof Env> = new Set([
   "RESEND_WEBHOOK_SECRET",
   "INVOICE_EMAIL_RESEND_WEBHOOK_SECRET",
   "EXPENSE_EMAIL_RESEND_WEBHOOK_SECRET",
+  "SUPPORT_EMAIL_RESEND_WEBHOOK_SECRET",
+  "SUPPORT_EMAIL_OUTBOUND_RESEND_API_KEY",
+  "SUPPORT_EMAIL_OUTBOUND_LOOKUP_API_KEY",
+  "SUPPORT_EMAIL_OUTBOUND_WEBHOOK_SECRET",
   "SUMUP_WEBHOOK_SECRET",
   "MISA_EINVOICE_SANDBOX_TOKEN",
   "MISA_EINVOICE_SANDBOX_CALLBACK_SECRET",

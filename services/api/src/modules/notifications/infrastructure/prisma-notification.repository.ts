@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { TransactionContext } from "@corely/kernel";
 import type { Prisma } from "@prisma/client";
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaService } from "@corely/data";
 import type {
   ListNotificationsParams,
   ListNotificationsResult,
@@ -14,6 +14,27 @@ import { NotificationSeveritySchema, type NotificationIntentPayload } from "@cor
 @Injectable()
 export class PrismaNotificationRepository implements NotificationRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
+
+  async restoreRecipients(
+    {
+      tenantId,
+      workspaceId,
+      dedupeKey,
+      reviewers,
+    }: Parameters<NotificationRepositoryPort["restoreRecipients"]>[0],
+    tx: TransactionContext
+  ): Promise<void> {
+    await getPrismaClient(this.prisma, tx).notificationRecipient.updateMany({
+      where: {
+        tenantId,
+        workspaceId,
+        notification: { tenantId, workspaceId, dedupeKey },
+        readAt: { not: null },
+        OR: reviewers.map(({ userId, assignedAt }) => ({ userId, createdAt: { lt: assignedAt } })),
+      },
+      data: { readAt: null },
+    });
+  }
 
   async publish(payload: NotificationIntentPayload, tx?: TransactionContext): Promise<void> {
     const { tenantId, workspaceId, dedupeKey, recipientUserIds, ...data } = payload;
@@ -101,6 +122,30 @@ export class PrismaNotificationRepository implements NotificationRepositoryPort 
       items: items.map((item) => this.mapToDomain(item, item.recipients[0])),
       total,
     };
+  }
+
+  async retireSuperseded(
+    input: Parameters<NotificationRepositoryPort["retireSuperseded"]>[0],
+    tx?: TransactionContext
+  ) {
+    const { tenantId, workspaceId, dedupePrefix, keepKey, keepUserIds, markedAt } = input;
+    await getPrismaClient(this.prisma, tx).notificationRecipient.updateMany({
+      where: {
+        tenantId,
+        workspaceId,
+        readAt: null,
+        notification: { tenantId, workspaceId, dedupeKey: { startsWith: dedupePrefix } },
+        ...(keepKey || keepUserIds
+          ? {
+              NOT: {
+                ...(keepKey ? { notification: { dedupeKey: keepKey } } : {}),
+                ...(keepUserIds ? { userId: { in: keepUserIds } } : {}),
+              },
+            }
+          : {}),
+      },
+      data: { readAt: markedAt },
+    });
   }
 
   async countUnread(tenantId: string, workspaceId: string, userId: string): Promise<number> {

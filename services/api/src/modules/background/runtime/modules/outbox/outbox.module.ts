@@ -1,3 +1,7 @@
+import {
+  CUSTOMER_SUPPORT_REVIEW_CHANGED,
+  CustomerSupportReviewChangedSchema,
+} from "@corely/contracts";
 import { CrmFollowUpTriggerService } from "../../../../crm";
 import { createCrmOperationalHandlers } from "../crm/crm-operational.handlers";
 import { CrmMeetingChangedHandler } from "../crm/crm-meeting.handlers";
@@ -24,7 +28,7 @@ import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-im
 import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
 import { SupplierInvoiceRequestModule } from "../../../../purchasing";
 import { SupplierInvoiceRequestedHandler } from "./supplier-invoice-requested.handler";
-import { IssuesModule } from "../../../../issues";
+import { IssuesModule, SupportEmailModule } from "../../../../issues";
 import { IssueClientUpdateHandler } from "../issues/issue-client-update.handler";
 import { IdentityModule } from "../../../../identity";
 import {
@@ -79,6 +83,12 @@ import { OperationalRequestsModule } from "../../../../requests/requests.module"
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
 import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
 import { EquipmentReminderHandler } from "./equipment-reminder.handler";
+import { CustomerSupportResponseDueHandler } from "../issues/customer-support-response-due.handler";
+import {
+  CustomerSupportEmailReceivedHandler,
+  SupportEmailIntakeHandler,
+  SupportEmailReplyHandler,
+} from "../issues/support-email-intake.handler";
 import { SupportResponseDueHandler } from "../issues/support-response-due.handler";
 import { SupportAttachmentCleanupHandler } from "../issues/support-attachment-cleanup.handler";
 import { OutboxPollerService } from "./outbox-poller.service";
@@ -141,6 +151,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     AccountingWorkerModule,
     IssuesWorkerModule,
     IssuesModule,
+    SupportEmailModule,
     InvoicesWorkerModule,
     TaxWorkerModule,
     FormsWorkerModule,
@@ -181,6 +192,10 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SupplierInvoiceRequestedHandler,
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
+    CustomerSupportResponseDueHandler,
+    SupportEmailIntakeHandler,
+    SupportEmailReplyHandler,
+    CustomerSupportEmailReceivedHandler,
     SupportAttachmentCleanupHandler,
     {
       provide: ID_GENERATOR_TOKEN,
@@ -286,6 +301,10 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         crmFollowUps: CrmFollowUpTriggerService,
         shiftsRosterPublished: ShiftsRosterPublishedHandler,
         supportResponseDue: SupportResponseDueHandler,
+        customerSupportResponseDue: CustomerSupportResponseDueHandler,
+        supportEmailIntake: SupportEmailIntakeHandler,
+        supportEmailReply: SupportEmailReplyHandler,
+        customerSupportEmailReceived: CustomerSupportEmailReceivedHandler,
         supportAttachmentCleanup: SupportAttachmentCleanupHandler,
         crmMailBatches: MailBatchService,
         crmNoReplyReminders: CrmNoReplyReminderService,
@@ -304,6 +323,12 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           supplierInvoiceRequestedHandler.uploadCleanupHandler(),
           supplierInvoiceRequestedHandler.receiptHandler(),
           ...createSsoRecordedEventHandlers(),
+          {
+            eventType: CUSTOMER_SUPPORT_REVIEW_CHANGED,
+            handle: async (event) => {
+              CustomerSupportReviewChangedSchema.parse(event.payload);
+            },
+          },
           ...createEmployeeTaskEventHandlers(),
           ...createExpenseClaimEventHandlers(),
           ...createIdentityMergeHandlers(),
@@ -359,6 +384,11 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           coachingExportBundleRequestedHandler,
           shiftsRosterPublished,
           supportResponseDue,
+          customerSupportResponseDue,
+          ...customerSupportResponseDue.related(),
+          supportEmailIntake,
+          supportEmailReply,
+          customerSupportEmailReceived,
           supportAttachmentCleanup,
           new CrmMailBatchDispatchHandler(crmMailBatches),
           new CrmNoReplyReminderHandler(crmNoReplyReminders, publishNotification, crmMailboxSync),
@@ -411,6 +441,10 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         CrmFollowUpTriggerService,
         ShiftsRosterPublishedHandler,
         SupportResponseDueHandler,
+        CustomerSupportResponseDueHandler,
+        SupportEmailIntakeHandler,
+        SupportEmailReplyHandler,
+        CustomerSupportEmailReceivedHandler,
         SupportAttachmentCleanupHandler,
         MailBatchService,
         CrmNoReplyReminderService,

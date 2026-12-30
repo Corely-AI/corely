@@ -509,3 +509,83 @@ recorded. Submit a new request to record a replacement movement.
 For rollback, disable the agent grant flag to stop issuance, discovery, and
 execution. Managers can still inspect and revoke existing grants while CLI
 sign-in is available. Revoke outstanding grants before enabling the flag again.
+
+### Scheduled support agents
+
+See the [scheduled support operation reference](scheduled-support-cli.md) for request and result formats.
+
+`CORELY_CLI_SCHEDULED_SUPPORT_ENABLED` defaults to `false` and depends on
+Corely SSO and CLI sign-in. It is independent of `CORELY_CLI_AGENT_GRANTS_ENABLED`.
+Scheduled agents use separate grants. The support module must register and
+authorize each requested operation for the workspace before a manager can
+create a grant. The support operations themselves are delivered separately.
+
+From a dedicated OS account on the runner, prepare an agent identity. Give the
+workspace manager the agent ID and fingerprint over a trusted channel. The CLI
+stores the bootstrap secret in the OS credential store for that account and
+Corely origin.
+
+```sh
+corely agent prepare --scheduled --tenant <tenant-id> --workspace <workspace-id> --json
+```
+
+On a separate machine or OS account, the workspace manager signs in and selects
+the smallest set of support operations the runner needs. A grant lasts 1–30 days.
+
+```sh
+corely grants create --scheduled --tenant <tenant-id> --workspace <workspace-id> \
+  --agent <agent-id> --name "Support runner" --fingerprint <fingerprint> --days 7 \
+  --operation support.tickets.list --operation support.tickets.read --operation support.reply.propose
+corely grants list --scheduled --tenant <tenant-id> --workspace <workspace-id> --json
+```
+
+Each scheduled job supplies a UUID and uses it for all commands in that run.
+Successive runs keep the grant and use different run IDs. The CLI exchanges the
+bootstrap secret for a credential bound to the workspace, run and requested
+action. Each execution credential lives at most two minutes and can be consumed
+once, including when a command fails. The CLI holds it in memory. There can
+be up to eight unexpired outstanding credentials per agent. A retry of a
+business request uses a fresh execution credential and preserves the business
+operation’s idempotency key when one is required.
+
+```sh
+corely capabilities list --scheduled --tenant <tenant-id> --workspace <workspace-id> \
+  --agent <agent-id> --run-id <run-uuid> --json
+corely operations run support.tickets.read --scheduled --tenant <tenant-id> \
+  --workspace <workspace-id> --agent <agent-id> --run-id <run-uuid> \
+  --data @ticket.json --json
+```
+
+Both credential issuance and execution check the original delegator’s active
+access, current workspace manager authority, and the owning module’s current
+app and permission policy. The agent can discover only currently authorized
+support capabilities. Its grant cannot change scopes, approve or send replies,
+change ticket status directly, read mailbox or repository data, or manage grants.
+Identity audit events contain agent, workspace, delegator, run, capability and
+outcome identifiers. They omit credentials and operation inputs or results.
+
+Renew before expiry as the original delegator. Renewal starts the selected
+duration again and invalidates outstanding execution credentials. To rotate the
+bootstrap secret, revoke the existing identity and prepare and grant a new one.
+Expired and revoked identities cannot be renewed. Remove retired bootstrap
+secrets from the Corely CLI Agent credential store in the runner’s OS account.
+
+```sh
+corely grants renew --scheduled --tenant <tenant-id> --workspace <workspace-id> \
+  --agent <agent-id> --days 7
+corely grants revoke --scheduled --tenant <tenant-id> --workspace <workspace-id> \
+  --agent <agent-id>
+```
+
+For emergency revocation, revoke the grant as a current workspace manager and
+stop the affected job. For a service-wide stop, disable
+`CORELY_CLI_SCHEDULED_SUPPORT_ENABLED`. Managers can still inspect and revoke
+scheduled grants when CLI sign-in is available. Review remaining grants before
+reenabling. Manual support and interactive CLI access continue separately.
+
+`AGENT_CREDENTIAL_REQUIRED` means the selected runner account lacks the bootstrap
+secret. For `AGENT_ACCESS_REQUIRED`, ask the workspace manager to check the grant,
+scope, expiry and revocation. For `ACCESS_DENIED`, check the delegator’s current
+workspace and support access and the requested operation. A disabled feature or
+unavailable server route returns `NOT_FOUND`. Use `--json` for machine-readable
+errors and avoid logging customer data or credential values.

@@ -70,6 +70,15 @@ Agent access
   corely operations run <operation-id> --tenant <id> --workspace <id> --agent <id>
     [--data <json | @file | ->] [--json]
 
+Scheduled support
+  corely agent prepare --scheduled --tenant <id> --workspace <id>
+  corely grants create --scheduled --tenant <id> --workspace <id> --agent <id>
+    --name <name> --fingerprint <hash> --operation <support-operation> --days <1-30>
+  corely grants list --scheduled --tenant <id> --workspace <id>
+  corely grants renew --scheduled --tenant <id> --workspace <id> --agent <id> --days <1-30>
+  corely grants revoke --scheduled --tenant <id> --workspace <id> --agent <id>
+  Add --scheduled --run-id <uuid> to capabilities list, capabilities describe or operations run.
+
 Set CORELY_URL to the HTTPS origin of your Corely sign-in page.
 Use --help for usage and --version for the installed version.`;
 
@@ -184,6 +193,7 @@ function selectWorkspace(workspaces: Account["workspaces"], target?: string) {
 const args = process.argv.slice(2);
 const json = args.includes("--json");
 let commandGroup: string | undefined;
+let scheduledSupportCommand = false;
 
 function emit(data: unknown, display: string) {
   process.stdout.write(`${json ? JSON.stringify({ ok: true, data }) : display}\n`);
@@ -204,6 +214,9 @@ async function run() {
       fingerprint: { type: "string" },
       operation: { type: "string", multiple: true },
       minutes: { type: "string" },
+      scheduled: { type: "boolean" },
+      days: { type: "string" },
+      "run-id": { type: "string" },
       destination: { type: "string" },
       delimiter: { type: "string" },
       mapping: { type: "string" },
@@ -260,6 +273,7 @@ async function run() {
     return;
   }
   if (["agent", "grants", "capabilities", "operations"].includes(positionals[0])) {
+    scheduledSupportCommand = values.scheduled === true;
     const origin = getOrigin();
     const result = await runAgentCommand(
       positionals,
@@ -480,6 +494,7 @@ try {
         : error.status === 403
           ? new CliError("ACCESS_DENIED", "Corely denied access to this account or workspace.")
           : (commandGroup === "crm" ||
+                scheduledSupportCommand ||
                 commandGroup === "operations" ||
                 commandGroup === "expenses") &&
               [400, 404, 409, 422].includes(error.status ?? 0)

@@ -121,6 +121,9 @@ Backend specific documentation.
 - [Receipt reading and duplicate hints verification](./tasks/345-receipt-extraction-duplicates.md)
 - [Business expense API access](./backend/expense-api-access.md) — sign-in, permissions, workspace scope and emailed receipt rules
 - [Incoming expense receipts](./backend/incoming-expense-receipts.md) — receipt forwarding, CLI upload, assignment, expense submission, and Resend setup
+- [Customer support email setup](./backend/support-email-setup.md) — workspace receiving addresses, signed setup tests and pilot rollback.
+- [Customer support email intake](./tasks/989-inbound-support-mail.md) — durable receipts, thread matching, message review and recovery.
+- [Customer support reply proposals](./tasks/991-versioned-support-proposals.md) — reviewer workflow, private evidence and verified reply approval.
 - [Expense lookup and draft approvals](./backend/expense-mcp-drafts.md) — bounded MCP summaries and confirmed draft changes
 - [Staff self-service and departure](./backend/staff-self-service.md) — own-field edits, approved onboarding and explicit workspace access follow-up
 - [Recurring checklists](./backend/recurring-checklists.md) — one task per assignee/local day, checkbox snapshots and bounded background recurrence
@@ -136,7 +139,7 @@ Backend specific documentation.
 - [Private absences](./backend/people-absences.md) — revision history, neutral availability and protected personnel files
 - [Shifts roster model](./backend/shifts.md) — versioned roster periods, templates, immutable publications, coverage requirements and conflict-checked assignment, change notifications, own schedule, the published-shifts booking policy, and open-shift claims and manager-reviewed swaps through Requests (disabled by default; demand not validated)
 - [Assets equipment register, custody and follow-up](./backend/assets.md) — equipment identity, identifiers, condition, location, warranty dates, private documents and change history (disabled by default; demand not validated)
-- [Helpdesk](./backend/helpdesk.md) — one internal IT support queue on the Issues owner: intake, requester-safe view, internal notes, first-response target, queue report and reply drafts from published Knowledge (disabled by default; demand not validated)
+- [Helpdesk](./backend/helpdesk.md) — internal IT support and a separate [opt-in customer queue](./backend/helpdesk.md#customer-support-queue) in Issues.
 - [Helpdesk function decision and intake](./tasks/349-helpdesk-support-function-intake.md), [queue and notes](./tasks/350-helpdesk-queue-replies.md), [response target](./tasks/351-helpdesk-response-targets.md), [Knowledge drafts](./tasks/352-helpdesk-knowledge-drafts.md)
 - [Focused app launch catalog](./backend/app-launch-catalog.md) — additive descriptors, scoped product contexts and validated deployment origins
 - [Auth and tenant admin sessions](./backend/AUTH.md)
@@ -184,6 +187,7 @@ Deployment, configuration, and infrastructure.
 
 - [Docker](./devops/DOCKER.md)
 - [Operational recovery rehearsal](./devops/operational-recovery.md)
+- [Corely Support email pilot runbook](./devops/support-email-pilot.md) — activation gates, controlled delivery, Zoho regression checks and rollback
 - [GitHub Actions backup](../backup/github-actions/README.md)
 - [Deploy with Vercel and Supabase](./devops/vercel-supabase.md)
 - [Prisma Migration Baseline](./devops/prisma-baseline.md)
@@ -261,7 +265,8 @@ General developer guides and references.
 - [Operational access and private-data policy](./platform/operational-access.md) — shared foundation acceptance, current membership, conversation/file access, workspace caches and linked People owner requirements.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
-- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM lead editing and timeline notes, expense receipt upload, and cash-bookkeeping agent grants.
+- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM lead editing and timeline notes, expense receipt upload, cash-bookkeeping grants, and scheduled support agent authorization.
+- [Daily support investigation](backend/scheduled-support-investigation.md) — external runner setup, private recovery, and a synthetic pilot drill.
 - [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.
 - [Platform Menu API](./platform/menu.md)

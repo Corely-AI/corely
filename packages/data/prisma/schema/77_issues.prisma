@@ -63,8 +63,12 @@ model Issue {
   clientUpdateStatus  String?
   clientUpdateSummary String?
   clientUpdateQueuedAt DateTime? @db.Timestamptz(6)
-  // Corely Helpdesk (#294): a non-null category marks an internal support ticket.
+  // A non-null category marks a Helpdesk ticket. Null supportKind is the legacy IT queue.
   supportCategory        String?
+  supportKind            String?
+  supportChannel         String?
+  supportContactEmail    String?
+  supportContactName     String?
   supportClockStartedAt  DateTime? @db.Timestamptz(6)
   supportResponseDueAt   DateTime? @db.Timestamptz(6)
   supportRespondedAt     DateTime? @db.Timestamptz(6)
@@ -88,13 +92,62 @@ model Issue {
   comments    IssueComment[]
   attachments IssueAttachment[]
   activity    IssueActivity[]
+  supportEmailReceipts SupportEmailReceipt[]
+  supportEmailThreadReferences SupportEmailThreadReference[]
 
   @@index([tenantId, workspaceId, reporterUserId])
   @@index([tenantId, workspaceId, supportCategory, status])
+  @@index([tenantId, workspaceId, supportKind, status])
   @@index([tenantId, status])
   @@index([tenantId, assigneeUserId])
   @@index([tenantId, siteType])
   @@index([tenantId, createdAt])
+  @@schema("crm")
+}
+
+enum SupportEmailReceiptStatus {
+  PENDING
+  PAUSED
+  FAILED
+  QUARANTINED
+  APPLIED
+  DISMISSED
+
+  @@schema("crm")
+}
+
+model SupportEmailReceipt {
+  id              String                    @id @default(uuid())
+  tenantId        String
+  workspaceId     String
+  providerEmailId String                    @unique
+  status          SupportEmailReceiptStatus @default(PENDING)
+  reason          String?
+  revision        Int                       @default(0)
+  released        Boolean                   @default(false)
+  payload         Json?
+  ticketId        String?
+  originalMessage Boolean                   @default(false)
+  receivedAt      DateTime                  @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime                  @updatedAt @db.Timestamptz(6)
+
+  ticket Issue? @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, workspaceId, status, receivedAt, id], map: "SupportEmailReceipt_tenantId_workspaceId_status_receivedAt__idx")
+  @@index([tenantId, workspaceId, ticketId, receivedAt, id], map: "SupportEmailReceipt_tenantId_workspaceId_ticketId_received_idx")
+  @@schema("crm")
+}
+
+model SupportEmailThreadReference {
+  tenantId    String
+  workspaceId String
+  messageId   String
+  ticketId    String
+
+  ticket Issue @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, workspaceId, messageId])
+  @@index([tenantId, workspaceId, ticketId])
   @@schema("crm")
 }
 

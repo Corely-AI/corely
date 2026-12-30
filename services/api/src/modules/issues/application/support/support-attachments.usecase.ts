@@ -154,8 +154,9 @@ export class SupportAttachmentsUseCase {
   }
 
   async cleanup(tenantId: string, raw: unknown): Promise<void> {
-    const { workspaceId, ticketId, attemptId } = SupportAttachmentCleanupPayloadSchema.parse(raw);
-    const scope = { tenantId, workspaceId };
+    const { workspaceId, ticketId, attemptId, kind } =
+      SupportAttachmentCleanupPayloadSchema.parse(raw);
+    const scope = { tenantId, workspaceId, kind };
     await this.uow.withinTransaction(async (tx) => {
       // Serialize the file reference check with final registration for the same ticket.
       await this.repo.findForUpdate(scope, ticketId, tx);
