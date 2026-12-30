@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   checkSupplierInvoiceAmounts,
   supplierInvoiceAmountLimit,
+  SUPPLIER_INVOICE_MAX_ORIGINAL_BYTES,
   SubmitSupplierInvoiceSchema,
   SupplierInvoiceReviewSchema,
   SupplierInvoiceSubmissionSchema,
@@ -219,7 +220,7 @@ function InvoiceForm({
     const original = form.get("file");
     const file = original instanceof File && original.name ? original : undefined;
     const fileIssues =
-      file && (file.size === 0 || file.size > 10 * 1024 * 1024)
+      file && (file.size === 0 || file.size > SUPPLIER_INVOICE_MAX_ORIGINAL_BYTES)
         ? [{ path: ["file"], code: "originalSize" }]
         : [];
     const method = value("paymentMethod");
@@ -336,7 +337,7 @@ function InvoiceForm({
         })}
       </p>
       <fieldset disabled={pending} className="space-y-5">
-        {review.payment && (
+        {(review.billingPrefilled || review.payment) && (
           <p className="text-sm text-muted-foreground">
             {t("purchasing.supplierInvoice.details.prefillHint")}
           </p>

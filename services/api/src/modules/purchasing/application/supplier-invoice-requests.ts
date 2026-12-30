@@ -64,7 +64,7 @@ type Dependencies = {
     scope: Pick<
       SupplierInvoiceRequest,
       "tenantId" | "workspaceId" | "supplierPartyId" | "recipient"
-    >
+    > & { submittedBefore: Date; currency?: string }
   ) => Promise<SubmittedSupplierInvoice | null>;
   documents: Pick<VendorBillDocumentsPort, "stage" | "register" | "discardUnregisteredAttempt">;
   wholeDongForVnd: (scope: WorkspaceScope, tx: TransactionContext) => Promise<boolean>;
@@ -233,16 +233,28 @@ export class SupplierInvoiceRequests {
       request.supplierPartyId
     );
     if (!supplier?.archivedAt && supplier?.email?.trim() === request.recipient) {
-      const previous = await this.deps.latestSubmission(request);
+      // Link issuance is a stable upper bound even if email delivery is retried.
+      const prefillScope = {
+        ...request,
+        submittedBefore: new Date(request.expiresAt.getTime() - REQUEST_LIFETIME_MS),
+      };
+      const previous = await this.deps.latestSubmission(prefillScope);
       if (previous) {
+        const bank =
+          previous.currency === order.currency
+            ? previous
+            : await this.deps.latestSubmission({ ...prefillScope, currency: order.currency });
         return {
           ...header,
+          billingPrefilled: true,
           billingAddress: previous.details.billingAddress,
           vatId: previous.details.vatId,
           billingEmail: previous.details.billingEmail,
           supplierName: previous.details.legalName,
-          bankName: previous.bankName,
-          payment: SupplierInvoicePaymentPrefillSchema.parse(previous.details.payment),
+          bankName: bank?.bankName,
+          payment: bank
+            ? SupplierInvoicePaymentPrefillSchema.parse(bank.details.payment)
+            : undefined,
         };
       }
     }

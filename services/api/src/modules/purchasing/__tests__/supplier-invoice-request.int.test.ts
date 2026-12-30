@@ -881,9 +881,10 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     });
   });
 
-  it("prefills the latest submitted billing and bank details for the same workspace and recipient", async () => {
-    async function nextRequest() {
-      const order = await createOrder();
+  it("prefills only earlier submissions and selects bank details for the new invoice currency", async () => {
+    async function nextRequest(currency = "EUR") {
+      now = new Date(now.getTime() + 1_000);
+      const order = await createOrder("APPROVED", currency);
       await requests.request(buyer, order.id);
       await requests.deliver(tenantId, (await eventFor(order.id)).payload, { sendEmail });
       return { order, token: latestToken() };
@@ -923,6 +924,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       submitted: false,
       buyerName: "Example Buyer",
       supplierName: "Updated Supplier Legal Name",
+      billingPrefilled: true,
       billingAddress: "42 Example Street",
       billingEmail: "accounts@example.invalid",
       orderReference: next.order.poNumber,
@@ -942,18 +944,71 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
         ...otherWorkspace,
         supplierPartyId,
         recipient: supplierEmail,
+        submittedBefore: now,
       })
     ).toBeNull();
+
+    const olderOpenLink = await nextRequest();
+    const otherCurrency = await nextRequest("CHF");
+    const crossCurrencyPrefill = (await review(otherCurrency.token)).body;
+    expect(crossCurrencyPrefill).toMatchObject({
+      billingAddress: "42 Example Street",
+      billingPrefilled: true,
+    });
+    expect(crossCurrencyPrefill).not.toHaveProperty("payment");
+    expect(crossCurrencyPrefill).not.toHaveProperty("bankName");
 
     now = new Date(now.getTime() + 1_000);
     await submitMultipart({
       ...saved,
       token: next.token,
       billNumber: "PREFILL-2",
-      details: { ...saved.details, billingAddress: "43 Example Street" },
+      bankName: "New EUR Bank",
+      details: {
+        ...saved.details,
+        billingAddress: "43 Example Street",
+        payment: {
+          method: "LOCAL",
+          bankCountry: "United States",
+          accountHolder: "Example Supplier",
+          accountNumber: "00004321",
+        },
+      },
     }).expect(201);
+    expect((await review(olderOpenLink.token)).body).toMatchObject({
+      billingAddress: "42 Example Street",
+      bankName: "Example Bank",
+      payment: { method: "LOCAL", accountNumber: "00001234" },
+    });
+
+    now = new Date(now.getTime() + 1_000);
+    await submitMultipart({
+      ...saved,
+      token: otherCurrency.token,
+      billNumber: "PREFILL-CHF",
+      bankName: "CHF Bank",
+      details: {
+        ...saved.details,
+        billingAddress: "44 Example Street",
+        payment: {
+          method: "LOCAL",
+          bankCountry: "Switzerland",
+          accountHolder: "Example Supplier",
+          accountNumber: "00998877",
+        },
+      },
+    }).expect(201);
+    const otherCurrencyBill = (await requests.status(buyer, otherCurrency.order.id)).request!;
+    await prisma.vendorBill.update({
+      where: { id: otherCurrencyBill.vendorBillId! },
+      data: { currency: "EUR" },
+    });
     const later = await nextRequest();
-    expect((await review(later.token)).body).toMatchObject({ billingAddress: "43 Example Street" });
+    expect((await review(later.token)).body).toMatchObject({
+      billingAddress: "44 Example Street",
+      bankName: "New EUR Bank",
+      payment: { method: "LOCAL", accountNumber: "00004321" },
+    });
 
     const contact = { tenantId, partyId: supplierPartyId, type: "EMAIL" as const, isPrimary: true };
     try {
@@ -972,5 +1027,23 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       now = priorTime;
       await prisma.contactPoint.updateMany({ where: contact, data: { value: supplierEmail } });
     }
+  });
+
+  it("accepts a 10 MiB original and rejects one byte more without consuming the request", async () => {
+    const order = await createOrder();
+    await requests.request(buyer, order.id);
+    await requests.deliver(tenantId, (await eventFor(order.id)).payload, { sendEmail });
+    const input = invoice(latestToken(), "ORIGINAL-AT-LIMIT");
+    const exactSize = Buffer.alloc(10 * 1024 * 1024, 0x20);
+    exactSize.write('<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>');
+
+    await submitMultipart(input)
+      .attach("file", Buffer.concat([exactSize, Buffer.from(" ")]), "invoice.xml")
+      .expect(413);
+    expect((await requests.status(buyer, order.id)).request?.vendorBillId).toBeNull();
+    await submitMultipart(input)
+      .attach("file", exactSize, "invoice.xml")
+      .expect(201, { submitted: true });
+    expect((await requests.status(buyer, order.id)).request?.state).toBe("SUBMITTED");
   });
 });

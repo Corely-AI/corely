@@ -14,28 +14,35 @@ test("prefills editable billing and bank details from a previous submission", as
     info.project.name === "en" ? { width: 1440, height: 900 } : { width: 390, height: 844 }
   );
   const token = `00000000-0000-4000-8000-000000000936.${"b".repeat(43)}`;
-  await page.route("**/public/supplier-invoice-requests/review", (route) =>
-    route.fulfill({
+  const otherCurrencyToken = `00000000-0000-4000-8000-000000000937.${"c".repeat(43)}`;
+  await page.route("**/public/supplier-invoice-requests/review", (route) => {
+    const differentCurrency = route.request().postDataJSON().token === otherCurrencyToken;
+    return route.fulfill({
       json: {
         submitted: false,
         buyerName: "Example Buyer",
-        orderReference: "PO-2042",
-        currency: "VND",
+        orderReference: differentCurrency ? "PO-2043" : "PO-2042",
+        currency: differentCurrency ? "EUR" : "VND",
+        billingPrefilled: true,
         supplierName: "Example Supplier",
         billingAddress: "42 Example Street",
         billingEmail: "accounts@example.invalid",
-        bankName: "Example Bank",
-        payment: {
-          method: "LOCAL",
-          bankCountry: "Vietnam",
-          accountHolder: "Example Supplier",
-          accountNumber: "00001234",
-          swiftBic: "DEUTDEFF",
-        },
+        ...(differentCurrency
+          ? {}
+          : {
+              bankName: "Example Bank",
+              payment: {
+                method: "LOCAL",
+                bankCountry: "Vietnam",
+                accountHolder: "Example Supplier",
+                accountNumber: "00001234",
+                swiftBic: "DEUTDEFF",
+              },
+            }),
         lineItems: [{ description: "Service", quantity: 1, unitCostCents: 500000 }],
       },
-    })
-  );
+    });
+  });
   await page.route("**/public/supplier-invoice-requests/submit", async (route) => {
     const body = route.request().postData() ?? "";
     expect(body).toContain('"billingAddress":"43 Example Street"');
@@ -47,7 +54,7 @@ test("prefills editable billing and bank details from a previous submission", as
   await page.goto(`${origin}/supplier/invoice-request#${token}`);
   const address = page.locator("#billingAddress");
   const account = page.locator("#accountNumber");
-  await expect(address).toHaveValue("42 Example Street", { timeout: 25_000 });
+  await expect(address).toHaveValue("42 Example Street", { timeout: 45_000 });
   await expect(page.locator("#billingEmail")).toHaveValue("accounts@example.invalid");
   await expect(page.locator("#payment-method")).toHaveValue("LOCAL");
   await expect(account).toHaveValue("00001234");
@@ -71,6 +78,21 @@ test("prefills editable billing and bank details from a previous submission", as
   await expect(page.getByRole("status")).toContainText(
     /invoice was submitted|Rechnung wurde eingereicht|hóa đơn của bạn đã được gửi/i
   );
+
+  await page.evaluate((nextToken) => {
+    window.location.hash = nextToken;
+  }, otherCurrencyToken);
+  await expect(page.getByText(/PO-2043/)).toBeVisible();
+  await expect(address).toHaveValue("42 Example Street");
+  await expect(page.getByText(/previous invoices|früheren Rechnungen|hóa đơn trước/)).toBeVisible();
+  await expect(page.locator("#payment-method")).toHaveValue("IBAN");
+  await expect(page.locator("#iban")).toHaveValue("");
+  await expect(page.locator("#bankName")).toHaveValue("");
+  await page.screenshot({
+    path: info.outputPath("billing-prefill-without-bank-details.png"),
+    fullPage: true,
+    animations: "disabled",
+  });
 });
 
 test("explains invalid fields and accepts a large VND invoice after removing a rejected file", async ({

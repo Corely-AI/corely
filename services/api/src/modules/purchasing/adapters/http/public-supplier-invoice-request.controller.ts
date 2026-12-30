@@ -8,8 +8,11 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { SubmitSupplierInvoiceSchema, SupplierInvoiceAccessSchema } from "@corely/contracts";
-import { MAX_INBOUND_ATTACHMENT_BYTES } from "../../../../shared/inbound-email/receipt-attachment";
+import {
+  SubmitSupplierInvoiceSchema,
+  SupplierInvoiceAccessSchema,
+  SUPPLIER_INVOICE_MAX_ORIGINAL_BYTES,
+} from "@corely/contracts";
 import { SupplierInvoiceRequests } from "../../application/supplier-invoice-requests";
 
 @Controller("public/supplier-invoice-requests")
@@ -33,7 +36,8 @@ export class PublicSupplierInvoiceRequestController {
   @UseInterceptors(
     FileInterceptor("file", {
       limits: {
-        fileSize: MAX_INBOUND_ATTACHMENT_BYTES,
+        // The multipart parser rejects a file when it reaches the limit.
+        fileSize: SUPPLIER_INVOICE_MAX_ORIGINAL_BYTES + 1,
         files: 1,
         fields: 1,
         fieldSize: 256 * 1024,

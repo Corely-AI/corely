@@ -350,26 +350,38 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     workspaceId,
     supplierPartyId,
     recipient,
+    submittedBefore,
+    currency,
   }: {
     tenantId: string;
     workspaceId: string;
     supplierPartyId: string;
     recipient: string;
+    submittedBefore: Date;
+    currency?: string;
   }): Promise<SubmittedSupplierInvoice | null> {
     const bill = await this.prisma.vendorBill.findFirst({
       where: {
         tenantId,
         workspaceId,
         supplierPartyId,
+        createdAt: { lt: submittedBefore },
         status: { not: "VOID" },
-        supplierInvoiceDetails: { not: Prisma.AnyNull },
+        supplierInvoiceDetails:
+          currency === undefined
+            ? { not: Prisma.AnyNull }
+            : { path: ["currency"], equals: currency },
         supplierInvoiceRequest: { is: { tenantId, workspaceId, supplierPartyId, recipient } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { supplierInvoiceDetails: true },
     });
     const parsed = SubmittedSupplierInvoiceSchema.safeParse(bill?.supplierInvoiceDetails);
-    return parsed.success && parsed.data.supplierPartyId === supplierPartyId ? parsed.data : null;
+    return parsed.success &&
+      parsed.data.supplierPartyId === supplierPartyId &&
+      (currency === undefined || parsed.data.currency === currency)
+      ? parsed.data
+      : null;
   }
 
   async findByIdForUpdate(

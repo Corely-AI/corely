@@ -9,6 +9,8 @@ import {
 } from "./supplier-invoice-details.schema";
 import { supplierInvoiceAmountLimit, SUPPLIER_INVOICE_VND_LIMIT } from "./supplier-invoice-amounts";
 
+export const SUPPLIER_INVOICE_MAX_ORIGINAL_BYTES = 10 * 1024 * 1024;
+
 export const SupplierInvoiceAccessSchema = z
   .object({ token: z.string().regex(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/) })
   .strict();
@@ -103,6 +105,7 @@ export const SupplierInvoiceReviewSchema = z.discriminatedUnion("submitted", [
     vatId: z.string().min(1).max(60).optional(),
     billingEmail: z.string().email().optional(),
     supplierName: z.string().optional(),
+    billingPrefilled: z.literal(true).optional(),
     bankName: SupplierInvoiceBankNameSchema.optional(),
     payment: SupplierInvoicePaymentPrefillSchema.optional(),
     lineItems: z.array(SuggestedOrderLineSchema),

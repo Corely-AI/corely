@@ -5188,7 +5188,7 @@
       },
       "details": {
         "billingTitle": "Billing details",
-        "prefillHint": "We filled in details from your last submission. Review them and make any updates before submitting.",
+        "prefillHint": "We filled in details from your previous invoices. Review them and make any updates before submitting.",
         "legalName": "Supplier legal name",
         "billingAddress": "Billing address",
         "billingEmail": "Billing email",
