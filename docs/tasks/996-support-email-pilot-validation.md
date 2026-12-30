@@ -16,13 +16,12 @@ provider routing and delivery observations are required for acceptance.
 ## Local verification
 
 The [local preflight](../devops/support-email-pilot.md#local-preflight) was exercised
-against disposable PostgreSQL 16. The verification checkout joined #991
-`b8ae7e117` (including #990 `f5f8eb3d2`), #994 `c04460887`, #993 `505a8a64d`
-and #995 `27b702a9`. The local join preserved transaction-scoped review reads
-and bounded email text normalization with the declared content language. The
-backend preflight reran with #990's CC and recovery checkpoint `730b8754` and
-the new routing dependency supplied to the joined proposal test fixture.
-Repeat the preflight on the final integrated release candidate.
+against disposable PostgreSQL 16. The detached verification checkout `c96edf6f`
+joined #991 `b6dcf06b` (including #990's CC and recovery checkpoint `730b8754`),
+#994 `10ed4268`, #993 `5bb7d608` and #995 `27b702a9`. The local join preserved
+transaction-scoped review reads and bounded email text normalization with the
+declared content language. Architecture checks passed. Repeat the preflight on
+the final integrated release candidate.
 
 | Check                                              | Observation                                                                                                                                                                                                                                                                                                                                                   |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -42,8 +41,11 @@ In the outbound harness the retained CC list stayed fixed after a workspace
 default changed, and the request contained only approved recipients. Both
 explicitly empty and omitted CC sent only to the customer even when a workspace
 default existed. Copy-only delivery or bounce did not mark the customer reached
-or cause a second send. The harness verifies the application and provider
-request. Pilot acceptance checks actual mailbox delivery and routing loops.
+or cause a second send. The proposal integration checks that the agent cannot
+set recipients, a stale or unauthorized reviewer cannot approve them, and replay
+with a changed CC list is rejected. The harness verifies the application and
+provider request. Pilot acceptance checks actual mailbox delivery and routing
+loops.
 
 ## Browser evidence
 
