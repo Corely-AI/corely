@@ -84,6 +84,26 @@ Decisions:
 - Approval records that the claim was accepted. It does not pay anyone, post to a ledger, create an
   `Expense` or say whether the cost is tax deductible.
 
+## Mobile receipt capture
+
+Use **Capture a receipt** in Expenses to record a company-card payment or an automatic debit.
+Preview the photo or PDF and upload it to your private receipt draft. Confirm the merchant, date,
+currency, amount, category, company payment method and business purpose before submitting.
+This creates a business Expense in its existing review flow and does not request reimbursement
+or determine tax deductibility during capture. The payer, purpose and meal details stay with the
+original receipt behind its existing access rules.
+
+Choose **I paid personally** to open a claim. Take a photo or choose a file, check the preview
+and upload it when ready. An interrupted upload can be retried from the same screen. Existing
+claim rules for missing receipts, limits and alternate reviewers still apply.
+
+For a customer or team meal, enter participants in the meal details. A customer meal can also
+reference a customer if the person has access to the Party directory. Names can always be entered
+manually. Workspace administrators can require participants for meal claims and captured company
+receipts from **Claim review settings**. The rule applies at submission and defaults to off.
+Claim participants are kept in the versioned submission seen by the owner and assigned reviewer.
+Expense and claim summary lists and claim exports omit the new meal details.
+
 ## Bookkeeping
 
 Approval, payment and export are three separate facts. Only approval is the claim status; the other

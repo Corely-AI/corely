@@ -1,4 +1,6 @@
 import { Route } from "react-router-dom";
+import { FinanceInboxPage } from "../../modules/finance-inbox/finance-inbox-page";
+import { FinanceInboxRecordRoute } from "../../modules/finance-inbox/finance-inbox-links";
 import { RequireSurface } from "@corely/web-shared/shared/permissions";
 import {
   ClaimExportPage,
@@ -19,7 +21,15 @@ import { ExpenseBrowserTools } from "../../modules/mcp-finance/expense-browser-t
 export const expenseRoutes = (
   <>
     <Route path="/expenses" element={<ExpensesPage afterHeading={<ExpenseBrowserTools />} />} />
-    <Route path="/expenses/receipt-inbox" element={<ReceiptInboxPage />} />
+    <Route path="/expenses/finance-inbox" element={<FinanceInboxPage />} />
+    <Route
+      path="/expenses/receipt-inbox"
+      element={
+        <FinanceInboxRecordRoute>
+          <ReceiptInboxPage />
+        </FinanceInboxRecordRoute>
+      }
+    />
     <Route
       path="/expenses/claims"
       element={
@@ -80,12 +90,21 @@ export const expenseRoutes = (
       path="/expenses/claims/:id"
       element={
         <RequireSurface surfaces={["platform"]}>
-          <ClaimPage />
+          <FinanceInboxRecordRoute>
+            <ClaimPage />
+          </FinanceInboxRecordRoute>
         </RequireSurface>
       }
     />
     <Route path="/expenses/new" element={<NewExpensePage />} />
-    <Route path="/expenses/:id" element={<ExpenseDetailPage />} />
+    <Route
+      path="/expenses/:id"
+      element={
+        <FinanceInboxRecordRoute>
+          <ExpenseDetailPage />
+        </FinanceInboxRecordRoute>
+      }
+    />
     <Route path="/expenses/:id/edit" element={<NewExpensePage />} />
   </>
 );

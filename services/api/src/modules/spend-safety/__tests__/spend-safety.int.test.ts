@@ -710,7 +710,7 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
     });
   });
 
-  it("finds a VND receipt stored as hundredths from a whole-unit bill amount", async () => {
+  it("finds both legacy and ISO VND receipts from a whole-unit bill amount", async () => {
     const draft = ExpenseReceiptDraftSchema.parse({
       id: randomUUID(),
       filename: "synthetic-vnd.pdf",
@@ -723,7 +723,15 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
       currency: "VND",
       category: "TRAVEL",
     });
-    await unitOfWork.withinTransaction((tx) => receipts.create(outside, draft, tx));
+    const isoDraft = { ...draft, id: randomUUID(), amountCents: 1500, amountScale: 0 };
+    const legacyOpen = { ...draft, id: randomUUID(), submittedExpenseId: null };
+    const isoOpen = { ...isoDraft, id: randomUUID(), submittedExpenseId: null };
+    await unitOfWork.withinTransaction(async (tx) => {
+      await receipts.create(outside, draft, tx);
+      await receipts.create(outside, isoDraft, tx);
+      await receipts.create(outside, legacyOpen, tx);
+      await receipts.create(outside, isoOpen, tx);
+    });
     const subject: SpendFacts = {
       source: { kind: "BILL", id: randomUUID() },
       basis: null,
@@ -738,10 +746,26 @@ describe.skipIf(!database)("spend safety on disposable PostgreSQL", () => {
       reasons: [],
     };
     const candidates = await receiptReader.candidates(outside, subject);
-    expect(candidates.map(({ source }) => source.id)).toContain(draft.id);
-    expect(
-      duplicateSpendReason(subject, candidates.find(({ source }) => source.id === draft.id)!)
-    ).toBe("POSSIBLE_DUPLICATE");
+    const legacy = candidates.find(({ source }) => source.id === draft.id)!;
+    const current = candidates.find(({ source }) => source.id === isoDraft.id)!;
+    expect(legacy).toMatchObject({ amount: 150_000, scale: 2 });
+    expect(current).toMatchObject({ amount: 1500, scale: 0 });
+    expect(duplicateSpendReason(subject, legacy)).toBe("POSSIBLE_DUPLICATE");
+    expect(duplicateSpendReason(subject, current)).toBe("POSSIBLE_DUPLICATE");
+    const page = await receipts.listFinanceInboxReceipts(
+      { ...outside, userId: draft.claimantUserId!, canReview: false },
+      { snapshotAt: new Date(), take: 25 }
+    );
+    expect(page).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          item: expect.objectContaining({ id: isoOpen.id, amountScale: 0 }),
+        }),
+        expect.objectContaining({
+          item: expect.objectContaining({ id: legacyOpen.id, amountScale: 2 }),
+        }),
+      ])
+    );
   });
 
   it.each([

@@ -1,4 +1,9 @@
-import { ExpenseReceiptDraftSchema, type ExpenseReceiptDraft } from "@corely/contracts";
+import {
+  currencyMinorUnitDigits,
+  expenseReceiptAmountScale,
+  ExpenseReceiptDraftSchema,
+  type ExpenseReceiptDraft,
+} from "@corely/contracts";
 import { getPrismaClient, PrismaService } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import { Injectable } from "@nestjs/common";
@@ -12,9 +17,6 @@ import {
 } from "../../../../shared/spend-safety/facts";
 import { nearbyDates } from "../../../../shared/spend-safety/merchant-match";
 import { PrismaExpenseReceiptDraftStore } from "./prisma-expense-receipt-draft-store";
-
-// Receipt intake and Expense persistence both store hundredths of the major currency unit.
-const receiptAmountScale = 2;
 
 @Injectable()
 export class ReceiptSpendSafetyReader implements SpendSourceReader {
@@ -46,19 +48,28 @@ export class ReceiptSpendSafetyReader implements SpendSourceReader {
     if (matching.size) {
       predicates.push({ key: { in: [...matching.keys()] } });
     }
-    const amountCents = spendAmountAtScale(subject, receiptAmountScale);
-    if (subject.date && subject.currency && amountCents !== null) {
-      predicates.push({
-        AND: [
-          { value: { path: ["currency"], equals: subject.currency } },
-          { value: { path: ["amountCents"], equals: amountCents } },
-          {
-            OR: nearbyDates(subject.date).map((date) => ({
-              value: { path: ["expenseDate"], equals: date },
-            })),
-          },
-        ],
-      });
+    if (subject.date && subject.currency) {
+      const amounts = new Set(
+        [2, currencyMinorUnitDigits(subject.currency)]
+          .map((scale) => spendAmountAtScale(subject, scale))
+          .filter((amount) => amount !== null)
+      );
+      if (amounts.size)
+        predicates.push({
+          AND: [
+            { value: { path: ["currency"], equals: subject.currency } },
+            {
+              OR: [...amounts].map((amount) => ({
+                value: { path: ["amountCents"], equals: amount },
+              })),
+            },
+            {
+              OR: nearbyDates(subject.date).map((date) => ({
+                value: { path: ["expenseDate"], equals: date },
+              })),
+            },
+          ],
+        });
     }
     if (!predicates.length) {
       return [];
@@ -81,6 +92,7 @@ export class ReceiptSpendSafetyReader implements SpendSourceReader {
   }
 
   private facts(draft: ExpenseReceiptDraft, sha256: string | undefined): SpendFacts {
+    const scale = expenseReceiptAmountScale(draft);
     return {
       source: { kind: "RECEIPT", id: draft.id },
       basis: [
@@ -90,6 +102,7 @@ export class ReceiptSpendSafetyReader implements SpendSourceReader {
         draft.amountCents,
         draft.category,
         draft.claimantUserId,
+        ...(scale === 2 ? [] : [scale]),
       ],
       partyId: null,
       partyName: draft.merchant,
@@ -97,7 +110,7 @@ export class ReceiptSpendSafetyReader implements SpendSourceReader {
       date: draft.expenseDate,
       currency: draft.currency,
       amount: draft.amountCents,
-      scale: receiptAmountScale,
+      scale,
       hashes: sha256 ? [sha256] : [],
       reasons: sha256 ? [] : ["MISSING_EVIDENCE"],
     };

@@ -68,6 +68,8 @@ export class ClaimReviewSettingsUseCase {
         version: input.version + 1,
         ...(await this.savePolicies(auth, input, current, tx)),
         limits: input.limits,
+        requireMealParticipants:
+          input.requireMealParticipants ?? current?.requireMealParticipants ?? false,
         lastCommand: command,
       };
       await this.repo.saveSettings(scope, settings, tx);
@@ -240,6 +242,7 @@ export class ClaimReviewSettingsUseCase {
       alternateReviewerUserId: await reviewer(settings?.alternatePolicyId),
       thresholds,
       limits: settings?.limits ?? [],
+      requireMealParticipants: settings?.requireMealParticipants ?? false,
       unavailableReviewerIds: [...unavailable],
     };
   }

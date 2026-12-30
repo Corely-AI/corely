@@ -1,3 +1,5 @@
+import { PartyModule } from "../party/party.module";
+import { MealCustomerService } from "./application/meal-customer.service";
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { KernelModule } from "../../shared/kernel/kernel.module";
@@ -10,6 +12,8 @@ import { PeopleModule } from "../people/people.module";
 import { PlatformModule } from "../platform";
 import { PlatformCustomAttributesModule } from "../platform-custom-attributes";
 import { ClaimAccessService } from "./application/claims/claim-access.service";
+import { ClaimFinanceInboxQuery } from "./application/claims/claim-finance-inbox.query";
+import { CLAIM_FINANCE_INBOX_READER } from "./public/finance-inbox-readers";
 import { ClaimAllocationService } from "./application/claims/claim-allocation.service";
 import { ClaimCommandsService } from "./application/claims/claim-commands.service";
 import { ClaimDuplicatesUseCase } from "./application/claims/claim-duplicates.usecase";
@@ -37,6 +41,7 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     PromptModule,
     IdentityModule,
     PlatformModule,
+    PartyModule,
     PeopleModule,
     DocumentsModule,
     ApprovalPoliciesModule,
@@ -48,7 +53,9 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     ExpenseClaimsController,
   ],
   providers: [
+    MealCustomerService,
     ClaimAccessService,
+    { provide: CLAIM_FINANCE_INBOX_READER, useClass: ClaimFinanceInboxQuery },
     ClaimAllocationService,
     ClaimCommandsService,
     ClaimDuplicatesUseCase,
@@ -62,5 +69,6 @@ import { ExtExpenseClaimRepository } from "./infrastructure/claims/ext-expense-c
     { provide: ReceiptReaderPort, useClass: AiSdkReceiptReader },
     { provide: ExpenseClaimRepository, useClass: ExtExpenseClaimRepository },
   ],
+  exports: [ExpenseClaimRepository, CLAIM_FINANCE_INBOX_READER],
 })
 export class ExpenseClaimsModule {}

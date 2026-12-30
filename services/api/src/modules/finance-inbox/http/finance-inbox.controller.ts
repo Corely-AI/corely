@@ -1,0 +1,32 @@
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Header,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
+import { ListFinanceInboxInputSchema } from "@corely/contracts";
+import { AuthGuard } from "../../identity";
+import {
+  toAuthenticatedWorkspaceContext,
+  type ContextAwareRequest,
+} from "../../../shared/request-context";
+import { ListFinanceInbox } from "../application/list-finance-inbox";
+
+@Controller("finance-inbox")
+@UseGuards(AuthGuard)
+export class FinanceInboxController {
+  constructor(private readonly inbox: ListFinanceInbox) {}
+
+  @Get()
+  @Header("Cache-Control", "private, no-store")
+  list(@Query() query: unknown, @Req() req: ContextAwareRequest) {
+    const parsed = ListFinanceInboxInputSchema.safeParse(query);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues.map(({ message }) => message));
+    }
+    return this.inbox.execute(parsed.data, toAuthenticatedWorkspaceContext(req));
+  }
+}

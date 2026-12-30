@@ -93,7 +93,8 @@
       "hardware": "Hardware",
       "education": "Training",
       "phone_internet": "Phone and internet",
-      "other": "Other"
+      "other": "Other",
+      "MEALS_TEAM_EMPLOYEE": "Team meal"
     },
     "errors": {
       "amount": "Enter an amount greater than zero that fits the currency.",
@@ -122,7 +123,9 @@
       "payment": "Enter an amount, the payment date and a reference.",
       "reason": "Enter a reason.",
       "download": "The file could not be downloaded. Try again.",
-      "reading": "The receipt could not be read. Enter the details yourself."
+      "reading": "The receipt could not be read. Enter the details yourself.",
+      "mealParticipants": "Add the meal participants required by this workspace.",
+      "customerUnavailable": "Remove the unavailable customer reference and enter participants manually."
     },
     "reviewer": "Reviewer",
     "waitingFor": "Waiting for",
@@ -266,7 +269,16 @@
     "duplicateReasons": {
       "SAME_FILE": "Same receipt file",
       "SAME_DETAILS": "Same amount, similar merchant and date"
-    }
+    },
+    "mealParticipants": "Meal participants",
+    "requireMealParticipants": "Require participant names for meal claims and company receipts",
+    "capturePhoto": "Take a photo",
+    "uploadReceipt": "Upload receipt",
+    "replaceReceipt": "Choose another file",
+    "discardSelection": "Discard selection",
+    "retryUpload": "The upload did not finish. You can try again.",
+    "customerReference": "Customer reference",
+    "customerLinked": "Customer linked"
   },
   "de": {
     "title": "Meine Auslagen",
@@ -362,7 +374,8 @@
       "hardware": "Hardware",
       "education": "Fortbildung",
       "phone_internet": "Telefon und Internet",
-      "other": "Sonstiges"
+      "other": "Sonstiges",
+      "MEALS_TEAM_EMPLOYEE": "Teamessen"
     },
     "errors": {
       "amount": "Geben Sie einen Betrag über null ein, der zur Währung passt.",
@@ -391,7 +404,9 @@
       "payment": "Geben Sie Betrag, Zahlungsdatum und Referenz ein.",
       "reason": "Geben Sie einen Grund ein.",
       "download": "Die Datei konnte nicht heruntergeladen werden. Versuchen Sie es erneut.",
-      "reading": "Der Beleg konnte nicht gelesen werden. Geben Sie die Angaben selbst ein."
+      "reading": "Der Beleg konnte nicht gelesen werden. Geben Sie die Angaben selbst ein.",
+      "mealParticipants": "Geben Sie die für diesen Arbeitsbereich erforderlichen Teilnehmenden an.",
+      "customerUnavailable": "Entfernen Sie den nicht verfügbaren Kundenbezug und geben Sie die Teilnehmenden manuell ein."
     },
     "reviewer": "Prüfende Person",
     "waitingFor": "Wartet auf",
@@ -535,7 +550,16 @@
     "duplicateReasons": {
       "SAME_FILE": "Gleiche Belegdatei",
       "SAME_DETAILS": "Gleicher Betrag, ähnlicher Händler und ähnliches Datum"
-    }
+    },
+    "mealParticipants": "Teilnehmende",
+    "requireMealParticipants": "Teilnehmende bei Verpflegungsanträgen und Firmenbelegen verlangen",
+    "capturePhoto": "Foto aufnehmen",
+    "uploadReceipt": "Beleg hochladen",
+    "replaceReceipt": "Andere Datei auswählen",
+    "discardSelection": "Auswahl verwerfen",
+    "retryUpload": "Der Upload wurde nicht abgeschlossen. Sie können es erneut versuchen.",
+    "customerReference": "Kundenbezug",
+    "customerLinked": "Kunde verknüpft"
   },
   "vi": {
     "title": "Đề nghị hoàn chi của tôi",
@@ -631,7 +655,8 @@
       "hardware": "Phần cứng",
       "education": "Đào tạo",
       "phone_internet": "Điện thoại và Internet",
-      "other": "Khác"
+      "other": "Khác",
+      "MEALS_TEAM_EMPLOYEE": "Bữa ăn của nhóm"
     },
     "errors": {
       "amount": "Nhập số tiền lớn hơn 0 và phù hợp với loại tiền tệ.",
@@ -660,7 +685,9 @@
       "payment": "Nhập số tiền, ngày trả và mã tham chiếu.",
       "reason": "Nhập lý do.",
       "download": "Không tải được tệp. Hãy thử lại.",
-      "reading": "Không đọc được chứng từ. Hãy tự nhập thông tin."
+      "reading": "Không đọc được chứng từ. Hãy tự nhập thông tin.",
+      "mealParticipants": "Hãy nhập những người tham dự theo yêu cầu của không gian làm việc.",
+      "customerUnavailable": "Hãy bỏ liên kết khách hàng không khả dụng và nhập người tham dự theo cách thủ công."
     },
     "reviewer": "Người duyệt",
     "waitingFor": "Đang chờ",
@@ -804,6 +831,15 @@
     "duplicateReasons": {
       "SAME_FILE": "Cùng tệp chứng từ",
       "SAME_DETAILS": "Cùng số tiền, nơi mua và ngày tương tự"
-    }
+    },
+    "mealParticipants": "Người tham dự",
+    "requireMealParticipants": "Yêu cầu tên người tham dự trong đề nghị hoàn tiền và chứng từ bữa ăn của công ty",
+    "capturePhoto": "Chụp ảnh",
+    "uploadReceipt": "Tải chứng từ lên",
+    "replaceReceipt": "Chọn tệp khác",
+    "discardSelection": "Bỏ lựa chọn",
+    "retryUpload": "Tệp chưa tải lên xong. Bạn có thể thử lại.",
+    "customerReference": "Liên kết khách hàng",
+    "customerLinked": "Đã liên kết khách hàng"
   }
 }

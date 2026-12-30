@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaService } from "@corely/data";
 import type {
   PurchaseOrderRepositoryPort,
   ListPurchaseOrdersResult,
@@ -7,7 +7,10 @@ import type {
 } from "../../application/ports/purchase-order-repository.port";
 import { PurchaseOrderAggregate } from "../../domain/purchase-order.aggregate";
 import type { PurchaseOrderLineItem } from "../../domain/purchasing.types";
-import type { LocalDate } from "@corely/kernel";
+import type { LocalDate, TransactionContext } from "@corely/kernel";
+
+const workspaceOrderScope = (workspaceId?: string) =>
+  workspaceId ? { OR: [{ workspaceId: null }, { workspaceId }] } : { workspaceId: null };
 
 const toPrismaDate = (localDate: LocalDate | null): Date | null =>
   localDate ? new Date(`${localDate}T00:00:00.000Z`) : null;
@@ -19,12 +22,16 @@ const fromPrismaDate = (value: Date | null | undefined): LocalDate | null =>
 export class PrismaPurchaseOrderRepository implements PurchaseOrderRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async save(tenantId: string, purchaseOrder: PurchaseOrderAggregate): Promise<void> {
+  async save(
+    tenantId: string,
+    purchaseOrder: PurchaseOrderAggregate,
+    transaction?: TransactionContext
+  ): Promise<void> {
     if (tenantId !== purchaseOrder.tenantId) {
       throw new Error("Tenant mismatch when saving purchase order");
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    const persist = async (tx: ReturnType<typeof getPrismaClient>) => {
       await tx.purchaseOrder.upsert({
         where: { id: purchaseOrder.id },
         update: {
@@ -49,6 +56,8 @@ export class PrismaPurchaseOrderRepository implements PurchaseOrderRepositoryPor
         create: {
           id: purchaseOrder.id,
           tenantId: purchaseOrder.tenantId,
+          workspaceId: purchaseOrder.workspaceId,
+          schedulePriceToleranceMinor: purchaseOrder.schedulePriceToleranceMinor,
           poNumber: purchaseOrder.poNumber,
           status: purchaseOrder.status as any,
           supplierPartyId: purchaseOrder.supplierPartyId,
@@ -86,19 +95,29 @@ export class PrismaPurchaseOrderRepository implements PurchaseOrderRepositoryPor
           })),
         });
       }
-    });
+    };
+    if (transaction) {
+      await persist(getPrismaClient(this.prisma, transaction));
+    } else {
+      await this.prisma.$transaction(persist);
+    }
   }
 
-  async create(tenantId: string, purchaseOrder: PurchaseOrderAggregate): Promise<void> {
-    await this.save(tenantId, purchaseOrder);
+  async create(
+    tenantId: string,
+    purchaseOrder: PurchaseOrderAggregate,
+    tx?: TransactionContext
+  ): Promise<void> {
+    await this.save(tenantId, purchaseOrder, tx);
   }
 
   async findById(
     tenantId: string,
-    purchaseOrderId: string
+    purchaseOrderId: string,
+    workspaceId?: string
   ): Promise<PurchaseOrderAggregate | null> {
     const data = await this.prisma.purchaseOrder.findFirst({
-      where: { id: purchaseOrderId, tenantId },
+      where: { id: purchaseOrderId, tenantId, ...workspaceOrderScope(workspaceId) },
       include: { lines: true },
     });
     if (!data) {
@@ -119,6 +138,8 @@ export class PrismaPurchaseOrderRepository implements PurchaseOrderRepositoryPor
     return new PurchaseOrderAggregate({
       id: data.id,
       tenantId: data.tenantId,
+      workspaceId: data.workspaceId,
+      schedulePriceToleranceMinor: data.schedulePriceToleranceMinor,
       poNumber: data.poNumber ?? null,
       status: data.status as any,
       supplierPartyId: data.supplierPartyId,
@@ -147,7 +168,7 @@ export class PrismaPurchaseOrderRepository implements PurchaseOrderRepositoryPor
     tenantId: string,
     filters: ListPurchaseOrdersFilters
   ): Promise<ListPurchaseOrdersResult> {
-    const where: any = { tenantId };
+    const where: any = { tenantId, ...workspaceOrderScope(filters.workspaceId) };
     if (filters.status) {
       where.status = filters.status;
     }
@@ -155,9 +176,13 @@ export class PrismaPurchaseOrderRepository implements PurchaseOrderRepositoryPor
       where.supplierPartyId = filters.supplierPartyId;
     }
     if (filters.search) {
-      where.OR = [
-        { poNumber: { contains: filters.search, mode: "insensitive" } },
-        { notes: { contains: filters.search, mode: "insensitive" } },
+      where.AND = [
+        {
+          OR: [
+            { poNumber: { contains: filters.search, mode: "insensitive" } },
+            { notes: { contains: filters.search, mode: "insensitive" } },
+          ],
+        },
       ];
     }
     if (filters.fromDate || filters.toDate) {
@@ -195,6 +220,8 @@ export class PrismaPurchaseOrderRepository implements PurchaseOrderRepositoryPor
       return new PurchaseOrderAggregate({
         id: row.id,
         tenantId: row.tenantId,
+        workspaceId: row.workspaceId,
+        schedulePriceToleranceMinor: row.schedulePriceToleranceMinor,
         poNumber: row.poNumber ?? null,
         status: row.status as any,
         supplierPartyId: row.supplierPartyId,
