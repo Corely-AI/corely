@@ -133,7 +133,9 @@ describe.skipIf(!claimDatabase)("payment reconciliation with real PostgreSQL own
       entitlement,
       experience
     );
-    const claimSource = new ClaimPaymentSource(f.repo, f.access);
+    const claimSource = new ClaimPaymentSource(f.repo, f.access, {
+      hasRegisteredOriginal: async () => false,
+    });
     const deps = Object.assign(mock<PaymentDeps>(), {
       logger: new NoopLogger(),
       billRepo: bills,
