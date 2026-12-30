@@ -15,6 +15,7 @@ import {
   CustomerChannelMessageInputSchema,
   CustomerChannelPageQuerySchema,
   CustomerThreadIdSchema,
+  MOBILE_SUPPORT_ACCOUNT_HEADER,
 } from "@corely/contracts";
 import type { Request } from "express";
 import type { ZodType } from "zod";
@@ -55,25 +56,25 @@ export class MobileSupportController {
   @Delete("session")
   @HttpCode(204)
   logout(@Param("integration") id: string, @Req() req: Request) {
-    return this.sessions.logout(id, bearer(req));
+    return this.sessions.logout(id, bearer(req), req.get(MOBILE_SUPPORT_ACCOUNT_HEADER) ?? "");
   }
 
   @Get("status")
   async status(@Param("integration") id: string, @Req() req: Request) {
-    const actor = await this.sessions.principal(id, bearer(req));
+    const actor = await this.principal(id, req);
     return { accepting: await this.channels.available(actor) };
   }
 
   @Post("threads")
   @HttpCode(200)
   async start(@Param("integration") id: string, @Body() input: unknown, @Req() req: Request) {
-    const actor = await this.sessions.principal(id, bearer(req));
+    const actor = await this.principal(id, req);
     return this.channels.start(actor, parse(CustomerChannelMessageInputSchema, input));
   }
 
   @Get("threads")
   async list(@Param("integration") id: string, @Query() query: unknown, @Req() req: Request) {
-    const actor = await this.sessions.principal(id, bearer(req));
+    const actor = await this.principal(id, req);
     return this.channels.list(actor, parse(CustomerChannelPageQuerySchema, query));
   }
 
@@ -84,7 +85,7 @@ export class MobileSupportController {
     @Query() query: unknown,
     @Req() req: Request
   ) {
-    const actor = await this.sessions.principal(id, bearer(req));
+    const actor = await this.principal(id, req);
     return this.channels.read(
       actor,
       parse(CustomerThreadIdSchema, thread),
@@ -100,7 +101,7 @@ export class MobileSupportController {
     @Body() input: unknown,
     @Req() req: Request
   ) {
-    const actor = await this.sessions.principal(id, bearer(req));
+    const actor = await this.principal(id, req);
     return this.channels.followUp(
       actor,
       parse(CustomerThreadIdSchema, thread),
@@ -115,11 +116,14 @@ export class MobileSupportController {
     @Param("attachment") attachment: string,
     @Req() req: Request
   ) {
-    const actor = await this.sessions.principal(id, bearer(req));
+    const actor = await this.principal(id, req);
     return this.channels.attachment(
       actor,
       parse(CustomerThreadIdSchema, thread),
       parse(CustomerThreadIdSchema, attachment)
     );
+  }
+  private principal(id: string, req: Request) {
+    return this.sessions.principal(id, bearer(req), req.get(MOBILE_SUPPORT_ACCOUNT_HEADER) ?? "");
   }
 }

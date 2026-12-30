@@ -1,6 +1,7 @@
 import {
-  PendingMobileSupportMessageSchema,
+  MobileSupportSubmissionSchema,
   PendingMobileSupportMessagesSchema,
+  type MobileSupportSubmission,
   type PendingMobileSupportMessage,
 } from "@corely/contracts";
 import type { MobileSupportClient } from "./mobile-support";
@@ -14,7 +15,7 @@ export type MobileSupportOutboxStorage = {
 
 /** Create one queue with durable, account-scoped storage per signed-in product session. */
 export function createMobileSupportOutbox(
-  client: Pick<MobileSupportClient, "start" | "followUp">,
+  client: Pick<MobileSupportClient, "accountScope" | "start" | "followUp">,
   storage: MobileSupportOutboxStorage
 ) {
   let tail = Promise.resolve();
@@ -26,12 +27,25 @@ export function createMobileSupportOutbox(
     );
     return result;
   }
-  const load = async () => PendingMobileSupportMessagesSchema.parse((await storage.load()) ?? []);
+  const accountScope = Object.freeze({ ...client.accountScope });
+  const load = async () => {
+    const pending = PendingMobileSupportMessagesSchema.parse((await storage.load()) ?? []);
+    if (
+      pending.some(
+        ({ accountScope: stored }) =>
+          stored.integrationId !== accountScope.integrationId ||
+          stored.accountBinding !== accountScope.accountBinding
+      )
+    ) {
+      throw new Error("Saved messages belong to another mobile support account");
+    }
+    return pending;
+  };
   return {
     list: () => serialize(load),
-    enqueue: (raw: PendingMobileSupportMessage) =>
+    enqueue: (raw: MobileSupportSubmission) =>
       serialize(async () => {
-        const message = PendingMobileSupportMessageSchema.parse(raw);
+        const message = { ...MobileSupportSubmissionSchema.parse(raw), accountScope };
         const queue = await load();
         const previous = queue.find(
           ({ input }) => input.idempotencyKey === message.input.idempotencyKey

@@ -23,8 +23,8 @@ Give each renewed login a new session ID. The backend exchanges its registration
 credential for a short-lived access token at
 `POST /public/support-mobile/{integration}/session`. Its JSON body contains
 `subject`, `sessionId`, and `signedInUntil` (an ISO UTC timestamp). The backend
-returns the access token to the authenticated app and keeps the original
-registration credential server-side.
+returns the access token and opaque account binding to the authenticated app
+and keeps the original registration credential server-side.
 
 Mobile access expires after at most 15 minutes or at the product session's
 deadline, whichever occurs first. Refresh through the signed-in product
@@ -35,16 +35,23 @@ revocation occurs, the backend calls
 `POST /public/support-mobile/{integration}/revoke` with its credential and
 the `subject` and `sessionId`. Retry revocation if delivery fails. The mobile app
 can also revoke its current session with `DELETE` on the session resource and its
-mobile bearer. The app clears its session and visible history on sign-out.
+mobile bearer and account binding. The app clears its session and visible history
+on sign-out. After revocation, new requests are rejected. A request already
+admitted with a valid token and matching account may complete under that account.
 Rotating the registration hash invalidates mobile sessions issued with the
 previous credential. Keep the integration ID and workspace mapping stable to
-preserve owned conversation history.
+preserve owned conversation history. The same account keeps its opaque binding
+across new product sessions and credential rotation.
 
 ## App behavior
 
 Use `createMobileSupportClient` from `@corely/api-client` to check availability,
 load and page through conversations, reply, and request access to a conversation
-screenshot. Configure a normal support email or existing contact link that
+screenshot. The client pins the configured integration ID and returned account binding
+and takes a session envelope from the signed-in product backend when it needs
+a token. Customer requests include the returned binding in
+`X-Corely-Mobile-Account`; the API checks it against the bearer before accessing
+the conversation. Configure a normal support email or existing contact link that
 remains available alongside the in-app entry point when support is paused,
 unavailable, or the product backend cannot authorize the session.
 
@@ -55,8 +62,10 @@ render only the active account's pending data. Persist an idempotency key before
 each request and reuse it across restart, reconnection, and an ambiguous send
 result. Acknowledge and remove a saved entry after the API confirms it. Present
 queued status separately from delivered conversation history. Retain the queue
-for its original account or let that account discard it. Never replay it after
-an account switch. Follow the platform's secure storage policies for mobile
+for its original account or let that account discard it. The outbox persists the
+integration and account binding with each entry. A mismatch, including a token
+refresh for another account during replay, stops delivery and retains saved
+entries. Follow the platform's secure storage policies for mobile
 credentials and keep tokens outside message storage.
 
 ## Synthetic reference journey

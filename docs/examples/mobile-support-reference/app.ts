@@ -1,7 +1,12 @@
 import { createMobileSupportClient } from "../../../packages/api-client/src/mobile-support";
 import { createMobileSupportOutbox } from "../../../packages/api-client/src/mobile-support-outbox";
 
-type DemoSession = { account: "A" | "B"; accessToken: string; expiresAt: string };
+type DemoSession = {
+  account: "A" | "B";
+  accessToken: string;
+  accountBinding: string;
+  expiresAt: string;
+};
 const ui = {
   signIn: document.querySelector<HTMLElement>("#sign-in")!,
   signedIn: document.querySelector<HTMLElement>("#signed-in")!,
@@ -25,17 +30,23 @@ function support(session: DemoSession) {
   const client = createMobileSupportClient({
     apiOrigin: location.origin,
     integrationId: "synthetic",
-    accessToken: async () => {
-      if (Date.parse(credential.expiresAt) > Date.now() + 5_000) return credential.accessToken;
+    accountBinding: session.accountBinding,
+    session: async () => {
+      if (Date.parse(credential.expiresAt) > Date.now() + 5_000) return credential;
       refresh ??= fetch("/fixture/session").then(async (response) => {
         if (!response.ok) throw new Error("Sign in to restore mobile support");
         const renewed = (await response.json()) as DemoSession;
-        if (renewed.account !== session.account) throw new Error("The product account changed");
+        if (
+          renewed.account !== session.account ||
+          renewed.accountBinding !== session.accountBinding
+        ) {
+          throw new Error("The product account changed");
+        }
         return renewed;
       });
       try {
         credential = await refresh;
-        return credential.accessToken;
+        return credential;
       } finally {
         refresh = undefined;
       }
@@ -43,7 +54,7 @@ function support(session: DemoSession) {
   });
   // Only synthetic fixture messages use browser storage. A native integration supplies
   // account-scoped protected persistence and keeps its access token in memory.
-  const key = "corely-fixture-pending:" + session.account;
+  const key = "corely-fixture-pending:synthetic:" + session.accountBinding;
   const outbox = createMobileSupportOutbox(client, {
     load: async () => JSON.parse(localStorage.getItem(key) ?? "[]"),
     save: async (entries) => {

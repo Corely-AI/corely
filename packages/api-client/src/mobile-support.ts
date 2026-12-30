@@ -4,7 +4,8 @@ import {
   CustomerThreadListSchema,
   CustomerThreadPageSchema,
   MobileSupportAttachmentSchema,
-  MobileSupportIntegrationIdSchema,
+  MOBILE_SUPPORT_ACCOUNT_HEADER,
+  MobileSupportAccountScopeSchema,
   MobileSupportStatusSchema,
   type CustomerChannelMessageInput,
   type CustomerChannelPageQuery,
@@ -14,7 +15,8 @@ import { request, type RequestOptions } from "./http/request";
 type MobileSupportConfig = {
   apiOrigin: string;
   integrationId: string;
-  accessToken(): Promise<string>;
+  accountBinding: string;
+  session(): Promise<{ accessToken: string; accountBinding: string }>;
 };
 
 export function createMobileSupportClient(config: MobileSupportConfig) {
@@ -32,8 +34,13 @@ export function createMobileSupportClient(config: MobileSupportConfig) {
   ) {
     throw new Error("Provide an HTTPS mobile support API origin");
   }
-  const id = MobileSupportIntegrationIdSchema.parse(config.integrationId);
-  const root = origin.origin + "/public/support-mobile/" + id;
+  const accountScope = Object.freeze(
+    MobileSupportAccountScopeSchema.parse({
+      integrationId: config.integrationId,
+      accountBinding: config.accountBinding,
+    })
+  );
+  const root = origin.origin + "/public/support-mobile/" + accountScope.integrationId;
   function pageSuffix(page?: CustomerChannelPageQuery) {
     const query = new URLSearchParams();
     if (page?.after !== undefined) query.set("after", String(page.after));
@@ -44,20 +51,27 @@ export function createMobileSupportClient(config: MobileSupportConfig) {
   const call = async (
     path: string,
     options: Pick<RequestOptions, "method" | "body" | "parseJson"> = {}
-  ) =>
-    request({
+  ) => {
+    const session = await config.session();
+    if (session.accountBinding !== accountScope.accountBinding) {
+      throw new Error("The signed-in mobile support account changed");
+    }
+    return request({
       ...options,
       url: root + path,
-      accessToken: await config.accessToken(),
+      accessToken: session.accessToken,
+      headers: { [MOBILE_SUPPORT_ACCOUNT_HEADER]: accountScope.accountBinding },
       credentials: "omit",
       redirect: "error",
       // The durable outbox explicitly retries writes using the original idempotency key.
       retry: { maxAttempts: 1 },
     });
+  };
   const thread = (id: string) => "/threads/" + CustomerThreadIdSchema.parse(id);
   const write = (path: string, input: CustomerChannelMessageInput) =>
     call(path, { method: "POST", body: CustomerChannelMessageInputSchema.parse(input) });
   return {
+    accountScope,
     status: async () => MobileSupportStatusSchema.parse(await call("/status")),
     list: async (page?: CustomerChannelPageQuery) =>
       CustomerThreadListSchema.parse(await call("/threads" + pageSuffix(page))),

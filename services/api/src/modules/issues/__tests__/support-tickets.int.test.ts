@@ -34,6 +34,7 @@ import { CustomerSupportUseCase } from "../application/support/customer-support.
 import { CustomerChannelConversations } from "../application/support/customer-channel-conversations";
 import { MobileSupportSessions } from "../application/support/mobile-support-sessions";
 import { MobileSupportController } from "../http/mobile-support.controller";
+import { configureMobileSupportTransport } from "../http/mobile-support-transport";
 import { mountMobileSupportReference } from "../testkit/mobile-support-reference";
 import { PrismaCustomerChannelLock } from "../infrastructure/support-channel/prisma-customer-channel-lock";
 import { SupportAttachmentsUseCase } from "../application/support/support-attachments.usecase";
@@ -538,6 +539,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         ],
       }).compile();
       const app = module.createNestApplication({ logger: false });
+      configureMobileSupportTransport(app);
       const referenceBundle = process.env.HELPDESK_MOBILE_REFERENCE_BUNDLE;
       let waitForReference: Promise<void> | undefined;
       if (referenceBundle) {
@@ -571,6 +573,12 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
           .send(identity);
       try {
         const ownerIdentity = product("account-a", "product-session-a");
+        await http
+          .post(root + "/session")
+          .auth(integrationCredential, { type: "bearer" })
+          .type("form")
+          .send(ownerIdentity)
+          .expect(415);
         await issue(ownerIdentity, randomBytes(32).toString("base64url")).expect(401);
         await issue({
           ...ownerIdentity,
@@ -588,39 +596,62 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         };
         const ownerToken: string = owner.body.accessToken;
         const otherToken: string = other.body.accessToken;
+        const ownerBinding: string = owner.body.accountBinding;
+        const otherBinding: string = other.body.accountBinding;
+        expect(ownerBinding).not.toBe(otherBinding);
         await http.get(root + "/status").expect(401);
         await http
           .get(root + "/status")
           .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
           .expect(200, { accepting: true });
+        await http
+          .get(root + "/status")
+          .auth(ownerToken, { type: "bearer" })
+          .expect(401);
+        await http
+          .post(root + "/threads")
+          .auth(otherToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .send(question)
+          .expect(401);
         const started = await http
           .post(root + "/threads")
           .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
           .send(question)
           .expect(200);
         const threadId: string = started.body.thread.id;
         const screenshotId: string = started.body.messages[0].screenshotId;
         const detail = `${root}/threads/${threadId}`;
-        await http.get(detail).auth(otherToken, { type: "bearer" }).expect(404);
+        await http
+          .get(detail)
+          .auth(otherToken, { type: "bearer" })
+          .set("x-corely-mobile-account", otherBinding)
+          .expect(404);
         await http
           .get(`${detail}/attachments/${screenshotId}`)
           .auth(otherToken, { type: "bearer" })
+          .set("x-corely-mobile-account", otherBinding)
           .expect(404);
         await http
           .get(`${detail}/attachments/${screenshotId}`)
           .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
           .expect(200);
         expect(
           (
             await http
               .get(root + "/threads")
               .auth(otherToken, { type: "bearer" })
+              .set("x-corely-mobile-account", otherBinding)
               .expect(200)
           ).body.threads
         ).toEqual([]);
         await http
           .post(root + "/threads")
           .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
           .send(question)
           .expect(200, started.body);
         await expect(
@@ -629,7 +660,8 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
               tenantId: h.tenantId,
               workspaceId: h.workspaceId,
               channel: "WEB_CHAT",
-              subjectId: (await sessions.principal("synthetic", ownerToken)).subjectId,
+              subjectId: (await sessions.principal("synthetic", ownerToken, ownerBinding))
+                .subjectId,
             },
             threadId,
             {}
@@ -644,7 +676,11 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
           channels.operatorReply(threadId, answer, h.as(h.users.employee))
         ).rejects.toMatchObject({ status: 403 });
         await channels.operatorReply(threadId, answer, reviewer);
-        const afterReply = await http.get(detail).auth(ownerToken, { type: "bearer" }).expect(200);
+        const afterReply = await http
+          .get(detail)
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200);
         expect(afterReply.body.messages.at(-1)).toMatchObject({
           direction: "OUTBOUND",
           body: answer.body,
@@ -653,19 +689,30 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         const followed = await http
           .post(detail + "/messages")
           .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
           .send(follow)
           .expect(200);
         await http
           .post(detail + "/messages")
           .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
           .send(follow)
           .expect(200, followed.body);
         expect(
           followed.body.messages.filter(({ body }: { body: string }) => body === follow.body)
         ).toHaveLength(1);
         const renewed = await issue(ownerIdentity).expect(200);
-        await http.get(detail).auth(ownerToken, { type: "bearer" }).expect(401);
-        await http.get(detail).auth(renewed.body.accessToken, { type: "bearer" }).expect(200);
+        expect(renewed.body.accountBinding).toBe(ownerBinding);
+        await http
+          .get(detail)
+          .auth(ownerToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
+        await http
+          .get(detail)
+          .auth(renewed.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200);
         await http
           .post(root + "/revoke")
           .auth(integrationCredential, { type: "bearer" })
@@ -674,24 +721,43 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
             sessionId: ownerIdentity.sessionId,
           })
           .expect(204);
-        await http.get(detail).auth(renewed.body.accessToken, { type: "bearer" }).expect(401);
+        await http
+          .get(detail)
+          .auth(renewed.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
         await issue(ownerIdentity).expect(401);
         const short = await issue(product("account-a", "product-session-c", 30_000)).expect(200);
+        expect(short.body.accountBinding).toBe(ownerBinding);
         expect(Date.parse(short.body.expiresAt)).toBe(time + 30_000);
         time += 30_000;
-        await http.get(detail).auth(short.body.accessToken, { type: "bearer" }).expect(401);
+        await http
+          .get(detail)
+          .auth(short.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
         const otherSession = await issue(product("account-a", "product-session-d")).expect(200);
         await h.customers.updateSettings({ ...settings, enabled: false }, admin);
         await http
           .get(root + "/status")
           .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
           .expect(200, { accepting: false });
-        await http.get(detail).auth(otherSession.body.accessToken, { type: "bearer" }).expect(200);
+        await http
+          .get(detail)
+          .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(200);
         await http
           .delete(root + "/session")
           .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
           .expect(204);
-        await http.get(detail).auth(otherSession.body.accessToken, { type: "bearer" }).expect(401);
+        await http
+          .get(detail)
+          .auth(otherSession.body.accessToken, { type: "bearer" })
+          .set("x-corely-mobile-account", ownerBinding)
+          .expect(401);
         if (waitForReference) {
           await h.customers.updateSettings(settings, admin);
           time = Date.now();

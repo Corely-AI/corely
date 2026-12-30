@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { BadRequestException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import {
+  MobileSupportAccountBindingSchema,
   MobileSupportExternalSessionSchema,
   MobileSupportIntegrationIdSchema,
   MobileSupportIssueSessionSchema,
@@ -38,6 +39,7 @@ const recordSchema = z
   .object({
     subjectId: hashSchema,
     secretHash: hashSchema.nullable(),
+    accountBinding: MobileSupportAccountBindingSchema.nullable(),
     expiresAt: z.number(),
   })
   .strict();
@@ -86,11 +88,18 @@ export class MobileSupportSessions {
       const expiresAt = Math.min(now + maximumLifetimeMs, Date.parse(signedInUntil));
       if (expiresAt <= now) throw new UnauthorizedException("The product session expired");
       const secret = randomBytes(32).toString("base64url");
-      await this.save(registration, key, { subjectId, secretHash: hash(secret), expiresAt }, tx);
+      const accountBinding = await this.accountBinding(registration, subjectId, tx);
+      await this.save(
+        registration,
+        key,
+        { subjectId, secretHash: hash(secret), accountBinding, expiresAt },
+        tx
+      );
       await this.record(registration, key, "issued", tx);
       return MobileSupportSessionSchema.parse({
         accessToken: key + "." + secret,
         expiresAt: new Date(expiresAt).toISOString(),
+        accountBinding,
       });
     });
   }
@@ -113,6 +122,7 @@ export class MobileSupportSessions {
         {
           subjectId,
           secretHash: null,
+          accountBinding: current?.accountBinding ?? null,
           expiresAt: current?.expiresAt ?? this.clock.now().getTime(),
         },
         tx
@@ -121,20 +131,24 @@ export class MobileSupportSessions {
     });
   }
 
-  async logout(id: string, token: string) {
+  async logout(id: string, token: string, accountBinding: string) {
     const registration = this.getRegistration(id);
     const { key, secret } = this.tokenParts(token);
     await this.withSessionLock(registration, key, async (tx) => {
-      const current = await this.requireSession(registration, key, secret, tx);
+      const current = await this.requireSession(registration, key, secret, accountBinding, tx);
       await this.save(registration, key, { ...current, secretHash: null }, tx);
       await this.record(registration, key, "revoked", tx);
     });
   }
 
-  async principal(id: string, token: string): Promise<CustomerChannelPrincipal> {
+  async principal(
+    id: string,
+    token: string,
+    accountBinding: string
+  ): Promise<CustomerChannelPrincipal> {
     const registration = this.getRegistration(id);
     const { key, secret } = this.tokenParts(token);
-    const current = await this.requireSession(registration, key, secret);
+    const current = await this.requireSession(registration, key, secret, accountBinding);
     return {
       tenantId: registration.tenantId,
       workspaceId: registration.workspaceId,
@@ -170,11 +184,13 @@ export class MobileSupportSessions {
     registration: Registration,
     key: string,
     secret: string,
+    accountBinding: string,
     tx?: TransactionContext
   ) {
     const record = await this.get(registration, key, tx);
     if (
       !record?.secretHash ||
+      record.accountBinding !== accountBinding ||
       record.expiresAt <= this.clock.now().getTime() ||
       !equalHash(hash(secret), record.secretHash)
     ) {
@@ -205,6 +221,26 @@ export class MobileSupportSessions {
       scope: `workspace:${workspaceId}:mobile-sessions:${id}:${keyHash}`,
       key,
     };
+  }
+
+  private async accountBinding(
+    registration: Registration,
+    subjectId: string,
+    tx: TransactionContext
+  ) {
+    const { tenantId, workspaceId, id } = registration;
+    await this.lock.lock([tenantId, workspaceId, "mobile-support-account", subjectId], tx);
+    const key = {
+      tenantId,
+      moduleId: "issues",
+      scope: `workspace:${workspaceId}:mobile-accounts:${id}`,
+      key: subjectId,
+    };
+    const entry = await this.store.get(key, tx);
+    if (entry) return MobileSupportAccountBindingSchema.parse(entry.value);
+    const accountBinding = randomBytes(32).toString("base64url");
+    await this.store.set({ ...key, value: accountBinding }, tx);
+    return accountBinding;
   }
 
   private subject(registration: Registration, subject: string) {
