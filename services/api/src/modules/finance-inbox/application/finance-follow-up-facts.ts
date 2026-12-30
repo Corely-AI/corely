@@ -95,6 +95,9 @@ export class FinanceFollowUpFacts {
       return [];
     }
     const received = localFollowUpDate(new Date(register.receivedAt), settings.timeZone);
+    const reviewAnchor = register.reviewSubmittedAt
+      ? localFollowUpDate(new Date(register.reviewSubmittedAt), settings.timeZone)
+      : received;
     const label = record.label ?? register.reference ?? record.counterparty ?? id;
     const review = record.reviewStatus === "PENDING";
     const payment =
@@ -108,12 +111,12 @@ export class FinanceFollowUpFacts {
         reference: { kind: "RECORD", source, id, purpose: "REVIEW" },
         label,
         active: review,
-        dueOn: followUpDueOn(received, settings.rules.REVIEW.offsetDays),
+        dueOn: followUpDueOn(reviewAnchor, settings.rules.REVIEW.offsetDays),
         revision: stableDigest([
           record.revision,
           record.reviewStatus,
           register.assignedReviewer,
-          register.receivedAt,
+          register.reviewSubmittedAt ?? register.receivedAt,
         ]),
       },
       {

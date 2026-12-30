@@ -88,13 +88,14 @@ function FinanceFollowUps({ workspaceId, userId }: { workspaceId: string; userId
       if (!request.current || request.current.input !== current) {
         request.current = { input: current, key: apiClient.generateIdempotencyKey() };
       }
-      return FinanceFollowUpResultSchema.parse(
+      const saved = FinanceFollowUpResultSchema.parse(
         await apiClient.request(
           `${apiPath}/actions`,
           { method: "POST", headers: { "Content-Type": "application/json" }, body: current },
           { workspaceId, idempotencyKey: request.current.key }
         )
       );
+      return { draft: saved.draft ?? null };
     },
     onSuccess: async () => {
       request.current = null;

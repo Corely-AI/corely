@@ -122,6 +122,7 @@ export const FinanceRegisterDetailsSchema = z.object({
   paymentDate: localDateSchema.nullable(),
   paymentReference: z.string().nullable(),
   submittedBy: z.string().nullable(),
+  reviewSubmittedAt: utcInstantSchema.optional(),
   assignedReviewer: z.string().nullable(),
   ownerStatus: z.string(),
   hasDocuments: z.boolean(),

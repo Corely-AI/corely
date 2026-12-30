@@ -61,8 +61,10 @@ describe("Current owner facts for finance follow-ups", () => {
       id: source.id,
       source: "VENDOR_BILL",
       label: initial.documentRef,
+      reviewStatus: "PENDING",
       register: mock<FinanceRegisterRecord["register"]>({
         receivedAt: "2026-03-07T21:00:00.000Z",
+        reviewSubmittedAt: "2026-03-12T21:00:00.000Z",
         dueDate: "2026-03-09",
       }),
     });
@@ -95,6 +97,10 @@ describe("Current owner facts for finance follow-ups", () => {
       ["CREDIT", true, "2026-03-09"],
     ]);
     const standalone = await facts.page(ctx, settings);
+    expect(standalone.facts.find(({ reference }) => reference.purpose === "REVIEW")).toMatchObject({
+      active: true,
+      dueOn: "2026-03-15",
+    });
     expect(standalone.facts.find(({ reference }) => reference.purpose === "CREDIT")).toEqual(
       page.facts[1]
     );

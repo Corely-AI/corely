@@ -177,6 +177,7 @@ export class ClaimFinanceInboxQuery implements ClaimFinanceInboxReader {
               description: facts?.purpose || null,
               invoiceDate: summary.expenseDate ?? null,
               submittedBy: submission ? claim.employeeName : null,
+              reviewSubmittedAt: submission?.submittedAt,
               assignedReviewer: reviewer,
               paymentDate: latestPayment?.paidOn ?? null,
               paymentReference: latestPayment?.reference ?? null,
