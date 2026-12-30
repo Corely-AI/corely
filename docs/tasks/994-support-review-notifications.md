@@ -22,6 +22,8 @@ a synthetic workspace, and the isolated API at local loopback endpoints.
   fourteen tests against Docker PostgreSQL. Cases cover replay, time-zone changes, accurate digest
   counts, private notice bodies, retirement, and a revoked reviewer link. Another case follows an
   actual proposal notice before the reviewer edits and queues exactly one reply with a fake provider.
+  The focused suite passed all fourteen cases again on a fresh PostgreSQL 16 database after
+  removing a duplicate test import.
 - The Docker API rebuilt the contracts, data and API sources, passed its scoped typecheck, and
   returned healthy on the disposable database. `pnpm arch:check` passed.
 - `pnpm --dir apps/e2e exec playwright test --config playwright.helpdesk.config.ts customer-support-notices`

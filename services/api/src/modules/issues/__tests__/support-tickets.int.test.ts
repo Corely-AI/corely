@@ -12,7 +12,6 @@ import {
 import {
   CUSTOMER_SUPPORT_REVIEW_CHANGED,
   CustomerSupportPermissions,
-  CUSTOMER_SUPPORT_REVIEW_CHANGED,
   CustomerSupportDigestEvent,
   NotificationResourceSchema,
   CustomerSupportResponseDueEvent,
