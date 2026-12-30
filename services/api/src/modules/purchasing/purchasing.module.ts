@@ -3,8 +3,8 @@ import { SupplierTopUps } from "./application/supplier-top-ups";
 import { SupplierTopUpStoreAdapter } from "./infrastructure/adapters/supplier-top-up-store.adapter";
 import { RecurringPurchaseOrdersModule } from "./recurring-purchase-orders.module";
 import { Module } from "@nestjs/common";
+import { DataModule, PrismaExtKvAdapter } from "@corely/data";
 import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
-import { DataModule } from "@corely/data";
 import { PurchasingController } from "./adapters/http/purchasing.controller";
 import { PurchasingApplication } from "./application/purchasing.application";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
@@ -43,6 +43,7 @@ import { PURCHASING_ACCOUNT_MAPPING_REPO } from "./application/ports/account-map
 import { SUPPLIER_QUERY_PORT } from "./application/ports/supplier-query.port";
 import {
   PURCHASING_FINANCE_INBOX_READER,
+  VENDOR_BILL_DOCUMENT_ROUTING,
   type PurchasingFinanceInboxReader,
 } from "./public/finance-inbox-reader";
 import { CreatePurchaseOrderUseCase } from "./application/use-cases/create-purchase-order.usecase";
@@ -68,6 +69,11 @@ import { VendorBillReviewController } from "./adapters/http/vendor-bill-review.c
 import { VendorBillReviewService } from "./application/vendor-bill-review";
 import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-bill-review-store.adapter";
 
+import { DocumentsModule } from "../documents";
+import { FINANCE_ORIGINALS, type FinanceOriginalsPort } from "../documents/public";
+import { VendorBillDocumentRouting } from "./application/vendor-bill-document-routing";
+import { VietnameseVendorBillPosting } from "./application/vietnamese-vendor-bill-posting";
+
 @Module({
   imports: [
     DataModule,
@@ -80,10 +86,44 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     VendorBillVatReviewModule,
     ApprovalPoliciesModule,
     VendorBillExportModule,
+    DocumentsModule,
     RecurringPurchaseOrdersModule,
   ],
   controllers: [PurchasingController, VendorBillReviewController, SupplierTopUpController],
   providers: [
+    {
+      provide: VENDOR_BILL_DOCUMENT_ROUTING,
+      useFactory: (
+        bills: PrismaVendorBillRepository,
+        suppliers: PrismaSupplierQueryAdapter,
+        reviews: VendorBillReviewStoreAdapter,
+        originals: FinanceOriginalsPort,
+        audit: AuditPort,
+        clock: ClockPort,
+        kv: PrismaExtKvAdapter,
+        vietnamesePosting: VietnameseVendorBillPosting
+      ) =>
+        new VendorBillDocumentRouting(
+          bills,
+          suppliers,
+          reviews,
+          originals,
+          audit,
+          clock,
+          kv,
+          vietnamesePosting
+        ),
+      inject: [
+        PrismaVendorBillRepository,
+        PrismaSupplierQueryAdapter,
+        VendorBillReviewStoreAdapter,
+        FINANCE_ORIGINALS,
+        AUDIT_PORT,
+        CLOCK_PORT_TOKEN,
+        PrismaExtKvAdapter,
+        VietnameseVendorBillPosting,
+      ],
+    },
     PrismaPurchaseOrderRepository,
     PrismaVendorBillRepository,
     PrismaBillPaymentRepository,
@@ -124,6 +164,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
         audit: AuditPort,
         outbox: OutboxPort,
         clock: ClockPort,
+        documents: VendorBillDocumentRouting,
         safety: SpendSafetyService,
         topUps: SupplierTopUps
       ) =>
@@ -138,6 +179,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
           audit,
           outbox,
           clock,
+          assertRoutingResolved: (scope, id, tx) => documents.assertResolved(scope, id, tx),
           safety,
           topUps,
         }),
@@ -152,6 +194,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
         AUDIT_PORT,
         OUTBOX_PORT,
         CLOCK_PORT_TOKEN,
+        VENDOR_BILL_DOCUMENT_ROUTING,
         SpendSafetyService,
         SupplierTopUps,
       ],
@@ -634,6 +677,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
   exports: [
     PurchasingApplication,
     PURCHASING_FINANCE_INBOX_READER,
+    VENDOR_BILL_DOCUMENT_ROUTING,
     SupplierTopUps,
     VendorBillReviewService,
   ],

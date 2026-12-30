@@ -1,4 +1,8 @@
 import { Route } from "react-router-dom";
+import {
+  FinanceDocumentRoutingPage,
+  FinanceDocumentUploadPage,
+} from "../../modules/finance-inbox/finance-document-routing-page";
 import { FinanceInboxPage } from "../../modules/finance-inbox/finance-inbox-page";
 import { FinanceInboxRecordRoute } from "../../modules/finance-inbox/finance-inbox-links";
 import { RequireSurface } from "@corely/web-shared/shared/permissions";
@@ -22,6 +26,11 @@ export const expenseRoutes = (
   <>
     <Route path="/expenses" element={<ExpensesPage afterHeading={<ExpenseBrowserTools />} />} />
     <Route path="/expenses/finance-inbox" element={<FinanceInboxPage />} />
+    <Route path="/expenses/finance-inbox/documents/new" element={<FinanceDocumentUploadPage />} />
+    <Route
+      path="/expenses/finance-inbox/documents/:source/:id"
+      element={<FinanceDocumentRoutingPage />}
+    />
     <Route
       path="/expenses/receipt-inbox"
       element={

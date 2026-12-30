@@ -27,3 +27,6 @@ export interface ClaimFinanceInboxReader {
     ctx: UseCaseContext
   ): Promise<((page: FinanceInboxSourcePage) => Promise<FinanceInboxCandidate[]>) | null>;
 }
+export const RECEIPT_DOCUMENT_ROUTING = Symbol("expenses.receipt-document-routing");
+export const COMPANY_EXPENSE_DOCUMENT_ROUTING = Symbol("expenses.company-document-routing");
+export const CLAIM_DOCUMENT_ROUTING = Symbol("expenses.claim-document-routing");

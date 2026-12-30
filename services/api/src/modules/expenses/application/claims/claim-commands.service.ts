@@ -115,7 +115,7 @@ export class ClaimCommandsService {
     return projectClaim(claim, auth, { name: profile?.displayName ?? null, available });
   }
 
-  private async recordChange(
+  async recordChange(
     action: ClaimAction,
     { id, version, status, approval }: ExpenseClaimRecord,
     auth: ClaimAuthorization,

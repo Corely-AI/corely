@@ -6,7 +6,7 @@ import {
   type FinanceInboxCandidate,
   type FinanceInboxSourcePage,
 } from "../../../../shared/finance-inbox/finance-inbox-source";
-import { Injectable } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import type { FinanceInboxItem } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import { PrismaService, getPrismaClient } from "@corely/data";
@@ -18,6 +18,7 @@ import {
   type ExpenseRepositoryPort,
 } from "../../application/ports/expense-repository.port";
 import { EMAILED_EXPENSE_PREFIX } from "../../domain/emailed-expense";
+import { isFinanceRoutedExpense } from "../../domain/finance-routed-expense";
 import { Expense } from "../../domain/expense.entity";
 
 @Injectable()
@@ -52,26 +53,42 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
 
   async update(expense: Expense, tx?: TransactionContext): Promise<void> {
     const client = getPrismaClient(this.prisma, tx as any);
-    await client.expense.update({
-      where: { id: expense.id, tenantId: expense.tenantId },
-      data: {
-        status: expense.status,
-        merchantName: expense.merchant,
-        expenseDate: expense.issuedAt,
-        totalAmountCents: expense.totalCents,
-        taxAmountCents: expense.taxAmountCents ?? undefined,
-        currency: expense.currency,
-        category: expense.category ?? undefined,
-        archivedAt: expense.archivedAt ?? undefined,
-        archivedByUserId: expense.archivedByUserId ?? undefined,
-        custom: expense.custom as any,
-        deductiblePercent: expense.deductiblePercent ?? null,
-        deductibleAmountCents: expense.deductibleAmountCents ?? null,
-        nonDeductibleAmountCents: expense.nonDeductibleAmountCents ?? null,
-        deductibilityRuleKind: expense.deductibilityRuleKind ?? null,
-        deductibilityMeta: (expense.deductibilityMeta as any) ?? null,
-      } as any,
-    });
+    const routed = isFinanceRoutedExpense(expense.id);
+    await client.expense
+      .update({
+        where: {
+          id: expense.id,
+          tenantId: expense.tenantId,
+          ...(routed ? { status: expense.loadedStatus, archivedAt: expense.loadedArchivedAt } : {}),
+        },
+        data: {
+          status: expense.status,
+          merchantName: expense.merchant,
+          expenseDate: expense.issuedAt,
+          totalAmountCents: expense.totalCents,
+          taxAmountCents: expense.taxAmountCents ?? undefined,
+          currency: expense.currency,
+          category: expense.category ?? undefined,
+          archivedAt: expense.archivedAt ?? undefined,
+          archivedByUserId: expense.archivedByUserId ?? undefined,
+          custom: expense.custom as any,
+          deductiblePercent: expense.deductiblePercent ?? null,
+          deductibleAmountCents: expense.deductibleAmountCents ?? null,
+          nonDeductibleAmountCents: expense.nonDeductibleAmountCents ?? null,
+          deductibilityRuleKind: expense.deductibilityRuleKind ?? null,
+          deductibilityMeta: (expense.deductibilityMeta as any) ?? null,
+        } as any,
+      })
+      .catch((error: unknown) => {
+        if (
+          routed &&
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === "P2025"
+        ) {
+          throw new ConflictException("The routed expense changed. Reload this record");
+        }
+        throw error;
+      });
   }
 
   async findById(
@@ -153,21 +170,24 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
         return { position, item: null };
       }
       const paid = expense.status === "PAID";
+      const companyPaid = isFinanceRoutedExpense(expense.id);
+      const approved = expense.status === "APPROVED";
       const [nextAction, responsibleRole, reviewStatus] = steps[paid ? "APPROVED" : expense.status];
       const item: FinanceInboxItem = {
         source: "EXPENSE",
         id: expense.id,
+        canRouteDocument: companyPaid,
         label: null,
         counterparty: expense.merchantName,
         date: expense.expenseDate.toISOString().slice(0, 10),
         amountMinor: expense.totalAmountCents,
         currency: expense.currency,
         amountScale: 2,
-        nextAction,
+        nextAction: approved && companyPaid ? "RECONCILE" : nextAction,
         responsibleRole,
         overdue: null,
         reviewStatus,
-        paymentStatus: expense.status === "APPROVED" ? "OUTSTANDING" : null,
+        paymentStatus: approved && !companyPaid ? "OUTSTANDING" : null,
         filingStatus: null,
       };
       if (!register) {
@@ -190,9 +210,8 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
             description: typeof purpose === "string" ? purpose : null,
             invoiceDate: item.date,
             submittedBy: expense.createdByUserId,
-            outstandingMinor:
-              expense.status === "APPROVED" ? expense.totalAmountCents : paid ? 0 : null,
-            hasDocuments: expense.id.startsWith(EMAILED_EXPENSE_PREFIX),
+            outstandingMinor: approved && !companyPaid ? expense.totalAmountCents : paid ? 0 : null,
+            hasDocuments: companyPaid || expense.id.startsWith(EMAILED_EXPENSE_PREFIX),
           }),
         },
       };
