@@ -81,6 +81,40 @@ export class ResolveWebsitePublicPageUseCase extends BaseUseCase<
     super({ logger: deps.logger });
   }
 
+  /** Resolve only a published page on a publicly resolved workspace/site pair. */
+  async resolveSupportChatScope(host: string, browserPath: string, siteId: string) {
+    const workspace = await this.deps.publicWorkspaceResolver.resolveFromRequest({
+      host,
+      path: browserPath,
+    });
+    const sharedHost =
+      host === "corely.one" ||
+      host === "my.corely.one" ||
+      (process.env.NODE_ENV !== "production" && ["localhost", "127.0.0.1"].includes(host));
+    if (workspace.resolutionMethod === "path" && !sharedHost) return null;
+    const workspacePath = "/w/" + workspace.workspaceSlug;
+    const path =
+      browserPath === workspacePath
+        ? "/"
+        : browserPath.startsWith(workspacePath + "/")
+          ? browserPath.slice(workspacePath.length)
+          : browserPath;
+    const resolved = await resolvePublicWebsiteSiteRef(this.deps, {
+      host: workspace.resolutionMethod === "path" ? workspace.workspaceSlug : host,
+      path,
+    });
+    if (
+      !resolved?.page ||
+      resolved.page.status !== "PUBLISHED" ||
+      resolved.site.id !== siteId ||
+      resolved.site.tenantId !== workspace.tenantId ||
+      !(await this.deps.snapshotRepo.findLatest(workspace.tenantId, resolved.page.id))
+    ) {
+      return null;
+    }
+    return { tenantId: workspace.tenantId, workspaceId: workspace.workspaceId, siteId };
+  }
+
   protected validate(input: ResolveWebsitePublicInput): ResolveWebsitePublicInput {
     if (!input.host?.trim()) {
       throw new ValidationError("host is required", undefined, "Website:InvalidHost");

@@ -190,6 +190,9 @@ export class CustomerSupportAccessService {
       const notifications = settings.notifications ?? current.notifications;
       const saved = {
         ...settings,
+        ...((settings.websiteChatEnabled ?? current.websiteChatEnabled) === undefined
+          ? {}
+          : { websiteChatEnabled: settings.websiteChatEnabled ?? current.websiteChatEnabled }),
         ...(proposalsEnabled === undefined ? {} : { replyProposalsEnabled: proposalsEnabled }),
         ...(notifications === undefined ? {} : { notifications }),
       };

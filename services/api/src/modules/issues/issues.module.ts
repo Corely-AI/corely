@@ -23,8 +23,14 @@ import { TasksModule } from "../tasks/tasks.module";
 import { EmployeeTasksUseCase } from "../tasks/public";
 import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { CustomerSupportController } from "./http/customer-support.controller";
+import { CustomerSupportChannelController } from "./http/customer-support-channel.controller";
 import { CustomerSupportAccessService } from "./application/support/customer-support-access.service";
 import { CustomerSupportUseCase } from "./application/support/customer-support.usecase";
+import {
+  CUSTOMER_CHANNEL_LOCK,
+  CustomerChannelConversations,
+} from "./application/support/customer-channel-conversations";
+import { PrismaCustomerChannelLock } from "./infrastructure/support-channel/prisma-customer-channel-lock";
 import { SupportTicketsController } from "./http/support-tickets.controller";
 import { PrismaSupportTicketRepositoryAdapter } from "./infrastructure/prisma/prisma-support-ticket-repository.adapter";
 import {
@@ -101,7 +107,12 @@ import {
     OperationalRequestsModule,
     KnowledgeModule,
   ],
-  controllers: [IssuesController, SupportTicketsController, CustomerSupportController],
+  controllers: [
+    IssuesController,
+    SupportTicketsController,
+    CustomerSupportController,
+    CustomerSupportChannelController,
+  ],
   providers: [
     { provide: CUSTOMER_NOTICE_STATE, useClass: PrismaCustomerNoticeState },
     CustomerSupportNoticeSchedule,
@@ -109,6 +120,8 @@ import {
     SupportAccessService,
     CustomerSupportAccessService,
     CustomerSupportUseCase,
+    CustomerChannelConversations,
+    { provide: CUSTOMER_CHANNEL_LOCK, useClass: PrismaCustomerChannelLock },
     SupportSettingsStore,
     SupportLinksService,
     SupportTicketsUseCase,
@@ -424,6 +437,7 @@ import {
     DeliverClientUpdateUseCase,
     CustomerSupportAccessService,
     CustomerSupportUseCase,
+    CustomerChannelConversations,
     SupportTicketsUseCase,
     SupportAttachmentsUseCase,
   ],

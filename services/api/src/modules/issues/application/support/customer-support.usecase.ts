@@ -15,6 +15,7 @@ import {
   type CustomerSupportDetail,
   type CustomerSupportList,
   type LogCustomerSupportQuestion,
+  type CustomerSupportTicketContact,
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
@@ -160,9 +161,10 @@ export class CustomerSupportUseCase {
   /** Shared queue intake for trusted channel adapters. Caller owns the transaction and dedupe key. */
   async recordQuestion(
     scope: SupportScope,
-    input: Omit<LogCustomerSupportQuestion, "idempotencyKey"> & {
+    input: Omit<LogCustomerSupportQuestion, "idempotencyKey" | "contact"> & {
       id: string;
       channel: CustomerSupportChannel;
+      contact: CustomerSupportTicketContact;
       receivedAt?: Date;
     },
     actorUserId: string | null,
@@ -261,6 +263,12 @@ export class CustomerSupportUseCase {
       await this.enqueueResponseDue({ ...ticket, ...patch }, tx);
     }
     return ticket.version + 1;
+  }
+
+  async noteIncomingChannelMessage(scope: SupportScope, id: string, tx: TransactionContext) {
+    const version = await this.noteIncomingEmail(scope, id, tx);
+    await this.enqueueNoticeRefresh(scope, id, tx);
+    return version;
   }
 
   async stageIncomingImage(scope: SupportScope, ticketId: string, image: SupportEmailImage) {
@@ -421,7 +429,12 @@ export class CustomerSupportUseCase {
 
   async download(id: string, attachmentId: string, ctx: UseCaseContext) {
     const { scope } = await this.access.requireOperator(ctx);
-    asCustomerTicket(await this.repo.find(scope, id));
+    return this.ownedAttachmentUrl(scope, id, attachmentId);
+  }
+
+  /** Channel adapters must authorize the thread and the specific visible attachment first. */
+  async ownedAttachmentUrl(scope: SupportScope, id: string, attachmentId: string) {
+    asCustomerTicket(await this.repo.find(customerScope(scope), id));
     const attachment = (await this.attachments.listByIssue(scope.tenantId, id)).find(
       (item) => item.id === attachmentId
     );

@@ -1,6 +1,7 @@
 import type { ApiClient } from "@corely/auth-client";
 import {
   CustomerSupportAccessSchema,
+  CustomerThreadPageSchema,
   CustomerSupportDetailSchema,
   CustomerSupportListSchema,
   CustomerSupportSettingsSchema,
@@ -13,6 +14,7 @@ import {
   CustomerSupportReviewViewSchema,
   type CustomerSupportReviewCommand,
   type ConfirmSupportEmailReply,
+  type CustomerChannelPageQuery,
   type AddCustomerSupportNote,
   type CustomerSupportSettings,
   type LogCustomerSupportQuestion,
@@ -65,6 +67,24 @@ export function createCustomerSupportClient(api: Pick<ApiClient, "request">, wor
       SupportAttachmentDownloadSchema.parse(
         await read(`${ticket(id)}/attachments/${encodeURIComponent(attachmentId)}/download`)
       ).url,
+    channelConversation: async (id: string, page: CustomerChannelPageQuery = {}) =>
+      CustomerThreadPageSchema.parse(
+        await read(ticket(id) + "/channel?after=" + String(page.after ?? 0))
+      ),
+    approveChannelReply: (
+      id: string,
+      body: { idempotencyKey: string; version: number; body: string }
+    ) => send("POST", ticket(id) + "/channel/reply", body),
+    moderateChannelMessage: (
+      id: string,
+      messageId: string,
+      body: { action: "release" | "dismiss"; version: number }
+    ) =>
+      send(
+        "POST",
+        ticket(id) + "/channel/messages/" + encodeURIComponent(messageId) + "/review",
+        body
+      ),
     emailConversation: async (id: string, signal?: AbortSignal) =>
       SupportEmailConversationSchema.parse(await read(`${ticket(id)}/email`, signal)),
     emailReplies: async (id: string, signal?: AbortSignal) =>

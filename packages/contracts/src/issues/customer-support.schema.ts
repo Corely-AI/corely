@@ -70,12 +70,17 @@ export const CustomerSupportContactSchema = z
   .strict();
 export type CustomerSupportContact = z.infer<typeof CustomerSupportContactSchema>;
 
-export const CustomerSupportChannelSchema = z.enum(["MANUAL", "EMAIL"]);
+export const CustomerSupportTicketContactSchema = CustomerSupportContactSchema.extend({
+  email: CustomerSupportContactSchema.shape.email.nullable(),
+});
+export type CustomerSupportTicketContact = z.infer<typeof CustomerSupportTicketContactSchema>;
+export const CustomerSupportChannelSchema = z.enum(["MANUAL", "EMAIL", "WEB_CHAT", "MOBILE"]);
 export type CustomerSupportChannel = z.infer<typeof CustomerSupportChannelSchema>;
 
 export const CustomerSupportSettingsSchema = SupportSettingsSchema.extend({
   enabled: z.boolean(),
   replyProposalsEnabled: z.boolean().optional(),
+  websiteChatEnabled: z.boolean().optional(),
   notifications: CustomerSupportNotificationSettingsSchema.optional(),
   reviewerUserIds: z.array(z.string().min(1).max(160)).max(25),
 }).strict();
@@ -121,7 +126,7 @@ export const CustomerSupportDetailSchema = z
   .object({
     ticket: customerTicket.extend({
       description: z.string(),
-      contact: CustomerSupportContactSchema,
+      contact: CustomerSupportTicketContactSchema,
     }),
     messages: z.array(SupportTicketMessageSchema),
     attachments: z.array(SupportTicketAttachmentSchema),

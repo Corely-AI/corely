@@ -184,6 +184,15 @@ export function CustomerSupportSettingsView({
               </select>
               {members.isError && <p role="status">{t.loadFailed}</p>}
             </div>
+            <label className="flex min-h-10 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4"
+                checked={data.websiteChatEnabled ?? false}
+                onChange={(event) => update({ websiteChatEnabled: event.currentTarget.checked })}
+              />
+              Accept website support messages
+            </label>
             <fieldset className="grid gap-3 rounded-md border p-3">
               <legend className="px-1 text-sm font-medium">{notices.title}</legend>
               <label className="flex min-h-10 items-center gap-2 text-sm">

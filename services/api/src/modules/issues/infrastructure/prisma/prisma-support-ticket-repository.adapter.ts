@@ -28,7 +28,7 @@ const toTicket = (row: IssueRow): SupportTicket => ({
   tenantId: row.tenantId,
   workspaceId: row.workspaceId ?? "",
   category: row.supportCategory as SupportTicketCategory,
-  ...(row.supportKind === "CUSTOMER" && row.supportContactEmail
+  ...(row.supportKind === "CUSTOMER" && row.supportChannel
     ? {
         customer: {
           channel: CustomerSupportChannelSchema.parse(row.supportChannel),

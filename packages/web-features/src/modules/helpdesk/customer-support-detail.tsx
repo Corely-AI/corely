@@ -22,6 +22,7 @@ import {
 import type { CustomerSupportViewProps } from "./customer-support-page";
 import { customerEmailCopy } from "./customer-support-email-copy";
 import { CustomerSupportEmailReplies } from "./customer-support-email-replies";
+import { CustomerSupportChannelReplies } from "./customer-support-channel-replies";
 import {
   fill,
   formatInstant,
@@ -244,6 +245,14 @@ export function CustomerSupportDetailView({
                 locale={locale}
                 version={ticket.version}
                 conversationReady={email.isSuccess}
+              />
+            )}
+            {(ticket.channel === "WEB_CHAT" || ticket.channel === "MOBILE") && (
+              <CustomerSupportChannelReplies
+                client={client}
+                scope={scope}
+                id={id}
+                version={ticket.version}
               />
             )}
           </section>
