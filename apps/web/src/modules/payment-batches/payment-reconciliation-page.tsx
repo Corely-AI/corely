@@ -2,6 +2,13 @@ import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  EXPENSE_RECEIPT_UPLOAD_MAX_BYTES,
+  PaymentEvidenceMethodSchema,
+  PaymentSupportingFileSchema,
+  type FinanceDocumentFile,
+  type PaymentBatchSource,
+  type PaymentEvidenceDownloadSchema,
+  type PaymentEvidenceMethod,
   type PaymentReconciliationAction,
   type PaymentReconciliationLine,
   type ReconcilePaymentBatch,
@@ -24,12 +31,24 @@ import {
   parseMinorUnitDecimal,
 } from "@corely/web-shared/shared/lib/money-amount";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
+import { useAuth } from "@corely/web-shared/lib/auth-provider";
+import { useClaimsScope } from "../expense-claims/use-claims";
 import { paymentBatchesClient } from "./payment-batches-api";
 import { usePaymentReconciliationCopy } from "./payment-reconciliation-copy";
 
 const sourceKey = ({ kind, id }: PaymentReconciliationLine["source"]) => `${kind}:${id}`;
 const selectClass =
   "flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+function readSupportingFile(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve(typeof reader.result === "string" ? (reader.result.split(",")[1] ?? "") : "");
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
 
 function money(amount: number, currency: string, scale: number, locale: string) {
   const [whole, fraction] = formatMinorUnitDecimal(amount, scale).split(".");
@@ -59,10 +78,12 @@ function outcomeOptions(line: PaymentReconciliationLine) {
 function OutcomeForm({
   line,
   options,
+  allowUpload,
   onQueue,
 }: {
   line: PaymentReconciliationLine;
   options: PaymentReconciliationAction["action"][];
+  allowUpload: boolean;
   onQueue: (action: PaymentReconciliationAction) => void;
 }) {
   const { copy, locale } = usePaymentReconciliationCopy();
@@ -71,6 +92,11 @@ function OutcomeForm({
   const [date, setDate] = useState(line.scheduledOn ?? "");
   const [reference, setReference] = useState("");
   const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState<PaymentEvidenceMethod | "">("");
+  const [note, setNote] = useState("");
+  const supportingFileInput = useRef<HTMLInputElement>(null);
+  const [reading, setReading] = useState(false);
+  const [fileError, setFileError] = useState(false);
   const [reason, setReason] = useState("");
   const [evidenceId, setEvidenceId] = useState("");
   const amountMinor = parseMinorUnitDecimal(amount, line.scale);
@@ -78,18 +104,41 @@ function OutcomeForm({
   const usesReason = action === "FAIL" || action === "REVERSE";
   const valid =
     action === "CONFIRM"
-      ? !!amountMinor && amountMinor <= line.outstandingMinor && !!date && !!reference.trim()
+      ? !!amountMinor &&
+        amountMinor <= line.outstandingMinor &&
+        !!date &&
+        !!reference.trim() &&
+        Boolean(method) &&
+        !fileError &&
+        !reading
       : usesDate
         ? !!date && !!reference.trim()
         : !!reason.trim() && (action !== "REVERSE" || !!evidenceId);
 
-  function queue(event: FormEvent<HTMLFormElement>) {
+  async function queue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const source = { source: line.source, revision: line.revision };
     if (!valid) {
       return;
     }
-    if (action === "CONFIRM" && amountMinor) {
+    if (action === "CONFIRM" && amountMinor && method) {
+      const supportingFile = supportingFileInput.current?.files?.[0];
+      let file: ReturnType<typeof PaymentSupportingFileSchema.parse> | undefined;
+      if (supportingFile) {
+        setReading(true);
+        try {
+          file = PaymentSupportingFileSchema.parse({
+            fileName: supportingFile.name,
+            contentType: supportingFile.type,
+            base64: await readSupportingFile(supportingFile),
+          });
+        } catch {
+          setFileError(true);
+          return;
+        } finally {
+          setReading(false);
+        }
+      }
       onQueue({
         ...source,
         action,
@@ -97,6 +146,9 @@ function OutcomeForm({
         reference: reference.trim(),
         currency: line.currency,
         amountMinor,
+        method,
+        ...(note.trim() ? { note: note.trim() } : {}),
+        ...(file ? { supportingFile: file } : {}),
       });
     } else if (action === "SCHEDULE" || action === "INITIATE") {
       onQueue({ ...source, action, date, reference: reference.trim() });
@@ -108,7 +160,10 @@ function OutcomeForm({
   }
 
   return (
-    <form className="space-y-4 rounded-md border bg-background p-4" onSubmit={queue}>
+    <form
+      className="space-y-4 rounded-md border bg-background p-4"
+      onSubmit={(event) => void queue(event)}
+    >
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-action`}>{copy.action}</Label>
@@ -116,10 +171,12 @@ function OutcomeForm({
             id={`${id}-action`}
             className={selectClass}
             value={action}
+            disabled={reading}
             onChange={(event) => {
               const next = options.find((option) => option === event.target.value);
               if (next) {
                 setAction(next);
+                setFileError(false);
               }
             }}
           >
@@ -155,18 +212,74 @@ function OutcomeForm({
           </>
         )}
         {action === "CONFIRM" && (
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-amount`}>
-              {copy.amount} ({line.currency})
-            </Label>
-            <Input
-              id={`${id}-amount`}
-              inputMode="decimal"
-              required
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-            />
-          </div>
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor={`${id}-amount`}>
+                {copy.amount} ({line.currency})
+              </Label>
+              <Input
+                id={`${id}-amount`}
+                inputMode="decimal"
+                required
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`${id}-method`}>{copy.method}</Label>
+              <select
+                id={`${id}-method`}
+                className={selectClass}
+                value={method}
+                required
+                onChange={(event) => {
+                  const parsed = PaymentEvidenceMethodSchema.safeParse(event.target.value);
+                  setMethod(parsed.success ? parsed.data : "");
+                }}
+              >
+                <option value="">{copy.chooseMethod}</option>
+                {PaymentEvidenceMethodSchema.options.map((value) => (
+                  <option key={value} value={value}>
+                    {copy.methods[value]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <Label htmlFor={`${id}-note`}>{copy.note}</Label>
+              <Textarea
+                id={`${id}-note`}
+                value={note}
+                maxLength={500}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </div>
+            {allowUpload && (
+              <div className="space-y-1.5 md:col-span-2">
+                <Label htmlFor={`${id}-document`}>{copy.supportingFile}</Label>
+                <Input
+                  ref={supportingFileInput}
+                  id={`${id}-document`}
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png"
+                  disabled={reading}
+                  aria-describedby={`${id}-file-help`}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0] ?? null;
+                    setFileError(Boolean(file && file.size > EXPENSE_RECEIPT_UPLOAD_MAX_BYTES));
+                  }}
+                />
+                <p id={`${id}-file-help`} className="text-sm text-muted-foreground">
+                  {copy.fileHelp}
+                </p>
+                {fileError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {copy.fileError}
+                  </p>
+                )}
+              </div>
+            )}
+          </>
         )}
         {action === "REVERSE" && (
           <div className="space-y-1.5">
@@ -211,11 +324,118 @@ function OutcomeForm({
   );
 }
 
+type OpenEvidence = (
+  source: PaymentBatchSource,
+  paymentId: string,
+  file: FinanceDocumentFile
+) => Promise<ReturnType<typeof PaymentEvidenceDownloadSchema.parse>>;
+
+function PaymentHistory({
+  line,
+  openEvidence,
+}: {
+  line: PaymentReconciliationLine;
+  openEvidence: OpenEvidence;
+}) {
+  const { copy, locale } = usePaymentReconciliationCopy();
+  const download = useMutation({
+    mutationFn: ({ paymentId, file }: { paymentId: string; file: FinanceDocumentFile }) =>
+      openEvidence(line.source, paymentId, file),
+    onSuccess: ({ url }) => {
+      if (url) {
+        window.location.assign(url);
+      }
+    },
+    retry: false,
+    meta: { persist: false },
+  });
+  if (!line.evidence.length) {
+    return null;
+  }
+  return (
+    <details
+      className="space-y-3 rounded-md border p-3"
+      open={line.evidence.some(({ reversedAt }) => reversedAt) || undefined}
+    >
+      <summary className="cursor-pointer text-sm font-medium">{copy.history}</summary>
+      <ol className="divide-y text-sm">
+        {line.evidence
+          .slice()
+          .reverse()
+          .map((entry) => (
+            <li key={entry.id} className="space-y-2 py-3 last:pb-0">
+              <p className="font-medium">
+                {entry.paidOn} · {money(entry.amountMinor, entry.currency, line.scale, locale)}
+              </p>
+              <dl className="grid gap-2 sm:grid-cols-2">
+                {entry.method && (
+                  <div>
+                    <dt className="text-muted-foreground">{copy.method}</dt>
+                    <dd>{copy.methods[entry.method]}</dd>
+                  </div>
+                )}
+                {entry.reference && (
+                  <div>
+                    <dt className="text-muted-foreground">{copy.reference}</dt>
+                    <dd className="break-all">{entry.reference}</dd>
+                  </div>
+                )}
+                {(entry.recordedByName || entry.recordedByUserId) && (
+                  <div>
+                    <dt className="text-muted-foreground">{copy.recordedBy}</dt>
+                    <dd className="break-all">{entry.recordedByName ?? entry.recordedByUserId}</dd>
+                  </div>
+                )}
+                {entry.recordedAt && (
+                  <div>
+                    <dt className="text-muted-foreground">{copy.recordedAt}</dt>
+                    <dd>{new Date(entry.recordedAt).toLocaleString(locale)}</dd>
+                  </div>
+                )}
+                {entry.note && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-muted-foreground">{copy.note}</dt>
+                    <dd className="whitespace-pre-wrap break-words">{entry.note}</dd>
+                  </div>
+                )}
+              </dl>
+              {entry.reversedAt && (
+                <p aria-label={copy.reversals} className="break-words text-muted-foreground">
+                  {copy.statuses.REVERSED} · {new Date(entry.reversedAt).toLocaleString(locale)} ·{" "}
+                  {entry.reversalReason}
+                </p>
+              )}
+              {entry.documents?.map((file) => (
+                <Button
+                  key={file.id}
+                  variant="outline"
+                  size="sm"
+                  className="mr-2 h-auto max-w-full whitespace-normal break-all"
+                  disabled={download.isPending}
+                  onClick={() => download.mutate({ paymentId: entry.id, file })}
+                >
+                  {file.title}
+                </Button>
+              ))}
+            </li>
+          ))}
+      </ol>
+      {download.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {copy.downloadError}
+        </p>
+      )}
+    </details>
+  );
+}
+
 function ReconciliationItem({
   line,
   queued,
   result,
   busy,
+  allowUpload,
+  openEvidence,
   onQueue,
   onRemove,
 }: {
@@ -223,6 +443,8 @@ function ReconciliationItem({
   queued?: PaymentReconciliationAction;
   result?: { outcome: string; error: string | null };
   busy: boolean;
+  allowUpload: boolean;
+  openEvidence: OpenEvidence;
   onQueue: (command: PaymentReconciliationAction) => void;
   onRemove: () => void;
 }) {
@@ -230,7 +452,6 @@ function ReconciliationItem({
   const [editing, setEditing] = useState(false);
   const options = busy ? [] : outcomeOptions(line);
   const ownerLink = line.source.kind === "BILL" ? "/purchasing/vendor-bills" : "/expenses/claims";
-  const reversals = line.evidence.filter(({ reversedAt }) => reversedAt);
   return (
     <Card className="min-w-0" aria-label={line.payee ?? line.documentRef}>
       <CardHeader className="space-y-2">
@@ -247,7 +468,7 @@ function ReconciliationItem({
             </Link>
           </div>
           <Badge variant={line.state === "FAILED" ? "destructive" : "outline"}>
-            {copy.statuses[line.state]}
+            {line.ownerClosure ? copy.closures[line.ownerClosure] : copy.statuses[line.state]}
           </Badge>
         </div>
       </CardHeader>
@@ -287,17 +508,7 @@ function ReconciliationItem({
         {line.failureReason && (
           <p className="break-words text-sm text-destructive">{line.failureReason}</p>
         )}
-        {reversals.length > 0 && (
-          <ul aria-label={copy.reversals} className="list-disc space-y-1 pl-4 text-sm">
-            {reversals.map((entry) => (
-              <li className="break-words" key={entry.id}>
-                {copy.statuses.REVERSED} ·{" "}
-                {money(entry.amountMinor, entry.currency, line.scale, locale)} ·{" "}
-                {entry.reversalReason}
-              </li>
-            ))}
-          </ul>
-        )}
+        <PaymentHistory line={line} openEvidence={openEvidence} />
         {result && (
           <p
             role={result.error ? "alert" : "status"}
@@ -332,6 +543,7 @@ function ReconciliationItem({
             key={line.revision}
             line={line}
             options={options}
+            allowUpload={allowUpload}
             onQueue={(action) => {
               onQueue(action);
               setEditing(false);
@@ -345,6 +557,8 @@ function ReconciliationItem({
 
 function Reconciliation({ workspaceId, id }: { workspaceId: string; id: string }) {
   const { copy } = usePaymentReconciliationCopy();
+  const { user } = useAuth();
+  const { queryKey: claimQueryKey } = useClaimsScope();
   const client = useMemo(() => paymentBatchesClient(workspaceId), [workspaceId]);
   const queryClient = useQueryClient();
   const queryKey = ["payment-reconciliation", workspaceId, id];
@@ -359,6 +573,9 @@ function Reconciliation({ workspaceId, id }: { workspaceId: string; id: string }
     meta: { persist: false },
   });
   const submit = useMutation({
+    networkMode: "always",
+    retry: false,
+    meta: { persist: false },
     mutationFn(input: ReconcilePaymentBatch) {
       const serialized = JSON.stringify(input);
       if (request.current?.input !== serialized) {
@@ -367,6 +584,7 @@ function Reconciliation({ workspaceId, id }: { workspaceId: string; id: string }
       return client.reconcile(id, input, request.current.key);
     },
     async onSuccess(response) {
+      request.current = null;
       const bySource = Object.fromEntries(
         response.results.map(({ source, outcome, error }) => [
           sourceKey(source),
@@ -379,10 +597,22 @@ function Reconciliation({ workspaceId, id }: { workspaceId: string; id: string }
           Object.entries(previous).filter(([key]) => bySource[key]?.outcome === "REJECTED")
         )
       );
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey }),
-        queryClient.invalidateQueries({ queryKey: ["payment-batch", workspaceId, id] }),
-      ]);
+      const changed = response.results.filter(({ outcome }) => outcome && outcome !== "REJECTED");
+      const keys: (readonly unknown[])[] = [queryKey, ["payment-batch", workspaceId, id]];
+      if (changed.length) {
+        keys.push(
+          ["payment-batch-candidates", workspaceId],
+          ["finance-inbox", user?.userId, workspaceId],
+          ["finance-register", user?.userId, workspaceId]
+        );
+      }
+      if (changed.some(({ source }) => source.kind === "BILL")) {
+        keys.push(["vendorBills", workspaceId], ["vendor-bill-review", workspaceId]);
+      }
+      if (changed.some(({ source }) => source.kind === "CLAIM")) {
+        keys.push(claimQueryKey);
+      }
+      await Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: key })));
     },
   });
   const batch = query.data;
@@ -430,6 +660,9 @@ function Reconciliation({ workspaceId, id }: { workspaceId: string; id: string }
           <p className="text-sm text-muted-foreground">
             {batch.cancelled ? copy.cancelled : copy.description}
           </p>
+          {batch.cancellationReason && (
+            <p className="break-words text-sm">{batch.cancellationReason}</p>
+          )}
           {states && states.size > 0 && (
             <div aria-live="polite" className="flex flex-wrap gap-2">
               {[...states].map(([state, count]) => (
@@ -452,6 +685,10 @@ function Reconciliation({ workspaceId, id }: { workspaceId: string; id: string }
                   queued={queue[key]}
                   result={results[key]}
                   busy={submit.isPending || batch.cancelled}
+                  allowUpload={Boolean(batch.evidenceDocumentsAvailable)}
+                  openEvidence={(source, paymentId, file) =>
+                    client.evidenceDownload(id, source, paymentId, file.id)
+                  }
                   onQueue={(action) => {
                     setQueue((previous) => ({ ...previous, [key]: action }));
                   }}

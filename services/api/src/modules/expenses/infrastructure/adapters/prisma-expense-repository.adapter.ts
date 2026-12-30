@@ -104,14 +104,20 @@ export class PrismaExpenseRepository implements ExpenseRepositoryPort {
     return data ? this.mapExpense(data) : null;
   }
 
-  async getDraftSnapshot(tenantId: string, id: string, tx?: TransactionContext) {
+  async getDraftSnapshot(
+    tenantId: string,
+    id: string,
+    tx?: TransactionContext,
+    includeRejected = false
+  ) {
     const [row] = await getPrismaClient(this.prisma, tx).$queryRaw<ExpenseDraftSnapshot[]>(
       Prisma.sql`
         SELECT xmin::text || ':' || extract(epoch FROM "updatedAt")::text AS "revision",
           "merchantName", "expenseDate", "totalAmountCents", "currency", "category"
         FROM "billing"."Expense"
         WHERE "tenantId" = ${tenantId} AND "id" = ${id}
-          AND "status" = 'DRAFT' AND "archivedAt" IS NULL
+          AND ("status" = 'DRAFT' ${includeRejected ? Prisma.sql`OR "status" = 'REJECTED'` : Prisma.empty})
+          AND "archivedAt" IS NULL
         ${tx ? Prisma.sql`FOR UPDATE` : Prisma.empty}
       `
     );

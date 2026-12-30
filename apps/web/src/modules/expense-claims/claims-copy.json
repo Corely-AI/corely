@@ -209,6 +209,14 @@
     "noReimbursements": "No payment recorded yet.",
     "paymentAmount": "Amount paid",
     "paidOn": "Paid on",
+    "paymentMethod": "Payment method",
+    "paymentMethodUnspecified": "Unspecified",
+    "paymentMethods": {
+      "BANK_TRANSFER": "Bank transfer",
+      "CASH": "Cash",
+      "CARD": "Card",
+      "OTHER": "Other"
+    },
     "reference": "Payment reference",
     "referenceHint": "For example the bank transfer or payroll run.",
     "paymentNote": "Payment note (optional)",
@@ -490,6 +498,14 @@
     "noReimbursements": "Noch keine Zahlung eingetragen.",
     "paymentAmount": "Gezahlter Betrag",
     "paidOn": "Gezahlt am",
+    "paymentMethod": "Zahlungsart",
+    "paymentMethodUnspecified": "Keine Angabe",
+    "paymentMethods": {
+      "BANK_TRANSFER": "Überweisung",
+      "CASH": "Barzahlung",
+      "CARD": "Karte",
+      "OTHER": "Sonstige"
+    },
     "reference": "Zahlungsreferenz",
     "referenceHint": "Zum Beispiel die Überweisung oder der Gehaltslauf.",
     "paymentNote": "Notiz zur Zahlung (optional)",
@@ -771,6 +787,14 @@
     "noReimbursements": "Chưa ghi khoản trả nào.",
     "paymentAmount": "Số tiền đã trả",
     "paidOn": "Ngày trả",
+    "paymentMethod": "Phương thức thanh toán",
+    "paymentMethodUnspecified": "Chưa xác định",
+    "paymentMethods": {
+      "BANK_TRANSFER": "Chuyển khoản",
+      "CASH": "Tiền mặt",
+      "CARD": "Thẻ",
+      "OTHER": "Khác"
+    },
     "reference": "Mã tham chiếu",
     "referenceHint": "Ví dụ lệnh chuyển khoản hoặc kỳ lương.",
     "paymentNote": "Ghi chú khoản trả (không bắt buộc)",

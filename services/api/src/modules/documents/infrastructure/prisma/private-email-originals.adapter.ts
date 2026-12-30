@@ -196,10 +196,15 @@ export class PrivateEmailOriginalsAdapter implements FinanceOriginalsPort {
     return this.downloadUrl({ ...scope, id }, expenseOriginal(id));
   }
 
-  async sourceForTarget(scope: FinanceOriginalScope, target: FinanceDocumentTarget) {
+  async sourceForTarget(
+    scope: FinanceOriginalScope,
+    target: FinanceDocumentTarget,
+    tx?: TransactionContext
+  ) {
     const file = await this.findPrivateFile(
       scope,
-      originalAlias({ kind: target.kind, id: target.id })
+      originalAlias({ kind: target.kind, id: target.id }),
+      tx
     );
     if (file?.documentId.startsWith(VENDOR_BILL_DOCUMENT_PREFIX)) {
       return {

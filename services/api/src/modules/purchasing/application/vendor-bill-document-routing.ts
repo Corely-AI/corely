@@ -17,6 +17,7 @@ import {
   routingOwnerAmount,
   type FinanceRoutingActor,
   type FinanceRoutingEvidence,
+  type FinanceRoutingFields,
   type FinanceRoutingSourceOwner,
   type FinanceRoutingTargetOwner,
 } from "../../../shared/finance-inbox/finance-document-owner";
@@ -86,6 +87,7 @@ export class VendorBillDocumentRouting
         bill.status,
         review.history.at(-1)?.id,
       ]),
+      ownerRevision: bill.updatedAt.toISOString(),
       editable,
       canConfirm: actor.canWritePurchasing,
       fields: {
@@ -110,7 +112,7 @@ export class VendorBillDocumentRouting
   async confirmExisting(
     actor: FinanceRoutingActor,
     id: string,
-    fields: FinanceDocumentFields,
+    fields: FinanceRoutingFields,
     tx: TransactionContext
   ) {
     await this.requireEditable(actor, id, tx);
@@ -139,6 +141,7 @@ export class VendorBillDocumentRouting
     bill.updateHeader(
       {
         supplierPartyId: fields.supplierPartyId,
+        ...(fields.details?.businessPurpose ? { notes: fields.details.businessPurpose } : {}),
         ...(supplierChanged ? { supplierContactPartyId: null } : {}),
         billDate: fields.expenseDate ? parseLocalDate(fields.expenseDate) : null,
         currency,
@@ -156,7 +159,7 @@ export class VendorBillDocumentRouting
 
   async create(
     actor: FinanceRoutingActor,
-    fields: FinanceDocumentFields,
+    fields: FinanceRoutingFields,
     evidence: FinanceRoutingEvidence,
     tx: TransactionContext
   ): Promise<FinanceDocumentTarget> {
@@ -172,6 +175,7 @@ export class VendorBillDocumentRouting
       workspaceId: actor.workspaceId,
       sourceFilename: evidence.file.filename,
       supplierPartyId: fields.supplierPartyId,
+      notes: fields.details?.businessPurpose,
       billDate: fields.expenseDate ? parseLocalDate(fields.expenseDate) : null,
       dueDate: null,
       currency: fields.currency,

@@ -21,6 +21,9 @@ export function reconciliationState(
   scheduledOn: string | null,
   deliveredAt: string | null
 ): PaymentReconciliationLine["state"] {
+  if (owner.closure) {
+    return "CLOSED";
+  }
   if (owner.reopened) {
     return "REOPENED";
   }
