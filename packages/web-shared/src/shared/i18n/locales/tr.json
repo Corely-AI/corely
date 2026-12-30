@@ -1,4 +1,78 @@
 {
+  "financeInbox": {
+    "title": "Finans gelen kutusu",
+    "back": "Finans gelen kutusuna dön",
+    "search": "Kayıtlarda ara",
+    "filterSource": "Kaynak",
+    "allSources": "Tüm kaynaklar",
+    "actionHeading": "Sonraki işlem",
+    "allActions": "Tüm işlemler",
+    "fromDate": "Başlangıç tarihi",
+    "toDate": "Bitiş tarihi",
+    "apply": "Filtreleri uygula",
+    "unavailable": "Bu çalışma alanında veya bu rol için kullanılamayan kaynaklar: {{sources}}",
+    "loading": "Finans gelen kutusu yükleniyor",
+    "denied": "Bu çalışma alanında finans gelen kutusu kaynaklarına erişiminiz yok.",
+    "partial": "Şu kaynaklar yüklenemedi: {{sources}}. Diğer kayıtlar aşağıda gösteriliyor.",
+    "error": "Finans gelen kutusu yüklenemedi.",
+    "retry": "Yeniden dene",
+    "invalid": "Tarih aralığını ve filtreleri kontrol edin.",
+    "clear": "Filtreleri temizle",
+    "open": "Aç",
+    "openRecord": "{{record}} kaydını aç",
+    "record": "Kayıt",
+    "date": "Tarih",
+    "amount": "Tutar",
+    "status": "Durum",
+    "overdue": "Gecikmiş",
+    "selectWorkspace": "Finans gelen kutusunu açmak için bir çalışma alanı seçin.",
+    "pageEmpty": "Bu sayfada eşleşme yok. Daha fazla kayıt var.",
+    "sourceUnavailable": "Bu kaynak kullanılamıyor.",
+    "empty": "Bu filtrelerle eşleşen bekleyen kayıt yok.",
+    "pages": "Finans gelen kutusu sayfaları",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "source": {
+      "VENDOR_BILL": "Tedarikçi faturası",
+      "RECEIPT_DRAFT": "Fiş taslağı",
+      "EXPENSE": "Gider",
+      "CLAIM": "Masraf iadesi talebi"
+    },
+    "action": {
+      "COMPLETE_DRAFT": "Taslağı tamamla",
+      "REVIEW": "İncele",
+      "CORRECT": "Düzelt",
+      "POST_BILL": "Faturayı muhasebeleştir",
+      "RECORD_PAYMENT": "Ödemeyi kaydet",
+      "RECONCILE": "Mutabakat yap",
+      "EXPORT": "Dışa aktar"
+    },
+    "role": {
+      "OPERATOR": "Operatör",
+      "REVIEWER": "İnceleyen",
+      "SUBMITTER": "Talep sahibi",
+      "FINANCE": "Finans"
+    },
+    "indicator": {
+      "review": "İnceleme",
+      "payment": "Ödeme",
+      "filing": "Muhasebe dışa aktarımı"
+    },
+    "indicatorValue": {
+      "DRAFT": "Taslak",
+      "PENDING": "Bekliyor",
+      "CORRECTION_REQUIRED": "Düzeltme gerekli",
+      "APPROVED": "Onaylandı",
+      "NOT_DUE": "Vadesi gelmedi",
+      "OUTSTANDING": "Ödenecek",
+      "PARTIAL": "Kısmen ödendi",
+      "SETTLED": "Ödendi",
+      "EXCEPTION": "Doğrulama gerekli",
+      "NOT_EXPORTED": "Dışa aktarılmadı",
+      "EXPORTED": "Dışa aktarıldı",
+      "CHANGED": "Dışa aktarımdan sonra değişti"
+    }
+  },
   "customerWorkspace": {
     "description": "Müşteri bilgilerini iş uygulamalarınızda düzenleyin.",
     "allTypes": "Tüm türler",
@@ -2085,6 +2159,29 @@
     "allowTool": "Asistan '{{toolName}}'yi kullanmak istiyor. Buna izin vermek istiyor musun?"
   },
   "expenses": {
+    "capture": {
+      "title": "Makbuz kaydet",
+      "companyOnly": "Şirket kartı veya otomatik borçlandırmayla yapılan ödemeler içindir. Geri ödeme talebi oluşturmadan şirket giderini kaydeder.",
+      "personalLink": "Kendi paramla ödedim · Geri ödeme talebi oluştur",
+      "camera": "Fotoğraf çek",
+      "chooseFile": "Dosya seç",
+      "replace": "Başka bir dosya seç",
+      "upload": "Makbuzu yükle",
+      "invalidFile": "En fazla 2 MB boyutunda bir JPEG, PNG veya PDF dosyası seçin.",
+      "uploadFailed": "Yükleme tamamlanmadı. Aynı dosyayı yeniden yüklemeyi deneyin.",
+      "payer": "Kim ödedi?",
+      "choosePayer": "Şirketin nasıl ödeme yaptığını seçin",
+      "COMPANY_CARD": "Şirket kartı",
+      "MEALS_CLIENT_ENTERTAINMENT": "Müşteri yemeği",
+      "MEALS_TEAM_EMPLOYEE": "Ekip yemeği",
+      "AUTOMATIC_DEBIT": "Otomatik borçlandırma",
+      "purpose": "İş amacı",
+      "participants": "Yemek katılımcıları",
+      "customer": "Müşteri bağlantısı (isteğe bağlı)",
+      "customerSelected": "Müşteri bağlandı",
+      "removeCustomer": "Müşteri bağlantısını kaldır",
+      "customerUnavailable": "Müşteri araması kullanılamıyor. Katılımcı adlarını elle girin."
+    },
     "title": "Giderler",
     "addExpense": "Gider ekle",
     "noExpenses": "Henüz masraf yok",
@@ -8834,7 +8931,9 @@
     }
   },
   "spendSafety": {
-    "held": "Harcama beklemede",
+    "requestReview": "Kaydedilen taslak için inceleme iste",
+    "reviewRequested": "İnceleme istendi",
+    "held": "Harcama bloke edildi",
     "cleared": "Bloke kaldırıldı",
     "reason": "Doğrulama nedeni",
     "clear": "Blokeyi kaldır",
@@ -8847,7 +8946,7 @@
       "TOTAL_MISMATCH": "Tedarikçinin bildirdiği toplam, fatura toplamından farklı.",
       "CURRENCY_MISMATCH": "Tedarikçinin bildirdiği para birimi, fatura para biriminden farklı.",
       "MISSING_EVIDENCE": "Zorunlu asıl belge eksik veya kullanılamıyor.",
-      "DISPUTED": "Bu kayıt itiraz edildiği için beklemede veya reddedildi.",
+      "DISPUTED": "Bu kayda itiraz edildi veya kayıt reddedildi.",
       "VERIFY_BENEFICIARY": "Tedarikçinin ödeme talimatlarını bağımsız ve güvenilir bir kanal üzerinden doğrulayın."
     }
   }

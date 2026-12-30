@@ -30,10 +30,15 @@ type ClaimSectionProps = {
 
 /** Create, correct and read one claim. The API decides which of these the caller may do. */
 export function ClaimPage() {
+  const scope = useClaimsScope();
+  return <ScopedClaimPage key={JSON.stringify(scope.queryKey)} scope={scope} />;
+}
+
+function ScopedClaimPage({ scope }: { scope: ReturnType<typeof useClaimsScope> }) {
   const { id } = useParams<{ id?: string }>();
   const { copy, locale } = useClaimsCopy();
-  const { client, loading, queryKey } = useClaimsScope();
-  const { activeWorkspace } = useWorkspace();
+  const { client, loading, queryKey } = scope;
+  const { activeWorkspace, activeWorkspaceId } = useWorkspace();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -161,7 +166,7 @@ export function ClaimPage() {
               key={`${claim.id}:${claim.version}`}
               {...{ client, claim, copy, locale, commands }}
               onChanged={changed}
-              workspaceId={activeWorkspace?.id ?? ""}
+              workspaceId={activeWorkspaceId ?? ""}
             />
           )}
           {claim?.bookkeeping && (

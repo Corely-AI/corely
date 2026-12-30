@@ -1,5 +1,5 @@
 import type { AccountingSettingsDto, JournalEntryDto } from "@corely/contracts";
-import { ok, parseLocalDate } from "@corely/kernel";
+import { ok, parseLocalDate, type TransactionContext } from "@corely/kernel";
 import { expect, it } from "vitest";
 import { mock, mockDeep } from "vitest-mock-extended";
 import { VendorBillAggregate } from "../../domain/vendor-bill.aggregate";
@@ -45,6 +45,8 @@ it("keeps activated pilot bills out of the legacy journal workflow", async () =>
 
 it("posts a legacy bill with a complimentary line and omits the zero debit", async () => {
   const dependencies = mockDeep<VendorBillDeps>();
+  const tx = mock<TransactionContext>();
+  dependencies.unitOfWork?.withinTransaction.mockImplementation((work) => work(tx));
   const now = new Date("2026-11-18T12:00:00Z");
   const ctx = { tenantId: "tenant", workspaceId: "workspace", userId: "accountant" };
   const draft = VendorBillAggregate.createDraft({
@@ -69,6 +71,7 @@ it("posts a legacy bill with a complimentary line and omits the zero debit", asy
   });
   draft.approve(now, now);
   dependencies.repo.findById.mockResolvedValue(draft);
+  dependencies.repo.findByIdForUpdate.mockResolvedValue(draft);
   dependencies.clock.now.mockReturnValue(now);
   dependencies.settingsRepo.findByTenant.mockResolvedValue(
     mock<PurchasingSettingsAggregate>({
@@ -89,6 +92,11 @@ it("posts a legacy bill with a complimentary line and omits the zero debit", asy
   );
 
   expect(result).toMatchObject({ ok: true, value: { vendorBill: { status: "POSTED" } } });
+  expect(dependencies.safety?.assertClear).toHaveBeenCalledWith(
+    { kind: "BILL", id: draft.id },
+    { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId },
+    tx
+  );
   expect(dependencies.accounting.createJournalEntry.execute).toHaveBeenCalledTimes(1);
   expect(dependencies.accounting.createJournalEntry.execute).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -97,6 +105,6 @@ it("posts a legacy bill with a complimentary line and omits the zero debit", asy
         { ledgerAccountId: "AP", direction: "Credit", amountCents: 10_000, currency: "EUR" },
       ],
     }),
-    ctx
+    { ...ctx, transaction: tx }
   );
 });

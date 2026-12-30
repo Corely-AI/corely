@@ -1,3 +1,7 @@
+import { SupplierTopUpController } from "./adapters/http/supplier-top-up.controller";
+import { SupplierTopUps } from "./application/supplier-top-ups";
+import { SupplierTopUpStoreAdapter } from "./infrastructure/adapters/supplier-top-up-store.adapter";
+import { RecurringPurchaseOrdersModule } from "./recurring-purchase-orders.module";
 import { Module } from "@nestjs/common";
 import { SpendSafetyModule, SpendSafetyService } from "../spend-safety/public";
 import { DataModule } from "@corely/data";
@@ -37,6 +41,10 @@ import { BILL_PAYMENT_REPO } from "./application/ports/bill-payment-repository.p
 import { PURCHASING_SETTINGS_REPO } from "./application/ports/settings-repository.port";
 import { PURCHASING_ACCOUNT_MAPPING_REPO } from "./application/ports/account-mapping-repository.port";
 import { SUPPLIER_QUERY_PORT } from "./application/ports/supplier-query.port";
+import {
+  PURCHASING_FINANCE_INBOX_READER,
+  type PurchasingFinanceInboxReader,
+} from "./public/finance-inbox-reader";
 import { CreatePurchaseOrderUseCase } from "./application/use-cases/create-purchase-order.usecase";
 import { UpdatePurchaseOrderUseCase } from "./application/use-cases/update-purchase-order.usecase";
 import { ApprovePurchaseOrderUseCase } from "./application/use-cases/approve-purchase-order.usecase";
@@ -54,6 +62,7 @@ import { ListSuppliersUseCase } from "./application/use-cases/list-suppliers.use
 import { WorkspacesModule } from "../workspaces/workspaces.module";
 import { VendorBillVatReviewModule } from "./vendor-bill-vat-review.module";
 import { VendorBillExportModule } from "./vendor-bill-export.module";
+import { VendorBillExportService } from "./application/vendor-bill-export";
 import { purchasingBillProviders } from "./purchasing-bill.providers";
 import { VendorBillReviewController } from "./adapters/http/vendor-bill-review.controller";
 import { VendorBillReviewService } from "./application/vendor-bill-review";
@@ -71,8 +80,9 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     VendorBillVatReviewModule,
     ApprovalPoliciesModule,
     VendorBillExportModule,
+    RecurringPurchaseOrdersModule,
   ],
-  controllers: [PurchasingController, VendorBillReviewController],
+  controllers: [PurchasingController, VendorBillReviewController, SupplierTopUpController],
   providers: [
     PrismaPurchaseOrderRepository,
     PrismaVendorBillRepository,
@@ -81,6 +91,26 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     PrismaPurchasingAccountMappingRepository,
     PrismaSupplierQueryAdapter,
     VendorBillReviewStoreAdapter,
+    SupplierTopUpStoreAdapter,
+    {
+      provide: SupplierTopUps,
+      useFactory: (
+        bills: PrismaVendorBillRepository,
+        suppliers: PrismaSupplierQueryAdapter,
+        store: SupplierTopUpStoreAdapter,
+        unitOfWork: UnitOfWorkPort,
+        audit: AuditPort,
+        clock: ClockPort
+      ) => new SupplierTopUps({ bills, suppliers, store, unitOfWork, audit, clock }),
+      inject: [
+        PrismaVendorBillRepository,
+        PrismaSupplierQueryAdapter,
+        SupplierTopUpStoreAdapter,
+        UNIT_OF_WORK,
+        AUDIT_PORT,
+        CLOCK_PORT_TOKEN,
+      ],
+    },
     {
       provide: VendorBillReviewService,
       useFactory: (
@@ -94,7 +124,8 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
         audit: AuditPort,
         outbox: OutboxPort,
         clock: ClockPort,
-        safety: SpendSafetyService
+        safety: SpendSafetyService,
+        topUps: SupplierTopUps
       ) =>
         new VendorBillReviewService({
           bills,
@@ -108,6 +139,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
           outbox,
           clock,
           safety,
+          topUps,
         }),
       inject: [
         PrismaVendorBillRepository,
@@ -121,6 +153,7 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
         OUTBOX_PORT,
         CLOCK_PORT_TOKEN,
         SpendSafetyService,
+        SupplierTopUps,
       ],
     },
     { provide: PURCHASE_ORDER_REPO, useExisting: PrismaPurchaseOrderRepository },
@@ -132,6 +165,42 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
       useExisting: PrismaPurchasingAccountMappingRepository,
     },
     { provide: SUPPLIER_QUERY_PORT, useExisting: PrismaSupplierQueryAdapter },
+    {
+      provide: PURCHASING_FINANCE_INBOX_READER,
+      useFactory: (
+        bills: PrismaVendorBillRepository,
+        suppliers: PrismaSupplierQueryAdapter,
+        exports: VendorBillExportService
+      ): PurchasingFinanceInboxReader => ({
+        async listFinanceInboxBills(tenantId, workspaceId, today, page, canReadFiling) {
+          const rows = await bills.listFinanceInboxBills(tenantId, workspaceId, today, page);
+          const supplierIds = new Set(
+            rows.flatMap(({ supplierPartyId }) => (supplierPartyId ? [supplierPartyId] : []))
+          );
+          const names = await suppliers.getSupplierNames(tenantId, [...supplierIds]);
+          return Promise.all(
+            rows.map(async ({ supplierPartyId, exportableRevision, position, item }) => ({
+              position,
+              item: item
+                ? {
+                    ...item,
+                    counterparty: supplierPartyId ? (names.get(supplierPartyId) ?? null) : null,
+                    filingStatus:
+                      canReadFiling && exportableRevision
+                        ? await exports.filingState(
+                            { tenantId, workspaceId },
+                            item.id,
+                            exportableRevision
+                          )
+                        : null,
+                  }
+                : null,
+            }))
+          );
+        },
+      }),
+      inject: [PrismaVendorBillRepository, SUPPLIER_QUERY_PORT, VendorBillExportService],
+    },
     {
       provide: CreatePurchaseOrderUseCase,
       useFactory: (
@@ -510,6 +579,6 @@ import { VendorBillReviewStoreAdapter } from "./infrastructure/adapters/vendor-b
     },
     ...purchasingBillProviders,
   ],
-  exports: [PurchasingApplication],
+  exports: [PurchasingApplication, PURCHASING_FINANCE_INBOX_READER, SupplierTopUps],
 })
 export class PurchasingModule {}

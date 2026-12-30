@@ -76,6 +76,7 @@ import { SurfaceGuard } from "./shared/surface";
 
 import { SignModule } from "./modules/sign/sign.module";
 import { PaymentBatchModule } from "./modules/payment-batches/public";
+import { FinanceInboxModule } from "./modules/finance-inbox/finance-inbox.module";
 @Module({
   controllers: [AppController],
   providers: [
@@ -160,6 +161,7 @@ import { PaymentBatchModule } from "./modules/payment-batches/public";
     NotificationsModule,
     BackgroundModule,
     OnboardingModule,
+    FinanceInboxModule,
     // Conditional imports based on env
     ...(function () {
       // We need to access EnvService here, but it's not available yet

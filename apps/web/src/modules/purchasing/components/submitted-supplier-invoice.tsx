@@ -1,5 +1,8 @@
 import { useTranslation } from "react-i18next";
-import type { SubmittedSupplierInvoice as SupplierInvoice } from "@corely/contracts";
+import type {
+  SubmittedSupplierInvoice as SupplierInvoice,
+  SupplierInvoiceScheduleExceptions,
+} from "@corely/contracts";
 import { formatVendorBillMoney } from "../vendor-bill-money";
 
 export function SubmittedSupplierInvoice({
@@ -69,7 +72,7 @@ export function SubmittedSupplierInvoice({
   const listClass = print ? "vendor-bill-print__details" : "grid gap-3 sm:grid-cols-2";
   const PaymentHeading = print ? "h2" : "h3";
 
-  if (print && !amountsDiffer && !showPayment) {
+  if (print && !amountsDiffer && !showPayment && !invoice.scheduleExceptions?.length) {
     return null;
   }
 
@@ -82,6 +85,7 @@ export function SubmittedSupplierInvoice({
         </>
       )}
       {amountsDiffer && <p className="text-sm font-medium">{label("amountMismatch")}</p>}
+      <RecurringInvoiceExceptions exceptions={invoice.scheduleExceptions} />
       {showPayment && (
         <div className={print ? "vendor-bill-print__payment" : "space-y-3"}>
           <PaymentHeading className="font-medium">{label("paymentTitle")}</PaymentHeading>
@@ -90,5 +94,24 @@ export function SubmittedSupplierInvoice({
         </div>
       )}
     </section>
+  );
+}
+
+export function RecurringInvoiceExceptions({
+  exceptions,
+}: {
+  exceptions?: SupplierInvoiceScheduleExceptions;
+}) {
+  const { t } = useTranslation();
+  if (!exceptions?.length) return null;
+  return (
+    <ul
+      className="list-disc space-y-1 pl-5 text-sm font-medium"
+      aria-label={t("purchasing.orderSchedules.invoiceExceptions")}
+    >
+      {exceptions.map((exception) => (
+        <li key={exception}>{t(`purchasing.orderSchedules.exceptions.${exception}`)}</li>
+      ))}
+    </ul>
   );
 }

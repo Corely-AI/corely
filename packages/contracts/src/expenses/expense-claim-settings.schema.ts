@@ -26,6 +26,7 @@ export const ExpenseClaimReviewSettingsInputSchema = z
     alternateReviewerUserId: reviewer.nullable(),
     thresholds: z.array(ExpenseClaimThresholdSchema).max(20),
     limits: z.array(ExpenseClaimLimitSchema).max(20),
+    requireMealParticipants: z.boolean().optional(),
   })
   .strict()
   .superRefine(({ reviewerUserId, alternateReviewerUserId, thresholds, limits }, ctx) => {
@@ -55,6 +56,7 @@ export const ExpenseClaimReviewSettingsSchema = z.object({
   alternateReviewerUserId: z.string().nullable(),
   thresholds: z.array(ExpenseClaimThresholdSchema),
   limits: z.array(ExpenseClaimLimitSchema),
+  requireMealParticipants: z.boolean().optional(),
   /** Configured people who can no longer review, so their route does not work. */
   unavailableReviewerIds: z.array(z.string()),
 });

@@ -24,6 +24,9 @@ import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import { PaymentBatchController } from "../adapters/http/payment-batch.controller";
 import { paymentBatchSubtotals } from "../domain/payment-batch";
 import { ExtPaymentBatchStore } from "../infrastructure/ext-payment-batch.store";
+import { SpendSafetyService } from "../../spend-safety/public";
+import { ExtSpendClearanceStore } from "../../spend-safety/infrastructure/ext-spend-clearance.store";
+import type { SpendSourceReader } from "../../../shared/spend-safety/facts";
 
 const database = process.env.PAYMENT_BATCH_TEST_DATABASE_URL;
 const tenantId = randomUUID();
@@ -43,8 +46,10 @@ describe.skipIf(!database)("payment batch reservations in disposable PostgreSQL"
   const facts = new Map<string, PaymentSourceLine>();
   const holds = new Set<string>();
 
-  const rowKey = (scope: PaymentBatchActor, source: PaymentBatchSource) =>
-    `${scope.tenantId}/${scope.workspaceId}/${source.kind}/${source.id}`;
+  const rowKey = (
+    scope: Pick<PaymentBatchActor, "tenantId" | "workspaceId">,
+    source: PaymentBatchSource
+  ) => `${scope.tenantId}/${scope.workspaceId}/${source.kind}/${source.id}`;
 
   function reader(kind: PaymentBatchSource["kind"]): PaymentSourceReader {
     return {
@@ -111,16 +116,42 @@ describe.skipIf(!database)("payment batch reservations in disposable PostgreSQL"
     await prisma.$connect();
     unitOfWork = new PrismaUnitOfWork(prisma);
     store = new ExtPaymentBatchStore(new PrismaExtKvAdapter(prisma), prisma);
-    const inspect = async (source: { id: string }) => ({
-      revision: "a".repeat(64),
-      status: holds.has(source.id) ? ("HELD" as const) : ("CLEAR" as const),
-      reasons: holds.has(source.id) ? ["POSSIBLE_DUPLICATE" as const] : [],
-      canClear: holds.has(source.id),
-      clearance: null,
+    const spendReader = (kind: PaymentBatchSource["kind"]): SpendSourceReader => ({
+      async find(scope, id) {
+        const source = { kind, id };
+        const line = facts.get(rowKey(scope, source));
+        return line
+          ? {
+              source,
+              basis: line.ownerRevision,
+              partyId: null,
+              partyName: line.payee,
+              invoiceNumber: line.documentRef,
+              date: line.dueDate,
+              currency: line.currency,
+              amount: line.amountMinor,
+              scale: line.scale,
+              hashes: [],
+              reasons: holds.has(id) ? ["POSSIBLE_DUPLICATE"] : [],
+            }
+          : null;
+      },
+      async candidates() {
+        return [];
+      },
     });
+    const safety = new SpendSafetyService(
+      {
+        BILL: spendReader("BILL"),
+        CLAIM: spendReader("CLAIM"),
+        RECEIPT: { find: async () => null, candidates: async () => [] },
+      },
+      new ExtSpendClearanceStore(new PrismaExtKvAdapter(prisma), prisma),
+      audit
+    );
     service = new PaymentBatchService(
       store,
-      { inspect, inspectLocked: inspect },
+      safety,
       {
         BILL: reader("BILL"),
         CLAIM: reader("CLAIM"),
@@ -227,7 +258,11 @@ describe.skipIf(!database)("payment batch reservations in disposable PostgreSQL"
     const bill = storeLine("BILL");
     const claim = storeLine("CLAIM", { amountMinor: 2100, scale: 0, currency: "JPY" });
     const exception = storeLine("BILL");
+    const beforeHold = await select([bill, claim, exception]);
     holds.add(exception.id);
+    await expect(service.create(beforeHold, randomUUID(), actor)).rejects.toBeInstanceOf(
+      ConflictError
+    );
     const preview = await service.preview([bill, claim, exception], undefined, actor);
     expect(preview.lines.map(({ state }) => state)).toEqual(["READY", "READY", "HELD"]);
     expect(preview.subtotals).toEqual([

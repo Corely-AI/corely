@@ -38,8 +38,8 @@ export function VendorBillReviewCard({
       purchasingApi.sendVendorBillReview(id, workspaceId, input, key),
     onSuccess: () => {
       setReason("");
-      afterChange();
     },
+    onSettled: afterChange,
   });
   const schedule = useMutation({
     mutationFn: ({ input, key }: { input: ExternalBillScheduleCommand; key: string }) =>
@@ -168,7 +168,7 @@ export function VendorBillReviewCard({
             {t("purchasing.billReview.schedule")}
           </Button>
         )}
-        {review.mayRecordSchedule && scheduleOpen && (
+        {review.mayRecordSchedule && !held && scheduleOpen && (
           <form
             className="space-y-2"
             onSubmit={(event) => {

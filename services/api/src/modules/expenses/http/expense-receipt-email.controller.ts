@@ -66,6 +66,13 @@ export class ExpenseReceiptEmailController {
     return runReceiptUseCase(() => this.receipts.clearSafety(actor, id, input));
   }
 
+  @Post(":id/spend-safety/request-review")
+  @Header("Cache-Control", "no-store")
+  async requestSafetyReview(@Req() req: ContextAwareRequest, @Param("id") id: string) {
+    const { actor } = await this.access.actor(req);
+    return runReceiptUseCase(() => this.receipts.requestSafetyReview(actor, id));
+  }
+
   @Get(":id/original")
   @Header("Cache-Control", "no-store")
   async original(@Req() req: ContextAwareRequest, @Param("id") id: string) {

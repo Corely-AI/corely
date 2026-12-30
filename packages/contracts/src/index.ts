@@ -428,3 +428,4 @@ export * from "./platform/operations-today.schema";
 
 export * from "./shared/spend-safety.schema";
 export * from "./shared/payment-batch.schema";
+export * from "./finance-inbox/finance-inbox.schema";

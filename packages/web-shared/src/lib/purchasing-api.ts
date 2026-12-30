@@ -1,5 +1,12 @@
 import type {
   CreatePurchaseOrderInput,
+  ConfirmVendorBillPurposeInput,
+  SupplierBillPurposeDefaultInput,
+  SupplierCreditCommand,
+  VendorBillTopUpView,
+  PurchaseOrderSchedule,
+  SavePurchaseOrderScheduleInput,
+  ChangePurchaseOrderScheduleInput,
   CreatePurchaseOrderOutput,
   PurchaseOrderDto,
   UpdatePurchaseOrderInput,
@@ -55,6 +62,114 @@ import { apiClient } from "./api-client";
 import { VendorBillReviewSchema } from "@corely/contracts";
 
 export class PurchasingApi {
+  getSupplierTopUp(
+    workspaceId: string,
+    billId: string,
+    signal?: AbortSignal
+  ): Promise<VendorBillTopUpView> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(billId)}/top-up`,
+      {},
+      { workspaceId, signal }
+    );
+  }
+
+  confirmSupplierTopUpPurpose(
+    workspaceId: string,
+    billId: string,
+    input: ConfirmVendorBillPurposeInput
+  ): Promise<VendorBillTopUpView> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(billId)}/purpose`,
+      { method: "PUT", body: JSON.stringify(input) },
+      { workspaceId }
+    );
+  }
+
+  recordSupplierCredit(
+    workspaceId: string,
+    billId: string,
+    input: SupplierCreditCommand
+  ): Promise<VendorBillTopUpView> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(billId)}/supplier-credits`,
+      { method: "POST", body: JSON.stringify(input) },
+      { workspaceId }
+    );
+  }
+
+  listOrderSchedules(workspaceId: string): Promise<{ schedules: PurchaseOrderSchedule[] }> {
+    return apiClient.request(
+      "/purchasing/purchase-order-schedules",
+      {},
+      {
+        workspaceId,
+      }
+    );
+  }
+
+  previewOrderScheduleRecipient(
+    workspaceId: string,
+    supplierId: string
+  ): Promise<{ recipient: string | null }> {
+    return apiClient.request(
+      `/purchasing/purchase-order-schedules/recipient?supplierId=${encodeURIComponent(supplierId)}`,
+      {},
+      {
+        workspaceId,
+      }
+    );
+  }
+
+  saveOrderSchedule(
+    workspaceId: string,
+    scheduleId: string | undefined,
+    input: SavePurchaseOrderScheduleInput
+  ): Promise<PurchaseOrderSchedule> {
+    const headers = { "X-Workspace-Id": workspaceId };
+    if (scheduleId) {
+      return apiClient.request(
+        `/purchasing/purchase-order-schedules/${encodeURIComponent(scheduleId)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        },
+        {
+          workspaceId,
+        }
+      );
+    }
+    return apiClient.post("/purchasing/purchase-order-schedules", input, {
+      headers,
+      workspaceScope: "none",
+    });
+  }
+
+  changeOrderSchedule(
+    workspaceId: string,
+    scheduleId: string,
+    input: ChangePurchaseOrderScheduleInput
+  ): Promise<PurchaseOrderSchedule> {
+    return apiClient.request(
+      `/purchasing/purchase-order-schedules/${encodeURIComponent(scheduleId)}/actions`,
+      { method: "POST", body: JSON.stringify(input) },
+      { workspaceId }
+    );
+  }
+
+  setSupplierBillPurposeDefault(
+    workspaceId: string,
+    supplierId: string,
+    input: SupplierBillPurposeDefaultInput
+  ): Promise<{ version: number; purpose: SupplierBillPurposeDefaultInput["purpose"] }> {
+    return apiClient.request(
+      `/purchasing/suppliers/${encodeURIComponent(supplierId)}/bill-purpose`,
+      { method: "PUT", body: JSON.stringify(input) },
+      { workspaceId }
+    );
+  }
+
   getVietnameseVatReview(billId: string): Promise<GetVendorBillVatReviewOutput> {
     return apiClient.get(
       `/purchasing/vendor-bills/${encodeURIComponent(billId)}/vietnam-vat-review`
