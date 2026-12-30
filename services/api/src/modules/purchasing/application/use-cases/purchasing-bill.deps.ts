@@ -30,7 +30,10 @@ export type VendorBillDeps = {
   audit: AuditPort;
   vietnamesePosting?: VietnameseVendorBillPosting;
   unitOfWork?: UnitOfWorkPort;
-  review?: Pick<VendorBillReviewService, "assertDirectApprovalAllowed" | "getRoute">;
+  review?: Pick<
+    VendorBillReviewService,
+    "assertDirectApprovalAllowed" | "getRoute" | "reserveApprovedBillNumber"
+  >;
   workspaces?: Pick<WorkspaceRepositoryPort, "getWorkspaceByIdWithLegalEntity">;
 };
 

@@ -62,6 +62,7 @@ export const BillPaymentSchema = z.object({
 export type BillPaymentDto = z.infer<typeof BillPaymentSchema>;
 
 export const VendorBillDtoSchema = z.object({
+  workspaceId: z.string().nullable().optional(),
   id: z.string(),
   tenantId: z.string(),
   billNumber: z.string().nullable(),

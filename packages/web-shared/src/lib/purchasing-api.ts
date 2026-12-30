@@ -1,5 +1,9 @@
 import type {
   CreatePurchaseOrderInput,
+  ConfirmVendorBillPurposeInput,
+  SupplierBillPurposeDefaultInput,
+  SupplierCreditCommand,
+  VendorBillTopUpView,
   PurchaseOrderSchedule,
   SavePurchaseOrderScheduleInput,
   ChangePurchaseOrderScheduleInput,
@@ -58,6 +62,42 @@ import { apiClient } from "./api-client";
 import { VendorBillReviewSchema } from "@corely/contracts";
 
 export class PurchasingApi {
+  getSupplierTopUp(
+    workspaceId: string,
+    billId: string,
+    signal?: AbortSignal
+  ): Promise<VendorBillTopUpView> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(billId)}/top-up`,
+      {},
+      { workspaceId, signal }
+    );
+  }
+
+  confirmSupplierTopUpPurpose(
+    workspaceId: string,
+    billId: string,
+    input: ConfirmVendorBillPurposeInput
+  ): Promise<VendorBillTopUpView> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(billId)}/purpose`,
+      { method: "PUT", body: JSON.stringify(input) },
+      { workspaceId }
+    );
+  }
+
+  recordSupplierCredit(
+    workspaceId: string,
+    billId: string,
+    input: SupplierCreditCommand
+  ): Promise<VendorBillTopUpView> {
+    return apiClient.request(
+      `/purchasing/vendor-bills/${encodeURIComponent(billId)}/supplier-credits`,
+      { method: "POST", body: JSON.stringify(input) },
+      { workspaceId }
+    );
+  }
+
   listOrderSchedules(workspaceId: string): Promise<{ schedules: PurchaseOrderSchedule[] }> {
     return apiClient.request(
       "/purchasing/purchase-order-schedules",
@@ -114,6 +154,18 @@ export class PurchasingApi {
     return apiClient.request(
       `/purchasing/purchase-order-schedules/${encodeURIComponent(scheduleId)}/actions`,
       { method: "POST", body: JSON.stringify(input) },
+      { workspaceId }
+    );
+  }
+
+  setSupplierBillPurposeDefault(
+    workspaceId: string,
+    supplierId: string,
+    input: SupplierBillPurposeDefaultInput
+  ): Promise<{ version: number; purpose: SupplierBillPurposeDefaultInput["purpose"] }> {
+    return apiClient.request(
+      `/purchasing/suppliers/${encodeURIComponent(supplierId)}/bill-purpose`,
+      { method: "PUT", body: JSON.stringify(input) },
       { workspaceId }
     );
   }
