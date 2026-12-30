@@ -2,7 +2,7 @@ import { z } from "zod";
 import { localDateSchema } from "../shared/local-date.schema";
 import { ExpenseReceiptDraftFieldsSchema } from "../expenses/expense-receipt-email.schema";
 
-export const FinanceDocumentSourceSchema = z.enum(["VENDOR_BILL", "RECEIPT_DRAFT"]);
+export const FinanceDocumentRoutingSourceSchema = z.enum(["VENDOR_BILL", "RECEIPT_DRAFT"]);
 export const FinanceDocumentTargetSchema = z.object({
   kind: z.enum(["VENDOR_BILL", "EXPENSE", "CLAIM"]),
   id: z.string().min(1),
@@ -48,7 +48,7 @@ export const FinanceDocumentRoutingResultSchema = z.object({
 
 export const FinanceDocumentRoutingPreviewSchema = FinanceDocumentRoutingResultSchema.extend({
   revision: z.string(),
-  source: FinanceDocumentSourceSchema,
+  source: FinanceDocumentRoutingSourceSchema,
   id: z.string(),
   evidence: z.object({
     filename: z.string(),
@@ -63,7 +63,7 @@ export const FinanceDocumentRoutingPreviewSchema = FinanceDocumentRoutingResultS
   missingFields: z.array(FinanceDocumentFieldsSchema.keyof()),
 });
 
-export type FinanceDocumentSource = z.infer<typeof FinanceDocumentSourceSchema>;
+export type FinanceDocumentRoutingSource = z.infer<typeof FinanceDocumentRoutingSourceSchema>;
 export type FinanceDocumentTarget = z.infer<typeof FinanceDocumentTargetSchema>;
 export type FinanceDocumentRoute = z.infer<typeof FinanceDocumentRouteSchema>;
 export type FinanceDocumentFields = z.infer<typeof FinanceDocumentFieldsSchema>;

@@ -11,7 +11,7 @@ import {
 } from "@nestjs/common";
 import {
   FinanceDocumentRoutingRequestSchema,
-  FinanceDocumentSourceSchema,
+  FinanceDocumentRoutingSourceSchema,
   FinanceDocumentTargetSchema,
 } from "@corely/contracts";
 import { UseCaseError } from "@corely/kernel";
@@ -25,7 +25,7 @@ import {
 import { RouteFinanceDocument } from "../application/route-finance-document";
 
 const sourceParams = z.object({
-  kind: FinanceDocumentSourceSchema,
+  kind: FinanceDocumentRoutingSourceSchema,
   id: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/),
 });
 

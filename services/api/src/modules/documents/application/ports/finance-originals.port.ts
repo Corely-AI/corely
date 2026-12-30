@@ -1,8 +1,8 @@
-import type { FinanceDocumentSource, FinanceDocumentTarget } from "@corely/contracts";
+import type { FinanceDocumentRoutingSource, FinanceDocumentTarget } from "@corely/contracts";
 import type { ObjectStoragePort, TransactionContext } from "@corely/kernel";
 
 export type FinanceOriginalScope = { tenantId: string; workspaceId: string };
-export type FinanceOriginalSource = { kind: FinanceDocumentSource; id: string };
+export type FinanceOriginalSource = { kind: FinanceDocumentRoutingSource; id: string };
 export type FinanceOriginal = {
   filename: string;
   mediaType: string;

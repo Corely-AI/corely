@@ -11,7 +11,7 @@ import {
   FinanceDocumentRouteSchema,
   FinanceDocumentRoutingPreviewSchema,
   FinanceDocumentRoutingResultSchema,
-  FinanceDocumentSourceSchema,
+  FinanceDocumentRoutingSourceSchema,
   FinanceDocumentTargetSchema,
   type ExpenseReceiptDraft,
   type FinanceDocumentFields,
@@ -52,7 +52,7 @@ function routingEndpoint(source: string, id: string) {
 export function FinanceDocumentRoutingPage() {
   const { t } = useTranslation();
   const { source: rawSource, id } = useParams();
-  const source = FinanceDocumentSourceSchema.safeParse(rawSource);
+  const source = FinanceDocumentRoutingSourceSchema.safeParse(rawSource);
   const [queryParams] = useSearchParams();
   const target = FinanceDocumentTargetSchema.safeParse({ kind: rawSource, id });
   const { activeWorkspaceId } = useWorkspace();
@@ -87,7 +87,7 @@ export function FinanceDocumentRoutingPage() {
       const options = { workspaceId: activeWorkspaceId ?? undefined, signal };
       const resolved = targetPath
         ? z
-            .object({ kind: FinanceDocumentSourceSchema, id: z.string() })
+            .object({ kind: FinanceDocumentRoutingSourceSchema, id: z.string() })
             .parse(await apiClient.request(targetPath, { method: "GET" }, options))
         : null;
       const ownerPath = resolved ? routingEndpoint(resolved.kind, resolved.id) : path;

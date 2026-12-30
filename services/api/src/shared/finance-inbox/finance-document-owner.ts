@@ -8,7 +8,7 @@ import {
   FinanceDocumentRoutingResultSchema,
   FinanceDocumentTargetSchema,
   type FinanceDocumentFields,
-  type FinanceDocumentSource,
+  type FinanceDocumentRoutingSource,
   type FinanceDocumentTarget,
 } from "@corely/contracts";
 
@@ -34,7 +34,7 @@ export type FinanceRoutingRecord = {
 };
 
 export type FinanceRoutingEvidence = {
-  source: { kind: FinanceDocumentSource; id: string };
+  source: { kind: FinanceDocumentRoutingSource; id: string };
   file: { filename: string; mediaType: string; sizeBytes: number; sha256: string };
 };
 
