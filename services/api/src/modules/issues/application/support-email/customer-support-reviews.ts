@@ -48,13 +48,16 @@ const receiptSchema = z.object({
 const confidentialPattern =
   /\x60{3}|-----BEGIN [^-]+PRIVATE KEY-----|\bBearer\s+[A-Za-z0-9._~+/-]{12,}|\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16})\b/i;
 
-function currentKey(scope: SupportScope, id: string) {
+function currentScope(scope: SupportScope) {
   return {
     tenantId: scope.tenantId,
     moduleId: "issues",
     scope: `workspace:${scope.workspaceId}:helpdesk:review-current`,
-    key: id,
   };
+}
+
+function currentKey(scope: SupportScope, id: string) {
+  return { ...currentScope(scope), key: id };
 }
 
 function revisionKey(scope: SupportScope, id: string, key: string) {
@@ -83,8 +86,7 @@ export class CustomerSupportReviews {
     if (!ids.length) {
       return new Map<string, CustomerSupportReviewPointer>();
     }
-    const { key: _key, ...scopeKey } = currentKey(scope, "");
-    const entries = await this.kv.list({ ...scopeKey, keys: ids });
+    const entries = await this.kv.list({ ...currentScope(scope), keys: ids });
     return new Map(
       entries.map(({ key, value }) => [key, CustomerSupportReviewPointerSchema.parse(value)])
     );
