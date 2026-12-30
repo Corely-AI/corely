@@ -46,7 +46,8 @@ export class ReverseBillPaymentUseCase extends BaseUseCase<
     const vendorBill = await this.services.billRepo.findById(
       tenantId,
       input.vendorBillId,
-      ctx.workspaceId
+      ctx.workspaceId,
+      ctx.transaction
     );
     if (!vendorBill) {
       return err(new NotFoundError("Vendor bill not found"));

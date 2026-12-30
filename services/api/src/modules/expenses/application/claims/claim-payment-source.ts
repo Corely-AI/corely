@@ -9,6 +9,7 @@ import type { TransactionContext } from "@corely/kernel";
 import {
   paymentSourceRevision,
   type PaymentBatchActor,
+  type PaymentReconciliationOwner,
   type PaymentSourceLine,
   type PaymentSourceReader,
 } from "../../../../shared/payment-batches/payment-source";
@@ -79,12 +80,50 @@ export class ClaimPaymentSource implements PaymentSourceReader {
     return false;
   }
 
+  async reconciliation(
+    actor: PaymentBatchActor,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<PaymentReconciliationOwner | null> {
+    const claim = await this.claims.get(actor, id, tx);
+    if (!claim || claim.claimantUserId === actor.userId || !wasApproved(claim)) {
+      return null;
+    }
+    const balance = reimbursementBalance(claim);
+    const { payee, currency, scale } = this.project(claim, balance);
+    if (!currency || scale === null) {
+      return null;
+    }
+    return {
+      version: String(claim.version),
+      payee,
+      documentRef: id,
+      currency,
+      scale,
+      outstandingMinor: Math.max(0, balance.outstandingCents),
+      settledMinor: balance.reimbursedCents,
+      reopened: claim.status === "RETURNED" || claim.status === "SUBMITTED",
+      canConfirm: Boolean(payee) && claim.status === "APPROVED",
+      evidence: claim.reimbursements.map((payment) => ({
+        id: payment.id,
+        amountMinor: payment.amountCents,
+        currency: payment.currency,
+        paidOn: payment.paidOn,
+        reversedAt: payment.voided?.at ?? null,
+        reversalReason: payment.voided?.reason ?? null,
+      })),
+    };
+  }
+
   async lock(actor: PaymentBatchActor, _ids: string[], tx: TransactionContext) {
     await this.claims.lock(actor, tx);
   }
 
-  private project(claim: ExpenseClaimRecord): PaymentSourceLine {
-    const { outstandingCents, currency: storedCurrency } = reimbursementBalance(claim);
+  private project(
+    claim: ExpenseClaimRecord,
+    balance = reimbursementBalance(claim)
+  ): PaymentSourceLine {
+    const { outstandingCents, currency: storedCurrency } = balance;
     const candidateCurrency = CurrencyCodeSchema.safeParse(storedCurrency).data;
     const currency = candidateCurrency
       ? (ExpenseClaimCurrencySchema.safeParse(candidateCurrency).data ?? null)

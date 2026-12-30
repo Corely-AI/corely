@@ -137,6 +137,10 @@ import { CoachingDebriefRequestedHandler } from "../coaching/handlers/coaching-d
 import { CoachingExportBundleRequestedHandler } from "../coaching/handlers/coaching-export-bundle-requested.handler";
 import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
 import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
+import {
+  PaymentBatchHandoffDeliveredHandler,
+  PaymentReconciliationStore,
+} from "../../../../payment-batches/public/handoff-delivered";
 
 // ... imports
 
@@ -174,6 +178,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     AssetsFollowUpModule,
   ],
   providers: [
+    PaymentReconciliationStore,
+    PaymentBatchHandoffDeliveredHandler,
     CrmImportBatchHandler,
     CrmImportExpirationHandler,
     CrmExportRequestedHandler,
@@ -307,7 +313,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         publishNotification: PublishNotificationUseCase,
         crmMailboxSync: SyncCrmMailboxUseCase,
         bookingMeetings: BookingMeetings,
-        coachingMeetingReady: CoachingMeetingReadyHandler
+        coachingMeetingReady: CoachingMeetingReadyHandler,
+        paymentHandoffDelivered: PaymentBatchHandoffDeliveredHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -372,6 +379,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           paidCoachingPreparationRescheduledHandler,
           coachingPrepFormSubmittedHandler,
           coachingMeetingReady,
+          paymentHandoffDelivered,
           ...createBookingMeetingScheduleHandlers(bookingMeetings),
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
@@ -439,6 +447,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         SyncCrmMailboxUseCase,
         BookingMeetings,
         CoachingMeetingReadyHandler,
+        PaymentBatchHandoffDeliveredHandler,
       ],
     },
   ],

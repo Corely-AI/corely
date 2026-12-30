@@ -72,10 +72,10 @@ export class ClaimCommandsService {
     ) => Promise<ExpenseClaimRecord>
   ): Promise<ExpenseClaim> {
     const { action, permission, id, input, key, ctx } = command;
-    const { scope, userId } = await this.access.require(ctx, permission);
+    const { scope, userId } = await this.access.require(ctx, permission, ctx.transaction);
     const identity = commandIdentity(userId, key, [action, id, input]);
     try {
-      return await this.repo.transaction(scope, async (tx) => {
+      const execute = async (tx: TransactionContext) => {
         const auth = await this.access.require(ctx, permission, tx);
         const replay = await this.repo.replay(scope, identity.key, tx);
         if (replay) {
@@ -94,7 +94,12 @@ export class ClaimCommandsService {
         );
         await this.recordChange(action, record, auth, ctx, tx);
         return this.present(record, auth, tx);
-      });
+      };
+      if (ctx.transaction) {
+        await this.repo.lock(scope, ctx.transaction);
+        return await execute(ctx.transaction);
+      }
+      return await this.repo.transaction(scope, execute);
     } catch (error) {
       throw toHttpError(error);
     }
