@@ -49,6 +49,7 @@ async function bootstrap() {
     json({ limit: "300kb", inflate: false, type: () => true }),
     supportChatBodyError
   );
+  app.use("/public/support-mobile", json({ limit: "300kb", inflate: false }));
 
   app.use(
     json({
