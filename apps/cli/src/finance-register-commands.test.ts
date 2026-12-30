@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+  isFinanceRegisterCommand,
   parseFinanceRegisterCommand,
   runFinanceRegisterCommand,
 } from "./finance-register-commands";
@@ -56,6 +57,15 @@ const file = {
 };
 
 describe("native CLI finance register commands", () => {
+  it("keeps document retrieval and routing subcommands distinct", () => {
+    for (const action of ["list", "show", "download", "upload"]) {
+      assert.equal(isFinanceRegisterCommand(["finance", "documents", action]), true);
+    }
+    for (const action of ["preview", "route", "submit"]) {
+      assert.equal(isFinanceRegisterCommand(["finance", "documents", action]), false);
+    }
+  });
+
   it("uses Corely's scoped filters, currency scale and opaque pagination", async (t) => {
     const api = t.mock.fn(async (_path: string) => ({
       items: [expense],
