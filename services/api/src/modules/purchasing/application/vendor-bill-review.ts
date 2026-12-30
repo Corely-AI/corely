@@ -1,3 +1,4 @@
+import type { SupplierTopUps } from "./supplier-top-ups";
 import { createHash, randomUUID } from "node:crypto";
 import {
   ApprovalPolicyStepSchema,
@@ -63,6 +64,7 @@ export class VendorBillReviewService {
         id: string,
         tx?: TransactionContext
       ) => Promise<void>;
+      topUps: Pick<SupplierTopUps, "assertForApproval" | "reserveApprovedBillNumber">;
     }
   ) {}
 
@@ -102,6 +104,7 @@ export class VendorBillReviewService {
     }
     const scope = { tenantId: bill.tenantId, workspaceId: bill.workspaceId };
     await this.deps.assertRoutingResolved?.(scope, bill.id, tx);
+    await this.deps.topUps.assertForApproval(bill, tx);
     const [policyId, record] = await Promise.all([
       this.deps.store.route(scope, tx),
       this.deps.store.get(scope, bill.id, tx),
@@ -109,6 +112,10 @@ export class VendorBillReviewService {
     if (policyId || record.history.at(-1)?.action === "SUBMIT") {
       throw new ConflictError("This bill must be approved through the workspace review flow");
     }
+  }
+
+  async reserveApprovedBillNumber(bill: VendorBillAggregate, tx?: TransactionContext) {
+    await this.deps.topUps.reserveApprovedBillNumber(bill, tx);
   }
 
   async view(scope: Actor, id: string) {
@@ -144,6 +151,7 @@ export class VendorBillReviewService {
         let appliedPolicy: string;
         let managerWithdrawal = false;
         if (input.action === "SUBMIT") {
+          await this.deps.topUps.assertForApproval(bill, tx);
           if (!policyId || pending) {
             throw new ConflictError(
               "Choose a review route and withdraw any pending submission first"
@@ -199,9 +207,11 @@ export class VendorBillReviewService {
             throw new ValidationError("Enter a reason for the review decision");
           }
           if (input.action === "APPROVE") {
+            await this.deps.topUps.assertForApproval(bill, tx);
             await this.validateApproval(bill, tx);
             const now = this.deps.clock.now();
             bill.approve(now, now);
+            await this.reserveApprovedBillNumber(bill, tx);
             await this.deps.bills.save(scope.tenantId, bill, tx);
           }
         }

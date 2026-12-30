@@ -24,6 +24,16 @@ If the link expires or the email fails to send, the buyer can send a new link. T
 - Delivery uses the existing API-hosted outbox and Resend configuration.
 - Links use the API's configured `JWT_SECRET` with a separate signing context. Rotating that secret invalidates existing links.
 
+## Supplier balance top-ups
+
+Open a workspace vendor bill in Purchasing and use **Purchase purpose** to confirm an ordinary invoice or a supplier balance top-up. A workspace manager can set a default for that supplier in the same section. Confirm the purpose on each bill when a workspace sets a supplier default. An unclassified bill for a supplier without a workspace default follows the legacy approval flow. Select the ordinary purpose to override the supplier default. Material bill edits require a fresh confirmation.
+
+For a top-up, enter the supplier source reference and describe the supporting evidence. The bill's normal attachment and approval controls still apply. Purchasing reserves the reference within the supplier and workspace. Approval also reserves the printed bill number for the same top-up. Correct the purpose or reference while the bill is a draft. An unpaid voided bill releases its reserved references. A voided bill with settlement history keeps the references reserved.
+
+After approval, **External payment** and **Supplier credit** show separate balances. Use **Record supplier credit** to enter the amount, currency, precision, date, supplier credit reference, and supporting evidence. Purchasing shows partial matches and amounts or currencies that need review. An unresolved credit remains visible after external payment. Use **Reverse credit evidence** with a reason when a record needs correction. Existing payment history stays intact, and the original evidence remains in the credit history.
+
+The source of the payable is the vendor bill. Supplier usage after the prepayment follows the existing expense or purchasing process. Each workspace maintains its own supplier defaults and credit evidence.
+
 ## Recurring purchase orders
 
 Open **Purchasing → Purchase Orders → Recurring purchase orders** to set a workspace's supplier, recurrence, time zone, active dates, invoice due offset, currency, and expected lines. Weekly schedules repeat on the original weekday. Monthly, quarterly, and yearly schedules use the original day of the month and use the last valid date in shorter months. The schedule runs at local noon. Blank unit prices represent variable-price items, while zero is a confirmed price.
