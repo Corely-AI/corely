@@ -24,7 +24,6 @@ import {
 } from "../application/support/customer-channel-conversations";
 import { supportId } from "../application/support/support-projection";
 
-const cookie = "corely_support_chat";
 const sessionDuration = 7 * 24 * 60 * 60_000;
 const windowMs = 60_000;
 const sessionRecord = z.object({
@@ -66,7 +65,8 @@ export class WebsiteSupportChatController {
     const site = await this.website.resolvePublicPage.resolveSupportChatScope(
       origin.hostname,
       input.path,
-      input.siteId
+      input.siteId,
+      input.locale
     );
     if (!site) throw new NotFoundException("Support chat is unavailable");
     const scope = {
@@ -74,6 +74,7 @@ export class WebsiteSupportChatController {
       workspaceId: site.workspaceId,
       channel: "WEB_CHAT" as const,
     };
+    const cookie = "corely_support_chat_" + supportId([site.workspaceId, site.siteId]).slice(0, 16);
     const token = req.cookies?.[cookie];
     const record = await this.session(site, origin.origin, token);
     const accepting = await this.channels.available(scope);

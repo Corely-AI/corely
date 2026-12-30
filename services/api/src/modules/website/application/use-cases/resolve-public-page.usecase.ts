@@ -82,7 +82,12 @@ export class ResolveWebsitePublicPageUseCase extends BaseUseCase<
   }
 
   /** Resolve only a published page on a publicly resolved workspace/site pair. */
-  async resolveSupportChatScope(host: string, browserPath: string, siteId: string) {
+  async resolveSupportChatScope(
+    host: string,
+    browserPath: string,
+    siteId: string,
+    locale?: string
+  ) {
     const workspace = await this.deps.publicWorkspaceResolver.resolveFromRequest({
       host,
       path: browserPath,
@@ -99,20 +104,31 @@ export class ResolveWebsitePublicPageUseCase extends BaseUseCase<
         : browserPath.startsWith(workspacePath + "/")
           ? browserPath.slice(workspacePath.length)
           : browserPath;
-    const resolved = await resolvePublicWebsiteSiteRef(this.deps, {
-      host: workspace.resolutionMethod === "path" ? workspace.workspaceSlug : host,
-      path,
-    });
-    if (
-      !resolved?.page ||
-      resolved.page.status !== "PUBLISHED" ||
-      resolved.site.id !== siteId ||
-      resolved.site.tenantId !== workspace.tenantId ||
-      !(await this.deps.snapshotRepo.findLatest(workspace.tenantId, resolved.page.id))
-    ) {
-      return null;
+    const lookupHost = workspace.resolutionMethod === "path" ? workspace.workspaceSlug : host;
+    const segments = path.split("/").filter(Boolean);
+    // Locale segments may appear directly after the host or after a named site.
+    const localized =
+      locale && segments.findIndex((part) => part.toLowerCase() === locale.toLowerCase());
+    const paths =
+      typeof localized === "number" && localized >= 0 && localized <= 1
+        ? [path, "/" + segments.filter((_, index) => index !== localized).join("/")]
+        : [path];
+    for (const candidate of paths) {
+      const resolved = await resolvePublicWebsiteSiteRef(this.deps, {
+        host: lookupHost,
+        path: candidate,
+        locale,
+      });
+      if (
+        resolved?.page?.status === "PUBLISHED" &&
+        resolved.site.id === siteId &&
+        resolved.site.tenantId === workspace.tenantId &&
+        (await this.deps.snapshotRepo.findLatest(workspace.tenantId, resolved.page.id))
+      ) {
+        return { tenantId: workspace.tenantId, workspaceId: workspace.workspaceId, siteId };
+      }
     }
-    return { tenantId: workspace.tenantId, workspaceId: workspace.workspaceId, siteId };
+    return null;
   }
 
   protected validate(input: ResolveWebsitePublicInput): ResolveWebsitePublicInput {

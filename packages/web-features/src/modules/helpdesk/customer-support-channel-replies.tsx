@@ -19,8 +19,9 @@ import {
   type CustomerSupportClient,
 } from "./customer-support-client";
 import { isDenied } from "./ticket-list-shared";
+import { CustomerSupportProposal } from "./customer-support-proposal";
 
-type Reply = { idempotencyKey: string; version: number; body: string };
+type Reply = { idempotencyKey: string; version: number; body: string; reviewRevision?: number };
 type Moderate = { action: "release" | "dismiss"; messageId: string; version: number };
 
 export function CustomerSupportChannelReplies({
@@ -28,11 +29,13 @@ export function CustomerSupportChannelReplies({
   scope,
   id,
   version,
+  locale,
 }: {
   client: CustomerSupportClient;
   scope: string;
   id: string;
   version: number;
+  locale: string;
 }) {
   const cache = useQueryClient();
   const key = [...customerSupportKeys.detail(scope, id), "channel"];
@@ -42,20 +45,39 @@ export function CustomerSupportChannelReplies({
     queryKey: [...key, offset],
     queryFn: () => client.channelConversation(id, { after: offset }),
   });
+  const proposalKey = customerSupportKeys.review(scope, id);
+  const proposal = useQuery({
+    ...privateCustomerQuery,
+    queryKey: proposalKey,
+    queryFn: ({ signal }) => client.review(id, signal),
+  });
   const [body, setBody] = useState("");
   const [decision, setDecision] = useState<Reply | Moderate>();
   const [confirm, setConfirm] = useState(false);
   const refresh = async () => {
-    await cache.invalidateQueries({ queryKey: customerSupportKeys.detail(scope, id) });
+    await Promise.all([
+      cache.invalidateQueries({ queryKey: customerSupportKeys.detail(scope, id) }),
+      cache.invalidateQueries({ queryKey: proposalKey }),
+    ]);
   };
   const update = useMutation({
-    mutationFn: (command: Reply | Moderate) =>
-      "action" in command
-        ? client.moderateChannelMessage(id, command.messageId, {
-            action: command.action,
-            version: command.version,
-          })
-        : client.approveChannelReply(id, command),
+    mutationFn: (command: Reply | Moderate) => {
+      if ("action" in command) {
+        return client.moderateChannelMessage(id, command.messageId, {
+          action: command.action,
+          version: command.version,
+        });
+      }
+      const { reviewRevision, ...confirmation } = command;
+      return reviewRevision === undefined
+        ? client.approveChannelReply(id, confirmation)
+        : client.reviewCommand(id, {
+            action: "approve-channel",
+            reviewRevision,
+            ticketVersion: confirmation.version,
+            confirmation,
+          });
+    },
     onSuccess: async (_, command) => {
       if (!("action" in command)) setBody("");
       setConfirm(false);
@@ -69,6 +91,18 @@ export function CustomerSupportChannelReplies({
   if (query.error && isDenied(query.error)) return null;
   const current = query.data?.thread.version === version;
   const available = current && query.data?.thread.status === "OPEN";
+  const review = (text: string, reviewRevision?: number) => {
+    if (
+      !decision ||
+      "action" in decision ||
+      decision.version !== version ||
+      decision.body !== text ||
+      decision.reviewRevision !== reviewRevision
+    ) {
+      setDecision({ idempotencyKey: crypto.randomUUID(), body: text, version, reviewRevision });
+    }
+    setConfirm(true);
+  };
   return (
     <section className="grid gap-3 border-t pt-4" aria-label="Customer conversation">
       <div className="flex flex-wrap justify-between gap-2">
@@ -119,6 +153,23 @@ export function CustomerSupportChannelReplies({
           More messages
         </Button>
       )}
+      <CustomerSupportProposal
+        client={client}
+        scope={scope}
+        id={id}
+        locale={locale}
+        version={version}
+        canSend={
+          Boolean(available) &&
+          (
+            proposal.data?.review?.proposal.editedBody ??
+            proposal.data?.review?.proposal.originalBody ??
+            ""
+          ).length <= 4000
+        }
+        query={proposal}
+        onConfirm={review}
+      />
       {query.data && (
         <div className="grid gap-2">
           <Label htmlFor="support-channel-reply">Reply in the conversation</Label>
@@ -132,18 +183,7 @@ export function CustomerSupportChannelReplies({
             type="button"
             className="w-fit"
             disabled={!available || !body.trim() || update.isPending}
-            onClick={() => {
-              const text = body.trim();
-              if (
-                !decision ||
-                "action" in decision ||
-                decision.version !== version ||
-                decision.body !== text
-              ) {
-                setDecision({ idempotencyKey: crypto.randomUUID(), body: text, version });
-              }
-              setConfirm(true);
-            }}
+            onClick={() => review(body.trim())}
           >
             Review reply
           </Button>

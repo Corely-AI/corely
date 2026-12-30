@@ -249,6 +249,7 @@ export function CustomerSupportDetailView({
             )}
             {(ticket.channel === "WEB_CHAT" || ticket.channel === "MOBILE") && (
               <CustomerSupportChannelReplies
+                locale={locale}
                 client={client}
                 scope={scope}
                 id={id}

@@ -22,9 +22,12 @@ export async function POST(request: Request) {
     chunks.push(value);
   }
   const body = Buffer.concat(chunks);
-  const cookie = (request.headers.get("cookie") ?? "").match(
-    /(?:^|;\s*)(corely_support_chat=[A-Za-z0-9_-]{43})(?:;|$)/
-  )?.[1];
+  const cookie = (request.headers.get("cookie") ?? "")
+    .split(";")
+    .map((value) => value.trim())
+    .filter((value) => /^corely_support_chat_[a-f0-9]{16}=[A-Za-z0-9_-]{43}$/.test(value))
+    .slice(0, 50)
+    .join("; ");
   try {
     const upstream = await fetch(new URL("/public/support-chat", resolvePublicApiBaseUrl()), {
       method: "POST",
@@ -39,7 +42,8 @@ export async function POST(request: Request) {
       "cache-control": "private, no-store",
     });
     const issued = upstream.headers.get("set-cookie");
-    if (issued?.startsWith("corely_support_chat=")) headers.set("set-cookie", issued);
+    if (issued && /^corely_support_chat_[a-f0-9]{16}=/.test(issued))
+      headers.set("set-cookie", issued);
     return new Response(upstream.body, { status: upstream.status, headers });
   } catch {
     return failure(503);

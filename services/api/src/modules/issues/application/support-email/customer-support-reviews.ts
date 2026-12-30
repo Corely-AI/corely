@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import {
   CUSTOMER_SUPPORT_REVIEW_CHANGED,
@@ -39,6 +40,7 @@ import {
 import { CustomerSupportAccessService } from "../support/customer-support-access.service";
 import { staleTicket, supportId } from "../support/support-projection";
 import { SupportEmailReplies } from "./support-email-replies";
+import { CustomerChannelConversations } from "../support/customer-channel-conversations";
 
 type ProposalActor = SupportScope & { userId: string; agentId: string; runId?: string };
 const receiptSchema = z.object({
@@ -92,7 +94,8 @@ export class CustomerSupportReviews {
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    @Optional() private readonly channels?: CustomerChannelConversations
   ) {}
 
   async stateFor(scope: SupportScope, ids: string[], tx?: TransactionContext) {
@@ -148,9 +151,7 @@ export class CustomerSupportReviews {
     const settings = await this.access.readSettings(scope);
     const stored = canReview ? await this.current(scope, id) : null;
     const { anchor, ...review } = stored ?? {};
-    const currentAnchor = anchor
-      ? await this.replies.reviewAnchor({ ...scope, ticketId: id })
-      : undefined;
+    const currentAnchor = anchor ? await this.reviewAnchor(scope, id) : undefined;
     const freshness = stored ? this.freshness(stored, ticket.version, currentAnchor) : "CURRENT";
     return {
       canReview,
@@ -208,7 +209,7 @@ export class CustomerSupportReviews {
     }
     await authorizeNew?.(ticket);
     const previous = await this.current(scope, id, tx);
-    const anchor = await this.replies.reviewAnchor({ ...scope, ticketId: id }, tx);
+    const anchor = await this.reviewAnchor(scope, id, tx);
     const freshness = previous ? this.freshness(previous, ticket.version, anchor) : "CURRENT";
     if (
       previous &&
@@ -256,7 +257,7 @@ export class CustomerSupportReviews {
       }
       const ticket = await this.ticket(scope, id, tx);
       const confirmationKey =
-        input.action === "approve"
+        input.action === "approve" || input.action === "approve-channel"
           ? revisionKey(
               scope,
               id,
@@ -283,10 +284,15 @@ export class CustomerSupportReviews {
       ) {
         throw staleTicket();
       }
-      const anchor = await this.replies.reviewAnchor({ ...scope, ticketId: id }, tx);
+      const anchor = await this.reviewAnchor(scope, id, tx);
       const freshness = this.freshness(current, ticket.version, anchor);
       const proposalReady = current.state === "AWAITING_REVIEW" && freshness === "CURRENT";
-      if ((input.action === "edit" || input.action === "approve") && !proposalReady) {
+      if (
+        (input.action === "edit" ||
+          input.action === "approve" ||
+          input.action === "approve-channel") &&
+        !proposalReady
+      ) {
         throw staleTicket();
       }
       if (freshness === "ANSWERED" || (current.state === "APPROVED" && freshness === "CURRENT")) {
@@ -327,7 +333,8 @@ export class CustomerSupportReviews {
         case "manual":
           next.state = "MANUAL";
           break;
-        case "approve": {
+        case "approve":
+        case "approve-channel": {
           const body = current.proposal.editedBody ?? current.proposal.originalBody;
           if (
             !body ||
@@ -336,9 +343,17 @@ export class CustomerSupportReviews {
           ) {
             throw new ConflictException("Confirm the current saved reply");
           }
-          const accepted = await this.replies.approve(id, input.confirmation, ctx, tx);
+          let replyId: string;
+          if (input.action === "approve-channel") {
+            if (!this.channels) {
+              throw new ConflictException("This support channel is unavailable");
+            }
+            replyId = (await this.channels.operatorReply(id, input.confirmation, ctx, tx)).id;
+          } else {
+            replyId = (await this.replies.approve(id, input.confirmation, ctx, tx)).replyId;
+          }
           next.state = "APPROVED";
-          next.replyId = accepted.replyId;
+          next.replyId = replyId;
           delete next.ccOverride;
           next.disposition = body === current.proposal.originalBody ? "USED" : "EDITED";
           break;
@@ -419,10 +434,15 @@ export class CustomerSupportReviews {
     ticketVersion: number,
     tx?: TransactionContext
   ) {
-    const anchor = review.anchor
-      ? await this.replies.reviewAnchor({ ...scope, ticketId: id }, tx)
-      : undefined;
+    const anchor = review.anchor ? await this.reviewAnchor(scope, id, tx) : undefined;
     return this.freshness(review, ticketVersion, anchor) === "CURRENT";
+  }
+
+  private async reviewAnchor(scope: SupportScope, id: string, tx?: TransactionContext) {
+    return (
+      (await this.channels?.reviewAnchor(scope, id, tx)) ??
+      this.replies.reviewAnchor({ ...scope, ticketId: id }, tx)
+    );
   }
 
   private async proposalRevision(

@@ -54,7 +54,10 @@ const threadRecord = z.object({
   channel: CustomerChannelSchema,
   messageIds: z.array(CustomerThreadIdSchema).max(200),
 });
-const messageRecord = CustomerChannelMessageSchema.extend({ fingerprint: z.string() });
+const messageRecord = CustomerChannelMessageSchema.extend({
+  fingerprint: z.string(),
+  heldScreenshot: CustomerChannelMessageInputSchema.shape.screenshot,
+});
 type Thread = z.infer<typeof threadRecord>;
 type Message = z.infer<typeof messageRecord>;
 const ticketScope = (scope: SupportScope) => ({ ...scope, kind: "CUSTOMER" as const });
@@ -152,11 +155,15 @@ export class CustomerChannelConversations {
     return this.page(scope, id, await this.thread(scope, id), raw, true);
   }
 
-  async operatorReply(id: string, raw: unknown, ctx: UseCaseContext) {
+  async operatorReply(
+    id: string,
+    raw: unknown,
+    ctx: UseCaseContext,
+    transaction?: TransactionContext
+  ) {
     const input = CustomerChannelReviewReplySchema.parse(raw);
-    return this.uow.withinTransaction(async (tx) => {
+    const approve = async (tx: TransactionContext) => {
       const { scope, userId } = await this.reviewer(ctx, tx);
-      await this.locks.lock([scope.tenantId, scope.workspaceId, id], tx);
       const ticket = await this.ticket(scope, id, tx);
       const thread = await this.thread(scope, id, tx);
       const messageId = supportId([id, "review", userId, input.idempotencyKey]);
@@ -165,7 +172,12 @@ export class CustomerChannelConversations {
       if (input.version !== ticket.version || !isSupportTicketOpen(ticket.status))
         throw staleTicket();
       const reviews = await this.kv.list({ ...messages(scope, id), keys: thread.messageIds }, tx);
-      if (reviews.some(({ value }) => messageRecord.parse(value).state === "PENDING_REVIEW")) {
+      if (
+        !reviews.some(({ value }) => {
+          const message = messageRecord.parse(value);
+          return message.direction === "INBOUND" && message.state === "VISIBLE";
+        })
+      ) {
         throw new ConflictException("Review the pending message before replying");
       }
       const now = this.clock.now();
@@ -199,7 +211,53 @@ export class CustomerChannelConversations {
       );
       await this.recordAudit(scope, id, userId, "reply-approved", tx);
       return { id: messageId };
-    });
+    };
+    return transaction ? approve(transaction) : this.uow.withinTransaction(approve);
+  }
+
+  /** Shared with the scoped agent adapter after it rechecks grant and ticket freshness. */
+  async investigationMessages(
+    scope: SupportScope,
+    id: string,
+    limit: number,
+    tx: TransactionContext
+  ) {
+    const thread = await this.thread(scope, id, tx);
+    const rows = new Map(
+      (await this.kv.list({ ...messages(scope, id), keys: thread.messageIds }, tx)).map(
+        ({ key, value }) => [key, messageRecord.parse(value)] as const
+      )
+    );
+    const ordered = thread.messageIds
+      .map((key) => rows.get(key))
+      .filter((row): row is Message => Boolean(row));
+    const visible = ordered.filter((row) => row.state === "VISIBLE");
+    if (visible.at(-1)?.direction !== "INBOUND") return [];
+    return visible.slice(-limit).map(({ direction, createdAt, body }) => ({
+      direction,
+      sentAt: createdAt,
+      subject: "",
+      body,
+    }));
+  }
+
+  async reviewAnchor(scope: SupportScope, id: string, tx?: TransactionContext) {
+    const row = await this.kv.get(threadKey(scope, id), tx);
+    if (!row) {
+      return null;
+    }
+    const thread = threadRecord.parse(row.value);
+    const stored = thread.messageIds.length
+      ? await this.kv.list({ ...messages(scope, id), keys: thread.messageIds }, tx)
+      : [];
+    const directions = stored
+      .map(({ value }) => messageRecord.parse(value))
+      .filter(({ state }) => state === "VISIBLE")
+      .map(({ direction }) => direction);
+    return {
+      appliedMessages: directions.filter((direction) => direction === "INBOUND").length,
+      acceptedReplies: directions.filter((direction) => direction === "OUTBOUND").length,
+    };
   }
 
   async moderate(
@@ -215,25 +273,27 @@ export class CustomerChannelConversations {
       const ticket = await this.ticket(scope, id, tx);
       const message = await this.message(scope, id, messageId, tx);
       if (ticket.version !== version || message.state !== "PENDING_REVIEW") throw staleTicket();
+      const { heldScreenshot, ...publicMessage } = message;
+      let screenshotId: string | null = null;
       if (action === "release") {
         await this.customers.noteIncomingChannelMessage(scope, id, tx);
-      } else if (
-        !(await this.tickets.update(
-          ticketScope(scope),
-          id,
-          version,
-          { updatedAt: this.clock.now() },
-          tx
-        ))
-      ) {
-        throw staleTicket();
+        if (heldScreenshot) {
+          const staged = await this.customers.stageIncomingImage(
+            scope,
+            id,
+            this.decodeImage(heldScreenshot)
+          );
+          await this.customers.registerIncomingImage(scope, id, messageId, staged, tx);
+          screenshotId = messageId;
+        }
       }
       await this.kv.set(
         {
           ...messages(scope, id),
           key: messageId,
           value: {
-            ...message,
+            ...publicMessage,
+            screenshotId,
             state: action === "release" ? "VISIBLE" : "DISMISSED",
             ...(action === "dismiss" ? { body: "" } : {}),
           },
@@ -282,6 +342,7 @@ export class CustomerChannelConversations {
             channel: actor.channel,
             title,
             description: quarantined ? "A message is waiting for intake review." : input.body,
+            deferResponseClock: quarantined,
             contact: {
               name: actor.channel === "WEB_CHAT" ? "Website visitor" : "Mobile customer",
               email: null,
@@ -293,21 +354,30 @@ export class CustomerChannelConversations {
         if (!created) throw new ConflictException("Conversation already exists");
         await this.kv.set({ ...index, key: id, value: true }, tx);
       } else {
+        // Reviewer replies and moderation hold this row before reading the message index.
+        // Take the same lock here even when a held message won't change the Issue version.
+        await this.ticket(actor, id, tx);
         thread = await this.owned(actor, id, tx);
-        await this.customers.noteIncomingChannelMessage(actor, id, tx);
+        if (!quarantined) {
+          await this.customers.noteIncomingChannelMessage(actor, id, tx);
+        }
       }
-      if (image && !quarantined) {
+      if (image) {
         const history = thread.messageIds.length
           ? await this.kv.list({ ...messages(actor, id), keys: thread.messageIds }, tx)
           : [];
         if (
-          history.filter(({ value }) => messageRecord.parse(value).screenshotId).length >=
-          SUPPORT_TICKET_MAX_ATTACHMENTS
+          history.filter(({ value }) => {
+            const message = messageRecord.parse(value);
+            return message.screenshotId || message.heldScreenshot;
+          }).length >= SUPPORT_TICKET_MAX_ATTACHMENTS
         ) {
           throw new ConflictException("This conversation reached its screenshot limit");
         }
-        const staged = await this.customers.stageIncomingImage(actor, id, image);
-        await this.customers.registerIncomingImage(actor, id, messageId, staged, tx);
+        if (!quarantined) {
+          const staged = await this.customers.stageIncomingImage(actor, id, image);
+          await this.customers.registerIncomingImage(actor, id, messageId, staged, tx);
+        }
       }
       await this.append(
         actor,
@@ -320,6 +390,7 @@ export class CustomerChannelConversations {
           fingerprint,
           createdAt: this.clock.now().toISOString(),
           screenshotId: image && !quarantined ? messageId : null,
+          ...(image && quarantined ? { heldScreenshot: input.screenshot } : {}),
           state: quarantined ? "PENDING_REVIEW" : "VISIBLE",
         },
         tx

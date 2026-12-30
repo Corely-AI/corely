@@ -65,12 +65,13 @@ export interface SupportTicketRepositoryPort {
     filters: SupportTicketFilters,
     page: { page: number; pageSize: number }
   ): Promise<{ items: SupportTicket[]; total: number }>;
-  /** Stable seek cursor over open customer email tickets, including ones filtered after the scan. */
+  /** Stable seek cursor over open customer conversation tickets. */
   scanOpenCustomerEmailIds(
     scope: SupportScope,
     cursor: string | undefined,
     take: number,
-    tx: TransactionContext
+    tx: TransactionContext,
+    includeDigitalChannels?: boolean
   ): Promise<string[]>;
   /** Like `find`, holding the row until the transaction ends so limits can be checked safely. */
   findForUpdate(

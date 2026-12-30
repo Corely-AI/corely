@@ -71,7 +71,7 @@ export const WebsitePublicPageScreen = ({
       basePath={basePath}
     >
       {templateRender}
-      {!previewMode && <WebsiteSupportChat siteId={page.siteId} />}
+      {!previewMode && <WebsiteSupportChat siteId={page.siteId} locale={page.locale} />}
     </PublicSiteLayout>
   );
 };

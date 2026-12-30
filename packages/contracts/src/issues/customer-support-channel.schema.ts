@@ -61,10 +61,8 @@ export const CustomerChannelReviewReplySchema = z
     version: z.number().int().nonnegative(),
     body: z
       .string()
-      .trim()
-      .min(1)
       .max(4000)
-      .refine((value) => !value.includes("\0")),
+      .refine((value) => Boolean(value.trim()) && !value.includes("\0")),
   })
   .strict();
 export type CustomerChannelMessageInput = z.infer<typeof CustomerChannelMessageInputSchema>;
@@ -73,6 +71,10 @@ export type CustomerChannelPageQuery = z.input<typeof CustomerChannelPageQuerySc
 const websitePage = {
   siteId: z.string().min(1).max(160),
   path: z.string().startsWith("/").max(1000),
+  locale: z
+    .string()
+    .regex(/^[a-z]{2}(?:-[a-zA-Z]{2})?$/)
+    .optional(),
 };
 export const WebsiteSupportChatRequestSchema = z.discriminatedUnion("action", [
   z.object({ ...websitePage, action: z.literal("status") }).strict(),

@@ -14,19 +14,19 @@ import { z } from "zod";
 type Threads = z.infer<typeof CustomerThreadListSchema>;
 type Page = z.infer<typeof CustomerThreadPageSchema>;
 
-async function post(siteId: string, command: object) {
+async function post(siteId: string, locale: string, command: object) {
   const response = await fetch("/api/support-chat", {
     method: "POST",
     cache: "no-store",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ siteId, path: window.location.pathname, ...command }),
+    body: JSON.stringify({ siteId, locale, path: window.location.pathname, ...command }),
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new Error(String(response.status));
   return response.json();
 }
 
-export function WebsiteSupportChat({ siteId }: { siteId: string }) {
+export function WebsiteSupportChat({ siteId, locale }: { siteId: string; locale: string }) {
   const [available, setAvailable] = useState(false);
   const [returning, setReturning] = useState(false);
   const [open, setOpen] = useState(false);
@@ -46,7 +46,7 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
 
   useEffect(() => {
     let active = true;
-    void post(siteId, { action: "status" })
+    void post(siteId, locale, { action: "status" })
       .then((raw) => {
         const state = WebsiteSupportChatStatusSchema.parse(raw);
         if (active) {
@@ -58,7 +58,7 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
     return () => {
       active = false;
     };
-  }, [siteId]);
+  }, [siteId, locale]);
 
   useEffect(() => {
     if (open) title.current?.focus();
@@ -71,8 +71,17 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
       await operation();
     } catch (caught) {
       if (caught instanceof Error && caught.message === "409") {
-        setAvailable(false);
-        setError("Support intake is paused. Your draft is still here.");
+        const status = await post(siteId, locale, { action: "status" })
+          .then((raw) => WebsiteSupportChatStatusSchema.parse(raw))
+          .catch(() => undefined);
+        if (status) {
+          setAvailable(status.accepting);
+        }
+        setError(
+          status?.accepting === false
+            ? "Support intake is paused. Your draft is still here."
+            : "The conversation could not accept this message. Refresh and retry."
+        );
       } else if (caught instanceof Error && caught.message === "403") {
         setError(
           "Your support session has expired. Open support again to start a new conversation."
@@ -80,6 +89,12 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
         setReturning(false);
         setConversation(undefined);
         setThreads(undefined);
+        setPending(undefined);
+      } else if (caught instanceof Error && caught.message === "429") {
+        setError("Too many messages. Wait a minute before retrying.");
+      } else if (caught instanceof Error && ["400", "413", "415"].includes(caught.message)) {
+        setPending(undefined);
+        setError("Check the message and screenshot, then try again.");
       } else {
         setError("Support is temporarily unavailable. Try again when you're connected.");
       }
@@ -90,7 +105,7 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
 
   const loadThread = async (threadId: string, after?: number) => {
     const result = CustomerThreadPageSchema.parse(
-      await post(siteId, {
+      await post(siteId, locale, {
         action: "read",
         threadId,
         page: { after },
@@ -102,9 +117,17 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
         : result
     );
   };
+
+  const refreshStatus = async () => {
+    const state = WebsiteSupportChatStatusSchema.parse(
+      await post(siteId, locale, { action: "status" })
+    );
+    setAvailable(state.accepting);
+    setReturning(state.returning);
+  };
   const loadList = async (after?: number) => {
     const result = CustomerThreadListSchema.parse(
-      await post(siteId, { action: "list", page: { after } })
+      await post(siteId, locale, { action: "list", page: { after } })
     );
     setThreads((current) =>
       after === undefined
@@ -118,7 +141,9 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
   const begin = () => {
     setOpen(true);
     void act(async () => {
-      const status = WebsiteSupportChatStatusSchema.parse(await post(siteId, { action: "open" }));
+      const status = WebsiteSupportChatStatusSchema.parse(
+        await post(siteId, locale, { action: "open" })
+      );
       setReturning(status.returning);
       setAvailable(status.accepting);
       await loadList();
@@ -151,6 +176,7 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
       }
       const result = await post(
         siteId,
+        locale,
         queued.threadId
           ? { action: "follow-up", threadId: queued.threadId, message: queued.message }
           : { action: "start", message: queued.message }
@@ -160,6 +186,7 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
       setText("");
       setAttachment(undefined);
       if (file.current) file.current.value = "";
+      if (!available) await refreshStatus();
     });
 
   if (!available && !returning && !open) return null;
@@ -216,7 +243,12 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
                   variant="outline"
                   type="button"
                   disabled={loading}
-                  onClick={() => void act(() => loadThread(conversation.thread.id))}
+                  onClick={() =>
+                    void act(async () => {
+                      await loadThread(conversation.thread.id);
+                      await refreshStatus();
+                    })
+                  }
                 >
                   Refresh replies
                 </Button>
@@ -243,7 +275,7 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
                         onClick={() =>
                           void act(async () => {
                             const { url } = SupportAttachmentDownloadSchema.parse(
-                              await post(siteId, {
+                              await post(siteId, locale, {
                                 action: "screenshot",
                                 threadId: conversation.thread.id,
                                 attachmentId: message.screenshotId,
@@ -347,11 +379,6 @@ export function WebsiteSupportChat({ siteId }: { siteId: string }) {
               <Button type="submit" disabled={loading || !text.trim()}>
                 {pending ? "Retry message" : "Send message"}
               </Button>
-              {pending && !loading && (
-                <Button type="button" variant="ghost" onClick={() => setPending(undefined)}>
-                  Edit unsent draft
-                </Button>
-              )}
             </form>
           )}
         </section>

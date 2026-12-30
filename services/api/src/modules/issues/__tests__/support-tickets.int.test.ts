@@ -263,6 +263,7 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const settings = {
       enabled: true,
       websiteChatEnabled: true,
+      replyProposalsEnabled: true,
       reviewerUserIds: [reviewer.userId],
       responseTargetHours: 8,
     };
@@ -322,9 +323,18 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const quarantine = await channels.followUp(visitor, id, {
       idempotencyKey: randomUUID(),
       body: "https://one.invalid https://two.invalid https://three.invalid https://four.invalid",
+      screenshot: first.screenshot,
     });
     const moderated = quarantine.messages.at(-1)!;
-    expect(moderated).toMatchObject({ state: "PENDING_REVIEW", body: "" });
+    expect(moderated).toMatchObject({ state: "PENDING_REVIEW", body: "", screenshotId: null });
+    expect(quarantine.thread.version).toBe(remainder.thread.version);
+    expect(await channels.reviewAnchor(visitor, id)).toEqual({
+      appliedMessages: 2,
+      acceptedReplies: 0,
+    });
+    await expect(channels.attachment(visitor, id, moderated.id)).rejects.toMatchObject({
+      status: 404,
+    });
     await expect(channels.operatorRead(id, {}, h.as(h.users.employee))).rejects.toMatchObject({
       status: 403,
     });
@@ -333,10 +343,12 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       idempotencyKey: randomUUID(),
       version: quarantine.thread.version,
     };
-    await expect(channels.operatorReply(id, answer, reviewer)).rejects.toMatchObject({
-      status: 409,
+    await channels.moderate(id, moderated.id, "release", quarantine.thread.version, reviewer);
+    expect(await channels.reviewAnchor(visitor, id)).toEqual({
+      appliedMessages: 3,
+      acceptedReplies: 0,
     });
-    await channels.moderate(id, moderated.id, "dismiss", quarantine.thread.version, reviewer);
+    expect(await channels.attachment(visitor, id, moderated.id)).toHaveProperty("url");
     await expect(channels.operatorReply(id, answer, reviewer)).rejects.toMatchObject({
       status: 409,
     });
@@ -356,9 +368,112 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
         where: { tenantId: h.tenantId, eventType: SUPPORT_EMAIL_REPLY_REQUESTED },
       })
     ).toBe(0);
+    const newMessage = await channels.followUp(visitor, id, {
+      idempotencyKey: randomUUID(),
+      body: "A new question after the manual reply",
+    });
+    const reviews = new CustomerSupportReviews(
+      h.customers,
+      {} as SupportEmailReplies,
+      h.repo,
+      new PrismaExtKvAdapter(prisma),
+      h.uow,
+      h.audit,
+      h.outbox,
+      h.clock,
+      channels
+    );
+    const proposedText = "Synthetic reply from the reviewed investigation";
+    const proposal = await h.uow.withinTransaction((tx) =>
+      reviews.propose(
+        {
+          ticketId: id,
+          ticketVersion: newMessage.thread.version,
+          idempotencyKey: randomUUID(),
+          outcome: "DRAFT",
+          language: "en",
+          body: proposedText,
+          evidence: {
+            summary: "Private synthetic evidence",
+            confidence: "MEDIUM",
+            missingFacts: [],
+            sourceRevision: "a".repeat(40),
+            investigatedAt: new Date().toISOString(),
+            sources: [],
+          },
+        },
+        { ...reviewer, agentId: "synthetic-channel-agent" },
+        tx
+      )
+    );
+    expect(
+      (await channels.read(visitor, id, {})).messages.some(({ body }) => body === proposedText)
+    ).toBe(false);
+    await reviews.command(
+      id,
+      {
+        action: "approve-channel",
+        reviewRevision: proposal.revision,
+        ticketVersion: newMessage.thread.version,
+        confirmation: {
+          version: newMessage.thread.version,
+          idempotencyKey: randomUUID(),
+          body: proposedText,
+        },
+      },
+      reviewer
+    );
+    expect((await channels.read(visitor, id, {})).messages.at(-1)).toMatchObject({
+      direction: "OUTBOUND",
+      body: proposedText,
+    });
+    expect(JSON.stringify(await channels.read(visitor, id, {}))).not.toContain(
+      "Private synthetic evidence"
+    );
+    const firstHeld = await channels.start(visitor, {
+      idempotencyKey: randomUUID(),
+      body: "https://one.invalid https://two.invalid https://three.invalid https://four.invalid",
+    });
+    const lookup = { ...visitor, kind: "CUSTOMER" as const };
+    expect(await h.repo.find(lookup, firstHeld.thread.id)).toMatchObject({
+      clockStartedAt: null,
+      responseDueAt: null,
+    });
+    await channels.moderate(firstHeld.thread.id, firstHeld.messages[0].id, "release", 0, reviewer);
+    expect(await h.repo.find(lookup, firstHeld.thread.id)).toMatchObject({
+      clockStartedAt: expect.any(Date),
+      responseDueAt: expect.any(Date),
+    });
+    const concurrentThread = await channels.start(visitor, {
+      idempotencyKey: randomUUID(),
+      body: "Can I change my booking?",
+    });
+    const concurrentId = concurrentThread.thread.id;
+    await Promise.all([
+      channels.operatorReply(
+        concurrentId,
+        {
+          idempotencyKey: randomUUID(),
+          version: concurrentThread.thread.version,
+          body: "Open the booking details to see the available changes.",
+        },
+        reviewer
+      ),
+      channels.followUp(visitor, concurrentId, {
+        idempotencyKey: randomUUID(),
+        body: "https://one.invalid https://two.invalid https://three.invalid https://four.invalid",
+      }),
+    ]);
+    expect((await channels.read(visitor, concurrentId, {})).messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ state: "PENDING_REVIEW", direction: "INBOUND" }),
+        expect.objectContaining({ state: "VISIBLE", direction: "OUTBOUND" }),
+      ])
+    );
+    expect((await channels.read(visitor, concurrentId, {})).messages).toHaveLength(3);
     await h.customers.updateSettings({ ...settings, websiteChatEnabled: false }, admin);
     expect(await channels.available(visitor)).toBe(false);
-    expect((await channels.read(visitor, id, {})).messages.at(-1)?.body).toBe(answer.body);
+    expect((await channels.read(visitor, id, {})).messages.at(-1)?.body).toBe(proposedText);
     await expect(
       channels.followUp(visitor, id, { ...next, idempotencyKey: randomUUID() })
     ).rejects.toMatchObject({ status: 409 });
