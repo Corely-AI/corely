@@ -16,8 +16,8 @@ provider routing and delivery observations are required for acceptance.
 ## Local verification
 
 The [local preflight](../devops/support-email-pilot.md#local-preflight) was exercised
-against disposable PostgreSQL 16. The detached verification checkout `b842b01e`
-joined #991 `13900ee0`, #990 `dddc9116`, #994 `10ed4268`, #993 `5bb7d608` and
+against disposable PostgreSQL 16. The detached verification checkout `3d36f112`
+joined #991 `7a21367d`, #990 `dddc9116`, #994 `10ed4268`, #993 `5bb7d608` and
 #995 `27b702a9`. The local join preserved
 transaction-scoped review reads and bounded email text normalization with the
 declared content language. Architecture checks passed. Repeat the preflight on
@@ -53,8 +53,7 @@ acceptance checks actual mailbox delivery and routing loops.
 These are synthetic reviewer screenshots from the prerequisite validation.
 
 - [Stalled intake retry, phone](989-assets/phone-stalled-email.jpg) and [quarantine review, phone](989-assets/phone-email-release.jpg). The intake flow uses a signed synthetic webhook and the local worker with fixture provider responses.
-- [Saved edit and private evidence, desktop](991-versioned-support-proposals-assets/desktop-proposal.jpg) and [stale draft recovery, phone](991-versioned-support-proposals-assets/phone-stale-recovery.jpg). The reviewer browser flow used the real local API after seeding the receipt and proposal.
-- [Exact proposal confirmation, phone](991-versioned-support-proposals-assets/phone-confirmation.jpg).
+- [Saved edit and private evidence, desktop](991-versioned-support-proposals-assets/desktop-proposal.jpg), [exact proposal CC approval, phone](991-versioned-support-proposals-assets/phone-confirmation.jpg) and [stale draft recovery, phone](991-versioned-support-proposals-assets/phone-stale-recovery.jpg). The reviewer browser flow used the real local API after seeding the receipt and proposal. It verified that clearing CC survives regeneration and reload, then approved the displayed recipients and observed a pending reply.
 - [Default CC settings, desktop](990-assets/cc-settings-desktop.png) and [phone](990-assets/cc-settings-phone.png) used the real local workspace settings API. [Approved CC, desktop](990-assets/reply-confirmation-desktop.png), [empty CC, phone](990-assets/reply-confirmation-phone.png) and [uncertain delivery after manual follow-up, phone](990-assets/reply-uncertainty-phone.png) used route fixtures in the browser. The acknowledgment-loss and retry assertions use persisted state with a fake provider.
 - [Reviewer schedule, desktop](994-assets/review-notification-settings-desktop.png) and [denied access after reviewer removal, phone](994-assets/review-notification-revoked-phone.png). Chromium passed again during this preflight on #994's verified local stack with its actual API and outbox worker.
 
