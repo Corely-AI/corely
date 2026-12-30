@@ -1,5 +1,9 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { ReconcilePaymentBatchSchema, type PaymentReconciliationLine } from "@corely/contracts";
+import {
+  ReconcilePaymentBatchSchema,
+  type ListFinanceRegisterOutput,
+  type PaymentReconciliationLine,
+} from "@corely/contracts";
 import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
 
 const batchId = "2ebbd21d-6055-49c7-bebd-ecbd42d1cd7a";
@@ -190,7 +194,84 @@ test("records a partial mixed result, retries only the unresolved item and rever
     submitted.push(actions.map(({ source }) => source.id));
     await route.fulfill({ json: { results } });
   });
-  await page.goto(prefix);
+  const register = "/purchasing/finance-inbox?view=register";
+  const registerRow = page.getByRole("row", { name: /INV-001/ });
+  const navigateInWorkspace = (path: string) =>
+    page.evaluate((nextPath) => {
+      const current = window.history.state;
+      const state = { ...current, idx: (current?.idx ?? 0) + 1 };
+      window.history.pushState(state, "", nextPath);
+      window.dispatchEvent(new PopStateEvent("popstate", { state }));
+    }, path);
+  if (info.project.name === "desktop") {
+    await context.route(
+      (url) => url.pathname === "/api/finance-inbox/register",
+      (route) => {
+        expect(route.request().headers()["x-workspace-id"]).toBe("workspace-a");
+        const [supplier] = lines;
+        const payment = supplier.evidence.at(-1);
+        const result: ListFinanceRegisterOutput = {
+          items: [
+            {
+              source: "VENDOR_BILL",
+              id: billId,
+              label: bill.documentRef,
+              counterparty: bill.payee,
+              date: paidOn,
+              amountMinor: bill.outstandingMinor,
+              currency: bill.currency,
+              amountScale: bill.scale,
+              nextAction: "RECORD_PAYMENT",
+              responsibleRole: "FINANCE",
+              overdue: false,
+              reviewStatus: "APPROVED",
+              paymentStatus: payment ? "PARTIAL" : "OUTSTANDING",
+              filingStatus: null,
+              register: {
+                reference: bill.documentRef,
+                invoiceNumber: bill.documentRef,
+                receivedAt: "2026-12-10T09:00:00.000Z",
+                description: null,
+                category: null,
+                invoiceDate: paidOn,
+                dueDate: null,
+                outstandingMinor: supplier.outstandingMinor,
+                paymentMethod: payment?.method ?? null,
+                paymentDate: payment?.paidOn ?? null,
+                paymentReference: payment?.reference ?? null,
+                submittedBy: null,
+                assignedReviewer: null,
+                ownerStatus: payment ? "PARTIALLY_PAID" : "APPROVED",
+                hasDocuments: false,
+                hasPaymentHistory: Boolean(payment),
+              },
+            },
+          ],
+          nextCursor: null,
+          sources: {
+            VENDOR_BILL: "AVAILABLE",
+            CLAIM: "UNAVAILABLE",
+            EXPENSE: "UNAVAILABLE",
+            RECEIPT_DRAFT: "UNAVAILABLE",
+          },
+          pageTotals: [
+            {
+              currency: bill.currency,
+              scale: bill.scale,
+              amountMinor: String(bill.outstandingMinor),
+              outstandingMinor: String(supplier.outstandingMinor),
+            },
+          ],
+        };
+        return route.fulfill({ json: result });
+      }
+    );
+    await page.goto(register);
+    await expect(registerRow).toContainText("Outstanding", { timeout: 85_000 });
+    await navigateInWorkspace(prefix);
+  } else {
+    await page.goto(prefix);
+  }
   await expect(page.getByRole("heading", { name: "Payment reconciliation" })).toBeVisible({
     timeout: 85_000,
   });
@@ -269,6 +350,12 @@ test("records a partial mixed result, retries only the unresolved item and rever
     "Synthetic corrected confirmation"
   );
   await employee.screenshot({ path: info.outputPath("reversed.png"), animations: "disabled" });
+  if (info.project.name === "desktop") {
+    await navigateInWorkspace(register);
+    await expect(registerRow).toContainText("Partially paid");
+    await expect(registerRow).toContainText(/75[.,]00/);
+    await navigateInWorkspace(prefix);
+  }
   lines[1].state = "REOPENED";
   lines[1].canConfirm = false;
   lines[1].canSchedule = false;
