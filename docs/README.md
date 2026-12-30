@@ -134,6 +134,7 @@ Backend specific documentation.
 - [Receipt reading and duplicate hints verification](./tasks/345-receipt-extraction-duplicates.md)
 - [Business expense API access](./backend/expense-api-access.md) — sign-in, permissions, workspace scope and emailed receipt rules
 - [Incoming expense receipts](./backend/incoming-expense-receipts.md) — receipt forwarding, CLI upload, assignment, expense submission, and Resend setup
+- [Customer support email setup](./backend/support-email-setup.md) — workspace receiving addresses, signed setup tests and pilot rollback.
 - [Expense lookup and draft approvals](./backend/expense-mcp-drafts.md) — bounded MCP summaries and confirmed draft changes
 - [Staff self-service and departure](./backend/staff-self-service.md) — own-field edits, approved onboarding and explicit workspace access follow-up
 - [Recurring checklists](./backend/recurring-checklists.md) — one task per assignee/local day, checkbox snapshots and bounded background recurrence
@@ -274,7 +275,7 @@ General developer guides and references.
 - [Operational access and private-data policy](./platform/operational-access.md) — shared foundation acceptance, current membership, conversation/file access, workspace caches and linked People owner requirements.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
-- [Corely CLI](backend/corely-cli.md) — installation, sign-in, workspaces, CRM, receipt and supplier document intake, finance routing, the native finance register and documents, and agent grants.
+- [Corely CLI](backend/corely-cli.md) — installation, sign-in, workspaces, CRM, receipt and supplier document intake, finance routing, the native finance register and documents, and interactive and scheduled support agent grants.
 - [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.
 - [Platform Menu API](./platform/menu.md)

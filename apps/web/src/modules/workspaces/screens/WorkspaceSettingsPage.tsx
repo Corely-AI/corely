@@ -1,5 +1,6 @@
 import { ExpenseReceiptEmailSettingsCard } from "./ExpenseReceiptEmailSettingsCard";
 import { InvoiceEmailSettingsCard } from "./InvoiceEmailSettingsCard";
+import { SupportEmailSettingsCard } from "./support-email-settings-card";
 import { CustomerSupportSettingsEntry } from "@corely/web-features/modules/helpdesk";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React, { useMemo, useState } from "react";
@@ -183,6 +184,7 @@ const WorkspaceSettingsForm = ({ workspaceId }: { workspaceId: string }) => {
             key={`expense-${workspaceId}`}
             workspaceId={workspaceId}
           />
+          <SupportEmailSettingsCard workspaceId={workspaceId} />
         </div>
       </section>
 

@@ -42,6 +42,33 @@ describe("Backoffice document headers", () => {
 });
 
 describe("Corely production CLI sign-in ingress", () => {
+  it("keeps scheduled support credential exchange and execution within the CLI SSO ingress", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const fetchUpstream = vi.fn(async (_url: URL, _options: RequestInit) => Response.json({}));
+    vi.stubGlobal("fetch", fetchUpstream);
+    const routes = [
+      ["POST", "credentials"],
+      ["GET", "capabilities?runId=synthetic"],
+      ["POST", "operations/support.tickets.list"],
+      ["POST", "grants/synthetic/revoke"],
+    ];
+    for (const [method, suffix] of routes) {
+      const path = `/sso/cli/scheduled-support/${suffix}`;
+      const response = await middleware(
+        new Request(origin + path, { method, headers: { authorization: "Bearer synthetic" } })
+      );
+      expect(response?.status).toBe(200);
+      expect(response?.headers.get("Cache-Control")).toContain("no-store");
+      const [target, init] = fetchUpstream.mock.calls.at(-1)!;
+      expect(target.toString()).toBe(`https://api.corely.one${path}`);
+      expect(init.method).toBe(method);
+      const forwarded = new Headers(init.headers);
+      expect(forwarded.get("authorization")).toBe("Bearer synthetic");
+      expect(forwarded.get("x-corely-sso-origin")).toBe(origin);
+      expect(forwarded.get("x-corely-sso-proxy-key")).toBe(proxyKey);
+    }
+  });
+
   it("forwards only the opted-in finance register, document, and accounting export methods", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
     const fetchUpstream = vi.fn(async (_url: URL, _options: RequestInit) => new Response(null));

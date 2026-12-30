@@ -11,15 +11,16 @@ const title = "Sample report loads a blank page";
 test("workspace opts in and an operator handles customer questions independently of IT", async ({
   browser,
   request,
+  baseURL,
 }, testInfo) => {
   const configuredDb = process.env.DATABASE_URL;
   const configuredApi = process.env.API_URL;
-  if (!configuredDb || !configuredApi) {
+  if (!configuredDb || !configuredApi || !baseURL) {
     throw new Error("Set explicit local DATABASE_URL and API_URL for customer support E2E");
   }
   const database = new URL(configuredDb);
   const api = new URL(configuredApi);
-  const web = new URL(process.env.HELPDESK_E2E_WEB_URL ?? "http://127.0.0.1:5226");
+  const web = new URL(baseURL);
   const loopback = ["localhost", "127.0.0.1", "[::1]"];
   if (
     !loopback.includes(database.hostname) ||
@@ -54,6 +55,7 @@ test("workspace opts in and an operator handles customer questions independently
 
   const adminPage = await openAs(browser, agent, { width: 1440, height: 900 });
   await adminPage.goto("/settings/workspace");
+  await expect(adminPage.getByRole("region", { name: "Customer support email" })).toBeVisible();
   await adminPage.getByRole("link", { name: "Customer support settings", exact: true }).click();
   await expect(
     adminPage.getByRole("checkbox", { name: "Enable customer support" })

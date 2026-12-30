@@ -5,6 +5,8 @@ import { randomBytes } from "node:crypto";
 import { AssociateInvitedAccountUseCase } from "./application/use-cases/associate-invited-account.usecase";
 import { CliAgentController } from "./adapters/http/cli-agent.controller";
 import { CliAgentGrantsService } from "./application/services/cli-agent-grants.service";
+import { CliScheduledSupportController } from "./adapters/http/cli-scheduled-support.controller";
+import { CliScheduledSupportService } from "./application/services/cli-scheduled-support.service";
 import { CLI_GRANT_LOCK } from "./application/ports/cli-grant-lock.port";
 import { PrismaCliGrantLock } from "./infrastructure/adapters/prisma-cli-grant-lock.adapter";
 import { CliSsoController } from "./adapters/http/cli-sso.controller";
@@ -130,12 +132,14 @@ import { CliAgentOperations } from "./application/services/cli-agent-operations"
     SsoController,
     CliSsoController,
     CliAgentController,
+    CliScheduledSupportController,
     RemoteMcpOAuthController,
     RemoteMcpConnectionsController,
   ],
   providers: [
     SsoRegistrationService,
     CliAgentGrantsService,
+    CliScheduledSupportService,
     RemoteMcpRegistration,
     RemoteMcpIdentity,
     {

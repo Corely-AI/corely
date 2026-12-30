@@ -3,7 +3,7 @@
 ## Tracking and outcome
 
 - [Issue #987](https://github.com/Corely-AI/corely/issues/987) belongs to [epic #986](https://github.com/Corely-AI/corely/issues/986). It has no implementation prerequisites.
-- Branch `987-customer-helpdesk-queue` targets `development` at `d08e056ad47ded752b00a9107b33153579ac2e30`.
+- Branch `987-customer-helpdesk-queue` targets `development`. The initial base was `d08e056ad47ded752b00a9107b33153579ac2e30`. The refresh integrates `efe7385a8f51f5af995486e057bb5f27db5d978a`, including the receiving-address and scheduled-agent PRs. [PR #1003](https://github.com/Corely-AI/corely/pull/1003)
 - Workspace owners and admins can opt into a separate customer queue and designate reviewers. An authorized operator can log and work a conversation manually.
 - Email intake, outbound replies and AI proposals are delivered by later issues. This change has no live configuration actions.
 
@@ -28,13 +28,16 @@ The Issues owner reuses the Helpdesk repository, ticket lifecycle, private Docum
 
 The existing Docker build reproduced a visible customer sidebar link in a disabled workspace. The Backoffice now uses the customer access query to filter its sidebar and command palette. Both Helpdesk browser tests passed in the rebuilt Docker preview. The customer flow reached the settings through Workspace Settings and verified the sidebar entry disappears after disabling the queue and returns after re-enabling it. The IT browser flow passed with synthetic data. Its optional GCS upload retry was skipped because a storage emulator was absent. The AppSidebar unit suite passed all 21 tests.
 
+## Development refresh
+
+The refreshed Backoffice workspace settings showed both the receiving-address card and customer queue settings in the same admin workspace. The customer journey passed using `HELPDESK_E2E_WEB_ORIGIN`, and the existing IT journey passed using `HELPDESK_E2E_WEB_URL`, against the rebuilt Docker API and Backoffice preview. The PostgreSQL Helpdesk and receiving-route suites passed 11 tests across two disposable databases.
+
 ## UI/UX evidence
 
-Both screenshots were inspected after the passing Playwright run against the local production Backoffice preview. They show the customer support operator in English using synthetic data, with response times in Europe/Berlin.
+The Playwright captures use the local production Backoffice preview, English, synthetic data and the Europe/Berlin timezone. They show the customer operator and workspace administrator.
 
 - [Desktop customer queue](./987-customer-helpdesk-queue-assets/customer-queue-desktop.jpg), 1440 × 900. Search returned the logged question with its channel, age, status, priority, next action, and first-response target.
 - [Phone stale-note recovery](./987-customer-helpdesk-queue-assets/customer-stale-note-phone.jpg), 390 × 844. A competing edit prompted the operator to retry while retaining the typed note. Keyboard submission, retry, and absence of horizontal overflow were verified.
-
 - [Disabled customer support settings](./987-customer-helpdesk-queue-assets/customer-settings-disabled-desktop.jpg), 1440 × 900. The saved setting hides the customer queue from the sidebar, with settings and IT navigation available to the workspace administrator.
 
 ## Impact and remaining work
