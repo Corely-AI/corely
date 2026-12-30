@@ -118,18 +118,21 @@ export class CustomerSupportReviews {
 
   async isCurrent(scope: SupportScope, id: string, ticketVersion: number, tx?: TransactionContext) {
     const review = await this.current(scope, id, tx);
-    if (!review) {
-      return false;
-    }
-    const anchor = review.anchor
-      ? await this.replies.reviewAnchor({ ...scope, ticketId: id }, tx)
-      : undefined;
-    return this.freshness(review, ticketVersion, anchor) === "CURRENT";
+    return !!review && (await this.isCurrentRevision(scope, id, review, ticketVersion, tx));
   }
 
-  async pendingNotice(scope: SupportScope, id: string, tx?: TransactionContext) {
+  async pendingNotice(
+    scope: SupportScope,
+    id: string,
+    ticketVersion: number,
+    tx?: TransactionContext
+  ) {
     const review = await this.current(scope, id, tx);
-    if (!review || (review.state !== "AWAITING_REVIEW" && review.state !== "NEEDS_INVESTIGATION")) {
+    if (
+      !review ||
+      (review.state !== "AWAITING_REVIEW" && review.state !== "NEEDS_INVESTIGATION") ||
+      !(await this.isCurrentRevision(scope, id, review, ticketVersion, tx))
+    ) {
       return null;
     }
     return {
@@ -407,6 +410,19 @@ export class CustomerSupportReviews {
       return "NEW_MESSAGE";
     }
     return review.anchor.acceptedReplies === current.acceptedReplies ? "CURRENT" : "ANSWERED";
+  }
+
+  private async isCurrentRevision(
+    scope: SupportScope,
+    id: string,
+    review: StoredRevision,
+    ticketVersion: number,
+    tx?: TransactionContext
+  ) {
+    const anchor = review.anchor
+      ? await this.replies.reviewAnchor({ ...scope, ticketId: id }, tx)
+      : undefined;
+    return this.freshness(review, ticketVersion, anchor) === "CURRENT";
   }
 
   private async proposalRevision(

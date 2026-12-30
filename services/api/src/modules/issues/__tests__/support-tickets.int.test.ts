@@ -254,13 +254,30 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     };
   }
 
-  function noticeFixture(h: ReturnType<typeof build>) {
+  function noticeFixture(
+    h: ReturnType<typeof build>,
+    email?: Awaited<ReturnType<typeof emailFixture>>
+  ) {
     const reviewer = h.as(h.users.customerOperator);
     const admin = h.as(h.users.agentA);
     const kv = new PrismaExtKvAdapter(prisma);
+    const replies = email
+      ? new SupportEmailReplies(
+          new PrismaSupportEmailReplyStore(prisma),
+          {} as SupportEmailReplyProvider,
+          h.repo,
+          h.uow,
+          h.outbox,
+          h.audit,
+          h.clock,
+          h.customers,
+          email.inbox,
+          email.routing
+        )
+      : ({} as SupportEmailReplies);
     const reviews = new CustomerSupportReviews(
       h.customers,
-      {} as SupportEmailReplies,
+      replies,
       h.repo,
       kv,
       h.uow,
@@ -293,9 +310,9 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
   it("keeps one alert after saved edits and starts a distinct notice only after regeneration", async () => {
     const time = new Date("2026-03-30T08:00:00Z");
     const h = build(() => time);
-    const { admin, reviewer, kv, reviews, notices, settings, jobs } = noticeFixture(h);
+    const email = await emailFixture(h, h.as(h.users.agentA));
+    const { admin, reviewer, kv, reviews, notices, settings, jobs } = noticeFixture(h, email);
     await h.customers.updateSettings(settings, admin);
-    const email = await emailFixture(h, admin);
     const emailId = randomUUID();
     email.inbound.set(emailId, {
       ...testEmail(`<${emailId}@example.invalid>`),
@@ -306,12 +323,12 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     const { ticketId } = await prisma.supportEmailReceipt.findUniqueOrThrow({
       where: { providerEmailId: emailId },
     });
-    const submit = () =>
+    const submit = (ticketVersion = 0) =>
       h.uow.withinTransaction((tx) =>
         reviews.propose(
           {
             ticketId,
-            ticketVersion: 0,
+            ticketVersion,
             outcome: "DRAFT",
             body: "Synthetic answer",
             language: "en",
@@ -363,9 +380,29 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     expect(NotificationResourceSchema.parse(first[0].notification.resource).url).toContain(
       encodeURIComponent(stableLink)
     );
+    const addedNote = await h.customerTickets.addNote(
+      ticketId!,
+      {
+        body: "Synthetic private note",
+        version: 0,
+        idempotencyKey: randomUUID(),
+      },
+      reviewer
+    );
+    await notices.refreshTicket(h.tenantId, ordinary);
+    expect((await unread()).map(({ id }) => id)).toEqual([first[0].id]);
+    expect(await notices.landing(stableLink, reviewer)).toEqual({ ticketId });
+    expect(await notices.landing("queue", reviewer)).toMatchObject({
+      groups: { ready: { count: 1, ticketIds: [ticketId] } },
+    });
     const nextEdit = await reviews.command(
       ticketId!,
-      { ...edit, reviewRevision: edited.review.revision, body: "Another saved edit" },
+      {
+        ...edit,
+        ticketVersion: addedNote.ticket.version,
+        reviewRevision: edited.review.revision,
+        body: "Another saved edit",
+      },
       reviewer
     );
     expect((await reviews.view(ticketId!, reviewer)).review).not.toHaveProperty("proposalRevision");
@@ -379,12 +416,12 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       {
         action: "return",
         reviewRevision: nextEdit.review.revision,
-        ticketVersion: 0,
+        ticketVersion: addedNote.ticket.version,
         instructions: "Verify the guide",
       },
       reviewer
     );
-    const replacement = await submit();
+    const replacement = await submit(addedNote.ticket.version);
     await notices.changed(h.tenantId, payload);
     expect(await unread()).toHaveLength(0);
     await expect(notices.landing(stableLink, reviewer)).rejects.toMatchObject({ status: 404 });
@@ -397,6 +434,20 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
     expect(await notices.landing(`review:${ticketId}:${replacement.revision}`, reviewer)).toEqual({
       ticketId,
     });
+    const followup = randomUUID();
+    email.inbound.set(followup, {
+      ...testEmail(`<${followup}@example.invalid>`),
+      sentAt: time.toISOString(),
+      referenced: true,
+      references: [`<${emailId}@example.invalid>`],
+    });
+    await email.deliver(followup);
+    await email.process(followup);
+    await notices.refreshTicket(h.tenantId, ordinary);
+    expect(await unread()).toHaveLength(0);
+    await expect(
+      notices.landing(`review:${ticketId}:${replacement.revision}`, reviewer)
+    ).rejects.toMatchObject({ status: 404 });
   });
 
   it("delivers late and next-day digests and rearms a terminal schedule through workspace settings", async () => {
@@ -566,28 +617,9 @@ describe.skipIf(!databaseUrl)("helpdesk tickets on isolated PostgreSQL", () => {
       reviewer
     );
     const ticketId = manual.ticket.id;
-    const reviews = new CustomerSupportReviews(
-      h.customers,
-      {} as SupportEmailReplies,
-      h.repo,
-      new PrismaExtKvAdapter(prisma),
-      h.uow,
-      h.audit,
-      h.outbox,
-      h.clock
-    );
-    const notices = new CustomerSupportNotifications(
-      h.customers,
-      h.noticeSchedule,
-      reviews,
-      h.notificationPublisher,
-      h.repo,
-      h.noticeState,
-      h.uow,
-      h.clock
-    );
     // A verified integration thread carries evidence that must remain private to reviewers.
     const email = await emailFixture(h, admin);
+    const { reviews, notices } = noticeFixture(h, email);
     const emailId = randomUUID();
     email.inbound.set(emailId, {
       ...testEmail(`<${emailId}@example.invalid>`),

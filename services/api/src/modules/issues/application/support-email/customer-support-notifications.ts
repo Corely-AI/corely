@@ -76,12 +76,13 @@ export class CustomerSupportNotifications {
       );
       const eligible = active ? await this.access.eligibleReviewers(scope, tx) : [];
       const open = ticket && isSupportTicketOpen(ticket.status);
-      const review = open ? await this.reviews.pendingNotice(scope, ticketId, tx) : null;
-      const awaiting = review && review.ticketVersion === ticket?.version;
+      const review = open
+        ? await this.reviews.pendingNotice(scope, ticketId, ticket.version, tx)
+        : null;
       const reviewPrefix = `${namespace}review:${ticketId}:`;
-      const keepKey = awaiting ? reviewPrefix + review.proposalRevision : undefined;
+      const keepKey = review ? reviewPrefix + review.proposalRevision : undefined;
       await this.retire(scope, reviewPrefix, eligible, now, tx, keepKey);
-      if (eligible.length && keepKey && review.proposalRevision === reviewRevision) {
+      if (eligible.length && keepKey && review && review.proposalRevision === reviewRevision) {
         await this.publish(
           scope,
           "review",
@@ -219,11 +220,8 @@ export class CustomerSupportNotifications {
       throw new NotFoundException("This support notice is no longer current");
     }
     if (kind === "review") {
-      const current = await this.reviews.pendingNotice(scope, ticket.id);
-      if (
-        current?.ticketVersion !== ticket.version ||
-        (episode !== undefined && String(current.proposalRevision) !== episode)
-      ) {
+      const current = await this.reviews.pendingNotice(scope, ticket.id, ticket.version);
+      if (!current || (episode !== undefined && String(current.proposalRevision) !== episode)) {
         throw new NotFoundException("This support review notice is no longer current");
       }
     }
@@ -254,15 +252,18 @@ export class CustomerSupportNotifications {
         tx
       );
       for (const ticket of batch) {
-        const review = reviews.get(ticket.id);
-        const current = review?.ticketVersion === ticket.version ? review : undefined;
+        const state = reviews.get(ticket.id)?.state;
+        const pending =
+          state === "AWAITING_REVIEW" || state === "NEEDS_INVESTIGATION" || state === "RETURNED";
+        const current =
+          pending && (await this.reviews.isCurrent(scope, ticket.id, ticket.version, tx));
         if (ticket.status === "NEW" || ticket.status === "REOPENED") {
           groups.newWork.push(ticket.id);
         }
-        if (current?.state === "AWAITING_REVIEW") {
+        if (current && state === "AWAITING_REVIEW") {
           groups.ready.push(ticket.id);
         }
-        if (current?.state === "NEEDS_INVESTIGATION" || current?.state === "RETURNED") {
+        if (current && (state === "NEEDS_INVESTIGATION" || state === "RETURNED")) {
           groups.investigation.push(ticket.id);
         }
         if (

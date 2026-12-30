@@ -2,7 +2,7 @@
 
 - [#994](https://github.com/Corely-AI/corely/issues/994), part of [#986](https://github.com/Corely-AI/corely/issues/986).
 - Branch `994-support-review-notifications` was refreshed on tested #991 commit
-  `31d1e15cc234d2ec7cdba1ec54533539ee7ba430`. The final target is `development`.
+  `8184591edade3dd64f34b69ab401cb12dedd6603`. The final target is `development`.
 - Workspace reviewer settings, private review status and response clocks feed scoped in-app
   notifications and a daily summary. The existing API background runtime runs the jobs. The
   [reviewer notification guide](../backend/support-email-setup.md#reviewer-notifications) covers
@@ -19,7 +19,8 @@ the separate `helpdesk_test_994_e2e` database on loopback.
   three civil-time tests for DST transitions which skip or repeat a local hour.
 - `pnpm exec vitest run --workspace vitest.workspace.int.ts support-tickets.int.test.ts` passed
   twenty tests against Docker PostgreSQL. Cases cover legacy edits and delayed proposal events,
-  regeneration, private previews and exact approval with a fake provider. Fake-time cases cover
+  regeneration, internal notes that leave the review current, and an applied customer follow-up
+  that retires it. They cover private previews and exact approval with a fake provider. Fake-time cases cover
   late delivery followed by the next date's summary, time-zone changes, replay and rearming a
   terminal digest through settings. The response suite covers pause, replacing and re-adding a
   reviewer, and preserving other recipients' read state on replay.
