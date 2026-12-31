@@ -34,17 +34,23 @@ export function decideWebsiteRoute({
     return { kind: "not-found" };
   }
   if (
-    pathname.startsWith("/.well-known/") ||
-    /^\/(?:_next|_vercel|_backoffice|api|assets|fonts|sso|auth)(?:\/|$)/.test(pathname) ||
-    /\.[^/]+$/.test(pathname)
-  ) {
-    return { kind: "next" };
-  }
-  if (
     backofficeHosts.has(hostname) ||
     hostname === new URL(siteConfig.siteUrl).hostname ||
     hostname.endsWith(".vercel.app")
   ) {
+    return { kind: "next" };
+  }
+  if (
+    pathname === "/api/support-chat" ||
+    pathname.startsWith("/.well-known/") ||
+    /^\/(?:_next|_vercel|fonts)(?:\/|$)/.test(pathname)
+  ) {
+    return { kind: "next" };
+  }
+  if (/^\/(?:_backoffice|api|assets|sso|auth|sign)(?:\/|$)/.test(pathname)) {
+    return { kind: "not-found" };
+  }
+  if (/\.[^/]+$/.test(pathname)) {
     return { kind: "next" };
   }
   const workspaceSlug = resolveWorkspaceSlugFromHost(hostname);
@@ -56,11 +62,11 @@ export function decideWebsiteRoute({
     const suffix = pathname === "/" ? "" : pathname;
     return { kind: "rewrite", pathname: `/sites/${workspaceSlug}${suffix}` };
   }
-  if (pathname.startsWith("/w/")) {
+  if (hostname === siteConfig.rootDomain && pathname.startsWith("/w/")) {
     return { kind: "rewrite", pathname: "/sites/" + pathname.slice(3) };
   }
   if (shouldRewriteToWebsite({ pathname, isWebsiteHost: true })) {
     return { kind: "rewrite", pathname: buildWebsiteRewritePath(pathname) };
   }
-  return { kind: "next" };
+  return { kind: "not-found" };
 }
