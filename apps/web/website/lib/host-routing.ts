@@ -28,7 +28,9 @@ export function decideWebsiteRoute({
   hostname: string;
   pathname: string;
 }): Decision {
-  if (isWebsiteInternalPath(pathname)) return { kind: "not-found" };
+  if (isWebsiteInternalPath(pathname)) {
+    return { kind: "not-found" };
+  }
   if (
     pathname.startsWith("/.well-known/") ||
     /^\/(?:_next|_vercel|_backoffice|api|assets|fonts|sso|auth)(?:\/|$)/.test(pathname) ||
@@ -46,11 +48,15 @@ export function decideWebsiteRoute({
   const workspaceSlug = resolveWorkspaceSlugFromHost(hostname);
   if (workspaceSlug) {
     const path = /^\/w\/[^/]+(\/.*)?$/.exec(pathname);
-    if (path) return { kind: "redirect", pathname: path[1] ?? "/" };
+    if (path) {
+      return { kind: "redirect", pathname: path[1] ?? "/" };
+    }
     const suffix = pathname === "/" ? "" : pathname;
     return { kind: "rewrite", pathname: `/w/${workspaceSlug}${suffix}` };
   }
-  if (pathname === "/w" || pathname.startsWith("/w/")) return { kind: "next" };
+  if (pathname === "/w" || pathname.startsWith("/w/")) {
+    return { kind: "next" };
+  }
   if (shouldRewriteToWebsite({ pathname, isWebsiteHost: true })) {
     return { kind: "rewrite", pathname: buildWebsiteRewritePath(pathname) };
   }

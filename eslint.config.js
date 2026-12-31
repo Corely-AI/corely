@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import tseslint from "typescript-eslint";
 import config from "@corely/eslint-config";
 
@@ -34,6 +35,8 @@ export default tseslint.config(
       "**/tailwind.config.ts",
       "apps/public-web/next-env.d.ts",
       "apps/web/next-env.d.ts",
+      "apps/web/website.tailwind.config.ts",
+      "apps/web/vitest.website.config.ts",
       // Standalone tooling outside the projects ESLint loads type information from.
       "apps/web/signing-dev-proxy.ts",
       "services/api/scripts/sign/*.ts",
@@ -44,6 +47,16 @@ export default tseslint.config(
   config.typescript,
   config.node,
   config.test,
+  {
+    files: ["apps/web/{app,website}/**/*.{ts,tsx}", "apps/web/middleware.ts"],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: "./apps/web/tsconfig.website.json",
+        tsconfigRootDir: fileURLToPath(new URL(".", import.meta.url)),
+      },
+    },
+  },
   {
     rules: {
       "no-restricted-imports": [
