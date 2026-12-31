@@ -33,7 +33,7 @@ const config = {
     ],
   },
   async headers() {
-    return ["/w/:path*", "/site-render/:path*"].map((source) => ({
+    return ["/sites/:path*", "/site-render/:path*"].map((source) => ({
       source,
       headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
     }));
@@ -51,7 +51,7 @@ const config = {
       fallback: [
         {
           source:
-            "/((?!api(?:/|$)|sso(?:/|$)|auth/callback(?:/|$)|auth/logged-out(?:/|$)|w(?:/|$)|site-render(?:/|$)|_next(?:/|$)|_backoffice(?:/|$)).*)",
+            "/((?!api(?:/|$)|sso(?:/|$)|auth/callback(?:/|$)|auth/logged-out(?:/|$)|sites(?:/|$)|site-render(?:/|$)|_next(?:/|$)|_backoffice(?:/|$)).*)",
           destination: "/_backoffice/index.html",
         },
       ],

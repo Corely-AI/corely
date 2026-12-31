@@ -33,4 +33,4 @@ export const resolveWorkspaceSlug = (input: {
 };
 
 export const resolveWorkspacePathPrefix = (workspaceSlug: string | null): string =>
-  workspaceSlug ? `/w/${workspaceSlug}` : "";
+  workspaceSlug ? `/sites/${workspaceSlug}` : "";

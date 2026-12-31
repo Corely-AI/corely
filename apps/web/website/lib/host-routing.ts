@@ -18,8 +18,10 @@ const backofficeHosts = new Set([
   "127.0.0.1",
 ]);
 
-type Decision = { kind: "next" }
-  | { kind: "not-found" } | { kind: "rewrite" | "redirect"; pathname: string };
+type Decision =
+  | { kind: "next" }
+  | { kind: "not-found" }
+  | { kind: "rewrite" | "redirect"; pathname: string };
 
 export function decideWebsiteRoute({
   hostname,
@@ -47,14 +49,17 @@ export function decideWebsiteRoute({
   }
   const workspaceSlug = resolveWorkspaceSlugFromHost(hostname);
   if (workspaceSlug) {
-    const path = /^\/w\/[^/]+(\/.*)?$/.exec(pathname);
+    const path = /^\/(?:w|sites)\/[^/]+(\/.*)?$/.exec(pathname);
     if (path) {
       return { kind: "redirect", pathname: path[1] ?? "/" };
     }
     const suffix = pathname === "/" ? "" : pathname;
-    return { kind: "rewrite", pathname: `/w/${workspaceSlug}${suffix}` };
+    return { kind: "rewrite", pathname: `/sites/${workspaceSlug}${suffix}` };
   }
-  if (pathname === "/w" || pathname.startsWith("/w/")) {
+  if (pathname.startsWith("/w/")) {
+    return { kind: "redirect", pathname: "/sites/" + pathname.slice(3) };
+  }
+  if (pathname === "/sites" || pathname.startsWith("/sites/")) {
     return { kind: "next" };
   }
   if (shouldRewriteToWebsite({ pathname, isWebsiteHost: true })) {

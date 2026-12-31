@@ -88,23 +88,29 @@ export class ResolveWebsitePublicPageUseCase extends BaseUseCase<
     siteId: string,
     locale?: string
   ) {
+    const isBackoffice = host === "app.corely.one";
+    const local =
+      process.env.NODE_ENV !== "production" && ["localhost", "127.0.0.1"].includes(host);
+    const sharedHost = isBackoffice || local || host === "corely.one" || host === "my.corely.one";
+    const hostedSitePath = browserPath.startsWith("/sites/") && (isBackoffice || local);
+    if (isBackoffice && !hostedSitePath) {
+      return null;
+    }
+    const resolverPath = hostedSitePath ? "/w/" + browserPath.slice("/sites/".length) : browserPath;
     const workspace = await this.deps.publicWorkspaceResolver.resolveFromRequest({
-      host: host === "app.corely.one" ? null : host,
-      path: browserPath,
+      host: isBackoffice ? null : host,
+      path: resolverPath,
     });
-    const sharedHost =
-      host === "app.corely.one" ||
-      host === "corely.one" ||
-      host === "my.corely.one" ||
-      (process.env.NODE_ENV !== "production" && ["localhost", "127.0.0.1"].includes(host));
-    if (workspace.resolutionMethod === "path" && !sharedHost) return null;
+    if (workspace.resolutionMethod === "path" && !sharedHost) {
+      return null;
+    }
     const workspacePath = "/w/" + workspace.workspaceSlug;
     const path =
-      browserPath === workspacePath
+      resolverPath === workspacePath
         ? "/"
-        : browserPath.startsWith(workspacePath + "/")
-          ? browserPath.slice(workspacePath.length)
-          : browserPath;
+        : resolverPath.startsWith(workspacePath + "/")
+          ? resolverPath.slice(workspacePath.length)
+          : resolverPath;
     const lookupHost = workspace.resolutionMethod === "path" ? workspace.workspaceSlug : host;
     const segments = path.split("/").filter(Boolean);
     // Locale segments may appear directly after the host or after a named site.

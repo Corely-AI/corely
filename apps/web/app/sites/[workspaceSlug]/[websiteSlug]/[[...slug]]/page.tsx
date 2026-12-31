@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { unstable_noStore as noStore } from "next/cache";
 import { redirect } from "next/navigation";
+import { unstable_noStore as noStore } from "next/cache";
 import type { ResolveWebsitePublicOutput } from "@corely/contracts";
 import { getRequestContext } from "@website/lib/request-context";
-import { resolveWorkspaceSlugFromHost } from "@website/lib/tenant";
 import {
+  buildWebsitePathFromSegments,
   isPreviewMode,
   resolveLocaleFromAcceptLanguage,
   splitLocaleFromPath,
@@ -15,6 +15,7 @@ import { extractCmsPayloadMeta, extractTextPayload } from "@website/lib/website-
 import { resolveCanonicalUrl } from "@website/lib/urls";
 import { WebsitePublicPageScreen } from "@website/components/pages/website-public-page";
 import { WebsiteNotFound } from "@website/components/website/website-not-found";
+import { resolveWorkspaceSlugFromHost } from "@website/lib/tenant";
 import { siteConfig } from "@website/lib/site";
 
 export const revalidate = 120;
@@ -88,16 +89,6 @@ const resolveSeoFallback = (
   };
 };
 
-const buildResolveRequest = (input: { host: string | null; acceptLanguage?: string | null }) => {
-  const { path, locale: urlLocale } = splitLocaleFromPath("/");
-  const headerLocale = resolveLocaleFromAcceptLanguage(input.acceptLanguage);
-  return {
-    host: input.host,
-    path,
-    locale: urlLocale ?? headerLocale ?? undefined,
-  };
-};
-
 const buildWorkspaceHost = (workspaceSlug: string, host: string | null): string => {
   const hostSlug = host ? resolveWorkspaceSlugFromHost(host) : null;
   if (hostSlug && host) {
@@ -106,45 +97,94 @@ const buildWorkspaceHost = (workspaceSlug: string, host: string | null): string 
   return `${workspaceSlug}.${siteConfig.rootDomain}`;
 };
 
-const buildPreviewQuery = (params?: { preview?: string; token?: string }) => {
-  const searchParams = new URLSearchParams();
-  if (params?.preview) {
-    searchParams.set("preview", params.preview);
+const resolveWebsiteRouting = async (input: {
+  workspaceSlug: string;
+  websiteSlug: string;
+  segments?: string[];
+  host: string | null;
+  acceptLanguage?: string | null;
+}) => {
+  const isWorkspaceHost = Boolean(resolveWorkspaceSlugFromHost(input.host));
+  const fallbackHost = buildWorkspaceHost(input.workspaceSlug, input.host);
+  let slugLookup: { exists: boolean; isDefault?: boolean } | null = null;
+  if (isWorkspaceHost) {
+    slugLookup = await publicApi.websiteSlugExists({
+      workspaceSlug: input.workspaceSlug,
+      websiteSlug: input.websiteSlug,
+    });
   }
-  if (params?.token) {
-    searchParams.set("token", params.token);
+
+  const websiteSlugIsSite = !isWorkspaceHost || Boolean(slugLookup?.exists);
+  const pageSegments = websiteSlugIsSite
+    ? (input.segments ?? [])
+    : [input.websiteSlug, ...(input.segments ?? [])];
+  const pagePathWithLocale = buildWebsitePathFromSegments(pageSegments);
+  const { path: pagePath, locale: urlLocale } = splitLocaleFromPath(pagePathWithLocale);
+  const headerLocale = resolveLocaleFromAcceptLanguage(input.acceptLanguage);
+  const resolvedLocale = urlLocale ?? headerLocale ?? undefined;
+
+  const apiPath = websiteSlugIsSite
+    ? pagePath === "/"
+      ? `/${input.websiteSlug}`
+      : `/${input.websiteSlug}${pagePath}`
+    : pagePath;
+
+  const canonicalPath =
+    slugLookup?.exists && slugLookup.isDefault
+      ? buildWebsitePathFromSegments(input.segments)
+      : buildWebsitePathFromSegments([input.websiteSlug, ...(input.segments ?? [])]);
+
+  if (!isWorkspaceHost) {
+    return {
+      host: fallbackHost,
+      path: apiPath,
+      canonicalPath,
+      locale: resolvedLocale,
+      basePath: `/sites/${input.workspaceSlug}/${input.websiteSlug}`,
+      shouldRedirectToDefault: false,
+    };
   }
-  const query = searchParams.toString();
-  return query ? `?${query}` : "";
+
+  return {
+    host: input.host ?? fallbackHost,
+    path: apiPath,
+    canonicalPath,
+    locale: resolvedLocale,
+    basePath: slugLookup?.exists && !slugLookup.isDefault ? `/${input.websiteSlug}` : undefined,
+    shouldRedirectToDefault: Boolean(slugLookup?.exists && slugLookup.isDefault),
+  };
 };
 
 export async function generateMetadata({
   params,
   searchParams,
 }: {
-  params: Promise<{ workspaceSlug: string }>;
+  params: Promise<{ workspaceSlug: string; websiteSlug: string; slug?: string[] }>;
   searchParams?: Promise<{ preview?: string; token?: string }>;
 }) {
   const ctx = await getRequestContext();
-  const { workspaceSlug } = await params;
+  const { workspaceSlug, websiteSlug, slug } = await params;
   const resolvedSearchParams = await searchParams;
   const previewMode = isPreviewMode(resolvedSearchParams?.preview);
 
-  const isWorkspaceHost = Boolean(resolveWorkspaceSlugFromHost(ctx.host));
-  const resolved = buildResolveRequest({ host: ctx.host, acceptLanguage: ctx.acceptLanguage });
-  const hostForResolve = isWorkspaceHost
-    ? (resolved.host ?? "")
-    : buildWorkspaceHost(workspaceSlug, ctx.host);
+  const resolved = await resolveWebsiteRouting({
+    workspaceSlug,
+    websiteSlug,
+    segments: slug,
+    host: ctx.host,
+    acceptLanguage: ctx.acceptLanguage,
+  });
+
   const canonical = resolveCanonicalUrl({
     host: ctx.host,
     protocol: ctx.protocol,
     workspaceSlug,
-    path: "/",
+    path: resolved.canonicalPath,
   });
 
   try {
     const output = await publicApi.resolveWebsitePage({
-      host: hostForResolve,
+      host: resolved.host,
       path: resolved.path,
       locale: resolved.locale,
       mode: previewMode ? "preview" : "live",
@@ -165,15 +205,15 @@ export async function generateMetadata({
   }
 }
 
-export default async function WorkspaceRootPage({
+export default async function WorkspaceWebsitePage({
   params,
   searchParams,
 }: {
-  params: Promise<{ workspaceSlug: string }>;
+  params: Promise<{ workspaceSlug: string; websiteSlug: string; slug?: string[] }>;
   searchParams?: Promise<{ preview?: string; token?: string }>;
 }) {
   const ctx = await getRequestContext();
-  const { workspaceSlug } = await params;
+  const { workspaceSlug, websiteSlug, slug } = await params;
   const resolvedSearchParams = await searchParams;
   const previewMode = isPreviewMode(resolvedSearchParams?.preview);
 
@@ -181,49 +221,35 @@ export default async function WorkspaceRootPage({
     noStore();
   }
 
-  const isWorkspaceHost = Boolean(resolveWorkspaceSlugFromHost(ctx.host));
-  if (!isWorkspaceHost) {
-    const resolved = buildResolveRequest({ host: ctx.host, acceptLanguage: ctx.acceptLanguage });
-    const fallbackHost = buildWorkspaceHost(workspaceSlug, ctx.host);
+  const resolved = await resolveWebsiteRouting({
+    workspaceSlug,
+    websiteSlug,
+    segments: slug,
+    host: ctx.host,
+    acceptLanguage: ctx.acceptLanguage,
+  });
 
-    try {
-      const output = await publicApi.resolveWebsitePage({
-        host: fallbackHost,
-        path: resolved.path,
-        locale: resolved.locale,
-        mode: previewMode ? "preview" : "live",
-        token: resolvedSearchParams?.token ?? undefined,
-      });
-
-      redirect(`/w/${workspaceSlug}/${output.siteSlug}${buildPreviewQuery(resolvedSearchParams)}`);
-    } catch (error) {
-      const resolvedError = resolveWebsiteError(error);
-      if (resolvedError?.kind === "not-found") {
-        return <WebsiteNotFound message={resolvedError.message} />;
-      }
-      if (resolvedError?.kind === "unavailable") {
-        return (
-          <WebsiteNotFound
-            message={resolvedError.message ?? "Website is temporarily unavailable."}
-          />
-        );
-      }
-      throw error;
-    }
+  if (resolved.shouldRedirectToDefault) {
+    redirect(resolved.canonicalPath);
   }
-
-  const resolved = buildResolveRequest({ host: ctx.host, acceptLanguage: ctx.acceptLanguage });
 
   try {
     const output = await publicApi.resolveWebsitePage({
-      host: resolved.host ?? "",
+      host: resolved.host,
       path: resolved.path,
       locale: resolved.locale,
       mode: previewMode ? "preview" : "live",
       token: resolvedSearchParams?.token ?? undefined,
     });
 
-    return <WebsitePublicPageScreen page={output} host={ctx.host} previewMode={previewMode} />;
+    return (
+      <WebsitePublicPageScreen
+        page={output}
+        host={ctx.host ?? resolved.host}
+        previewMode={previewMode}
+        basePath={resolved.basePath}
+      />
+    );
   } catch (error) {
     const resolvedError = resolveWebsiteError(error);
     if (resolvedError?.kind === "not-found") {

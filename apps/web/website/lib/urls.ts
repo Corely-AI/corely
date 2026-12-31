@@ -36,7 +36,7 @@ export const buildWorkspacePath = (path: string, workspaceSlug?: string | null):
   if (!workspaceSlug) {
     return normalized;
   }
-  return `/w/${workspaceSlug}${normalized}`;
+  return `/sites/${workspaceSlug}${normalized}`;
 };
 
 export const resolveWorkspacePath = (input: {

@@ -76,8 +76,8 @@ export function getPublicBookingUrl(pageSlug: string, workspaceSlug?: string): s
  * Generate a public URL for a website page.
  * When a custom domain is provided, use it directly.
  * When no domain is provided, fall back to path-based routing:
- * - Default site root: /w/:workspaceSlug
- * - Other pages/sites: /w/:workspaceSlug/:websiteSlug
+ * - Default site root: /sites/:workspaceSlug
+ * - Other pages/sites: /sites/:workspaceSlug/:websiteSlug
  *
  * Runtime host resolution:
  * - Uses `VITE_WEBSITE_RUNTIME_BASE_URL` when provided.
@@ -124,12 +124,15 @@ export function getPublicWebsiteUrl(input: {
 
   if (!canUseSubdomain) {
     if (input.isDefault && normalizedPath === "/") {
-      return new URL(`/w/${input.workspaceSlug}`, origin).toString();
+      return new URL(`/sites/${input.workspaceSlug}`, origin).toString();
     }
     if (!hasValidSlug) {
       return null;
     }
-    return new URL(`/w/${input.workspaceSlug}/${normalizedSlug}${pathSuffix}`, origin).toString();
+    return new URL(
+      `/sites/${input.workspaceSlug}/${normalizedSlug}${pathSuffix}`,
+      origin
+    ).toString();
   }
 
   if (input.isDefault) {

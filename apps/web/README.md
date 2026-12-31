@@ -61,7 +61,7 @@ Note: `apps/web/vercel.json` applies the Vercel rewrite that sends all paths to 
 
 The Vercel project for app.corely.one builds with `pnpm build:web-host`. That command builds the
 existing Vite entry points and packages their static documents with the Next.js website host.
-Published sites use `/w/<workspaceSlug>` and the same-origin `/api/support-chat` endpoint. The
+Published sites use `/sites/<workspaceSlug>` and the same-origin `/api/support-chat` endpoint. The
 default public API origin is `https://api.corely.one`. Set `CORELY_API_BASE_URL` before building
 when validating against a disposable API.
 

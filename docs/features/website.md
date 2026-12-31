@@ -475,19 +475,19 @@ Route structure:
 
 - `/site-render/[[...slug]]`
   - Internal rewritten route for host-based website rendering.
-- `/w/[workspaceSlug]`
+- `/sites/[workspaceSlug]`
   - Workspace root website entry route.
-- `/w/[workspaceSlug]/[websiteSlug]/[[...slug]]`
+- `/sites/[workspaceSlug]/[websiteSlug]/[[...slug]]`
   - Explicit website slug route (default/non-default website handling).
 
 Middleware behavior:
 
 - Detect workspace host from `NEXT_PUBLIC_ROOT_DOMAIN`.
-- Rewrite host-style requests to `/w/<workspaceSlug>...`.
+- Rewrite host-style requests to `/sites/<workspaceSlug>...`.
 - Redirect away redundant `/w/<workspaceSlug>` prefix on workspace host.
 - Rewrite non-internal paths on connected website hosts to `/site-render`.
-- On the Backoffice host, only `/w/...` and `/api/support-chat` are website entry points. Existing application and OpenBuk paths use the Vite shell served by the same deployment.
-- Publish-platform links use `https://app.corely.one/w/<workspaceSlug>`. Connected custom domains keep their own origin.
+- On the Backoffice host, only `/sites/...` and `/api/support-chat` are website entry points. Existing application and OpenBuk paths use the Vite shell served by the same deployment.
+- Publish-platform links use `https://app.corely.one/sites/<workspaceSlug>`. Connected custom domains keep their own origin.
 
 Rendering pipeline:
 
