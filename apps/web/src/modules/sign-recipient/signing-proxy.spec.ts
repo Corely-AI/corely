@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import middleware from "../../../middleware";
+import middleware from "../../../backoffice-proxy";
 
 const publicOrigin = "https://app.corely.one";
 const apiBaseUrl = "https://api.corely.one";

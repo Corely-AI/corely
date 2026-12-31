@@ -180,7 +180,7 @@ Use this only when no-code preset composition is insufficient.
    - Add a built-in preset definition in web editor preset registry.
 2. New block capability needed:
    - Add block schema/type in `packages/contracts` (`WebsiteBlockUnionSchema`).
-   - Add runtime renderer in `apps/website-runtime`.
+   - Add runtime renderer in `apps/web/website`.
    - Add admin editor fields/defaults in `apps/web`.
 3. New layout/runtime behavior needed (rare):
    - Add/extend template in runtime `TemplateRegistry`.
@@ -463,17 +463,17 @@ Additional AI block endpoints:
 - `POST /website/ai/regenerate-block`
   - Regenerates one block (`blockType`) with schema validation.
 
-## Website Runtime App (`apps/website-runtime`)
+## Published websites in the Backoffice host
 
 Purpose:
 
 - Next.js runtime for public Website pages.
 - Uses public Website API endpoints and shared contracts from `@corely/contracts`.
-- Default dev port: `8084`.
+- Run `pnpm dev:web-host` to serve the Backoffice and websites on port `8080`. Production uses `app.corely.one`.
 
 Route structure:
 
-- `/__website/[[...slug]]`
+- `/site-render/[[...slug]]`
   - Internal rewritten route for host-based website rendering.
 - `/w/[workspaceSlug]`
   - Workspace root website entry route.
@@ -485,7 +485,9 @@ Middleware behavior:
 - Detect workspace host from `NEXT_PUBLIC_ROOT_DOMAIN`.
 - Rewrite host-style requests to `/w/<workspaceSlug>...`.
 - Redirect away redundant `/w/<workspaceSlug>` prefix on workspace host.
-- Rewrite non-internal public paths to `/__website` namespace (excluding reserved/static prefixes).
+- Rewrite non-internal paths on connected website hosts to `/site-render`.
+- On the Backoffice host, only `/w/...` and `/api/support-chat` are website entry points. Existing application and OpenBuk paths use the Vite shell served by the same deployment.
+- Publish-platform links use `https://app.corely.one/w/<workspaceSlug>`. Connected custom domains keep their own origin.
 
 Rendering pipeline:
 
@@ -510,17 +512,17 @@ Template/block runtime model:
 
 Runtime API client source:
 
-- `apps/website-runtime/src/lib/public-api.ts` re-exports `@corely/public-api-client`.
+- `apps/web/website/lib/public-api.ts` configures the shared `@corely/public-api-client` for the host.
 - API base URL fallback order:
   - `CORELY_API_BASE_URL`
   - `PUBLIC_API_BASE_URL`
-  - `NEXT_PUBLIC_API_BASE_URL`
-  - `http://localhost:3000`
+  - `http://localhost:3000` during development
+  - `https://api.corely.one` in production
 
 Required environment for local runtime:
 
-- `VITE_WEBSITE_RUNTIME_BASE_URL=http://localhost:8084` (used by admin links)
-- `CORELY_API_BASE_URL` or `PUBLIC_API_BASE_URL` or `NEXT_PUBLIC_API_BASE_URL`
+- `VITE_WEBSITE_RUNTIME_BASE_URL=http://localhost:8080` (used by admin links)
+- Set `CORELY_API_BASE_URL` when the API runs on a different local port.
 - `NEXT_PUBLIC_ROOT_DOMAIN` for host/workspace resolution
 
 ## End-to-End Flow (Live Request)

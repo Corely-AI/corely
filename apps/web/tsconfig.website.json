@@ -1,0 +1,21 @@
+{
+  "extends": "@corely/tsconfig/react.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "incremental": true,
+    "baseUrl": ".",
+    "paths": {
+      "@website/*": ["./website/*"],
+      "@corely/public-urls": ["../../packages/public-urls/src"],
+      "@corely/website-blocks": ["../../packages/website-blocks/src"]
+    },
+    "allowJs": true,
+    "exactOptionalPropertyTypes": false,
+    "plugins": [{ "name": "next" }]
+  },
+  "include": ["next-env.d.ts", "app/**/*", "website/**/*", "middleware.ts", ".next/types/**/*.ts"],
+  "exclude": ["node_modules", "website/**/*.spec.ts", "website/**/*.spec.tsx"]
+}

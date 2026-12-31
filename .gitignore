@@ -44,3 +44,7 @@ TestResults/
 
 # Local and hosted frontend CI logs / bundle inventories
 /ci-results/
+
+/apps/web/public/_backoffice/
+/apps/web/.next-backoffice-static/
+/apps/web/next-env.d.ts

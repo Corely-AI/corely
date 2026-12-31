@@ -59,7 +59,7 @@ for (const viewport of [
     async ({ browser, request, baseURL }, testInfo) => {
       const api = process.env.API_URL;
       const database = process.env.DATABASE_URL;
-      const backoffice = process.env.SUPPORT_WEBSITE_CHAT_BACKOFFICE_ORIGIN;
+      const backoffice = process.env.SUPPORT_WEBSITE_CHAT_BACKOFFICE_ORIGIN ?? baseURL;
       if (
         !api ||
         !database ||
@@ -135,6 +135,12 @@ for (const viewport of [
         },
       });
       const path = "/w/" + workspace.slug + "/help";
+      const publishedStatus = await request.post(api + "/public/support-chat", {
+        headers: { origin: "https://app.corely.one" },
+        data: { action: "status", path, siteId: site.id },
+      });
+      expect(publishedStatus.ok()).toBe(true);
+      expect(await publishedStatus.json()).toEqual({ accepting: true, returning: false });
       const sibling = await prisma.workspace.create({
         data: {
           tenantId,
