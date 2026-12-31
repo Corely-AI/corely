@@ -17,5 +17,5 @@
     "plugins": [{ "name": "next" }]
   },
   "include": ["next-env.d.ts", "app/**/*", "website/**/*", "middleware.ts", ".next/types/**/*.ts"],
-  "exclude": ["node_modules", "website/**/*.spec.ts", "website/**/*.spec.tsx"]
+  "exclude": ["node_modules"]
 }
