@@ -4,9 +4,9 @@ This document defines the single public URL contract for Corely public experienc
 
 ## URL Contract
 
-### Local development (single origin)
+### Local development
 
-- Website (by websiteSlug): `http://localhost:8082/w/:workspaceSlug/:websiteSlug/(optional page path)`
+- Published website on `pnpm dev:web-host`: `http://localhost:8080/sites/:workspaceSlug` or `http://localhost:8080/sites/:workspaceSlug/:websiteSlug/(optional page path)`.
 - Rentals: `http://localhost:8082/w/:workspaceSlug/rentals/:rentalSlug`
 - Portfolio: `http://localhost:8082/w/:workspaceSlug/portfolio/:portfolioSlug`
 - CMS public entry: `http://localhost:8082/w/:workspaceSlug/cms/:cmsSlug`
@@ -38,7 +38,7 @@ Published Corely websites use `https://app.corely.one/sites/:workspaceSlug` or t
 
 ## Website Resolution
 
-- **Dev**: websiteSlug is always the first segment after `/w/:workspaceSlug`.
+- **Combined Backoffice host**: use `/sites/:workspaceSlug` for the workspace default and `/sites/:workspaceSlug/:websiteSlug/...` for a named site.
 - **Prod**:
   - If the first segment matches a known websiteSlug, treat as a non-default website.
   - Otherwise treat as the default website and use the full path as the page path.
@@ -68,4 +68,4 @@ Enforced in:
 
 ## Source of Truth
 
-All public URLs must be generated via `@corely/public-urls` (`buildPublicUrl` + module wrappers). No module should hardcode public origins or path conventions.
+Use the shared module URL helpers. Backoffice's `getPublicWebsiteUrl` resolves the combined website host and honors `VITE_WEBSITE_RUNTIME_BASE_URL` when configured. The legacy public web journeys use the `@corely/public-urls` conventions.

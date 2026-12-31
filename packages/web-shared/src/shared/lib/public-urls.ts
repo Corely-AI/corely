@@ -10,12 +10,13 @@
  * Falls back to path-based routing if a root domain is not available.
  */
 export function getPublicRentalUrl(propertySlug: string, workspaceSlug?: string): string {
+  const configuredBaseUrl = import.meta.env.VITE_PUBLIC_WEB_BASE_URL;
   const publicWebBaseUrl =
-    import.meta.env.VITE_PUBLIC_WEB_BASE_URL ||
-    (import.meta.env.DEV ? "http://localhost:8082" : "https://my.corely.one");
+    configuredBaseUrl || (import.meta.env.DEV ? "http://localhost:8082" : "https://my.corely.one");
 
   const baseUrl = new URL(publicWebBaseUrl);
-  const rootDomain = import.meta.env.VITE_PUBLIC_ROOT_DOMAIN;
+  const rootDomain =
+    import.meta.env.VITE_PUBLIC_ROOT_DOMAIN || (configuredBaseUrl ? undefined : baseUrl.hostname);
   const canUseSubdomain =
     import.meta.env.PROD && Boolean(workspaceSlug) && baseUrl.hostname === rootDomain;
 
@@ -51,12 +52,13 @@ export function getPublicCmsUrl(postSlug: string, workspaceSlug?: string): strin
  * Falls back to path-based routing if a root domain is not available.
  */
 export function getPublicBookingUrl(pageSlug: string, workspaceSlug?: string): string {
+  const configuredBaseUrl = import.meta.env.VITE_PUBLIC_WEB_BASE_URL;
   const publicWebBaseUrl =
-    import.meta.env.VITE_PUBLIC_WEB_BASE_URL ||
-    (import.meta.env.DEV ? "http://localhost:8082" : "https://my.corely.one");
+    configuredBaseUrl || (import.meta.env.DEV ? "http://localhost:8082" : "https://my.corely.one");
 
   const baseUrl = new URL(publicWebBaseUrl);
-  const rootDomain = import.meta.env.VITE_PUBLIC_ROOT_DOMAIN;
+  const rootDomain =
+    import.meta.env.VITE_PUBLIC_ROOT_DOMAIN || (configuredBaseUrl ? undefined : baseUrl.hostname);
   const canUseSubdomain =
     import.meta.env.PROD && Boolean(workspaceSlug) && baseUrl.hostname === rootDomain;
 
@@ -104,15 +106,20 @@ export function getPublicWebsiteUrl(input: {
     return null;
   }
 
-  const websiteRuntimeBaseUrl = import.meta.env.VITE_WEBSITE_RUNTIME_BASE_URL
-    ? import.meta.env.VITE_WEBSITE_RUNTIME_BASE_URL
-    : import.meta.env.DEV
-      ? "http://localhost:8080"
-      : "https://app.corely.one";
+  const location = globalThis.location;
+  const localOrigin =
+    location && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
+      ? location.origin
+      : undefined;
+  const websiteRuntimeBaseUrl =
+    import.meta.env.VITE_WEBSITE_RUNTIME_BASE_URL ||
+    localOrigin ||
+    (import.meta.env.DEV ? "http://localhost:8080" : "https://app.corely.one");
   const baseUrl = new URL(websiteRuntimeBaseUrl);
   const rootDomain = import.meta.env.VITE_PUBLIC_ROOT_DOMAIN;
   const canUseSubdomain =
     import.meta.env.PROD &&
+    baseUrl.origin !== localOrigin &&
     Boolean(input.workspaceSlug) &&
     baseUrl.hostname !== "app.corely.one" &&
     baseUrl.hostname === rootDomain;
