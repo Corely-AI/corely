@@ -45,6 +45,7 @@ const config = {
         { source: "/sign/receive", destination: "/_backoffice/sign/receive.html" },
         { source: "/sign/receive.html", destination: "/_backoffice/sign/receive.html" },
         { source: "/openbuk/app/:path*", destination: "/_backoffice/index.html" },
+        { source: "/openbuk.html", destination: "/_backoffice/openbuk.html" },
         { source: "/openbuk/:path*", destination: "/_backoffice/openbuk.html" },
       ],
       afterFiles: [],
