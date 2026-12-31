@@ -14,6 +14,7 @@ export default defineConfig({
       "src/layout/**/*.spec.tsx",
       "src/shared/custom-attributes/**/*.spec.tsx",
       "src/shared/lib/money-amount.spec.ts",
+      "src/shared/lib/public-urls.spec.ts",
       "src/shared/workspaces/**/*.spec.tsx",
     ],
   },

@@ -16,6 +16,15 @@ const backofficeHosts = new Set([
   "sign.corely.one",
   "localhost",
   "127.0.0.1",
+  "[::1]",
+]);
+
+const websitePublicFiles = new Set([
+  "/comment-guide.png",
+  "/favicon.ico",
+  "/placeholder.svg",
+  "/robots.txt",
+  "/trang.png",
 ]);
 
 type Decision =
@@ -42,16 +51,13 @@ export function decideWebsiteRoute({
   }
   if (
     pathname === "/api/support-chat" ||
-    pathname.startsWith("/.well-known/") ||
-    /^\/(?:_next|_vercel|fonts)(?:\/|$)/.test(pathname)
+    websitePublicFiles.has(pathname) ||
+    /^\/(?:\.well-known|_next|_vercel|fonts)(?:\/|$)/.test(pathname)
   ) {
     return { kind: "next" };
   }
   if (/^\/(?:_backoffice|api|assets|sso|auth|sign)(?:\/|$)/.test(pathname)) {
     return { kind: "not-found" };
-  }
-  if (/\.[^/]+$/.test(pathname)) {
-    return { kind: "next" };
   }
   const workspaceSlug = resolveWorkspaceSlugFromHost(hostname);
   if (workspaceSlug) {

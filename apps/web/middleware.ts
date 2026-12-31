@@ -9,8 +9,11 @@ export default async function middleware(request: NextRequest) {
   }
 
   const url = new URL(request.url);
+  // Next can use the listener address in request.url. Route using the HTTP host
+  // just as the website resolver does.
+  const host = request.headers.get("host");
   const route = decideWebsiteRoute({
-    hostname: url.hostname,
+    hostname: host?.replace(/:\d+$/, "").toLowerCase() ?? url.hostname,
     pathname: url.pathname,
   });
   if (route.kind === "next") {
@@ -21,7 +24,14 @@ export default async function middleware(request: NextRequest) {
   }
 
   url.pathname = route.pathname;
-  return route.kind === "redirect" ? NextResponse.redirect(url) : NextResponse.rewrite(url);
+  if (route.kind === "redirect") {
+    if (host) {
+      url.port = "";
+      url.host = host;
+    }
+    return NextResponse.redirect(url);
+  }
+  return NextResponse.rewrite(url);
 }
 
 export const config = {
