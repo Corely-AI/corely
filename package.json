@@ -35,7 +35,6 @@
     "dev:cash": "pnpm dev:web --open /cash/dashboard",
     "dev:pos": "node scripts/build-deps-if-stale.mjs @corely/pos && pnpm --filter @corely/pos start",
     "dev:public": "node scripts/build-deps-if-stale.mjs @corely/public-web && pnpm --filter @corely/public-web dev",
-    "dev:website-runtime": "node scripts/build-deps-if-stale.mjs @corely/website-runtime && pnpm --filter @corely/website-runtime dev",
     "dev:portal": "node scripts/build-deps-if-stale.mjs @corely/portal && pnpm --filter @corely/portal dev",
     "dev:restaurant-listing": "node scripts/build-deps-if-stale.mjs @corely/restaurant-listing && pnpm --filter @corely/restaurant-listing dev",
     "billing:stripe:cash:setup": "bash ./scripts/setup-stripe-billing-cash.sh",
@@ -85,7 +84,9 @@
     "test:watch": "vitest --workspace ./vitest.workspace.ts --watch",
     "coverage": "vitest run --workspace ./vitest.workspace.ts --coverage",
     "dev:openbuk": "pnpm dev:web --open /openbuk/app",
-    "dev:sign": "pnpm dev:web --open /sign"
+    "dev:sign": "pnpm dev:web --open /sign",
+    "dev:web-host": "node apps/web/scripts/prepare-backoffice-static.mjs --clean && pnpm build:web && pnpm --filter @corely/web dev:host",
+    "build:web-host": "node apps/web/scripts/prepare-backoffice-static.mjs --clean && pnpm build:web && pnpm --filter @corely/web build:host"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

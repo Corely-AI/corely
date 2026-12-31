@@ -73,7 +73,7 @@ See [connected-app architecture](docs/architecture/connected-apps.md).
 - `apps/web`: one Backoffice deployment hosts business modules, OpenBuk, the app directory and SSO screens.
 - `apps/portal`, `apps/restaurant-listing`, `apps/landing`: Vite entry points.
 - `apps/public-web`: Next.js public journeys, including booking and checkout.
-- `apps/website-runtime`: Next.js website runtime.
+- `apps/web/website`: published website rendering served by the Next.js host in `apps/web`.
 - `apps/pos`: Expo + React Native POS client.
 - `apps/e2e`: Playwright test workspace, not a customer product.
 - `services/api`: NestJS modular monolith with PostgreSQL + Prisma.

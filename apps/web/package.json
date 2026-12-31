@@ -91,7 +91,11 @@
     "vaul": "^0.9.9",
     "zod": "catalog:",
     "zustand": "^4.5.7",
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "next": "15.5.31",
+    "@corely/public-api-client": "workspace:*",
+    "@corely/public-urls": "workspace:*",
+    "sanitize-html": "^2.17.0"
   },
   "devDependencies": {
     "@corely/tailwind-preset": "workspace:*",
@@ -114,7 +118,8 @@
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "@types/sanitize-html": "^2.16.0"
   },
   "scripts": {
     "dev": "vite",
@@ -122,7 +127,11 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "build:host": "node scripts/prepare-backoffice-static.mjs && next build",
+    "dev:host": "node scripts/prepare-backoffice-static.mjs && next dev --port 8080",
+    "start:host": "next start --port 8080",
+    "typecheck:website": "tsc --project tsconfig.website.json --noEmit"
   },
   "author": "Ha Doan <ha@oneway8x.com>"
 }
