@@ -6,7 +6,7 @@ describe("routing published websites on the Backoffice deployment", () => {
     "/",
     "/auth/login",
     "/openbuk/app/overview",
-    "/w/acme/main/contact",
+    "/sites/acme/main/contact",
     "/api/support-chat",
   ])("passes %s through to the consolidated host", (pathname) => {
     expect(decideWebsiteRoute({ hostname: "app.corely.one", pathname })).toEqual({ kind: "next" });
@@ -15,7 +15,7 @@ describe("routing published websites on the Backoffice deployment", () => {
   it("preserves workspace subdomains and connected custom domains", () => {
     expect(decideWebsiteRoute({ hostname: "acme.my.corely.one", pathname: "/about" })).toEqual({
       kind: "rewrite",
-      pathname: "/w/acme/about",
+      pathname: "/sites/acme/about",
     });
     expect(decideWebsiteRoute({ hostname: "acme.example.invalid", pathname: "/" })).toEqual({
       kind: "rewrite",

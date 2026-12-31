@@ -134,13 +134,16 @@ for (const viewport of [
           payloadJson: { template: "default", content: { templateKey: "default", blocks: [] } },
         },
       });
-      const path = "/w/" + workspace.slug + "/help";
+      const path = "/sites/" + workspace.slug + "/help";
       const publishedStatus = await request.post(api + "/public/support-chat", {
         headers: { origin: "https://app.corely.one" },
         data: { action: "status", path, siteId: site.id },
       });
       expect(publishedStatus.ok()).toBe(true);
       expect(await publishedStatus.json()).toEqual({ accepting: true, returning: false });
+      const legacyPage = await request.get(baseURL + "/w/" + workspace.slug + "/cms");
+      expect(legacyPage.ok()).toBe(true);
+      expect(await legacyPage.text()).toContain('id="root"');
       const sibling = await prisma.workspace.create({
         data: {
           tenantId,
@@ -152,7 +155,7 @@ for (const viewport of [
       });
       const siblingStatus = await request.post(baseURL + "/api/support-chat", {
         headers: { origin: baseURL, "content-type": "application/json" },
-        data: { action: "status", path: "/w/" + sibling.slug + "/help", siteId: site.id },
+        data: { action: "status", path: "/sites/" + sibling.slug + "/help", siteId: site.id },
       });
       expect(await siblingStatus.json()).toEqual({ accepting: false, returning: false });
       const oversized = await request.post(api + "/public/support-chat", {
