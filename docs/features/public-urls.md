@@ -15,6 +15,8 @@ This document defines the single public URL contract for Corely public experienc
 
 Workspace host: `https://:workspaceSlug.my.corely.one`
 
+Published Corely websites use `https://app.corely.one/sites/:workspaceSlug` or the site’s connected custom domain.
+
 - Rentals: `/rentals/:rentalSlug`
 - Portfolio: `/portfolio/:portfolioSlug`
 - CMS: `/cms/:cmsSlug`

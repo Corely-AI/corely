@@ -56,3 +56,14 @@ Recommended hosting providers:
 - AWS S3 + CloudFront
 
 Note: `apps/web/vercel.json` applies the Vercel rewrite that sends all paths to `index.html`, preventing 404s on deep-link refreshes.
+
+## Published website hosting
+
+The Vercel project for app.corely.one builds with `pnpm build:web-host`. That command builds the
+existing Vite entry points and packages their static documents with the Next.js website host.
+Published sites use `/sites/<workspaceSlug>` and the same-origin `/api/support-chat` endpoint. The
+default public API origin is `https://api.corely.one`. Set `CORELY_API_BASE_URL` before building
+when validating against a disposable API.
+
+For local website work run `pnpm dev:web-host`. The usual `pnpm dev:web` Vite loop remains
+available for Backoffice work. Stop it before running the consolidated host on port 8080.

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
@@ -9,6 +10,16 @@ export default tseslint.config(
   config.typescript,
   config.react,
   config.test,
+  {
+    files: ["{app,website}/**/*.{ts,tsx}", "middleware.ts"],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: "./tsconfig.website.json",
+        tsconfigRootDir: fileURLToPath(new URL(".", import.meta.url)),
+      },
+    },
+  },
   {
     files: ["**/*.{ts,tsx}"],
     plugins: {
