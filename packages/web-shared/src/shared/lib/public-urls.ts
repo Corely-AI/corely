@@ -15,7 +15,7 @@ export function getPublicRentalUrl(propertySlug: string, workspaceSlug?: string)
     (import.meta.env.DEV ? "http://localhost:8082" : "https://my.corely.one");
 
   const baseUrl = new URL(publicWebBaseUrl);
-  const rootDomain = import.meta.env.VITE_PUBLIC_ROOT_DOMAIN || baseUrl.hostname;
+  const rootDomain = import.meta.env.VITE_PUBLIC_ROOT_DOMAIN;
   const canUseSubdomain =
     import.meta.env.PROD && Boolean(workspaceSlug) && baseUrl.hostname === rootDomain;
 
@@ -56,7 +56,7 @@ export function getPublicBookingUrl(pageSlug: string, workspaceSlug?: string): s
     (import.meta.env.DEV ? "http://localhost:8082" : "https://my.corely.one");
 
   const baseUrl = new URL(publicWebBaseUrl);
-  const rootDomain = import.meta.env.VITE_PUBLIC_ROOT_DOMAIN || baseUrl.hostname;
+  const rootDomain = import.meta.env.VITE_PUBLIC_ROOT_DOMAIN;
   const canUseSubdomain =
     import.meta.env.PROD && Boolean(workspaceSlug) && baseUrl.hostname === rootDomain;
 
@@ -81,8 +81,7 @@ export function getPublicBookingUrl(pageSlug: string, workspaceSlug?: string): s
  *
  * Runtime host resolution:
  * - Uses `VITE_WEBSITE_RUNTIME_BASE_URL` when provided.
- * - In local development, defaults to `http://localhost:8084` (website runtime app).
- * - In production, falls back to `VITE_PUBLIC_WEB_BASE_URL` for backward compatibility.
+ * - Defaults to the consolidated Backoffice host and its workspace paths.
  */
 export function getPublicWebsiteUrl(input: {
   hostname?: string | null;
@@ -108,12 +107,15 @@ export function getPublicWebsiteUrl(input: {
   const websiteRuntimeBaseUrl = import.meta.env.VITE_WEBSITE_RUNTIME_BASE_URL
     ? import.meta.env.VITE_WEBSITE_RUNTIME_BASE_URL
     : import.meta.env.DEV
-      ? "http://localhost:8084"
-      : import.meta.env.VITE_PUBLIC_WEB_BASE_URL || "https://my.corely.one";
+      ? "http://localhost:8080"
+      : "https://app.corely.one";
   const baseUrl = new URL(websiteRuntimeBaseUrl);
-  const rootDomain = import.meta.env.VITE_PUBLIC_ROOT_DOMAIN || baseUrl.hostname;
+  const rootDomain = import.meta.env.VITE_PUBLIC_ROOT_DOMAIN;
   const canUseSubdomain =
-    import.meta.env.PROD && Boolean(input.workspaceSlug) && baseUrl.hostname === rootDomain;
+    import.meta.env.PROD &&
+    Boolean(input.workspaceSlug) &&
+    baseUrl.hostname !== "app.corely.one" &&
+    baseUrl.hostname === rootDomain;
 
   const origin = canUseSubdomain
     ? `${baseUrl.protocol}//${input.workspaceSlug}.${rootDomain}`

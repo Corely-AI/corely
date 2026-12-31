@@ -233,7 +233,7 @@ priorities. Directory/import presence is scoped code evidence, not a completed j
 | `apps/openbuk-web`                                       | Focused Vite booking product with marketing/auth/studio/public routes |
 | `apps/freelancer`, `apps/crm`, `apps/cash-management`    | Focused Vite clients using shared packages                            |
 | `apps/portal`, `apps/restaurant-listing`, `apps/landing` | Vite entry points for their contexts                                  |
-| `apps/public-web`, `apps/website-runtime`                | Next.js public journeys and website runtime                           |
+| `apps/public-web`, `apps/web/website`                   | Next.js public journeys and published website rendering                           |
 | `apps/pos`                                               | Expo + React Native                                                   |
 | `apps/e2e`                                               | Test workspace, not a deployed customer app                           |
 

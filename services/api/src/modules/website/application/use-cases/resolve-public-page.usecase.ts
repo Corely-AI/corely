@@ -89,10 +89,11 @@ export class ResolveWebsitePublicPageUseCase extends BaseUseCase<
     locale?: string
   ) {
     const workspace = await this.deps.publicWorkspaceResolver.resolveFromRequest({
-      host,
+      host: host === "app.corely.one" ? null : host,
       path: browserPath,
     });
     const sharedHost =
+      host === "app.corely.one" ||
       host === "corely.one" ||
       host === "my.corely.one" ||
       (process.env.NODE_ENV !== "production" && ["localhost", "127.0.0.1"].includes(host));

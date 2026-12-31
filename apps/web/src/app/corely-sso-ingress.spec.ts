@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import middleware from "../../middleware";
+import middleware from "../../backoffice-proxy";
 import vercel from "../../vercel.json";
+import nextConfig from "../../next.config.mjs";
 import { CORELY_APP_ORIGIN } from "./corely-app-origin";
 
 const origin = CORELY_APP_ORIGIN;
@@ -13,8 +14,16 @@ afterEach(() => {
 });
 
 describe("Backoffice document headers", () => {
-  it("denies framing on the SPA shell and keeps consent requests out of caches and referrers", () => {
-    const shells = vercel.rewrites.filter(({ destination }) => destination === "/index.html");
+  it("denies framing on the SPA shell and keeps consent requests out of caches and referrers", async () => {
+    const rewrites = await nextConfig.rewrites();
+    expect(rewrites.beforeFiles).toContainEqual({
+      source: "/openbuk/app/:path*",
+      destination: "/_backoffice/index.html",
+    });
+    const fallback = rewrites.fallback.find(
+      ({ destination }) => destination === "/_backoffice/index.html"
+    );
+    expect(fallback).toBeDefined();
     for (const path of [
       "/",
       "/dashboard",
@@ -22,9 +31,9 @@ describe("Backoffice document headers", () => {
       "/index.html",
       "/openbuk/app",
     ]) {
+      expect(new RegExp("^" + fallback?.source + "$").test(path), path).toBe(true);
       const header = vercel.headers.find(
         ({ source, headers }) =>
-          shells.some((shell) => shell.source === source) &&
           new RegExp("^" + source + "$").test(path) &&
           headers.some(({ key, value }) => key === "X-Frame-Options" && value === "DENY")
       );

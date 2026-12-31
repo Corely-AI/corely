@@ -108,8 +108,8 @@ export default defineWorkspace([
     },
   },
   {
-    extends: "./apps/website-runtime/vitest.config.ts",
-    root: "./apps/website-runtime",
+    extends: "./apps/web/vitest.website.config.ts",
+    root: "./apps/web",
     test: {
       exclude: [
         "**/node_modules/**",
