@@ -52,7 +52,7 @@ const config = {
       fallback: [
         {
           source:
-            "/((?!api(?:/|$)|sso(?:/|$)|auth/callback(?:/|$)|auth/logged-out(?:/|$)|sites(?:/|$)|site-render(?:/|$)|_next(?:/|$)|_backoffice(?:/|$)).*)",
+            "/((?!api(?:/|$)|sso(?:/|$)|auth/callback(?:/|$)|auth/logged-out(?:/|$)|sites(?:/|$)|site-render(?:/|$)|_next(?:/|$)|_vercel(?:/|$)|_backoffice(?:/|$)|fonts(?:/|$)|\\.well-known(?:/|$)).*)",
           destination: "/_backoffice/index.html",
         },
       ],
