@@ -39,6 +39,20 @@ describe("routing published websites on the Backoffice deployment", () => {
     }
   );
 
+  it.each([
+    "/apple-touch-icon.png",
+    "/favicon-16x16.png",
+    "/favicon-32x32.png",
+    "/icon-192x192.png",
+    "/icon-512x512.png",
+    "/openbuk-icon.svg",
+    "/site.webmanifest",
+  ])("keeps the public icon or manifest %s on website hosts", (pathname) => {
+    for (const hostname of ["acme.example.invalid", "acme.my.corely.one"]) {
+      expect(decideWebsiteRoute({ hostname, pathname })).toEqual({ kind: "next" });
+    }
+  });
+
   it("denies direct navigation to the internal renderer and preserves Vercel preview routing", () => {
     expect(
       decideWebsiteRoute({ hostname: "app.corely.one", pathname: "/site-render/about" })

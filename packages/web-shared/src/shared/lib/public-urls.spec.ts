@@ -17,6 +17,33 @@ describe("public URLs from Backoffice", () => {
     expect(getPublicRentalUrl("cabin", "acme")).toBe("https://acme.my.corely.one/rentals/cabin");
   });
 
+  it.each(["http://localhost:3001", "http://127.0.0.1:8082", "https://public.example.invalid"])(
+    "keeps explicit Booking and Rental bases at %s without a root override",
+    (origin) => {
+      vi.stubEnv("PROD", true);
+      vi.stubEnv("DEV", false);
+      vi.stubEnv("VITE_PUBLIC_WEB_BASE_URL", origin);
+      vi.stubEnv("VITE_PUBLIC_ROOT_DOMAIN", undefined);
+
+      expect(getPublicBookingUrl("intro", "acme")).toBe(`${origin}/w/acme/book/intro`);
+      expect(getPublicRentalUrl("cabin", "acme")).toBe(`${origin}/w/acme/rentals/cabin`);
+    }
+  );
+
+  it("uses a workspace subdomain when the explicit base matches the configured root", () => {
+    vi.stubEnv("PROD", true);
+    vi.stubEnv("DEV", false);
+    vi.stubEnv("VITE_PUBLIC_WEB_BASE_URL", "https://public.example.invalid");
+    vi.stubEnv("VITE_PUBLIC_ROOT_DOMAIN", "public.example.invalid");
+
+    expect(getPublicBookingUrl("intro", "acme")).toBe(
+      "https://acme.public.example.invalid/book/intro"
+    );
+    expect(getPublicRentalUrl("cabin", "acme")).toBe(
+      "https://acme.public.example.invalid/rentals/cabin"
+    );
+  });
+
   it("uses the current loopback origin for the locally built combined host", () => {
     vi.stubEnv("PROD", true);
     vi.stubEnv("DEV", false);
