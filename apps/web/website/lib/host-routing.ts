@@ -20,10 +20,17 @@ const backofficeHosts = new Set([
 ]);
 
 const websitePublicFiles = new Set([
+  "/apple-touch-icon.png",
   "/comment-guide.png",
+  "/favicon-16x16.png",
+  "/favicon-32x32.png",
   "/favicon.ico",
+  "/icon-192x192.png",
+  "/icon-512x512.png",
+  "/openbuk-icon.svg",
   "/placeholder.svg",
   "/robots.txt",
+  "/site.webmanifest",
   "/trang.png",
 ]);
 
