@@ -40,4 +40,12 @@ describe("routing published websites on the Backoffice deployment", () => {
       kind: "next",
     });
   });
+  it.each(["/auth/login", "/sso/authorize", "/sign/receive", "/cms"])(
+    "keeps %s off connected website domains",
+    (pathname) => {
+      expect(decideWebsiteRoute({ hostname: "acme.example.invalid", pathname })).toEqual({
+        kind: "not-found",
+      });
+    }
+  );
 });

@@ -13,7 +13,7 @@ boundary. Generated signing HTML is reachable through its existing public path.
 
 ## Verification
 
-- 32 focused tests passed for route selection, CMS HTML, template rendering,
+- 36 focused tests passed for route selection, CMS HTML, template rendering,
   signing and CLI ingress. The architecture and whitespace checks passed.
 - The combined Vite and Next.js production build passed. The Docker API built
   and ran against disposable PostgreSQL after 43 development migrations.
