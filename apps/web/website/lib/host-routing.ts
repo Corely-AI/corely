@@ -57,10 +57,7 @@ export function decideWebsiteRoute({
     return { kind: "rewrite", pathname: `/sites/${workspaceSlug}${suffix}` };
   }
   if (pathname.startsWith("/w/")) {
-    return { kind: "redirect", pathname: "/sites/" + pathname.slice(3) };
-  }
-  if (pathname === "/sites" || pathname.startsWith("/sites/")) {
-    return { kind: "next" };
+    return { kind: "rewrite", pathname: "/sites/" + pathname.slice(3) };
   }
   if (shouldRewriteToWebsite({ pathname, isWebsiteHost: true })) {
     return { kind: "rewrite", pathname: buildWebsiteRewritePath(pathname) };

@@ -7,6 +7,7 @@ describe("routing published websites on the Backoffice deployment", () => {
     "/auth/login",
     "/openbuk/app/overview",
     "/sites/acme/main/contact",
+    "/w/acme/coaching/service",
     "/api/support-chat",
   ])("passes %s through to the consolidated host", (pathname) => {
     expect(decideWebsiteRoute({ hostname: "app.corely.one", pathname })).toEqual({ kind: "next" });
