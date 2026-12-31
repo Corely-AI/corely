@@ -24,6 +24,21 @@ describe("routing published websites on the Backoffice deployment", () => {
     });
   });
 
+  it("keeps a file-like page on its connected website", () => {
+    expect(
+      decideWebsiteRoute({ hostname: "acme.example.invalid", pathname: "/calendar.v2" })
+    ).toEqual({ kind: "rewrite", pathname: "/site-render/calendar.v2" });
+  });
+
+  it.each(["/robots.txt", "/trang.png", "/.well-known/verification.txt"])(
+    "passes website assets and verification files through with %s",
+    (pathname) => {
+      expect(decideWebsiteRoute({ hostname: "acme.example.invalid", pathname })).toEqual({
+        kind: "next",
+      });
+    }
+  );
+
   it("denies direct navigation to the internal renderer and preserves Vercel preview routing", () => {
     expect(
       decideWebsiteRoute({ hostname: "app.corely.one", pathname: "/site-render/about" })
