@@ -30,6 +30,12 @@ describe("routing published websites on the Backoffice deployment", () => {
     ).toEqual({
       kind: "not-found",
     });
+    expect(
+      decideWebsiteRoute({
+        hostname: "app.corely.one",
+        pathname: "/_backoffice/sign/receive.html",
+      })
+    ).toEqual({ kind: "not-found" });
     expect(decideWebsiteRoute({ hostname: "preview.vercel.app", pathname: "/" })).toEqual({
       kind: "next",
     });

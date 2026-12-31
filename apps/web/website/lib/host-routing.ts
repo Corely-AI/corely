@@ -30,7 +30,7 @@ export function decideWebsiteRoute({
   hostname: string;
   pathname: string;
 }): Decision {
-  if (isWebsiteInternalPath(pathname)) {
+  if (isWebsiteInternalPath(pathname) || /^\/_backoffice\/.*\.html$/i.test(pathname)) {
     return { kind: "not-found" };
   }
   if (
