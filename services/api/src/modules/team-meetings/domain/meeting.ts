@@ -240,17 +240,19 @@ export function updateAgendaItem(
       "Accept the suggestion before marking it as finished"
     );
   }
+  // A link that is left out stays as it is stored; `null` removes it.
+  const link = input.link === undefined ? item.link : input.link;
   const unchanged =
     item.title === input.title &&
     item.ownerStaffId === input.ownerStaffId &&
     item.notes === input.notes &&
     item.done === input.done &&
-    item.link?.kind === input.link?.kind &&
-    item.link?.id === input.link?.id;
+    item.link?.kind === link?.kind &&
+    item.link?.id === link?.id;
   if (unchanged) {
     return meeting;
   }
-  return bump(meeting, { agenda: replaceItem(meeting, { ...item, ...input }) }, now);
+  return bump(meeting, { agenda: replaceItem(meeting, { ...item, ...input, link }) }, now);
 }
 
 export function acceptAgendaItem(

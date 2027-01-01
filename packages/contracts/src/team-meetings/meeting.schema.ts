@@ -114,9 +114,15 @@ export const AddAgendaItemSchema = z
     link: agendaItemFields.link.default(null),
   })
   .strict();
+/**
+ * `link` may be left out to keep the stored link. A reader who may not open the linked record
+ * never receives its id, so they could not send it back; leaving it out lets them still edit the
+ * item or mark it as done. `null` removes the link.
+ */
 export const UpdateAgendaItemSchema = z
   .object({
     ...agendaItemFields,
+    link: agendaItemFields.link.optional(),
     done: z.boolean(),
     expectedVersion: TeamMeetingExpectedVersionSchema,
   })
