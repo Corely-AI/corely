@@ -71,11 +71,13 @@ filtered in memory; reassess this before raising the limits.
 - Completed and archived initiatives are read-only until reopened or restored.
   Archiving removes an initiative from the default list and keeps its status and
   history. Nothing is deleted.
-- Owners and new members must be active staff of the workspace. People who leave
-  stay on the record, marked as no longer active, and lose access.
-- Every command carries the expected `version`; a stale one answers 409
-  `Initiatives:STALE_VERSION` and changes nothing. Retries with the same
-  `Idempotency-Key` return the first result.
+- New owners, including members who become the owner, and new members must be active
+  staff of the workspace. People who leave stay on the record, marked as no longer
+  active, and lose access.
+- Every command except create carries the expected `version`; a stale one answers 409
+  `Initiatives:STALE_VERSION` and changes nothing.
+- A retry with the same `Idempotency-Key` does not run the command again. It returns the
+  initiative as it is now, including changes made since the first attempt.
 - History records field changes and added or removed members. Audit rows name the
   changed fields without their text.
 

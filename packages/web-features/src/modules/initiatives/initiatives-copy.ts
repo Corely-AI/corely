@@ -17,7 +17,8 @@ export type InitiativesErrorKind =
   | "closed"
   | "staffUnavailable"
   | "limit"
-  | "failed";
+  | "failed"
+  | "loadError";
 
 export function statusOf(error: unknown): number {
   return typeof error === "object" && error !== null && "status" in error

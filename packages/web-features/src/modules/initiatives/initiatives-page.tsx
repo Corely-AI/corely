@@ -15,7 +15,8 @@ export function InitiativesPage({ view }: { view: "list" | "create" | "detail" }
   const { user } = useAuth();
   const { i18n } = useTranslation();
   const { initiativeId = "" } = useParams();
-  const locale = i18n.language.split("-")[0];
+  // With its region, which date formats depend on; the copy resolves its own language.
+  const locale = i18n.language;
   const client = useMemo(
     () => createInitiativesClient(apiClient, activeWorkspaceId ?? ""),
     [activeWorkspaceId]

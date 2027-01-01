@@ -169,12 +169,14 @@ export class InitiativesUseCase {
       result: this.view,
       run: async (auth, tx) => {
         const current = await this.requireVersion(auth, id, version, tx);
-        // People who left keep their place in the record; only new choices must be active.
+        // People who left keep their place in the record; only new choices must be active. A
+        // member who becomes the owner is a new choice.
         const known = new Set([current.ownerStaffId, ...current.memberStaffIds]);
-        const added = [fields.ownerStaffId, ...fields.memberStaffIds].filter(
-          (staffId) => !known.has(staffId)
-        );
-        await this.assertStaffActive(auth.scope, added, tx);
+        const chosen = fields.memberStaffIds.filter((staffId) => !known.has(staffId));
+        if (fields.ownerStaffId !== current.ownerStaffId) {
+          chosen.push(fields.ownerStaffId);
+        }
+        await this.assertStaffActive(auth.scope, chosen, tx);
         const change = updateInitiative(current, fields, this.context(auth));
         return change ? this.commit(auth, "initiatives.initiative.updated", change, tx) : id;
       },

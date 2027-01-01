@@ -62,6 +62,12 @@ describe("Initiative list", () => {
     );
   });
 
+  it("shows that the register is loading", async () => {
+    setup(mockClient({ list: vi.fn(() => new Promise<never>(() => undefined)) }));
+    expect(screen.getByText("Loading initiatives")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("explains an empty register to managers and to members", async () => {
     const nothing = (canManage: boolean) =>
       mockClient({
