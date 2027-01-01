@@ -1,0 +1,314 @@
+import { useEffect, useRef, useState } from "react";
+import { Button, LoadingSkeleton } from "@corely/ui";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
+import type { InitiativeView } from "@corely/contracts";
+import { InitiativeForm, initiativeFormValues, type InitiativeFormValues } from "./initiative-form";
+import { InitiativeHistory } from "./initiative-history";
+import { InitiativeBadges } from "./initiative-list";
+import type { InitiativesClient } from "./initiatives-client";
+import {
+  errorKind,
+  formatCivilDate,
+  formatInstant,
+  initiativesCopy,
+  personName,
+  type InitiativesErrorKind,
+} from "./initiatives-copy";
+
+/** The latest values, with the fields the user changed since `base` on top. */
+function mergeTyped(
+  typed: InitiativeFormValues,
+  base: InitiativeFormValues,
+  latest: InitiativeFormValues
+): InitiativeFormValues {
+  const changed = Object.entries(typed).filter(
+    ([field, value]) =>
+      JSON.stringify(value) !== JSON.stringify(base[field as keyof InitiativeFormValues])
+  );
+  return { ...latest, ...Object.fromEntries(changed) };
+}
+
+type LifecycleCommand = "complete" | "reopen" | "archive" | "restore";
+
+export function InitiativeDetail({
+  client,
+  initiativeId,
+  locale = "en",
+  currentUserId,
+}: {
+  client: InitiativesClient;
+  initiativeId: string;
+  locale?: string;
+  currentUserId?: string;
+}) {
+  const t = initiativesCopy(locale);
+  const [initiative, setInitiative] = useState<InitiativeView>();
+  const [revision, setRevision] = useState(0);
+  const [loadError, setLoadError] = useState<InitiativesErrorKind | "">("");
+  const [error, setError] = useState<InitiativesErrorKind | "">("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(false);
+  const [editing, setEditing] = useState<InitiativeFormValues | null>(null);
+  const [confirming, setConfirming] = useState<"complete" | "archive" | null>(null);
+  const keys = useRef(new Map<string, string>());
+  const load = useRef<AbortController>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    load.current = controller;
+    setLoadError("");
+    void client
+      .detail(initiativeId, controller.signal)
+      .then((result) => !controller.signal.aborted && setInitiative(result))
+      .catch((failure: unknown) => !controller.signal.aborted && setLoadError(errorKind(failure)));
+    return () => load.current?.abort();
+  }, [client, initiativeId, revision]);
+
+  /**
+   * Runs one command at the loaded version. A retry of the same command and input reuses its
+   * idempotency key; losing access clears the record from the screen.
+   */
+  async function run(method: "POST" | "PATCH", path: string, fields: object = {}) {
+    if (!initiative) {
+      return;
+    }
+    const payload = { version: initiative.version, ...fields };
+    const signature = JSON.stringify([method, path, payload]);
+    const key = keys.current.get(signature) ?? crypto.randomUUID();
+    keys.current.set(signature, key);
+    const signal = load.current?.signal;
+    setBusy(true);
+    setError("");
+    setNotice(false);
+    try {
+      const updated = await client.command(method, `/${initiative.id}${path}`, payload, key);
+      if (!signal?.aborted) {
+        keys.current.delete(signature);
+        setInitiative(updated);
+        setEditing(null);
+        setNotice(true);
+      }
+    } catch (failure: unknown) {
+      if (!signal?.aborted) {
+        const kind = errorKind(failure);
+        if (kind === "denied" || kind === "notFound") {
+          setInitiative(undefined);
+          setLoadError(kind);
+        }
+        setError(kind);
+      }
+    } finally {
+      if (!signal?.aborted) {
+        setBusy(false);
+        setConfirming(null);
+      }
+    }
+  }
+  const transition = (command: LifecycleCommand) => void run("POST", `/${command}`);
+
+  /**
+   * After a stale-version conflict: load the saved record and keep only the fields the user edited,
+   * so saving again does not undo what someone else changed.
+   */
+  async function reloadKeepingInput() {
+    const controller = new AbortController();
+    load.current?.abort();
+    load.current = controller;
+    setBusy(true);
+    try {
+      const latest = await client.detail(initiativeId, controller.signal);
+      if (!controller.signal.aborted) {
+        setInitiative(latest);
+        setError("");
+        setEditing((typed) =>
+          !typed || !initiative || latest.archivedAt || latest.status === "COMPLETED"
+            ? null
+            : mergeTyped(typed, initiativeFormValues(initiative), initiativeFormValues(latest))
+        );
+      }
+    } catch (failure: unknown) {
+      if (!controller.signal.aborted) {
+        setError(errorKind(failure));
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setBusy(false);
+      }
+    }
+  }
+
+  if (!initiative) {
+    return (
+      <PageLayout>
+        {loadError ? (
+          <>
+            <PageHeader title={t.title} back={{ to: "/initiatives", label: t.back }} />
+            <div className="space-y-3" role="alert">
+              <p>
+                {loadError === "denied" || loadError === "notFound" ? t[loadError] : t.loadError}
+              </p>
+              {loadError !== "denied" && loadError !== "notFound" && (
+                <Button variant="outline" onClick={() => setRevision((value) => value + 1)}>
+                  {t.retry}
+                </Button>
+              )}
+            </div>
+          </>
+        ) : (
+          <LoadingSkeleton variant="detail" label={t.loading} withHeading />
+        )}
+      </PageLayout>
+    );
+  }
+
+  const archived = !!initiative.archivedAt;
+  const completed = initiative.status === "COMPLETED";
+  const date = (value: string | null) => (value ? formatCivilDate(value, locale) : t.notSet);
+  const facts: [string, string][] = [
+    [t.owner, personName(t, initiative.owner)],
+    [
+      t.members,
+      initiative.members.map((member) => personName(t, member)).join(", ") || t.noMembers,
+    ],
+    [t.startDate, date(initiative.startDate)],
+    [t.targetDate, date(initiative.targetDate)],
+  ];
+  if (initiative.completedAt) {
+    facts.push([t.completedOn, formatInstant(initiative.completedAt, locale)]);
+  }
+
+  return (
+    <PageLayout aria-busy={busy}>
+      <PageHeader
+        title={initiative.name}
+        subtitle={`${t.version} ${initiative.version}`}
+        back={{ to: "/initiatives", label: t.back }}
+        actions={
+          initiative.access.canManage && !editing ? (
+            archived ? (
+              <Button variant="outline" disabled={busy} onClick={() => transition("restore")}>
+                {t.restore}
+              </Button>
+            ) : (
+              <>
+                {completed ? (
+                  <Button variant="outline" disabled={busy} onClick={() => transition("reopen")}>
+                    {t.reopen}
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      disabled={busy}
+                      onClick={() => {
+                        setError("");
+                        setNotice(false);
+                        setConfirming(null);
+                        setEditing(initiativeFormValues(initiative));
+                      }}
+                    >
+                      {t.edit}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setConfirming("complete")}
+                    >
+                      {t.complete}
+                    </Button>
+                  </>
+                )}
+                <Button variant="outline" disabled={busy} onClick={() => setConfirming("archive")}>
+                  {t.archive}
+                </Button>
+              </>
+            )
+          ) : null
+        }
+      />
+      <InitiativeBadges t={t} initiative={initiative} />
+      {confirming && (
+        <div
+          role="alertdialog"
+          aria-label={t[confirming]}
+          aria-describedby="initiative-confirm"
+          className="max-w-3xl space-y-3 rounded-lg border p-4"
+        >
+          <p id="initiative-confirm">
+            {confirming === "archive" ? t.confirmArchive : t.confirmComplete}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} onClick={() => transition(confirming)}>
+              {t.confirm}
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={() => setConfirming(null)}>
+              {t.cancel}
+            </Button>
+          </div>
+        </div>
+      )}
+      {notice && (
+        <p role="status" className="text-sm">
+          {t.saved}
+        </p>
+      )}
+      {error && !editing && (
+        <div role="alert" className="space-y-2 text-sm text-destructive">
+          <p>{t[error]}</p>
+          {(error === "conflict" || error === "closed") && (
+            <Button variant="outline" disabled={busy} onClick={() => void reloadKeepingInput()}>
+              {t.reload}
+            </Button>
+          )}
+        </div>
+      )}
+      {editing ? (
+        <InitiativeForm
+          t={t}
+          client={client}
+          values={editing}
+          onChange={setEditing}
+          current={[initiative.owner, ...initiative.members]}
+          busy={busy}
+          error={error}
+          submitLabel={t.save}
+          onSubmit={(fields) => void run("PATCH", "", fields)}
+          onCancel={() => {
+            setEditing(null);
+            setError("");
+          }}
+          onReload={() => void reloadKeepingInput()}
+        />
+      ) : (
+        <section aria-labelledby="initiative-details" className="max-w-3xl space-y-3">
+          <h2 id="initiative-details" className="text-lg font-semibold">
+            {t.details}
+          </h2>
+          <dl className="grid gap-x-6 gap-y-3 rounded-lg border p-4 sm:grid-cols-2">
+            {facts.map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="break-words">{value}</dd>
+              </div>
+            ))}
+            {initiative.description && (
+              <div className="min-w-0 sm:col-span-2">
+                <dt className="text-xs text-muted-foreground">{t.description}</dt>
+                <dd className="whitespace-pre-wrap break-words">{initiative.description}</dd>
+              </div>
+            )}
+          </dl>
+        </section>
+      )}
+      <div className="max-w-3xl">
+        <InitiativeHistory
+          t={t}
+          client={client}
+          initiativeId={initiative.id}
+          version={initiative.version}
+          locale={locale}
+          currentUserId={currentUserId}
+        />
+      </div>
+    </PageLayout>
+  );
+}

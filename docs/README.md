@@ -157,6 +157,7 @@ Backend specific documentation.
 - [Asynchronous website support chat](./tasks/997-async-customer-support-chat.md) — published-site intake, anonymous history, private screenshots, and confirmed replies.
 - [Authenticated mobile support](./backend/mobile-support.md) — trusted product registration, session lifecycle, offline delivery, and the synthetic device journey.
 - [Helpdesk function decision and intake](./tasks/349-helpdesk-support-function-intake.md), [queue and notes](./tasks/350-helpdesk-queue-replies.md), [response target](./tasks/351-helpdesk-response-targets.md), [Knowledge drafts](./tasks/352-helpdesk-knowledge-drafts.md)
+- [Initiatives register](./backend/initiatives.md) — larger initiatives with an accountable owner, members, dates, status and change history (disabled by default; demand not validated)
 - [Focused app launch catalog](./backend/app-launch-catalog.md) — additive descriptors, scoped product contexts and validated deployment origins
 - [Auth and tenant admin sessions](./backend/AUTH.md)
 - [Central SSO login and callbacks](./backend/sso.md) — passwordless email codes, password fallback, registered handoffs and isolated verification
