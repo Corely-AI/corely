@@ -23,8 +23,9 @@ export const hiringRecordedHandlers: EventHandler[] = HiringCommandSchema.option
         event.eventType !== eventType ||
         !event.tenantId ||
         !fact.safeParse(event.payload).success
-      )
+      ) {
         throw new InvalidHiringFact("Invalid Hiring fact");
+      }
     },
   };
 });

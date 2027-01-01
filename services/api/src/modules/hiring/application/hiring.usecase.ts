@@ -44,12 +44,15 @@ function current<T extends HiringOpening | HiringCandidate>(
   record: T | undefined,
   version: number
 ) {
-  if (!record) throw new NotFoundException();
-  if (record.version !== version)
+  if (!record) {
+    throw new NotFoundException();
+  }
+  if (record.version !== version) {
     throw new ConflictException({
       code: "Hiring:STALE_VERSION",
       message: "Reload this record before making changes",
     });
+  }
   return record;
 }
 
@@ -73,16 +76,21 @@ export class HiringUseCase {
     run: (access: Access, tx: TransactionContext) => Promise<T>
   ) {
     const { tenantId, workspaceId, userId } = ctx;
-    if (!tenantId || !workspaceId || !userId) throw new ForbiddenException();
+    if (!tenantId || !workspaceId || !userId) {
+      throw new ForbiddenException();
+    }
     return this.store.transaction({ tenantId, workspaceId }, async (tx) => {
       const { permissions } = await this.permissions.execute(ctx, tx);
       const canManage =
         !permissions.denied.includes("hiring.manage") &&
         (permissions.allowAll || permissions.allowed.includes("hiring.manage"));
-      if ((write && !canManage) || !(await this.apps.isAppEnabled(tenantId, "hiring", tx)))
+      if ((write && !canManage) || !(await this.apps.isAppEnabled(tenantId, "hiring", tx))) {
         throw new ForbiddenException();
+      }
       const members = await this.workspaces.memberNames(tenantId, workspaceId, tx);
-      if (!members.some((m) => m.id === userId)) throw new ForbiddenException();
+      if (!members.some((m) => m.id === userId)) {
+        throw new ForbiddenException();
+      }
       const canHandoff =
         canManage &&
         ["people.directory.read", "people.profile.manage"].every(
@@ -99,7 +107,9 @@ export class HiringUseCase {
     const { userId, canManage, members } = access;
     const { openings, candidates } = await this.store.load(access, tx);
     const visible = visibleRegister(openings, candidates, userId, canManage);
-    if (!canManage && !visible.openings.length) throw new ForbiddenException();
+    if (!canManage && !visible.openings.length) {
+      throw new ForbiddenException();
+    }
     return {
       ...visible,
       canHandoff: access.canHandoff,
@@ -127,7 +137,9 @@ export class HiringUseCase {
       const file = view.candidates
         .find((c) => c.id === id)
         ?.documents.find((d) => d.id === documentId);
-      if (!file) throw new NotFoundException();
+      if (!file) {
+        throw new NotFoundException();
+      }
       await this.audit.log(
         {
           tenantId: access.tenantId,
@@ -145,19 +157,25 @@ export class HiringUseCase {
   }
 
   async execute(ctx: UseCaseContext, key: string | undefined, body: unknown) {
-    if (!key || !/^[\w-]{1,160}$/.test(key))
+    if (!key || !/^[\w-]{1,160}$/.test(key)) {
       throw new BadRequestException("Idempotency-Key required");
+    }
     const parsed = HiringCommandSchema.safeParse(body);
-    if (!parsed.success) throw new BadRequestException("Invalid hiring command");
+    if (!parsed.success) {
+      throw new BadRequestException("Invalid hiring command");
+    }
     const input = parsed.data;
     const receiptKey = hash([ctx.userId, key]);
     const fingerprint = hash(input);
     const result = await this.authorized(ctx, true, async (access, tx) => {
-      if (input.type === "handoff" && !access.canHandoff) throw new ForbiddenException();
+      if (input.type === "handoff" && !access.canHandoff) {
+        throw new ForbiddenException();
+      }
       const receipt = await this.store.replay(access, receiptKey, tx);
       if (receipt) {
-        if (receipt.fingerprint !== fingerprint)
+        if (receipt.fingerprint !== fingerprint) {
           throw new ConflictException("Idempotency key already used");
+        }
         return { id: receipt.id };
       }
       if (input.type === "erase") {
@@ -170,7 +188,9 @@ export class HiringUseCase {
         input.type === "setRetention"
           ? { id: access.workspaceId, version: await this.store.configure(access, input.days, tx) }
           : await this.apply(input, access, await this.store.load(access, tx), tx);
-      if ("title" in next || "openingId" in next) await this.store.save(access, next, tx);
+      if ("title" in next || "openingId" in next) {
+        await this.store.save(access, next, tx);
+      }
       const { tenantId, userId, workspaceId } = access;
       const { id, version } = next;
       const action = "hiring." + input.type;
@@ -202,11 +222,8 @@ export class HiringUseCase {
       await this.store.remember(access, receiptKey, { id, fingerprint }, tx);
       return { id };
     });
-    if (input.type === "erase") {
-      await this.retention.run(
-        { tenantId: ctx.tenantId!, workspaceId: ctx.workspaceId! },
-        input.id
-      );
+    if (input.type === "erase" && ctx.tenantId && ctx.workspaceId) {
+      await this.retention.run({ tenantId: ctx.tenantId, workspaceId: ctx.workspaceId }, input.id);
     }
     return result;
   }
@@ -219,9 +236,10 @@ export class HiringUseCase {
   ): Promise<HiringOpening | HiringCandidate> {
     if (input.type === "createOpening" || input.type === "editOpening") {
       const { title, ownerId, managerId } = input;
-      if (![ownerId, managerId].every((id) => access.members.some((m) => m.id === id)))
+      if (![ownerId, managerId].every((id) => access.members.some((m) => m.id === id))) {
         throw new BadRequestException("Choose active workspace members");
-      if (input.type === "createOpening")
+      }
+      if (input.type === "createOpening") {
         return {
           title,
           ownerId,
@@ -231,6 +249,7 @@ export class HiringUseCase {
           status: "open",
           stages: [...hiringStages],
         };
+      }
       const previous = current(
         openings.find((o) => o.id === input.id),
         input.version
@@ -238,8 +257,9 @@ export class HiringUseCase {
       if (
         previous.status === "archived" ||
         (previous.status === "closed" && input.status === "open")
-      )
+      ) {
         throw new ConflictException("Invalid opening transition");
+      }
       if (input.status !== "open") {
         const at = new Date().toISOString();
         for (const candidate of candidates.filter(
@@ -267,13 +287,18 @@ export class HiringUseCase {
     if (input.type === "addCandidate") {
       const { openingId, name, email, phone, source, notes } = input;
       const opening = openings.find((o) => o.id === openingId);
-      if (!opening) throw new NotFoundException();
-      if (opening.status !== "open") throw new ConflictException("Opening closed");
-      if (isDuplicate(candidates, input))
+      if (!opening) {
+        throw new NotFoundException();
+      }
+      if (opening.status !== "open") {
+        throw new ConflictException("Opening closed");
+      }
+      if (isDuplicate(candidates, input)) {
         throw new ConflictException({
           code: "Hiring:DUPLICATE_CONTACT",
           message: "Contact already registered",
         });
+      }
       return {
         openingId,
         name,
@@ -303,8 +328,9 @@ export class HiringUseCase {
         candidate.decision?.outcome !== "hired" ||
         candidate.staffId ||
         (candidate.retentionAt && Date.parse(candidate.retentionAt) <= Date.now())
-      )
+      ) {
         throw new ConflictException("Staff handoff unavailable");
+      }
       const staff = await this.staff.command(
         "create",
         null,
@@ -315,17 +341,26 @@ export class HiringUseCase {
       );
       return { ...candidate, version: candidate.version + 1, staffId: staff.id };
     }
-    if (!opening || opening.status !== "open") throw new ConflictException("Opening closed");
-    if (candidate.decision) throw new ConflictException("Decision already recorded");
+    if (!opening || opening.status !== "open") {
+      throw new ConflictException("Opening closed");
+    }
+    if (candidate.decision) {
+      throw new ConflictException("Decision already recorded");
+    }
+    const actorMember = access.members.find((m) => m.id === access.userId);
+    if (!actorMember) {
+      throw new ForbiddenException();
+    }
     const actor = {
       actorId: access.userId,
-      actorName: access.members.find((m) => m.id === access.userId)!.name,
+      actorName: actorMember.name,
       at: new Date().toISOString(),
     };
     const updated = { ...candidate, version: candidate.version + 1 };
     if (input.type === "move") {
-      if (opening.stages[opening.stages.indexOf(candidate.stage) + 1] !== input.stage)
+      if (opening.stages[opening.stages.indexOf(candidate.stage) + 1] !== input.stage) {
         throw new ConflictException("Choose the next stage");
+      }
       return {
         ...updated,
         stage: input.stage,
@@ -342,18 +377,24 @@ export class HiringUseCase {
     }
     if (input.type === "schedule") {
       const { interviewerIds, location, at } = input;
-      if (!interviewerIds.every((id) => access.members.some((m) => m.id === id)))
+      if (!interviewerIds.every((id) => access.members.some((m) => m.id === id))) {
         throw new BadRequestException("Choose active interviewers");
-      if (candidate.interviews.length >= 50) throw new ConflictException("Interview limit reached");
+      }
+      if (candidate.interviews.length >= 50) {
+        throw new ConflictException("Interview limit reached");
+      }
       return {
         ...updated,
         interviews: [...candidate.interviews, { id: randomUUID(), at, location, interviewerIds }],
       };
     }
-    if (candidate.documents.length >= 30) throw new ConflictException("Document limit reached");
+    if (candidate.documents.length >= 30) {
+      throw new ConflictException("Document limit reached");
+    }
     const content = Buffer.from(input.base64, "base64");
-    if (content.toString("base64") !== input.base64)
+    if (content.toString("base64") !== input.base64) {
       throw new BadRequestException("Invalid content");
+    }
     const document = { id: this.files.newId(), filename: input.filename };
     // Keep an independent cleanup record until the transaction referencing these bytes commits.
     await this.store.stageFile(access, candidate.id, document.id);

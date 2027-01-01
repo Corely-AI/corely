@@ -42,8 +42,9 @@ export function OpeningList() {
       o.title.toLocaleLowerCase(locale).includes(filter.trim().toLocaleLowerCase(locale))
   );
   const counts = new Map<string, number>();
-  for (const candidate of register.candidates)
+  for (const candidate of register.candidates) {
     counts.set(candidate.openingId, (counts.get(candidate.openingId) ?? 0) + 1);
+  }
   const empty = !register.openings.length;
   const create = register.canManage ? (
     <Button asChild>
@@ -197,7 +198,9 @@ export function OpeningForm({ opening }: { opening?: HiringOpening }) {
           }
         : { type: "createOpening", ...fields }
     );
-    if (result) navigate("/hiring/" + encodeURIComponent(result.id), { replace: true });
+    if (result) {
+      navigate("/hiring/" + encodeURIComponent(result.id), { replace: true });
+    }
   }
   return (
     <PageLayout>

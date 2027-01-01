@@ -14,7 +14,7 @@ import {
   Input,
   Label,
 } from "@corely/ui";
-import type { HiringCandidate, HiringOpening } from "@corely/contracts";
+import { hiringStages, type HiringCandidate, type HiringOpening } from "@corely/contracts";
 import { field, memberName, selectClass, useHiring, useHiringCommand } from "./hiring-context";
 
 type Props = { candidate: HiringCandidate; opening: HiringOpening };
@@ -31,7 +31,7 @@ export function CandidateProgress({ candidate, opening }: Props) {
   const { register, t, locale } = useHiring();
   const { submit, feedback, busy } = useHiringCommand();
   const { stage, decision, interviews, history, id, version } = candidate;
-  const next = opening.stages[opening.stages.indexOf(stage) + 1];
+  const next = hiringStages[hiringStages.indexOf(stage) + 1];
   const canAct = register.canManage && !decision && opening.status === "open";
   const time = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   return (
@@ -138,12 +138,17 @@ function ProcessDialog({
           interviewerIds,
           location: field(data, "location"),
         })
-      )
+      ) {
         setOpen(false);
+      }
     } else {
       const outcome = field(data, "outcome");
-      if (outcome !== "hired" && outcome !== "rejected" && outcome !== "withdrawn") return;
-      if (await submit({ type: "decide", id, version, outcome })) setOpen(false);
+      if (outcome !== "hired" && outcome !== "rejected" && outcome !== "withdrawn") {
+        return;
+      }
+      if (await submit({ type: "decide", id, version, outcome })) {
+        setOpen(false);
+      }
     }
   }
   return (

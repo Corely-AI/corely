@@ -10,8 +10,9 @@ export class HiringRetentionHandler implements EventHandler {
       .object({ workspaceId: z.string().min(1), id: z.string().uuid() })
       .strict()
       .parse(event.payload);
-    if (!event.tenantId || event.eventType !== this.eventType)
+    if (!event.tenantId || event.eventType !== this.eventType) {
       throw new Error("Missing retention authority");
+    }
     await this.retention.run({ tenantId: event.tenantId, workspaceId }, id);
   }
 }

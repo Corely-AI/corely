@@ -66,8 +66,9 @@ export class ExtHiringStore implements HiringStore {
       where: { ...partition(scope, "receipts"), value: { path: ["id"], equals: id } },
       data: { value: { id, fingerprint: "erased" } },
     });
-    for (const key of documents)
+    for (const key of documents) {
       await this.kv.set({ ...partition(scope, "staged"), key, value: { candidateId: id } }, tx);
+    }
   }
   async pending(scope: HiringScope, id: string, tx: TransactionContext) {
     const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
@@ -109,7 +110,9 @@ export class ExtHiringStore implements HiringStore {
   }
   async replay(scope: HiringScope, key: string, tx: TransactionContext) {
     const row = await this.kv.get({ ...partition(scope, "receipts"), key }, tx);
-    if (!row) return null;
+    if (!row) {
+      return null;
+    }
     const { fingerprint, id } = z
       .object({ fingerprint: z.string(), id: z.string() })
       .parse(row.value);

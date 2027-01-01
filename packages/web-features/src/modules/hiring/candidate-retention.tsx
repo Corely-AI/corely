@@ -25,7 +25,9 @@ export function RetentionSettings() {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const days = Number(field(new FormData(event.currentTarget), "days"));
-    if (await submit({ type: "setRetention", days })) setOpen(false);
+    if (await submit({ type: "setRetention", days })) {
+      setOpen(false);
+    }
   }
   return (
     <Dialog
@@ -85,7 +87,9 @@ export function CandidateRetention({ candidate, opening }: Props) {
   const [open, setOpen] = useState(false);
   const { busy, submit, feedback, reset } = useHiringCommand();
   const deleting = useRef(false);
-  if (!register.canManage) return null;
+  if (!register.canManage) {
+    return null;
+  }
   async function erase() {
     deleting.current = true;
     try {
@@ -129,7 +133,7 @@ export function CandidateRetention({ candidate, opening }: Props) {
           cancelLabel={t.cancel}
           confirmLabel={t.eraseConfirm}
           trigger={
-            <Button variant="ghost" className="text-destructive">
+            <Button variant="ghost" className="text-red-700 dark:text-red-300">
               {t.erase}
             </Button>
           }
@@ -165,8 +169,9 @@ function StaffHandoff({ candidate, opening }: Props) {
         displayName: field(form, "displayName"),
         jobTitle: field(form, "jobTitle"),
       })
-    )
+    ) {
       setOpen(false);
+    }
   }
   return (
     <Dialog

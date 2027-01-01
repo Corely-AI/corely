@@ -11,11 +11,14 @@ test("a recruiter records an interview, moves through the fixed stages and confi
   const api = await hiring(page, data);
   const writes: string[] = [];
   page.on("request", (request) => {
-    if (request.method() === "POST") writes.push(new URL(request.url()).pathname);
+    if (request.method() === "POST") {
+      writes.push(new URL(request.url()).pathname);
+    }
   });
   api.onCommand = (command) => {
-    if (command.type !== "move" && command.type !== "schedule" && command.type !== "decide")
+    if (command.type !== "move" && command.type !== "schedule" && command.type !== "decide") {
       return 400;
+    }
     expect(command.id).toBe(candidate.id);
     expect(command.version).toBe(candidate.version);
     if (command.type === "move") {

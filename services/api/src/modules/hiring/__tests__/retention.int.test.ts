@@ -33,6 +33,36 @@ describe.skipIf(!database)("Hiring handoff and erasure", { timeout: 90000 }, () 
         base64: Buffer.from("%PDF-1.6 test").toString("base64"),
       })
       .expect(201);
+  it("reclaims bytes left by a failed upload without erasing the application", async () => {
+    const { id } = await create();
+    f.failNextAuditWrite();
+    await f
+      .send({
+        type: "uploadDocument",
+        version: 1,
+        id,
+        filename: "cv.pdf",
+        base64: Buffer.from("%PDF-1.6 test").toString("base64"),
+      })
+      .expect(500);
+    expect(f.objects.objects.size).toBe(1);
+    const job = await f.prisma.outboxEvent.findFirstOrThrow({
+      where: {
+        tenantId: f.tenantA,
+        eventType: "hiring.retention.due",
+        payloadJson: { contains: id },
+      },
+    });
+    const handler = new HiringRetentionHandler(f.retention);
+    await handler.handle({
+      id: job.id,
+      tenantId: f.tenantA,
+      eventType: job.eventType,
+      payload: JSON.parse(job.payloadJson),
+    });
+    expect(f.objects.objects.size).toBe(0);
+    expect(await view(id)).toMatchObject({ version: 1, documents: [], decision: null });
+  });
   it("confirms one real staff creation with no private fields and retains People on erasure", async () => {
     const { id } = await create();
     const action = {

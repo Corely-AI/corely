@@ -147,7 +147,9 @@ function AddCandidate({ opening }: { opening: HiringOpening }) {
       source: field(form, "source"),
       notes: field(form, "notes"),
     });
-    if (result) setOpen(false);
+    if (result) {
+      setOpen(false);
+    }
   }
   return (
     <Dialog

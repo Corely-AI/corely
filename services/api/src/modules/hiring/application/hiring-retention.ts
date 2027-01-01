@@ -69,7 +69,9 @@ export class HiringRetention {
       { tenantId, eventType: "hiring.erase", payload: { workspaceId, id, version } },
       tx
     );
-    if (documents.length) await this.enqueue(scope, id, new Date(), tx);
+    if (documents.length) {
+      await this.enqueue(scope, id, new Date(), tx);
+    }
   }
 
   async run(scope: HiringScope, id: string, now = new Date()) {

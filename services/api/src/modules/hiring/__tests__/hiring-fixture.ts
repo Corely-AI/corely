@@ -21,7 +21,9 @@ export const database =
   url && /^postgres(?:ql)?:\/\/[^/]+\/hiring_test_[a-z0-9_]+(?:\?.*)?$/.test(url) ? url : undefined;
 
 export async function hiringFixture() {
-  if (!database) throw new Error("Disposable Hiring DB required");
+  if (!database) {
+    throw new Error("Disposable Hiring DB required");
+  }
   process.env.DATABASE_URL = database;
   const prisma = new PrismaService();
   const objects = new FakeObjectStoragePort();

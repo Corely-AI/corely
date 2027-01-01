@@ -22,7 +22,9 @@ test("a confirmed handoff creates only one staff reference and erasure is explic
       candidate.version++;
     } else if (command.type === "erase") {
       data.candidates = [];
-    } else return 400;
+    } else {
+      return 400;
+    }
     return { id: candidate.id };
   };
   await page.goto("/hiring/opening-a");
@@ -74,7 +76,9 @@ test("phone recruiter can change retention for future decisions", async ({ page 
   const data = register();
   const api = await hiring(page, data);
   api.onCommand = (command) => {
-    if (command.type !== "setRetention") return 400;
+    if (command.type !== "setRetention") {
+      return 400;
+    }
     data.retentionDays = command.days;
     return { id: "workspace-a" };
   };
