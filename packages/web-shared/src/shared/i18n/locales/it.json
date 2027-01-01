@@ -1,4 +1,74 @@
 {
+  "notifications": {
+    "title": "Notifiche",
+    "bellUnread": "Notifiche, {{count}} da leggere",
+    "all": "Tutte",
+    "unread": "Da leggere",
+    "markAllRead": "Segna tutte come lette",
+    "viewAll": "Vedi tutte le notifiche",
+    "emptyTitle": "Nessuna notifica",
+    "emptyAll": "Le nuove notifiche compariranno qui.",
+    "emptyUnread": "Non hai notifiche da leggere.",
+    "errorTitle": "Impossibile caricare le notifiche",
+    "errorBody": "Controlla la connessione e riprova.",
+    "send": {
+      "title": "Invia notifica",
+      "subtitle": "Invia un messaggio alle persone di questo spazio di lavoro. Comparirà nelle loro notifiche Corely.",
+      "titleLabel": "Titolo",
+      "bodyLabel": "Messaggio",
+      "destination": "All'apertura",
+      "destinations": {
+        "NONE": "Mostra solo il messaggio",
+        "HOME": "Apri la dashboard",
+        "APPS": "Apri App",
+        "ACCOUNT": "Apri le impostazioni dell'account"
+      },
+      "audience": "Invia a",
+      "audiences": {
+        "ALL": "Tutti in questo spazio di lavoro",
+        "SELECTED": "Persone selezionate"
+      },
+      "people": "Persone",
+      "selectedCount": "{{count}} di {{max}} selezionate",
+      "searchPeople": "Cerca per nome o e-mail",
+      "noMatch": "Nessuna persona corrisponde alla ricerca.",
+      "membersError": "Impossibile caricare le persone di questo spazio di lavoro.",
+      "remove": "Rimuovi {{name}}",
+      "preview": "Anteprima",
+      "missing": {
+        "title": "Inserisci un titolo.",
+        "body": "Inserisci un messaggio.",
+        "people": "Seleziona almeno una persona."
+      },
+      "review": "Controlla destinatari",
+      "reviewing": "Controllo dei destinatari…",
+      "reviewFailed": "Impossibile controllare i destinatari. Riprova.",
+      "peopleChanged": "Una persona selezionata non è più attiva in questo spazio di lavoro. Aggiorna la selezione.",
+      "expired": "Questo controllo è scaduto. Controlla di nuovo i destinatari.",
+      "recipientCount": "Destinatari: {{count}}",
+      "confirmBody": "Il messaggio viene inviato subito e non può essere ritirato.",
+      "confirm": "Invia ora",
+      "sending": "Invio in corso…",
+      "edit": "Continua a modificare",
+      "sent": "Notifica inviata",
+      "failed": "Impossibile inviare la notifica. Riprova.",
+      "denied": "Non hai l'autorizzazione per inviare notifiche."
+    },
+    "history": {
+      "title": "Invii recenti",
+      "empty": "Ancora nessun invio.",
+      "error": "Impossibile caricare gli invii recenti.",
+      "message": "Messaggio",
+      "audience": "Pubblico",
+      "status": "Stato",
+      "delivered": "Consegnate",
+      "sentAt": "Inviata",
+      "statuses": {
+        "SENDING": "Invio in corso",
+        "DELIVERED": "Consegnata"
+      }
+    }
+  },
   "financeRegister": {
     "title": "Registro finanziario",
     "claimExports": "Esportazioni contabili dei rimborsi",
@@ -6165,7 +6235,6 @@
       "issue-created": "Problema creato"
     },
     "notifications-notification-item": {
-      "view-details": "Visualizza i dettagli",
       "mark-as-read": "Segna come letto"
     },
     "platform-appsmanagementpage": {

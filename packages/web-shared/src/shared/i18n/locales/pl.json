@@ -1,4 +1,74 @@
 {
+  "notifications": {
+    "title": "Powiadomienia",
+    "bellUnread": "Powiadomienia, nieprzeczytane: {{count}}",
+    "all": "Wszystkie",
+    "unread": "Nieprzeczytane",
+    "markAllRead": "Oznacz wszystkie jako przeczytane",
+    "viewAll": "Zobacz wszystkie powiadomienia",
+    "emptyTitle": "Brak powiadomień",
+    "emptyAll": "Nowe powiadomienia pojawią się tutaj.",
+    "emptyUnread": "Nie masz nieprzeczytanych powiadomień.",
+    "errorTitle": "Nie udało się załadować powiadomień",
+    "errorBody": "Sprawdź połączenie i spróbuj ponownie.",
+    "send": {
+      "title": "Wyślij powiadomienie",
+      "subtitle": "Wyślij wiadomość do osób w tym obszarze roboczym. Pojawi się w ich powiadomieniach Corely.",
+      "titleLabel": "Tytuł",
+      "bodyLabel": "Wiadomość",
+      "destination": "Po otwarciu",
+      "destinations": {
+        "NONE": "Tylko pokaż wiadomość",
+        "HOME": "Otwórz pulpit",
+        "APPS": "Otwórz aplikacje",
+        "ACCOUNT": "Otwórz ustawienia konta"
+      },
+      "audience": "Wyślij do",
+      "audiences": {
+        "ALL": "Wszyscy w tym obszarze roboczym",
+        "SELECTED": "Wybrane osoby"
+      },
+      "people": "Osoby",
+      "selectedCount": "Wybrano {{count}} z {{max}}",
+      "searchPeople": "Szukaj według nazwy lub adresu e-mail",
+      "noMatch": "Brak osób pasujących do wyszukiwania.",
+      "membersError": "Nie udało się załadować osób z tego obszaru roboczego.",
+      "remove": "Usuń: {{name}}",
+      "preview": "Podgląd",
+      "missing": {
+        "title": "Wpisz tytuł.",
+        "body": "Wpisz wiadomość.",
+        "people": "Wybierz co najmniej jedną osobę."
+      },
+      "review": "Sprawdź odbiorców",
+      "reviewing": "Sprawdzanie odbiorców…",
+      "reviewFailed": "Nie udało się sprawdzić odbiorców. Spróbuj ponownie.",
+      "peopleChanged": "Wybrana osoba nie jest już aktywna w tym obszarze roboczym. Zaktualizuj wybór.",
+      "expired": "To sprawdzenie wygasło. Sprawdź odbiorców ponownie.",
+      "recipientCount": "Liczba odbiorców: {{count}}",
+      "confirmBody": "Wiadomość zostanie wysłana od razu i nie można jej cofnąć.",
+      "confirm": "Wyślij teraz",
+      "sending": "Wysyłanie…",
+      "edit": "Kontynuuj edycję",
+      "sent": "Powiadomienie wysłane",
+      "failed": "Nie udało się wysłać powiadomienia. Spróbuj ponownie.",
+      "denied": "Nie masz uprawnień do wysyłania powiadomień."
+    },
+    "history": {
+      "title": "Ostatnio wysłane",
+      "empty": "Nic jeszcze nie wysłano.",
+      "error": "Nie udało się załadować ostatnio wysłanych.",
+      "message": "Wiadomość",
+      "audience": "Odbiorcy",
+      "status": "Status",
+      "delivered": "Dostarczono",
+      "sentAt": "Wysłano",
+      "statuses": {
+        "SENDING": "Wysyłanie",
+        "DELIVERED": "Dostarczono"
+      }
+    }
+  },
   "financeRegister": {
     "title": "Rejestr finansowy",
     "claimExports": "Eksport księgowy zwrotów",
@@ -6170,7 +6240,6 @@
       "issue-created": "Problem został utworzony"
     },
     "notifications-notification-item": {
-      "view-details": "Zobacz szczegóły",
       "mark-as-read": "Oznacz jako przeczytane"
     },
     "platform-appsmanagementpage": {

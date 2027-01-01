@@ -1,0 +1,240 @@
+import type { ReactElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NotificationListItem } from "@corely/contracts";
+import { NotificationBell } from "../components/notification-bell";
+import { formatNotificationTime } from "../components/notification-presentation";
+import { NotificationsPage } from "../screens/notifications-page";
+import { SendNotificationPage } from "../screens/send-notification-page";
+
+const api = vi.hoisted(() => ({
+  listNotifications: vi.fn(),
+  getUnreadCount: vi.fn(),
+  markRead: vi.fn(),
+  markAllRead: vi.fn(),
+}));
+const broadcasts = vi.hoisted(() => ({ review: vi.fn(), send: vi.fn(), list: vi.fn() }));
+const access = vi.hoisted(() => ({ allowed: [] as string[] }));
+const listMembers = vi.hoisted(() => vi.fn());
+
+vi.mock("react-i18next", async () => ({
+  ...(await vi.importActual("react-i18next")),
+  useTranslation: () => ({
+    t: (key: string, options?: { count?: number }) =>
+      options?.count === undefined ? key : `${key}:${options.count}`,
+    i18n: { language: "en" },
+  }),
+}));
+vi.mock("@/lib/auth-provider", () => ({ useAuth: () => ({ user: { userId: "me" } }) }));
+vi.mock("@/shared/workspaces/workspace-provider", () => ({
+  useWorkspace: () => ({ activeWorkspaceId: "workspace-a" }),
+}));
+vi.mock("@/shared/lib/permissions", () => ({
+  useEffectivePermissions: () => ({
+    isPending: false,
+    data: { permissions: { allowAll: false, allowed: access.allowed, denied: [] } },
+  }),
+  hasPermission: (set: { allowed: string[] } | undefined, key: string) =>
+    !!set?.allowed.includes(key),
+}));
+vi.mock("@/lib/notifications-api", () => ({ notificationsApi: api }));
+vi.mock("@/lib/notification-broadcasts-api", () => ({ notificationBroadcastsApi: broadcasts }));
+vi.mock("@/shared/workspaces/workspaces-api", () => ({ workspacesApi: { listMembers } }));
+
+const item = (id: string, overrides: Partial<NotificationListItem> = {}): NotificationListItem => ({
+  id,
+  tenantId: "tenant",
+  workspaceId: "workspace-a",
+  type: "test",
+  severity: "info",
+  title: `Title ${id}`,
+  body: `Body ${id}`,
+  resource: { module: "crm", entityType: "lead", entityId: id, url: `/opened/${id}` },
+  readAt: null,
+  createdAt: new Date().toISOString(),
+  ...overrides,
+});
+const page = (items: unknown[], hasNextPage = false, number = 1) => ({
+  items,
+  pageInfo: { page: number, pageSize: 20, total: items.length, hasNextPage },
+});
+const show = (ui: ReactElement) =>
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={ui} />
+          <Route path="/opened/:id" element={<p>Opened</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  access.allowed = [];
+  api.listNotifications.mockResolvedValue(page([item("a"), item("b", { readAt: "2026-12-01" })]));
+  api.getUnreadCount.mockResolvedValue({ count: 12 });
+  api.markRead.mockResolvedValue(undefined);
+  api.markAllRead.mockResolvedValue(undefined);
+  broadcasts.list.mockResolvedValue(page([]));
+  listMembers.mockResolvedValue({
+    members: [
+      { userId: "lena", name: "Lena", email: "lena@example.test", status: "ACTIVE" },
+      { userId: "ben", name: "Ben", email: "ben@example.test", status: "ACTIVE" },
+      { userId: "old", name: "Old member", status: "DISABLED" },
+    ],
+  });
+});
+afterEach(cleanup);
+
+describe("Notification inbox", () => {
+  it("caps the badge, opens a linked row and marks it read", async () => {
+    show(<NotificationBell />);
+    expect((await screen.findByTestId("notification-badge")).textContent).toBe("9+");
+    fireEvent.click(screen.getByRole("button", { name: "notifications.bellUnread:12" }));
+    fireEvent.click(await screen.findByRole("link", { name: /Title a/ }));
+    await screen.findByText("Opened");
+    expect(api.markRead.mock.calls).toEqual([["a"]]);
+  });
+
+  it("does not mark an already read row again", async () => {
+    show(<NotificationsPage />);
+    fireEvent.click(await screen.findByRole("link", { name: /Title b/ }));
+    await screen.findByText("Opened");
+    expect(api.markRead).not.toHaveBeenCalled();
+  });
+
+  it("returns a row to unread when the server rejects the change", async () => {
+    api.markRead.mockRejectedValue(new Error("offline"));
+    show(<NotificationsPage />);
+    const name = /Title a$/;
+    fireEvent.click(await screen.findByRole("button", { name }));
+    await waitFor(() => expect(api.listNotifications).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name })).toBeTruthy();
+  });
+
+  it("loads older notifications without repeating shifted rows", async () => {
+    api.listNotifications.mockImplementation(({ page: number }: { page: number }) =>
+      Promise.resolve(
+        number === 1 ? page([item("a"), item("b")], true) : page([item("b"), item("c")], false, 2)
+      )
+    );
+    show(<NotificationsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "common.loadMore" }));
+    await screen.findByText("Title c");
+    expect(screen.getAllByText("Title b")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "common.loadMore" })).toBeNull();
+  });
+
+  it("offers retry after a failed load, then shows the empty state", async () => {
+    api.listNotifications.mockRejectedValueOnce(new Error("offline"));
+    api.listNotifications.mockResolvedValue(page([]));
+    show(<NotificationsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "common.retry" }));
+    expect(await screen.findByText("notifications.emptyAll")).toBeTruthy();
+  });
+
+  it("shows relative time for a week, then the date", () => {
+    const now = Date.parse("2027-01-10T12:00:00Z");
+    expect(formatNotificationTime("2027-01-10T11:55:00Z", "en", now)).toBe("5 minutes ago");
+    expect(formatNotificationTime("2027-01-09T11:00:00Z", "de", now)).toBe("gestern");
+    expect(formatNotificationTime("2026-12-20T12:00:00Z", "en", now)).toBe("Dec 20, 2026");
+  });
+});
+
+describe("Send notification", () => {
+  const write = () => {
+    fireEvent.change(screen.getByLabelText("notifications.send.titleLabel"), {
+      target: { value: " Closed " },
+    });
+    fireEvent.change(screen.getByLabelText("notifications.send.bodyLabel"), {
+      target: { value: "Back on Monday" },
+    });
+  };
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  beforeEach(() => {
+    access.allowed = ["notifications.broadcast"];
+    broadcasts.review.mockResolvedValue({ id: "draft", recipientCount: 2, expiresAt: "" });
+  });
+
+  it("hides the action and the form without permission", async () => {
+    access.allowed = [];
+    show(<NotificationsPage />);
+    await screen.findByText("Title a");
+    expect(screen.queryByRole("link", { name: "notifications.send.title" })).toBeNull();
+    cleanup();
+    show(<SendNotificationPage />);
+    expect(screen.getByRole("alert").textContent).toBe("notifications.send.denied");
+    expect(broadcasts.list).not.toHaveBeenCalled();
+  });
+
+  it("sends only after the reviewed recipient count is confirmed", async () => {
+    broadcasts.send.mockResolvedValue({ id: "draft" });
+    show(<SendNotificationPage />);
+    click("notifications.send.review");
+    expect(screen.getByRole("alert").textContent).toBe("notifications.send.missing.title");
+    write();
+    click("notifications.send.review");
+    await screen.findByText("notifications.send.recipientCount:2");
+    expect(broadcasts.review.mock.calls[0][0]).toEqual({
+      title: "Closed",
+      body: "Back on Monday",
+      audience: { kind: "ALL" },
+    });
+    expect(broadcasts.send).not.toHaveBeenCalled();
+    // A repeated Enter must not send a message that cannot be recalled.
+    expect(document.activeElement?.textContent).toBe("notifications.send.edit");
+    click("notifications.send.confirm");
+    await waitFor(() => expect(broadcasts.send.mock.calls[0]?.[0]).toBe("draft"));
+    await waitFor(() =>
+      expect(screen.getByLabelText<HTMLInputElement>("notifications.send.titleLabel").value).toBe(
+        ""
+      )
+    );
+  });
+
+  it("discards a review that returns after the message changed", async () => {
+    let finish: (value: object) => void = () => undefined;
+    broadcasts.review.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    show(<SendNotificationPage />);
+    write();
+    click("notifications.send.review");
+    await waitFor(() => expect(broadcasts.review).toHaveBeenCalled());
+    fireEvent.change(screen.getByLabelText("notifications.send.titleLabel"), {
+      target: { value: "Changed" },
+    });
+    finish({ id: "draft", recipientCount: 2, expiresAt: "" });
+    await screen.findByRole("button", { name: "notifications.send.review" });
+    expect(screen.queryByText("notifications.send.recipientCount:2")).toBeNull();
+  });
+
+  it("asks for a new review when the confirmed one expired", async () => {
+    broadcasts.send.mockRejectedValue(Object.assign(new Error("conflict"), { status: 409 }));
+    show(<SendNotificationPage />);
+    write();
+    click("notifications.send.review");
+    await screen.findByText("notifications.send.recipientCount:2");
+    click("notifications.send.confirm");
+    expect((await screen.findByRole("alert")).textContent).toBe("notifications.send.expired");
+    click("notifications.send.review");
+    await waitFor(() => expect(broadcasts.review).toHaveBeenCalledTimes(2));
+  });
+
+  it("picks active members by search", async () => {
+    const { RecipientPicker } = await import("../components/recipient-picker");
+    const onChange = vi.fn();
+    show(<RecipientPicker selected={["ben"]} onChange={onChange} />);
+    const list = await screen.findByText("lena@example.test");
+    expect(screen.queryByText("Old member")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "LENA" } });
+    expect(screen.queryByText("ben@example.test")).toBeNull();
+    fireEvent.click(within(list.closest("label")!).getByRole("checkbox"));
+    expect(onChange).toHaveBeenCalledWith(["ben", "lena"]);
+  });
+});

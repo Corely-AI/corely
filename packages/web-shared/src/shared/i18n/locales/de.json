@@ -1,4 +1,74 @@
 {
+  "notifications": {
+    "title": "Benachrichtigungen",
+    "bellUnread": "Benachrichtigungen, {{count}} ungelesen",
+    "all": "Alle",
+    "unread": "Ungelesen",
+    "markAllRead": "Alle als gelesen markieren",
+    "viewAll": "Alle Benachrichtigungen anzeigen",
+    "emptyTitle": "Keine Benachrichtigungen",
+    "emptyAll": "Neue Benachrichtigungen erscheinen hier.",
+    "emptyUnread": "Sie sind auf dem neuesten Stand.",
+    "errorTitle": "Benachrichtigungen konnten nicht geladen werden",
+    "errorBody": "Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+    "send": {
+      "title": "Benachrichtigung senden",
+      "subtitle": "Senden Sie eine Nachricht an Personen in diesem Arbeitsbereich. Sie erscheint in deren Corely-Benachrichtigungen.",
+      "titleLabel": "Titel",
+      "bodyLabel": "Nachricht",
+      "destination": "Beim Öffnen",
+      "destinations": {
+        "NONE": "Nur die Nachricht anzeigen",
+        "HOME": "Dashboard öffnen",
+        "APPS": "Apps öffnen",
+        "ACCOUNT": "Kontoeinstellungen öffnen"
+      },
+      "audience": "Senden an",
+      "audiences": {
+        "ALL": "Alle in diesem Arbeitsbereich",
+        "SELECTED": "Ausgewählte Personen"
+      },
+      "people": "Personen",
+      "selectedCount": "{{count}} von {{max}} ausgewählt",
+      "searchPeople": "Nach Name oder E-Mail suchen",
+      "noMatch": "Keine Person entspricht Ihrer Suche.",
+      "membersError": "Die Personen in diesem Arbeitsbereich konnten nicht geladen werden.",
+      "remove": "{{name}} entfernen",
+      "preview": "Vorschau",
+      "missing": {
+        "title": "Geben Sie einen Titel ein.",
+        "body": "Geben Sie eine Nachricht ein.",
+        "people": "Wählen Sie mindestens eine Person aus."
+      },
+      "review": "Empfänger prüfen",
+      "reviewing": "Empfänger werden geprüft…",
+      "reviewFailed": "Die Empfänger konnten nicht geprüft werden. Versuchen Sie es erneut.",
+      "peopleChanged": "Eine ausgewählte Person ist in diesem Arbeitsbereich nicht mehr aktiv. Passen Sie die Auswahl an.",
+      "expired": "Diese Prüfung ist abgelaufen. Prüfen Sie die Empfänger erneut.",
+      "recipientCount": "Empfänger: {{count}}",
+      "confirmBody": "Die Nachricht wird sofort gesendet und kann nicht zurückgerufen werden.",
+      "confirm": "Jetzt senden",
+      "sending": "Wird gesendet…",
+      "edit": "Weiter bearbeiten",
+      "sent": "Benachrichtigung gesendet",
+      "failed": "Die Benachrichtigung konnte nicht gesendet werden. Versuchen Sie es erneut.",
+      "denied": "Sie haben keine Berechtigung, Benachrichtigungen zu senden."
+    },
+    "history": {
+      "title": "Zuletzt gesendet",
+      "empty": "Noch nichts gesendet.",
+      "error": "Zuletzt gesendete Nachrichten konnten nicht geladen werden.",
+      "message": "Nachricht",
+      "audience": "Zielgruppe",
+      "status": "Status",
+      "delivered": "Zugestellt",
+      "sentAt": "Gesendet",
+      "statuses": {
+        "SENDING": "Wird gesendet",
+        "DELIVERED": "Zugestellt"
+      }
+    }
+  },
   "customerWorkspace": {
     "description": "Kundeninformationen in allen Geschäftsanwendungen übersichtlich verwalten.",
     "allTypes": "Alle Typen",
@@ -7766,7 +7836,6 @@
     },
     "notifications-notification-item": {
       "request-awaiting-review": "Ein Antrag wartet auf Prüfung",
-      "view-details": "Details anzeigen",
       "mark-as-read": "Als gelesen markieren"
     },
     "platform-appsmanagementpage": {

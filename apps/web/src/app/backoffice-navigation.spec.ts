@@ -155,6 +155,7 @@ describe("Backoffice app navigation", () => {
     "/settings/platform/menu",
     "/freelancer/settings",
     "/notifications",
+    "/notifications/send",
     "/cash/billing",
   ])("keeps general links on %s", (pathname) => {
     const item = (id: string, route: string) => ({

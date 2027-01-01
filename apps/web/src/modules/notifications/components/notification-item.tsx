@@ -1,101 +1,103 @@
-import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
-import React, { useMemo } from "react";
-import { cn } from "@/shared/lib/utils";
-import { formatRelativeTime } from "@/shared/lib/formatters";
-import { Button } from "@corely/ui";
-import { Check, Info, AlertTriangle, AlertCircle, ExternalLink } from "lucide-react";
-import { OperationalRequestReviewReminderType, type NotificationListItem } from "@corely/contracts";
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import type { NotificationListItem } from "@corely/contracts";
+import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
+import { cn } from "@/shared/lib/utils";
+import {
+  formatNotificationTime,
+  isRequestReminder,
+  notificationIcon,
+} from "./notification-presentation";
 
 export interface NotificationItemProps {
   notification: NotificationListItem;
   onMarkRead: (id: string) => void;
-  className?: string;
+  /** Called after a row that leads somewhere is opened. */
+  onNavigate?: () => void;
 }
 
-export function NotificationItem({ notification, onMarkRead, className }: NotificationItemProps) {
+/** One inbox row. Opening it marks it read; the dot marks it read in place. */
+export function NotificationItem({ notification, onMarkRead, onNavigate }: NotificationItemProps) {
+  const { t, i18n } = useTranslation();
   const uiCopy = useUiCopy("ui.notifications-notification-item");
-  const isRead = !!notification.readAt;
-
-  const Icon = useMemo(() => {
-    switch (notification.severity) {
-      case "critical":
-        return AlertCircle;
-      case "warning":
-        return AlertTriangle;
-      case "info":
-      default:
-        return Info;
+  const isUnread = !notification.readAt;
+  const Icon = notificationIcon(notification);
+  const title = isRequestReminder(notification)
+    ? uiCopy("request-awaiting-review")
+    : notification.title;
+  const markRead = () => {
+    if (isUnread) {
+      onMarkRead(notification.id);
     }
-  }, [notification.severity]);
+  };
 
-  const iconColor = useMemo(() => {
-    switch (notification.severity) {
-      case "critical":
-        return "text-destructive";
-      case "warning":
-        return "text-warning";
-      case "info":
-      default:
-        return "text-primary";
-    }
-  }, [notification.severity]);
+  const content = (
+    <>
+      <span
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground",
+          isUnread && "bg-primary/10 text-primary",
+          isUnread && notification.severity === "warning" && "bg-warning/10 text-warning",
+          isUnread && notification.severity === "critical" && "bg-destructive/10 text-destructive"
+        )}
+      >
+        <Icon className="size-5" aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1 space-y-0.5">
+        <span
+          className={cn(
+            "block break-words pr-7 text-sm text-foreground",
+            isUnread ? "font-semibold" : "font-medium"
+          )}
+        >
+          {isUnread && <span className="sr-only">{t("notifications.unread")}: </span>}
+          {title}
+        </span>
+        {notification.body && (
+          <span className="line-clamp-2 break-words text-sm text-muted-foreground">
+            {notification.body}
+          </span>
+        )}
+        <time dateTime={notification.createdAt} className="block text-xs text-muted-foreground">
+          {formatNotificationTime(notification.createdAt, i18n.language ?? "en")}
+        </time>
+      </span>
+    </>
+  );
+  const rowClass =
+    "flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
   return (
-    <div
-      className={cn(
-        "group relative flex gap-3 p-3 transition-colors hover:bg-muted/50 rounded-md border border-transparent",
-        !isRead && "bg-muted/10 border-border/50",
-        className
-      )}
-    >
-      <div className={cn("mt-0.5 shrink-0", iconColor)}>
-        <Icon className="h-5 w-5" />
-      </div>
-
-      <div className="flex-1 space-y-1 overflow-hidden">
-        <div className="flex items-start justify-between gap-2">
-          <p className={cn("text-sm font-medium leading-none", !isRead && "font-semibold")}>
-            {notification.type === OperationalRequestReviewReminderType
-              ? uiCopy("request-awaiting-review")
-              : notification.title}
-          </p>
-          <span className="text-xs text-muted-foreground whitespace-nowrap shrink-0">
-            {formatRelativeTime(notification.createdAt)}
-          </span>
-        </div>
-
-        {notification.body && (
-          <p className="text-sm text-muted-foreground line-clamp-2">{notification.body}</p>
-        )}
-
-        {notification.resource?.url && (
-          <Link
-            to={notification.resource.url}
-            className="inline-flex items-center text-xs text-primary hover:underline mt-1"
-            onClick={() => !isRead && onMarkRead(notification.id)}
-          >
-            {uiCopy("view-details") + " "}
-            <ExternalLink className="ml-1 h-3 w-3" />
-          </Link>
-        )}
-      </div>
-
-      {!isRead && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity absolute top-2 right-2"
-          onClick={(e) => {
-            e.stopPropagation();
-            onMarkRead(notification.id);
+    <li className="relative">
+      {notification.resource.url ? (
+        <Link
+          to={notification.resource.url}
+          className={rowClass}
+          onClick={() => {
+            markRead();
+            onNavigate?.();
           }}
-          title={uiCopy("mark-as-read")}
         >
-          <Check className="h-3 w-3" />
-          <span className="sr-only">{uiCopy("mark-as-read")}</span>
-        </Button>
+          {content}
+        </Link>
+      ) : isUnread ? (
+        <button type="button" className={rowClass} onClick={markRead}>
+          {content}
+        </button>
+      ) : (
+        <div className={cn(rowClass, "hover:bg-transparent")}>{content}</div>
       )}
-    </div>
+      {isUnread && (
+        <button
+          type="button"
+          title={uiCopy("mark-as-read")}
+          aria-label={`${uiCopy("mark-as-read")}: ${title}`}
+          className="group absolute right-1.5 top-1.5 flex size-8 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={markRead}
+        >
+          <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
+        </button>
+      )}
+    </li>
   );
 }

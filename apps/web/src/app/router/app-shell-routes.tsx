@@ -89,6 +89,7 @@ import { catalogRoutes } from "./catalog-routes";
 import { capabilityRoutes } from "./app-shell-capability-routes";
 import { bookingRoutes } from "./booking-routes";
 import { NotificationsPage } from "../../modules/notifications/screens/notifications-page";
+import { SendNotificationPage } from "../../modules/notifications/screens/send-notification-page";
 import { CoachingEngagementsPage } from "../../modules/coaching-engagements/screens/CoachingEngagementsPage";
 import { CoachingSessionsPage } from "../../modules/coaching-engagements/screens/CoachingSessionsPage";
 import { CoachingEngagementDetailPage } from "../../modules/coaching-engagements/screens/CoachingEngagementDetailPage";
@@ -286,6 +287,7 @@ export const appShellRoutes = (
       <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/dashboard/teacher" element={<TeacherDashboardPage />} />
       <Route path="/notifications" element={<NotificationsPage />} />
+      <Route path="/notifications/send" element={<SendNotificationPage />} />
       {assistantRoutes}
       {timeRoutes}
       <Route path="/cms/posts" element={<CmsPostsPage />} />

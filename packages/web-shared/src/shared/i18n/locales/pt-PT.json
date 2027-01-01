@@ -1,4 +1,74 @@
 {
+  "notifications": {
+    "title": "Notificações",
+    "bellUnread": "Notificações, {{count}} por ler",
+    "all": "Todas",
+    "unread": "Por ler",
+    "markAllRead": "Marcar todas como lidas",
+    "viewAll": "Ver todas as notificações",
+    "emptyTitle": "Sem notificações",
+    "emptyAll": "As novas notificações aparecem aqui.",
+    "emptyUnread": "Não tem notificações por ler.",
+    "errorTitle": "Não foi possível carregar as notificações",
+    "errorBody": "Verifique a ligação e tente novamente.",
+    "send": {
+      "title": "Enviar notificação",
+      "subtitle": "Envie uma mensagem às pessoas deste espaço de trabalho. Aparece nas notificações delas no Corely.",
+      "titleLabel": "Título",
+      "bodyLabel": "Mensagem",
+      "destination": "Ao abrir",
+      "destinations": {
+        "NONE": "Mostrar apenas a mensagem",
+        "HOME": "Abrir o painel",
+        "APPS": "Abrir Aplicações",
+        "ACCOUNT": "Abrir as definições da conta"
+      },
+      "audience": "Enviar para",
+      "audiences": {
+        "ALL": "Todas as pessoas deste espaço de trabalho",
+        "SELECTED": "Pessoas selecionadas"
+      },
+      "people": "Pessoas",
+      "selectedCount": "{{count}} de {{max}} selecionadas",
+      "searchPeople": "Pesquisar por nome ou e-mail",
+      "noMatch": "Nenhuma pessoa corresponde à pesquisa.",
+      "membersError": "Não foi possível carregar as pessoas deste espaço de trabalho.",
+      "remove": "Remover {{name}}",
+      "preview": "Pré-visualização",
+      "missing": {
+        "title": "Introduza um título.",
+        "body": "Introduza uma mensagem.",
+        "people": "Selecione pelo menos uma pessoa."
+      },
+      "review": "Rever destinatários",
+      "reviewing": "A verificar destinatários…",
+      "reviewFailed": "Não foi possível verificar os destinatários. Tente novamente.",
+      "peopleChanged": "Uma pessoa selecionada já não está ativa neste espaço de trabalho. Atualize a seleção.",
+      "expired": "Esta revisão expirou. Reveja novamente os destinatários.",
+      "recipientCount": "Destinatários: {{count}}",
+      "confirmBody": "A mensagem é enviada de imediato e não pode ser anulada.",
+      "confirm": "Enviar agora",
+      "sending": "A enviar…",
+      "edit": "Continuar a editar",
+      "sent": "Notificação enviada",
+      "failed": "Não foi possível enviar a notificação. Tente novamente.",
+      "denied": "Não tem permissão para enviar notificações."
+    },
+    "history": {
+      "title": "Envios recentes",
+      "empty": "Ainda não foi enviado nada.",
+      "error": "Não foi possível carregar os envios recentes.",
+      "message": "Mensagem",
+      "audience": "Público",
+      "status": "Estado",
+      "delivered": "Entregues",
+      "sentAt": "Enviada",
+      "statuses": {
+        "SENDING": "A enviar",
+        "DELIVERED": "Entregue"
+      }
+    }
+  },
   "financeRegister": {
     "title": "Registo financeiro",
     "claimExports": "Exportações contabilísticas de reembolsos",
@@ -6165,7 +6235,6 @@
       "issue-created": "Problema criado"
     },
     "notifications-notification-item": {
-      "view-details": "Ver detalhes",
       "mark-as-read": "Marcar como lido"
     },
     "platform-appsmanagementpage": {

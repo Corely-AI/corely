@@ -1,4 +1,74 @@
 {
+  "notifications": {
+    "title": "Bildirimler",
+    "bellUnread": "Bildirimler, {{count}} okunmamış",
+    "all": "Tümü",
+    "unread": "Okunmamış",
+    "markAllRead": "Tümünü okundu olarak işaretle",
+    "viewAll": "Tüm bildirimleri görüntüle",
+    "emptyTitle": "Bildirim yok",
+    "emptyAll": "Yeni bildirimler burada görünür.",
+    "emptyUnread": "Tüm bildirimleri okudunuz.",
+    "errorTitle": "Bildirimler yüklenemedi",
+    "errorBody": "Bağlantınızı kontrol edip tekrar deneyin.",
+    "send": {
+      "title": "Bildirim gönder",
+      "subtitle": "Bu çalışma alanındaki kişilere mesaj gönderin. Mesaj, Corely bildirimlerinde görünür.",
+      "titleLabel": "Başlık",
+      "bodyLabel": "Mesaj",
+      "destination": "Açıldığında",
+      "destinations": {
+        "NONE": "Yalnızca mesajı göster",
+        "HOME": "Kontrol panelini aç",
+        "APPS": "Uygulamaları aç",
+        "ACCOUNT": "Hesap ayarlarını aç"
+      },
+      "audience": "Alıcı",
+      "audiences": {
+        "ALL": "Bu çalışma alanındaki herkes",
+        "SELECTED": "Seçilen kişiler"
+      },
+      "people": "Kişiler",
+      "selectedCount": "{{count}} / {{max}} seçildi",
+      "searchPeople": "Ada veya e-postaya göre ara",
+      "noMatch": "Aramanızla eşleşen kişi yok.",
+      "membersError": "Bu çalışma alanındaki kişiler yüklenemedi.",
+      "remove": "{{name}} kişisini kaldır",
+      "preview": "Önizleme",
+      "missing": {
+        "title": "Bir başlık girin.",
+        "body": "Bir mesaj girin.",
+        "people": "En az bir kişi seçin."
+      },
+      "review": "Alıcıları gözden geçir",
+      "reviewing": "Alıcılar kontrol ediliyor…",
+      "reviewFailed": "Alıcılar kontrol edilemedi. Tekrar deneyin.",
+      "peopleChanged": "Seçtiğiniz bir kişi artık bu çalışma alanında etkin değil. Seçimi güncelleyin.",
+      "expired": "Bu incelemenin süresi doldu. Alıcıları yeniden gözden geçirin.",
+      "recipientCount": "Alıcı sayısı: {{count}}",
+      "confirmBody": "Mesaj hemen gönderilir ve geri alınamaz.",
+      "confirm": "Şimdi gönder",
+      "sending": "Gönderiliyor…",
+      "edit": "Düzenlemeye devam et",
+      "sent": "Bildirim gönderildi",
+      "failed": "Bildirim gönderilemedi. Tekrar deneyin.",
+      "denied": "Bildirim gönderme izniniz yok."
+    },
+    "history": {
+      "title": "Son gönderilenler",
+      "empty": "Henüz bir şey gönderilmedi.",
+      "error": "Son gönderilenler yüklenemedi.",
+      "message": "Mesaj",
+      "audience": "Hedef kitle",
+      "status": "Durum",
+      "delivered": "Teslim edilen",
+      "sentAt": "Gönderim zamanı",
+      "statuses": {
+        "SENDING": "Gönderiliyor",
+        "DELIVERED": "Teslim edildi"
+      }
+    }
+  },
   "financeRegister": {
     "title": "Finans kayıtları",
     "claimExports": "Masraf iadelerinin muhasebe aktarımları",
@@ -6160,7 +6230,6 @@
       "issue-created": "Sorun oluşturuldu"
     },
     "notifications-notification-item": {
-      "view-details": "Ayrıntıları görüntüle",
       "mark-as-read": "Okundu olarak işaretle"
     },
     "platform-appsmanagementpage": {

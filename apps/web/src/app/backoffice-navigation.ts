@@ -62,7 +62,7 @@ const generalRoutes = [
   "/settings/custom-attributes/*",
   "/settings/platform/*",
   "/freelancer/settings",
-  "/notifications",
+  "/notifications/*",
   "/cash/billing",
 ] as const;
 

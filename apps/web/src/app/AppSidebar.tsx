@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { LayoutGrid } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { NotificationBell } from "@/modules/notifications/components/notification-bell";
 import { appCenterLocale, copy } from "../modules/app-center/copy";
 import {
   settingsDestinations,
@@ -23,6 +24,9 @@ export function AppSidebar({ showSettingsNavigation, ...props }: AppSidebarProps
   return (
     <SharedAppSidebar
       {...props}
+      notificationBell={
+        activeWorkspaceId && props.variant !== "mobile" ? <NotificationBell /> : undefined
+      }
       getNavigationChildren={(item) =>
         showSettingsNavigation && item.route === settingsOverviewPath
           ? settingsDestinations(Boolean(activeWorkspaceId)).map(({ to, label }) => ({

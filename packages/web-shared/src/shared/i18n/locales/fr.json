@@ -1,4 +1,74 @@
 {
+  "notifications": {
+    "title": "Notifications",
+    "bellUnread": "Notifications, {{count}} non lues",
+    "all": "Toutes",
+    "unread": "Non lues",
+    "markAllRead": "Tout marquer comme lu",
+    "viewAll": "Voir toutes les notifications",
+    "emptyTitle": "Aucune notification",
+    "emptyAll": "Les nouvelles notifications s'afficheront ici.",
+    "emptyUnread": "Vous êtes à jour.",
+    "errorTitle": "Impossible de charger les notifications",
+    "errorBody": "Vérifiez votre connexion et réessayez.",
+    "send": {
+      "title": "Envoyer une notification",
+      "subtitle": "Envoyez un message aux personnes de cet espace de travail. Il apparaît dans leurs notifications Corely.",
+      "titleLabel": "Titre",
+      "bodyLabel": "Message",
+      "destination": "À l'ouverture",
+      "destinations": {
+        "NONE": "Afficher seulement le message",
+        "HOME": "Ouvrir le tableau de bord",
+        "APPS": "Ouvrir Applications",
+        "ACCOUNT": "Ouvrir les paramètres du compte"
+      },
+      "audience": "Envoyer à",
+      "audiences": {
+        "ALL": "Tout le monde dans cet espace de travail",
+        "SELECTED": "Personnes sélectionnées"
+      },
+      "people": "Personnes",
+      "selectedCount": "{{count}} sur {{max}} sélectionnées",
+      "searchPeople": "Rechercher par nom ou e-mail",
+      "noMatch": "Aucune personne ne correspond à votre recherche.",
+      "membersError": "Impossible de charger les personnes de cet espace de travail.",
+      "remove": "Retirer {{name}}",
+      "preview": "Aperçu",
+      "missing": {
+        "title": "Saisissez un titre.",
+        "body": "Saisissez un message.",
+        "people": "Sélectionnez au moins une personne."
+      },
+      "review": "Vérifier les destinataires",
+      "reviewing": "Vérification des destinataires…",
+      "reviewFailed": "Impossible de vérifier les destinataires. Réessayez.",
+      "peopleChanged": "Une personne sélectionnée n'est plus active dans cet espace de travail. Modifiez la sélection.",
+      "expired": "Cette vérification a expiré. Vérifiez à nouveau les destinataires.",
+      "recipientCount": "Destinataires : {{count}}",
+      "confirmBody": "Le message est envoyé immédiatement et ne peut pas être rappelé.",
+      "confirm": "Envoyer maintenant",
+      "sending": "Envoi…",
+      "edit": "Continuer la modification",
+      "sent": "Notification envoyée",
+      "failed": "Impossible d'envoyer la notification. Réessayez.",
+      "denied": "Vous n'avez pas l'autorisation d'envoyer des notifications."
+    },
+    "history": {
+      "title": "Envois récents",
+      "empty": "Aucun envoi pour le moment.",
+      "error": "Impossible de charger les envois récents.",
+      "message": "Message",
+      "audience": "Audience",
+      "status": "Statut",
+      "delivered": "Distribuées",
+      "sentAt": "Envoyée",
+      "statuses": {
+        "SENDING": "Envoi en cours",
+        "DELIVERED": "Distribuée"
+      }
+    }
+  },
   "financeRegister": {
     "title": "Registre financier",
     "claimExports": "Exports comptables des remboursements",
@@ -6165,7 +6235,6 @@
       "issue-created": "Problème créé"
     },
     "notifications-notification-item": {
-      "view-details": "Afficher les détails",
       "mark-as-read": "Marquer comme lu"
     },
     "platform-appsmanagementpage": {
