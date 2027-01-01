@@ -76,7 +76,7 @@ export function InitiativeForm({
   submitLabel: string;
   onSubmit: (fields: Required<CreateInitiative>) => void;
   onCancel: () => void;
-  /** Offered on a stale-version conflict; entered values are kept. */
+  /** Given while the record is out of date; entered values are kept. */
   onReload?: () => void;
 }) {
   const [active, setActive] = useState<InitiativePerson[]>();
@@ -147,119 +147,122 @@ export function InitiativeForm({
       onSubmit={submit}
       noValidate
     >
-      <div className="grid gap-1 sm:col-span-2">
-        <Label htmlFor="initiative-name">{t.name}</Label>
-        <Input
-          id="initiative-name"
-          maxLength={120}
-          value={values.name}
-          onChange={(event) => set({ name: event.target.value })}
-        />
-      </div>
-      <div className="grid content-start gap-1">
-        <Label htmlFor="initiative-owner">{t.owner}</Label>
-        <select
-          id="initiative-owner"
-          className={`${controlClass} h-10`}
-          value={values.ownerStaffId}
-          onChange={(event) => set({ ownerStaffId: event.target.value })}
-        >
-          <option value="">{t.chooseOwner}</option>
-          {people.map((person) => (
-            <option key={person.staffId} value={person.staffId}>
-              {personName(t, person)}
-            </option>
-          ))}
-        </select>
-        {people.length === 0 && <p className="text-xs text-muted-foreground">{t.noStaff}</p>}
-      </div>
-      <div className="grid content-start gap-1">
-        <Label htmlFor="initiative-status">{t.statusLabel}</Label>
-        <select
-          id="initiative-status"
-          className={`${controlClass} h-10`}
-          value={values.status}
-          onChange={(event) => set({ status: event.target.value as InitiativeOpenStatus })}
-        >
-          {InitiativeOpenStatusSchema.options.map((value) => (
-            <option key={value} value={value}>
-              {t.status[value]}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="grid gap-1">
-        <Label htmlFor="initiative-start">{t.startDateOptional}</Label>
-        <Input
-          id="initiative-start"
-          type="date"
-          value={values.startDate}
-          onChange={(event) => set({ startDate: event.target.value })}
-        />
-      </div>
-      <div className="grid gap-1">
-        <Label htmlFor="initiative-target">{t.targetDateOptional}</Label>
-        <Input
-          id="initiative-target"
-          type="date"
-          value={values.targetDate}
-          onChange={(event) => set({ targetDate: event.target.value })}
-        />
-      </div>
-      <fieldset className="grid gap-2 sm:col-span-2" aria-describedby="initiative-members-hint">
-        <legend className="text-sm font-medium">{t.members}</legend>
-        <p id="initiative-members-hint" className="text-xs text-muted-foreground">
-          {t.membersHint}
-        </p>
-        <div className="grid max-h-56 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
-          {people
-            .filter(({ staffId }) => staffId !== values.ownerStaffId)
-            .map((person) => (
-              <label key={person.staffId} className="flex min-h-9 items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={values.memberStaffIds.includes(person.staffId)}
-                  onChange={(event) =>
-                    set({
-                      memberStaffIds: event.target.checked
-                        ? [...values.memberStaffIds, person.staffId]
-                        : values.memberStaffIds.filter((id) => id !== person.staffId),
-                    })
-                  }
-                />
+      {/* What is typed during a save would be lost when it succeeds. */}
+      <fieldset disabled={busy} className="contents">
+        <div className="grid gap-1 sm:col-span-2">
+          <Label htmlFor="initiative-name">{t.name}</Label>
+          <Input
+            id="initiative-name"
+            maxLength={120}
+            value={values.name}
+            onChange={(event) => set({ name: event.target.value })}
+          />
+        </div>
+        <div className="grid content-start gap-1">
+          <Label htmlFor="initiative-owner">{t.owner}</Label>
+          <select
+            id="initiative-owner"
+            className={`${controlClass} h-10`}
+            value={values.ownerStaffId}
+            onChange={(event) => set({ ownerStaffId: event.target.value })}
+          >
+            <option value="">{t.chooseOwner}</option>
+            {people.map((person) => (
+              <option key={person.staffId} value={person.staffId}>
                 {personName(t, person)}
-              </label>
+              </option>
             ))}
+          </select>
+          {people.length === 0 && <p className="text-xs text-muted-foreground">{t.noStaff}</p>}
+        </div>
+        <div className="grid content-start gap-1">
+          <Label htmlFor="initiative-status">{t.statusLabel}</Label>
+          <select
+            id="initiative-status"
+            className={`${controlClass} h-10`}
+            value={values.status}
+            onChange={(event) => set({ status: event.target.value as InitiativeOpenStatus })}
+          >
+            {InitiativeOpenStatusSchema.options.map((value) => (
+              <option key={value} value={value}>
+                {t.status[value]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="initiative-start">{t.startDateOptional}</Label>
+          <Input
+            id="initiative-start"
+            type="date"
+            value={values.startDate}
+            onChange={(event) => set({ startDate: event.target.value })}
+          />
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="initiative-target">{t.targetDateOptional}</Label>
+          <Input
+            id="initiative-target"
+            type="date"
+            value={values.targetDate}
+            onChange={(event) => set({ targetDate: event.target.value })}
+          />
+        </div>
+        <fieldset className="grid gap-2 sm:col-span-2" aria-describedby="initiative-members-hint">
+          <legend className="text-sm font-medium">{t.members}</legend>
+          <p id="initiative-members-hint" className="text-xs text-muted-foreground">
+            {t.membersHint}
+          </p>
+          <div className="grid max-h-56 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+            {people
+              .filter(({ staffId }) => staffId !== values.ownerStaffId)
+              .map((person) => (
+                <label key={person.staffId} className="flex min-h-9 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={values.memberStaffIds.includes(person.staffId)}
+                    onChange={(event) =>
+                      set({
+                        memberStaffIds: event.target.checked
+                          ? [...values.memberStaffIds, person.staffId]
+                          : values.memberStaffIds.filter((id) => id !== person.staffId),
+                      })
+                    }
+                  />
+                  {personName(t, person)}
+                </label>
+              ))}
+          </div>
+        </fieldset>
+        <div className="grid gap-1 sm:col-span-2">
+          <Label htmlFor="initiative-description">{t.descriptionOptional}</Label>
+          <textarea
+            id="initiative-description"
+            className={`${controlClass} min-h-24 py-2`}
+            maxLength={2000}
+            value={values.description}
+            onChange={(event) => set({ description: event.target.value })}
+          />
+        </div>
+        {message && (
+          <div role="alert" className="space-y-2 text-sm text-destructive sm:col-span-2">
+            <p>{message}</p>
+            {onReload && !problem && (
+              <Button type="button" variant="outline" disabled={busy} onClick={onReload}>
+                {t.reload}
+              </Button>
+            )}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Button type="submit" disabled={busy}>
+            {submitLabel}
+          </Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+            {t.cancel}
+          </Button>
         </div>
       </fieldset>
-      <div className="grid gap-1 sm:col-span-2">
-        <Label htmlFor="initiative-description">{t.descriptionOptional}</Label>
-        <textarea
-          id="initiative-description"
-          className={`${controlClass} min-h-24 py-2`}
-          maxLength={2000}
-          value={values.description}
-          onChange={(event) => set({ description: event.target.value })}
-        />
-      </div>
-      {message && (
-        <div role="alert" className="space-y-2 text-sm text-destructive sm:col-span-2">
-          <p>{message}</p>
-          {error === "conflict" && onReload && !problem && (
-            <Button type="button" variant="outline" disabled={busy} onClick={onReload}>
-              {t.reload}
-            </Button>
-          )}
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2 sm:col-span-2">
-        <Button type="submit" disabled={busy}>
-          {submitLabel}
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
-          {t.cancel}
-        </Button>
-      </div>
     </form>
   );
 }

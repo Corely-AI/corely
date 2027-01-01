@@ -198,7 +198,8 @@ export function matchesInitiative(
 /** Nearest target date first, undated last, then by name. */
 export function compareInitiatives(a: Initiative, b: Initiative): number {
   return (
-    (a.targetDate ?? "9999-12-31").localeCompare(b.targetDate ?? "9999-12-31") ||
+    Number(a.targetDate === null) - Number(b.targetDate === null) ||
+    (a.targetDate ?? "").localeCompare(b.targetDate ?? "") ||
     a.name.localeCompare(b.name) ||
     a.id.localeCompare(b.id)
   );

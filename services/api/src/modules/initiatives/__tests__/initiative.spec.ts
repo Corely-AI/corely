@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   archiveInitiative,
   canReadInitiative,
+  compareInitiatives,
   completeInitiative,
   createInitiative,
   reopenInitiative,
@@ -91,6 +92,16 @@ describe("initiative rules", () => {
       status: "COMPLETED",
     });
     expect(() => restoreInitiative(completed, context())).toThrow("not archived");
+  });
+
+  it("sorts by target date, undated last, then by name", () => {
+    const sorted = [
+      initiative({ name: "A", targetDate: null }),
+      initiative({ name: "Z", targetDate: "9999-12-31" }),
+      initiative({ name: "C" }),
+      initiative({ name: "B" }),
+    ].sort(compareInitiatives);
+    expect(sorted.map(({ name }) => name)).toEqual(["B", "C", "Z", "A"]);
   });
 
   it("lets managers, the owner and members read, and nobody else", () => {

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button, LoadingSkeleton } from "@corely/ui";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import type { InitiativeView } from "@corely/contracts";
-import { InitiativeForm, initiativeFormValues, type InitiativeFormValues } from "./initiative-form";
+import { applyEdits, noEdits, recordEdits, type InitiativeEdits } from "./initiative-edits";
+import { InitiativeForm, initiativeFormValues } from "./initiative-form";
 import { InitiativeHistory } from "./initiative-history";
 import { InitiativeBadges } from "./initiative-list";
 import { InitiativeMilestones } from "./initiative-milestones";
@@ -15,19 +16,6 @@ import {
   personName,
   type InitiativesErrorKind,
 } from "./initiatives-copy";
-
-/** The latest values, with the fields the user changed since `base` on top. */
-function mergeTyped(
-  typed: InitiativeFormValues,
-  base: InitiativeFormValues,
-  latest: InitiativeFormValues
-): InitiativeFormValues {
-  const changed = Object.entries(typed).filter(
-    ([field, value]) =>
-      JSON.stringify(value) !== JSON.stringify(base[field as keyof InitiativeFormValues])
-  );
-  return { ...latest, ...Object.fromEntries(changed) };
-}
 
 type LifecycleCommand = "complete" | "reopen" | "archive" | "restore";
 
@@ -47,9 +35,11 @@ export function InitiativeDetail({
   const [revision, setRevision] = useState(0);
   const [loadError, setLoadError] = useState<InitiativesErrorKind | "">("");
   const [error, setError] = useState<InitiativesErrorKind | "">("");
+  /** The loaded version is out of date; stays set until a reload succeeds. */
+  const [outdated, setOutdated] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(false);
-  const [editing, setEditing] = useState<InitiativeFormValues | null>(null);
+  const [editing, setEditing] = useState<InitiativeEdits | null>(null);
   const [confirming, setConfirming] = useState<"complete" | "archive" | null>(null);
   const keys = useRef(new Map<string, string>());
   const load = useRef<AbortController>();
@@ -64,6 +54,11 @@ export function InitiativeDetail({
       .catch((failure: unknown) => !controller.signal.aborted && setLoadError(errorKind(failure)));
     return () => load.current?.abort();
   }, [client, initiativeId, revision]);
+
+  const loseAccess = (kind: "denied" | "notFound") => {
+    setInitiative(undefined);
+    setLoadError(kind);
+  };
 
   /**
    * Runs one command at the loaded version. A retry of the same command and input reuses its
@@ -86,6 +81,7 @@ export function InitiativeDetail({
       if (!signal?.aborted) {
         keys.current.delete(signature);
         setInitiative(updated);
+        setOutdated(false);
         setEditing(null);
         setNotice(true);
       }
@@ -93,8 +89,10 @@ export function InitiativeDetail({
       if (!signal?.aborted) {
         const kind = errorKind(failure);
         if (kind === "denied" || kind === "notFound") {
-          setInitiative(undefined);
-          setLoadError(kind);
+          loseAccess(kind);
+        }
+        if (kind === "conflict" || kind === "closed") {
+          setOutdated(true);
         }
         setError(kind);
       }
@@ -108,8 +106,8 @@ export function InitiativeDetail({
   const transition = (command: LifecycleCommand) => void run("POST", `/${command}`);
 
   /**
-   * After a stale-version conflict: load the saved record and keep only the fields the user edited,
-   * so saving again does not undo what someone else changed.
+   * After a stale-version conflict: load the saved record. The user's edits stay on top of it, so
+   * saving again does not undo what someone else changed.
    */
   async function reloadKeepingInput() {
     const controller = new AbortController();
@@ -121,15 +119,20 @@ export function InitiativeDetail({
       if (!controller.signal.aborted) {
         setInitiative(latest);
         setError("");
-        setEditing((typed) =>
-          !typed || !initiative || latest.archivedAt || latest.status === "COMPLETED"
-            ? null
-            : mergeTyped(typed, initiativeFormValues(initiative), initiativeFormValues(latest))
-        );
+        setOutdated(false);
+        if (latest.archivedAt || latest.status === "COMPLETED") {
+          setEditing(null);
+        }
       }
     } catch (failure: unknown) {
       if (!controller.signal.aborted) {
-        setError(errorKind(failure));
+        const kind = errorKind(failure);
+        if (kind === "denied" || kind === "notFound") {
+          loseAccess(kind);
+        }
+        // The record is still out of date, so the reload stays on offer.
+        setOutdated(true);
+        setError("loadError");
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -164,6 +167,7 @@ export function InitiativeDetail({
 
   const archived = !!initiative.archivedAt;
   const completed = initiative.status === "COMPLETED";
+  const loaded = initiativeFormValues(initiative);
   const date = (value: string | null) => (value ? formatCivilDate(value, locale) : t.notSet);
   const facts: [string, string][] = [
     [t.owner, personName(t, initiative.owner)],
@@ -204,7 +208,7 @@ export function InitiativeDetail({
                         setError("");
                         setNotice(false);
                         setConfirming(null);
-                        setEditing(initiativeFormValues(initiative));
+                        setEditing(noEdits);
                       }}
                     >
                       {t.edit}
@@ -255,7 +259,7 @@ export function InitiativeDetail({
       {error && !editing && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
           <p>{t[error]}</p>
-          {(error === "conflict" || error === "closed") && (
+          {outdated && (
             <Button variant="outline" disabled={busy} onClick={() => void reloadKeepingInput()}>
               {t.reload}
             </Button>
@@ -266,8 +270,8 @@ export function InitiativeDetail({
         <InitiativeForm
           t={t}
           client={client}
-          values={editing}
-          onChange={setEditing}
+          values={applyEdits(loaded, editing)}
+          onChange={(next) => setEditing(recordEdits(editing, loaded, next))}
           current={[initiative.owner, ...initiative.members]}
           busy={busy}
           error={error}
@@ -277,7 +281,7 @@ export function InitiativeDetail({
             setEditing(null);
             setError("");
           }}
-          onReload={() => void reloadKeepingInput()}
+          onReload={outdated ? () => void reloadKeepingInput() : undefined}
         />
       ) : (
         <section aria-labelledby="initiative-details" className="max-w-3xl space-y-3">
