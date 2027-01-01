@@ -16,7 +16,7 @@ export const teamMeetingsAppManifest: AppManifest = {
   dependencies: ["people"],
   allowedSurfaces: ["platform"],
   capabilities: ["team-meetings.records"],
-  permissions: ["team-meetings.participate", "team-meetings.manage"],
+  permissions: ["meetings.participate", "meetings.manage"],
   entitlement: { enabledFeatureKey: "app.team-meetings.enabled", defaultEnabled: false },
   directory: {
     menuId: "team-meetings",
@@ -35,7 +35,7 @@ export const teamMeetingsAppManifest: AppManifest = {
       icon: "MessageSquare",
       order: 10,
       requiresApps: ["people"],
-      requiresPermissions: ["team-meetings.participate"],
+      requiresPermissions: ["meetings.participate"],
       requiresCapabilities: ["team-meetings.records"],
     },
   ],

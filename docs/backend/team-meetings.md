@@ -51,7 +51,7 @@ and filters in memory.
 
 Every endpoint needs trusted tenant, workspace and user context, the
 `team-meetings` and `people` apps enabled for the tenant, and the
-`team-meetings.participate` permission. `team-meetings.manage` is additive and
+`meetings.participate` permission. `meetings.manage` is additive and
 is marked as sensitive in the role editor.
 
 - **Read.** A meeting is readable by its participants and by holders of
@@ -224,6 +224,12 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
 - `meeting-list.spec.tsx`, `meeting-detail.spec.tsx` and
   `team-meetings-client.spec.ts` in the web module cover the list, create and
   detail pages with a mocked client.
+- `apps/e2e/tests/team-meetings/meeting-record.e2e.spec.ts` drives the pages
+  in a browser against a running API and database
+  (`playwright.team-meetings.config.ts`). It is not part of the default
+  Playwright run.
+- `identity/permissions/__tests__/permission-catalog.spec.ts` validates the
+  permission catalog the API starts with.
 
 ## Known limits
 
