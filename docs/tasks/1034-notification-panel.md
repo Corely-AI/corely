@@ -66,6 +66,18 @@ Review follow-up, also checked in the browser: the form is locked while a messag
 
 Interactions checked: opening a row marks it read and goes to its screen, load more, mark all as read, Escape returns focus to the bell, retry after an error, editing discards a review, and Recent sends changes from Sending to Delivered without a reload. After a review the focus is on **Keep editing**, so a repeated Enter cannot send.
 
+UI/UX review on 2027-01-01, measured in Chromium in light and dark themes:
+
+- The panel takes focus when it opens. Before, pressing Enter twice on the bell marked everything as read.
+- Status icons and the unread dot have at least 3:1 contrast. The bell badge and the small text in a row have at least 4.5:1.
+- Warnings and urgent notifications are named in the row text for screen readers.
+- The unread dot is a visible button with a 44×44 px target. It shows a check on hover and keyboard focus.
+- On phones **Mark all as read** on the page is an icon button, so the first notification starts at 309 px instead of 361 px in German.
+- Unread rows have a light tint, and the Unread tab is kept in the URL as `?status=unread`.
+
+The loading, error, empty and send screenshots predate this review and show the earlier badge color.
+Open from the review: the bell opens the same list on the Notifications page, rows show no exact time, and the empty state does not use the shared component.
+
 ## Impact and remaining work
 
 - The migration adds one table and inserts permission grants. It changes no existing rows. Older API versions ignore both, so the application can be rolled back without reverting the migration.

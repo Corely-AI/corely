@@ -4,6 +4,10 @@
     "bellUnread": "Bildirimler, {{count}} okunmamış",
     "all": "Tümü",
     "unread": "Okunmamış",
+    "severity": {
+      "warning": "Uyarı",
+      "critical": "Acil"
+    },
     "markAllRead": "Tümünü okundu olarak işaretle",
     "viewAll": "Tüm bildirimleri görüntüle",
     "emptyTitle": "Bildirim yok",

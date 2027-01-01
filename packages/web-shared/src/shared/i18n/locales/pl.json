@@ -4,6 +4,10 @@
     "bellUnread": "Powiadomienia, nieprzeczytane: {{count}}",
     "all": "Wszystkie",
     "unread": "Nieprzeczytane",
+    "severity": {
+      "warning": "Ostrzeżenie",
+      "critical": "Pilne"
+    },
     "markAllRead": "Oznacz wszystkie jako przeczytane",
     "viewAll": "Zobacz wszystkie powiadomienia",
     "emptyTitle": "Brak powiadomień",

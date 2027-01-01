@@ -114,6 +114,7 @@ The web module is `apps/web/src/modules/notifications`. It uses `notificationsAp
 
 - `useNotificationInbox(status)` loads pages of 20. `useUnreadNotificationsCount()` drives the badge.
 - Both refresh every 30 seconds and on window focus. The web app does not open an SSE stream.
+- The page keeps the Unread tab in the URL as `?status=unread`.
 - Query keys include the active workspace, so switching workspaces never shows another inbox.
 - Marking as read updates the screen first and reconciles with the API afterwards.
 - Opening a notification follows `resource.url` when it is an internal route.

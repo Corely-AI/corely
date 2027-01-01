@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationListItem } from "@corely/contracts";
 import { NotificationBell } from "../components/notification-bell";
@@ -63,12 +63,14 @@ const page = (items: unknown[], hasNextPage = false, number = 1) => ({
   items,
   pageInfo: { page: number, pageSize: 20, total: items.length, hasNextPage },
 });
-const show = (ui: ReactElement) =>
+const Search = () => <output data-testid="search">{useLocation().search}</output>;
+const show = (ui: ReactElement, url = "/") =>
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[url]}>
+        <Search />
         <Routes>
           <Route path="/" element={ui} />
           <Route path="/opened/:id" element={<p>Opened</p>} />
@@ -104,6 +106,46 @@ describe("Notification inbox", () => {
     fireEvent.click(await screen.findByRole("link", { name: /Title a/ }));
     await screen.findByText("Opened");
     expect(api.markRead.mock.calls).toEqual([["a"]]);
+  });
+
+  it("keeps focus off mark all when the panel opens", async () => {
+    show(<NotificationBell />);
+    await screen.findByTestId("notification-badge");
+    fireEvent.click(screen.getByRole("button", { name: "notifications.bellUnread:12" }));
+    const panel = await screen.findByRole("dialog");
+    await within(panel).findByRole("button", { name: "notifications.markAllRead" });
+    await waitFor(() => expect(document.activeElement).toBe(panel));
+  });
+
+  it("announces urgency without relying on the icon", async () => {
+    api.listNotifications.mockResolvedValue(
+      page([item("a", { severity: "critical" }), item("b", { severity: "warning" }), item("c")])
+    );
+    show(<NotificationsPage />);
+    expect(
+      await screen.findByRole("link", { name: /notifications.severity.critical: Title a/ })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: /notifications.severity.warning: Title b/ })
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Title c/ }).textContent).not.toContain("severity");
+  });
+
+  it("opens and keeps the unread tab in the URL", async () => {
+    show(<NotificationsPage />, "/?status=unread&from=mail");
+    const tab = (name: RegExp) => screen.getByRole("tab", { name });
+    expect(tab(/notifications.unread/).getAttribute("aria-selected")).toBe("true");
+    await waitFor(() =>
+      expect(api.listNotifications).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "unread" })
+      )
+    );
+    fireEvent.mouseDown(tab(/notifications.all/));
+    await waitFor(() => expect(screen.getByTestId("search").textContent).toBe("?from=mail"));
+    fireEvent.mouseDown(tab(/notifications.unread/));
+    await waitFor(() =>
+      expect(screen.getByTestId("search").textContent).toBe("?from=mail&status=unread")
+    );
   });
 
   it("does not mark an already read row again", async () => {

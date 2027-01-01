@@ -1,6 +1,5 @@
-import { useState } from "react";
 import { Send } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { NOTIFICATION_BROADCAST_PERMISSION } from "@corely/contracts";
 import { Badge, Button, Tabs, TabsContent, TabsList, TabsTrigger } from "@corely/ui";
@@ -14,7 +13,21 @@ const tabs = ["all", "unread"] as const;
 
 export function NotificationsPage() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<string>("all");
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("status") === "unread" ? "unread" : "all";
+  const setTab = (value: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value === "unread") {
+          next.set("status", value);
+        } else {
+          next.delete("status");
+        }
+        return next;
+      },
+      { replace: true }
+    );
   const { data: unreadCount = 0 } = useUnreadNotificationsCount();
   const { data: access } = useEffectivePermissions();
 
@@ -24,7 +37,7 @@ export function NotificationsPage() {
         title={t("notifications.title")}
         primaryAction={
           <div className="flex flex-wrap items-center gap-2">
-            <MarkAllReadButton variant="outline" />
+            <MarkAllReadButton variant="outline" compact />
             {hasPermission(access?.permissions, NOTIFICATION_BROADCAST_PERMISSION) && (
               <Button asChild>
                 <Link to="/notifications/send">

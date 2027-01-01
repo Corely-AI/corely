@@ -4,6 +4,10 @@
     "bellUnread": "Benachrichtigungen, {{count}} ungelesen",
     "all": "Alle",
     "unread": "Ungelesen",
+    "severity": {
+      "warning": "Warnung",
+      "critical": "Dringend"
+    },
     "markAllRead": "Alle als gelesen markieren",
     "viewAll": "Alle Benachrichtigungen anzeigen",
     "emptyTitle": "Keine Benachrichtigungen",

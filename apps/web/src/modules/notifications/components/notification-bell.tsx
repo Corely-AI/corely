@@ -34,7 +34,7 @@ export function NotificationBell() {
             <span
               aria-hidden="true"
               data-testid="notification-badge"
-              className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-bold tabular-nums leading-none text-destructive-foreground"
+              className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-700 px-1 text-[11px] font-bold tabular-nums leading-none text-white"
             >
               {unreadCount > MAX_BADGE ? `${MAX_BADGE}+` : unreadCount}
             </span>
@@ -45,6 +45,13 @@ export function NotificationBell() {
         align="start"
         collisionPadding={12}
         aria-label={t("notifications.title")}
+        // Focus the panel, not "Mark all as read", so a repeated Enter on the bell changes nothing.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus();
+          }
+        }}
         className="flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden p-0"
       >
         <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-border px-4 py-2">

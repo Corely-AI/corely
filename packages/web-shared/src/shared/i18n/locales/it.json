@@ -4,6 +4,10 @@
     "bellUnread": "Notifiche, {{count}} da leggere",
     "all": "Tutte",
     "unread": "Da leggere",
+    "severity": {
+      "warning": "Avviso",
+      "critical": "Urgente"
+    },
     "markAllRead": "Segna tutte come lette",
     "viewAll": "Vedi tutte le notifiche",
     "emptyTitle": "Nessuna notifica",

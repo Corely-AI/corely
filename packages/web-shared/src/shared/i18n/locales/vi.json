@@ -4,6 +4,10 @@
     "bellUnread": "Thông báo, {{count}} chưa đọc",
     "all": "Tất cả",
     "unread": "Chưa đọc",
+    "severity": {
+      "warning": "Cảnh báo",
+      "critical": "Khẩn cấp"
+    },
     "markAllRead": "Đánh dấu tất cả là đã đọc",
     "viewAll": "Xem tất cả thông báo",
     "emptyTitle": "Không có thông báo",
