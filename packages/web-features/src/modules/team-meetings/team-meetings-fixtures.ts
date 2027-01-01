@@ -3,7 +3,14 @@ import type {
   AgendaItemView,
   MeetingActionList,
   MeetingActionView,
+  MeetingAgendaDraft,
+  MeetingDecisionHit,
+  MeetingDecisionSearch,
   MeetingDecisionView,
+  MeetingMinutesDraft,
+  MeetingMinutesOverview,
+  MeetingMinutesView,
+  MeetingPreviousActions,
   TeamMeetingAccess,
   TeamMeetingDetail,
   TeamMeetingList,
@@ -62,6 +69,7 @@ export const organizerAccess: TeamMeetingAccess = {
   canClose: true,
   canDelete: true,
   canCopy: true,
+  assistance: false,
 };
 /** What a participant who does not organize may do while the meeting is open. */
 export const participantAccess: TeamMeetingAccess = {
@@ -162,6 +170,7 @@ export const meetingDetail = (overrides: Partial<TeamMeetingDetail> = {}): TeamM
   closedAt: null,
   decisions: [],
   actionCount: 0,
+  minutesCount: 0,
   viewerStaffId: lenaId,
   access: organizerAccess,
   ...overrides,
@@ -186,6 +195,7 @@ export const closedMeeting = (overrides: Partial<TeamMeetingDetail> = {}): TeamM
       canClose: false,
       canDelete: true,
       canCopy: true,
+      assistance: false,
     },
     ...overrides,
   };
@@ -244,6 +254,109 @@ export const meetingList = (overrides: Partial<TeamMeetingList> = {}): TeamMeeti
   ...overrides,
 });
 
+/** One entry of the decision search: Ben's decision in the closed weekly sync. */
+export const decisionHit = (overrides: Partial<MeetingDecisionHit> = {}): MeetingDecisionHit => ({
+  decisionId,
+  meetingId,
+  meetingTitle: "Weekly sync",
+  meetingStartsAt: "2027-02-01T09:00:00.000Z",
+  meetingStatus: "CLOSED",
+  agendaItemId: budgetItemId,
+  agendaItemTitle: "Budget review",
+  text: "Hire one temp for Friday",
+  recordedBy: ben,
+  recordedAt: "2027-02-01T09:20:00.000Z",
+  correctsDecisionId: null,
+  correctedByDecisionId: null,
+  ...overrides,
+});
+
+export const decisionSearch = (
+  overrides: Partial<MeetingDecisionSearch> = {}
+): MeetingDecisionSearch => ({
+  items: [decisionHit()],
+  page: 1,
+  pageSize: 25,
+  total: 1,
+  ...overrides,
+});
+
+/** What is still open from the meeting this one was copied from. */
+export const previousActions = (
+  overrides: Partial<MeetingPreviousActions> = {}
+): MeetingPreviousActions => ({
+  previous: {
+    meetingId: previousMeetingId,
+    title: "Weekly sync",
+    startsAt: "2027-01-25T09:00:00.000Z",
+  },
+  items: [action()],
+  unavailableCount: 0,
+  ...overrides,
+});
+
+/** Two suggestions from the previous meeting: an unfinished item and an open task. */
+export const agendaDraft = (): Extract<MeetingAgendaDraft, { status?: "drafted" }> => ({
+  status: "drafted",
+  sourceMeetingId: previousMeetingId,
+  generatedAt: "2027-02-01T08:30:00.000Z",
+  items: [
+    {
+      title: "Parking permits",
+      notes: "Carried over from last week",
+      source: { kind: "agenda-item", id: officeItemId, text: "Parking" },
+      unconfirmed: true,
+    },
+    {
+      title: "Status of the temp booking",
+      notes: null,
+      source: { kind: "action", id: actionId, text: "Book the temp" },
+      unconfirmed: true,
+    },
+  ],
+});
+
+/** One decision and one task suggested from the notes on the budget item. */
+export const minutesDraft = (): Extract<MeetingMinutesDraft, { status?: "drafted" }> => {
+  const source = {
+    agendaItemId: budgetItemId,
+    agendaItemTitle: "Budget review",
+    excerpt: "Bring the first quarter numbers",
+  };
+  return {
+    status: "drafted",
+    meetingVersion: 4,
+    generatedAt: "2027-02-01T09:40:00.000Z",
+    decisions: [
+      { agendaItemId: budgetItemId, text: "Review the numbers monthly", source, unconfirmed: true },
+    ],
+    actions: [
+      { agendaItemId: budgetItemId, title: "Collect the numbers", source, unconfirmed: true },
+    ],
+  };
+};
+
+export const sentMinutes = (overrides: Partial<MeetingMinutesView> = {}): MeetingMinutesView => ({
+  id: "1a2c5b3e-2a4d-4b8e-9c1f-0a2b3c4d5e6f",
+  text: "Minutes: Weekly sync\nWe hire one temp.",
+  sentAt: "2027-02-01T11:00:00.000Z",
+  sentBy: lena,
+  recipients: [ben],
+  ...overrides,
+});
+
+/** The closed meeting as Lena, who may send, sees it before anything was sent. */
+export const minutesOverview = (
+  overrides: Partial<MeetingMinutesOverview> = {}
+): MeetingMinutesOverview => ({
+  meetingVersion: 6,
+  recipients: [ben],
+  notReached: [{ person: mira, reason: "archived" }],
+  sent: [],
+  access: { canSend: true },
+  ...overrides,
+});
+
 export function mockClient(overrides: Partial<TeamMeetingsClient> = {}): TeamMeetingsClient {
   return {
     list: vi.fn(async () => meetingList()),
@@ -272,6 +385,12 @@ export function mockClient(overrides: Partial<TeamMeetingsClient> = {}): TeamMee
     actions: vi.fn(async () => actionList()),
     createAction: vi.fn(async () => actionList({ items: [action()] })),
     linkAction: vi.fn(async () => actionList({ items: [action()] })),
+    searchDecisions: vi.fn(async () => decisionSearch()),
+    previousActions: vi.fn(async () => previousActions({ previous: null, items: [] })),
+    draftAgenda: vi.fn(async () => agendaDraft()),
+    draftMinutes: vi.fn(async () => minutesDraft()),
+    minutes: vi.fn(async () => minutesOverview({ access: { canSend: false } })),
+    sendMinutes: vi.fn(async () => minutesOverview({ meetingVersion: 7, sent: [sentMinutes()] })),
     documentUrl: vi.fn(async () => "https://files.example.test/agenda.pdf"),
     ...overrides,
   };

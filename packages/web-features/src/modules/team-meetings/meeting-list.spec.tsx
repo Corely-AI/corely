@@ -52,6 +52,15 @@ describe("Meeting list", () => {
     );
   });
 
+  it("leads to the search over past decisions, also from an empty list", async () => {
+    setup(mockClient({ list: vi.fn(async () => meetingList({ items: [], total: 0 })) }));
+    expect(await screen.findByText("No upcoming meetings")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Find a decision" })).toHaveAttribute(
+      "href",
+      "/team-meetings/decisions"
+    );
+  });
+
   it("marks closed meetings and shows how many decisions and follow-up tasks each has", async () => {
     setup(
       mockClient({

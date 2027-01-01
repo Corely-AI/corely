@@ -5,6 +5,7 @@ import {
   CreateMeetingActionSchema,
   LinkMeetingActionSchema,
   type MeetingActionList,
+  type MeetingActionTask,
   type MeetingActionView,
   type TeamMeetingDetail,
   type TeamMeetingStaffOptions,
@@ -31,6 +32,10 @@ export interface TaskRequest {
   origin: ActionOrigin;
   /** The control that asked; it gets the keyboard back when the form closes. */
   openerId: string;
+  /** A title to start from, which the person can change before anything is saved. */
+  title?: string;
+  /** Called once the task was created from this request. */
+  onSaved?: () => void;
 }
 
 /** Runs one follow-up command; a retry of the same signature reuses its idempotency key. */
@@ -83,6 +88,42 @@ export function parseTaskLink(raw: string): string | null {
   return /^[0-9a-f-]{36}$/i.test(id) ? id : null;
 }
 
+/** A task the reader can see in Tasks. */
+export type VisibleTask = Extract<MeetingActionTask, { availability?: "available" }>;
+
+/** One task as Tasks reports it now, with a link to it in Tasks. */
+export function FollowUpTask({
+  t,
+  locale,
+  task,
+}: {
+  t: TeamMeetingsCopy;
+  locale: string;
+  task: VisibleTask;
+}) {
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <Link
+          className="min-w-0 break-words font-medium text-primary underline"
+          to={`${taskRoute}?task=${encodeURIComponent(task.taskId)}`}
+        >
+          {task.title}
+        </Link>
+        <Badge variant={task.status === "COMPLETED" ? "outline" : "secondary"}>
+          {task.status === "COMPLETED" ? t.taskStatusDone : t.taskStatusOpen}
+        </Badge>
+      </div>
+      <p className="break-words text-sm text-muted-foreground">
+        {fill(t.assignedTo, { name: personName(t, task.owner) })}
+        {task.owner.archived ? ` (${t.archived})` : ""}
+        {" · "}
+        {task.dueAt ? fill(t.dueOn, { date: formatInstant(task.dueAt, locale) }) : t.noDueDate}
+      </p>
+    </>
+  );
+}
+
 /**
  * The tasks that follow from the meeting. Tasks owns them: title, assignee, due date and status
  * are read from Tasks on every load, and a reader without access to Tasks learns only that a
@@ -128,6 +169,7 @@ export function MeetingFollowUps({
   const [invalid, setInvalid] = useState(false);
   const firstField = useRef<HTMLInputElement>(null);
   const returnFocus = useRef<string | null>(null);
+  const afterCreate = useRef<(() => void) | undefined>(undefined);
   const canCreate = Boolean(actions?.access.canCreate);
   const canLink = Boolean(actions?.access.canLink);
   const items = meeting.agenda.filter((item) => item.state === "ACCEPTED");
@@ -139,11 +181,12 @@ export function MeetingFollowUps({
   ]);
   const originKey = [...origins].join();
 
-  function open(mode: TaskDraft["mode"], origin: string, openerId: string) {
+  function open(mode: TaskDraft["mode"], origin: string, openerId: string, title = "") {
     setInvalid(false);
     onClearError();
     returnFocus.current = openerId;
-    setDraft({ mode, origin, title: "", ownerStaffId: "", dueAt: "", taskRef: "" });
+    afterCreate.current = undefined;
+    setDraft({ mode, origin, title, ownerStaffId: "", dueAt: "", taskRef: "" });
     if (mode === "create") {
       onNeedStaff();
     }
@@ -152,6 +195,7 @@ export function MeetingFollowUps({
   function close() {
     setInvalid(false);
     onClearError();
+    afterCreate.current = undefined;
     setDraft(null);
   }
 
@@ -185,7 +229,8 @@ export function MeetingFollowUps({
   // An agenda item or a decision asked for a task about it.
   useEffect(() => {
     if (request && canCreate) {
-      open("create", originValue(request.origin), request.openerId);
+      open("create", originValue(request.origin), request.openerId, request.title);
+      afterCreate.current = request.onSaved;
     }
     // Only a new request opens the form; later renders leave it alone.
   }, [request]);
@@ -241,6 +286,8 @@ export function MeetingFollowUps({
         t.taskCreated
       ))
     ) {
+      afterCreate.current?.();
+      afterCreate.current = undefined;
       setDraft(null);
     }
   }
@@ -442,27 +489,7 @@ export function MeetingFollowUps({
                 return (
                   <li key={action.id} className="space-y-1 rounded-lg border p-4">
                     {task.availability === "available" ? (
-                      <>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Link
-                            className="min-w-0 break-words font-medium text-primary underline"
-                            to={`${taskRoute}?task=${encodeURIComponent(task.taskId)}`}
-                          >
-                            {task.title}
-                          </Link>
-                          <Badge variant={task.status === "COMPLETED" ? "outline" : "secondary"}>
-                            {task.status === "COMPLETED" ? t.taskStatusDone : t.taskStatusOpen}
-                          </Badge>
-                        </div>
-                        <p className="break-words text-sm text-muted-foreground">
-                          {fill(t.assignedTo, { name: personName(t, task.owner) })}
-                          {task.owner.archived ? ` (${t.archived})` : ""}
-                          {" · "}
-                          {task.dueAt
-                            ? fill(t.dueOn, { date: formatInstant(task.dueAt, locale) })
-                            : t.noDueDate}
-                        </p>
-                      </>
+                      <FollowUpTask t={t} locale={locale} task={task} />
                     ) : (
                       <p className="text-sm">{t.taskHidden}</p>
                     )}

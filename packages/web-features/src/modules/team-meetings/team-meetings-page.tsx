@@ -4,13 +4,17 @@ import { useParams } from "react-router-dom";
 import { apiClient } from "@corely/web-shared/lib/api-client";
 import { useAuth } from "@corely/web-shared/lib/auth-provider";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
+import { DecisionSearch } from "./decision-search";
 import { MeetingCreate } from "./meeting-create";
 import { MeetingDetail } from "./meeting-detail";
 import { MeetingList } from "./meeting-list";
 import { createTeamMeetingsClient } from "./team-meetings-client";
 
-/** Routed entry for internal meeting records: the list, a new meeting and one meeting. */
-export function TeamMeetingsPage({ view }: { view: "list" | "create" | "detail" }) {
+/**
+ * Routed entry for internal meeting records: the list, a new meeting, one meeting and the
+ * search over past decisions.
+ */
+export function TeamMeetingsPage({ view }: { view: "list" | "create" | "detail" | "decisions" }) {
   const { activeWorkspaceId } = useWorkspace();
   const { user } = useAuth();
   const { i18n } = useTranslation();
@@ -31,6 +35,9 @@ export function TeamMeetingsPage({ view }: { view: "list" | "create" | "detail" 
         locale={locale}
       />
     );
+  }
+  if (view === "decisions") {
+    return <DecisionSearch key={scopeKey} client={client} locale={locale} />;
   }
   return view === "create" ? (
     <MeetingCreate key={scopeKey} client={client} locale={locale} />

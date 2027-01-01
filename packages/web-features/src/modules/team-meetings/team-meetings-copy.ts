@@ -34,6 +34,8 @@ export type TeamMeetingsErrorKind =
   | "actionOriginGone"
   | "tasksUnavailable"
   | "taskUnavailable"
+  | "noMinutesRecipients"
+  | "minutesLimit"
   | "failed";
 
 export function statusOf(error: unknown): number {
@@ -81,6 +83,9 @@ const codeKinds: Partial<Record<string, TeamMeetingsErrorKind>> = {
   // A 403 about Tasks, not about Meetings: the meeting stays on screen.
   "TeamMeetings:TASKS_UNAVAILABLE": "tasksUnavailable",
   "TeamMeetings:TASK_UNAVAILABLE": "taskUnavailable",
+  // Both are conflicts about sending minutes, not about the version of the meeting.
+  "TeamMeetings:NO_MINUTES_RECIPIENTS": "noMinutesRecipients",
+  "TeamMeetings:MINUTES_LIMIT_EXCEEDED": "minutesLimit",
 };
 
 /**
