@@ -1,15 +1,18 @@
 import { HttpError } from "@corely/api-client";
 import { CliSsoSessionStatusSchema } from "@corely/contracts/identity/sso";
 
-/** Returns null when the server predates the session endpoint. */
+/**
+ * The expiry is extra information, so a failed lookup or an older server without the endpoint
+ * returns null. Only a rejected session (401) is thrown.
+ */
 export async function readSessionExpiry(load: () => Promise<unknown>): Promise<string | null> {
   try {
     return CliSsoSessionStatusSchema.parse(await load()).expiresAt;
   } catch (error) {
-    if (error instanceof HttpError && error.status === 404) {
-      return null;
+    if (error instanceof HttpError && error.status === 401) {
+      throw error;
     }
-    throw error;
+    return null;
   }
 }
 

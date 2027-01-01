@@ -68,13 +68,17 @@ result and return a nonzero exit code on failure.
 A CLI session lasts 12 hours from `corely auth login`. There is no idle limit, and
 using the CLI doesn't extend the session. `corely auth login` and `corely whoami`
 show when it expires. With `--json`, `whoami` returns `data.session.expiresAt` as a
-UTC timestamp, or `null` if the server doesn't report it yet. An expired session
-requires another interactive sign-in.
+UTC timestamp, or `null` if the expiry is unavailable, for example on an older
+server. An expired session requires another interactive sign-in.
 
 The session keeps its 12 hours when the browser session that approved it times out.
 It ends early when you run `corely auth logout`, sign out of that browser session,
 change your password, or lose team access. CLI activity doesn't keep the browser
 session active.
+
+After that browser session times out, signing in again starts a new one. Signing out
+of the new session doesn't end the CLI session. Run `corely auth logout` to end it. If
+you no longer have the device, change your password.
 
 ## Publish a release to npm
 

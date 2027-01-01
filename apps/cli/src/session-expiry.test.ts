@@ -9,13 +9,15 @@ test("reads the expiry and accepts fields added by newer servers", async () => {
   assert.equal(await readSessionExpiry(async () => ({ expiresAt, later: true })), expiresAt);
 });
 
-test("reports an unknown expiry only when the server has no session endpoint", async () => {
+test("hides the expiry when the lookup fails, except for a rejected session", async () => {
   const fail = (status: number) => async () => {
     throw new HttpError("Request failed", status);
   };
   assert.equal(await readSessionExpiry(fail(404)), null);
+  assert.equal(await readSessionExpiry(fail(502)), null);
+  assert.equal(await readSessionExpiry(() => Promise.reject(new Error("timed out"))), null);
+  assert.equal(await readSessionExpiry(async () => ({})), null);
   await assert.rejects(readSessionExpiry(fail(401)), { status: 401 });
-  await assert.rejects(readSessionExpiry(async () => ({})));
 });
 
 test("shows local time and the time left", () => {

@@ -160,6 +160,15 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("CLI sign-in with isolated P
         browserTimedOut
       );
       expect((await status().expect(200)).body).toEqual(expiry.body);
+      // A session from before the fixed lifetime reports the idle deadline that will end it.
+      const byId = { where: { id: cliSession.id } };
+      const earlier = new Date(cliSession.expiresAt.getTime() - 60_000);
+      await fixture.prisma.ssoAppSession.update({ ...byId, data: { idleExpiresAt: earlier } });
+      expect((await status().expect(200)).body).toEqual({ expiresAt: earlier.toISOString() });
+      await fixture.prisma.ssoAppSession.update({
+        ...byId,
+        data: { idleExpiresAt: cliSession.idleExpiresAt },
+      });
 
       await fixture.prisma.workspaceMembership.delete({ where: { id: membership.id } });
       expect((await account().expect(200)).body.workspaces).toEqual([]);

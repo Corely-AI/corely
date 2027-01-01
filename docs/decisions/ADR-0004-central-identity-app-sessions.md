@@ -229,7 +229,9 @@ tokens. The browser limits above interrupted terminal work after 30 minutes. A C
 session may outlive its central family's idle and absolute expiry, so it can end up
 to 24 hours after credentials were last entered. Family revocation, password changes
 and lost team access still end it, and CLI requests no longer renew family idle
-activity. Cleanup of expired families must keep any family with an unexpired CLI
+activity. Once the approving family has timed out, a new browser sign-in creates another
+family, and signing out of that one does not reach the CLI session; `corely auth logout`
+or a password change does. Cleanup of expired families must keep any family with an unexpired CLI
 session, because deleting the family also deletes its sessions.
 
 ## Five session sequences

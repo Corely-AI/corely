@@ -91,8 +91,10 @@ export class SsoSessionService {
     return (await this.useCliSession(handle)).userId;
   }
   async cliSession(handle: string) {
-    const { expiresAt } = await this.useCliSession(handle);
-    return { expiresAt: expiresAt.toISOString() };
+    const { expiresAt, idleExpiresAt } = await this.useCliSession(handle);
+    // Sessions from before the fixed CLI lifetime can still have an earlier idle deadline.
+    const endsAt = idleExpiresAt < expiresAt ? idleExpiresAt : expiresAt;
+    return { expiresAt: endsAt.toISOString() };
   }
   /** Omits idleExpiresAt so CLI use renews neither its own session nor the browser's. */
   private useCliSession(handle: string) {
