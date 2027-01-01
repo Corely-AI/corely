@@ -77,7 +77,8 @@ export const CreateMeetingActionSchema = z
     title: z.string().trim().min(1).max(240),
     /** The assignee: an active staff member of the workspace. Checked by Tasks. */
     ownerStaffId: TeamMeetingStaffIdSchema,
-    dueAt: TeamMeetingInstantSchema,
+    /** Optional, as in Tasks. */
+    dueAt: TeamMeetingInstantSchema.nullable().default(null),
     ...actionOrigin,
   })
   .strict()
