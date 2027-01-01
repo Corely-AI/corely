@@ -224,10 +224,10 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
 - `meeting-list.spec.tsx`, `meeting-detail.spec.tsx` and
   `team-meetings-client.spec.ts` in the web module cover the list, create and
   detail pages with a mocked client.
-- `apps/e2e/tests/team-meetings/meeting-record.e2e.spec.ts` drives the pages
-  in a browser against a running API and database
-  (`playwright.team-meetings.config.ts`). It is not part of the default
-  Playwright run.
+- `apps/e2e/tests/team-meetings/meeting-record.e2e.spec.ts` and
+  `meeting-decisions.e2e.spec.ts` drive the pages in a browser against a
+  running API and database (`playwright.team-meetings.config.ts`). They are
+  not part of the default Playwright run.
 - `identity/permissions/__tests__/permission-catalog.spec.ts` validates the
   permission catalog the API starts with.
 
@@ -239,5 +239,7 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
 - A meeting has no calendar entry, invitation or reminder.
 - Text search covers meeting titles only.
 - A closed meeting cannot be reopened.
+- Times on the meeting pages, including a task's due time, are shown in the
+  reader's own time zone. Daily Work uses the workspace's time zone.
 - A follow-up task has one link per meeting: the same task cannot be attached
   to two items of one meeting.
