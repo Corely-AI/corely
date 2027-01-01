@@ -7,10 +7,12 @@ export interface CoachingProgrammePlan {
   timezone: string;
 }
 
+type SessionCount = Pick<CoachingProgrammePlan, "sessionCount">;
+
 type ProgrammeSession = {
   id: string;
   status: "scheduled" | "completed" | "cancelled";
-  completedAt: Date | null;
+  startAt: Date;
   debriefSubmittedAt: Date | null;
 };
 
@@ -26,40 +28,47 @@ export function programmeSessionStart(
   return fromZonedTime(`${day.toISOString().slice(0, 10)}T${time}`, timezone);
 }
 
-const completedCount = (sessions: ProgrammeSession[]) =>
-  sessions.filter(({ status }) => status === "completed").length;
+const completedSessions = (sessions: ProgrammeSession[]) =>
+  sessions.filter(({ status }) => status === "completed");
 
-/** Whether sessions are left after the given one is completed. */
-export function hasRemainingProgrammeSessions(
-  plan: Pick<CoachingProgrammePlan, "sessionCount"> | undefined,
-  sessions: ProgrammeSession[],
-  completingSessionId: string
-): boolean {
-  if (!plan) {
-    return false;
-  }
-  const others = sessions.filter(({ id }) => id !== completingSessionId);
-  return completedCount(others) + 1 < plan.sessionCount;
-}
+const allSessionsHeld = (plan: SessionCount, sessions: ProgrammeSession[]) =>
+  completedSessions(sessions).length >= plan.sessionCount;
 
 /**
- * After every session took place, the debrief of the latest one completes the engagement. An
- * earlier debrief that the client skipped does not keep the programme open.
+ * The session held last decides when a programme ends. An earlier debrief that the client skipped
+ * does not keep it open. The coach can mark sessions complete in any order.
  */
+const isLastDebriefSubmitted = (sessions: ProgrammeSession[], submittedSessionId?: string) => {
+  const last = completedSessions(sessions).reduce((latest, session) =>
+    session.startAt > latest.startAt ? session : latest
+  );
+  return last.id === submittedSessionId || Boolean(last.debriefSubmittedAt);
+};
+
+/** Expects the sessions as they are after the completion. */
+export function statusAfterSession(
+  plan: SessionCount | undefined,
+  sessions: ProgrammeSession[],
+  hasDebrief: boolean
+): CoachingEngagementStatus {
+  if (plan && !allSessionsHeld(plan, sessions)) {
+    return "confirmed";
+  }
+  return !hasDebrief || (plan && isLastDebriefSubmitted(sessions))
+    ? "completed"
+    : "debrief_pending";
+}
+
 export function statusAfterDebrief(
   current: CoachingEngagementStatus,
-  plan: Pick<CoachingProgrammePlan, "sessionCount"> | undefined,
+  plan: SessionCount | undefined,
   sessions: ProgrammeSession[],
   submittedSessionId: string
 ): CoachingEngagementStatus {
   if (!plan) {
     return "completed";
   }
-  const [latest] = sessions
-    .filter(({ status }) => status === "completed")
-    .sort((left, right) => Number(right.completedAt) - Number(left.completedAt));
-  const settled =
-    completedCount(sessions) >= plan.sessionCount &&
-    (latest.id === submittedSessionId || Boolean(latest.debriefSubmittedAt));
-  return settled ? "completed" : current;
+  return allSessionsHeld(plan, sessions) && isLastDebriefSubmitted(sessions, submittedSessionId)
+    ? "completed"
+    : current;
 }

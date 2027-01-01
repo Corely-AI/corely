@@ -20,8 +20,7 @@ import {
   type CompleteCoachingSessionOutput,
   COACHING_EVENTS,
 } from "@corely/contracts";
-import { hasRemainingProgrammeSessions } from "../../domain/coaching-programme";
-import { resolvePostSessionStatus } from "../../domain/coaching-state.machine";
+import { statusAfterSession } from "../../domain/coaching-programme";
 import type { ExtKvPort } from "@corely/data";
 import type { CoachingBookingHolds } from "../../../booking/public";
 import { coachingSessionHoldId, coachingSessionTimes } from "../coaching-session-times";
@@ -116,16 +115,14 @@ export class CompleteCoachingSessionUseCase extends BaseUseCase<
       session.status = "completed";
       session.completedAt = now;
       session.updatedAt = now;
-      const programmeContinues = checkout?.programme
-        ? hasRemainingProgrammeSessions(
-            checkout.programme,
-            await this.deps.repo.listEngagementSessions(engagementScope, tx),
-            session.id
-          )
-        : false;
-      session.engagement.status = programmeContinues
-        ? "confirmed"
-        : resolvePostSessionStatus(session.engagement.offer);
+      const stored = checkout?.programme
+        ? await this.deps.repo.listEngagementSessions(engagementScope, tx)
+        : [];
+      session.engagement.status = statusAfterSession(
+        checkout?.programme,
+        stored.map((other) => (other.id === session.id ? session : other)),
+        Boolean(session.engagement.offer.debriefTemplate)
+      );
       session.engagement.updatedAt = now;
 
       if (input.notes) {

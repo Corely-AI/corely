@@ -43,9 +43,6 @@ export const resolveGatedStatus = (offer: CoachingOfferRecord, gates: GateSnapsh
   return "ready" as const;
 };
 
-export const resolvePostSessionStatus = (offer: CoachingOfferRecord) =>
-  offer.debriefTemplate ? ("debrief_pending" as const) : ("completed" as const);
-
 /** A partly refunded client still has the sessions they paid for. */
 export const isFullyRefunded = ({
   status,

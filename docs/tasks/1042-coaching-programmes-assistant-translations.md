@@ -80,7 +80,7 @@ CodeRabbit skipped the pull request because of its size. The full change was rev
 - A partial refund blocked scheduling, and a fully refunded programme still listed sessions to schedule (PostgreSQL test).
 - Preparation emails continued after a full refund (test). A programme refunded before its schedule email no longer sends one.
 - One skipped debrief kept a finished programme open (test).
-- An export was never rebuilt (test) and left out the earliest sessions of programmes with more than 50.
+- An export was never rebuilt and left out the earliest sessions of programmes with more than 50.
 - The scheduling card stayed outdated after a refused request.
 - A failed AI reply was shown as "your records do not answer this question" (test), one very long record blocked every answer (test), and failures were not logged.
 - The assistant used UTC for single sessions in workspaces with a booking studio (test).
@@ -90,6 +90,18 @@ CodeRabbit skipped the pull request because of its size. The full change was rev
 - Two simultaneous reviews could both approve one suggestion (test), and community suggestions could block members (test).
 
 Checks after the fixes: API coaching and booking with PostgreSQL 175 passed and 14 skipped. API background 56 passed and 3 skipped; one test timed out under load and passed when run alone. Web coaching, booking, CRM and app 197 passed. The api and web typechecks, ESLint, Prettier and `pnpm arch:check` passed. The screens were not opened in a browser again; the fixes change no layout.
+
+A second review covered these fixes, by the author and one new AI reviewer. Fixed, each with a regression test:
+
+- When the coach marked sessions complete out of order, the debrief of the session held last did not end the programme.
+- A programme also stayed open when that debrief was submitted before an earlier session was marked complete.
+- Exports were not rebuilt after a refund, a signature or a moved appointment, and listed the original time of moved and cancelled appointments. Every request now builds a new file with the current times.
+- A long answer was still dropped when later sessions were already booked.
+- A short connection problem showed the client's link as expired and discarded the typed question.
+
+Two simultaneous translation reviews were also tested on PostgreSQL, and only one of them decides.
+
+Checks after the second review: API coaching and booking with PostgreSQL 177 passed and 14 skipped, API background 58 passed and 3 skipped, web coaching, booking, CRM and app 198 passed. The same typechecks, lint and architecture check passed.
 
 Left as they are:
 

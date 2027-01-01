@@ -144,12 +144,16 @@ describe("client coaching assistant", () => {
       sessionAt: now.toISOString(),
       text: "x".repeat(length),
     });
-    const { kept, omitted } = limitHistory([record(1, 2), record(2, 9), record(3, 5)], 10);
-    expect(kept.map(({ sequenceNo }) => sequenceNo)).toEqual([3]);
-    expect(omitted).toBe(2);
+    const fits = limitHistory([record(1, 2), record(2, 5), record(3, 3)], 10);
+    expect(fits.kept.map(({ sequenceNo }) => sequenceNo)).toEqual([1, 2, 3]);
+    expect(fits.omitted).toBe(0);
 
-    const long = limitHistory([record(1, 2), record(2, 30)], 10);
-    expect(long.kept.map(({ text }) => text.length)).toEqual([10]);
-    expect(long.omitted).toBe(2);
+    // Dates of later sessions come after the long answers, which are shortened and not dropped.
+    const { kept, omitted } = limitHistory([record(1, 2), record(2, 30), record(3, 4)], 10);
+    expect(kept.map(({ sequenceNo, text }) => [sequenceNo, text.length])).toEqual([
+      [2, 6],
+      [3, 4],
+    ]);
+    expect(omitted).toBe(2);
   });
 });

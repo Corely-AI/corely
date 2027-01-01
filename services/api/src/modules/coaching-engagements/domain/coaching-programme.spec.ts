@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  hasRemainingProgrammeSessions,
   programmeSessionStart,
   statusAfterDebrief,
+  statusAfterSession,
 } from "./coaching-programme";
 
 const weekly = { sessionCount: 52, intervalWeeks: 1, timezone: "Europe/Berlin" };
@@ -10,11 +10,11 @@ const session = (
   id: string,
   status: "scheduled" | "completed" | "cancelled",
   debrief = false,
-  completedOn = 1
+  heldOn = 1
 ) => ({
   id,
   status,
-  completedAt: status === "completed" ? new Date(2027, 0, completedOn) : null,
+  startAt: new Date(2027, 0, heldOn),
   debriefSubmittedAt: debrief ? new Date() : null,
 });
 
@@ -34,18 +34,20 @@ describe("coaching programme", () => {
     ).toEqual(new Date("2027-02-01T23:30:00.000Z"));
   });
 
-  it("counts cancelled and unscheduled sessions as remaining", () => {
-    const sessions = [session("a", "completed"), session("b", "scheduled")];
-    expect(hasRemainingProgrammeSessions({ sessionCount: 3 }, sessions, "b")).toBe(true);
-    expect(hasRemainingProgrammeSessions({ sessionCount: 2 }, sessions, "b")).toBe(false);
-    expect(
-      hasRemainingProgrammeSessions(
-        { sessionCount: 3 },
-        [...sessions, session("c", "cancelled")],
-        "b"
-      )
-    ).toBe(true);
-    expect(hasRemainingProgrammeSessions(undefined, sessions, "a")).toBe(false);
+  it("stays open while sessions are cancelled or not scheduled", () => {
+    const sessions = [session("a", "completed"), session("b", "completed", false, 8)];
+    const withCancelled = [...sessions, session("c", "cancelled", false, 15)];
+    expect(statusAfterSession({ sessionCount: 3 }, sessions, true)).toBe("confirmed");
+    expect(statusAfterSession({ sessionCount: 3 }, withCancelled, true)).toBe("confirmed");
+    expect(statusAfterSession({ sessionCount: 2 }, sessions, true)).toBe("debrief_pending");
+    expect(statusAfterSession({ sessionCount: 2 }, sessions, false)).toBe("completed");
+    expect(statusAfterSession(undefined, [], true)).toBe("debrief_pending");
+    expect(statusAfterSession(undefined, [], false)).toBe("completed");
+  });
+
+  it("needs no further debrief when the one of the session held last was submitted", () => {
+    const held = [session("a", "completed"), session("b", "completed", true, 8)];
+    expect(statusAfterSession({ sessionCount: 2 }, held, true)).toBe("completed");
   });
 
   it("completes the engagement with the debrief of the session held last", () => {

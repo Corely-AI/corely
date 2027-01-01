@@ -49,19 +49,14 @@ export function limitHistory(records: HistoryRecord[], maxChars = maxRecordChars
   let room = maxChars;
   for (const record of [...records].reverse()) {
     if (record.text.length > room) {
-      if (!kept.length) {
-        // One very long record is shortened, so the question can still be answered.
-        return {
-          kept: [{ ...record, text: record.text.slice(0, room) }],
-          omitted: records.length,
-        };
-      }
-      break;
+      // A shortened record also counts as omitted, so the client is told that text is missing.
+      const omitted = records.length - kept.length;
+      return { kept: [{ ...record, text: record.text.slice(0, room) }, ...kept], omitted };
     }
     room -= record.text.length;
     kept.unshift(record);
   }
-  return { kept, omitted: records.length - kept.length };
+  return { kept, omitted: 0 };
 }
 
 /**
