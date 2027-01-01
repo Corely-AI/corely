@@ -315,6 +315,13 @@ describe.skipIf(!url)(
         decisionId: closed.decisions[0].id,
       });
 
+      // The due date is optional, as it is in Tasks.
+      const undated = await f.send("post", `/${id}/actions`, {
+        body: { title: "Tell the team", ownerStaffId: f.staffIds.attendee, agendaItemId: itemId },
+      });
+      expect(undated.status).toBe(201);
+      expect(undated.body.items[1].task).toMatchObject({ title: "Tell the team", dueAt: null });
+
       const both = await f.send("post", `/${id}/actions`, {
         body: action(itemId, { decisionId: closed.decisions[0].id }),
       });

@@ -5,7 +5,7 @@ export interface MeetingFollowUpTask {
   meetingId: string;
   title: string;
   ownerStaffId: string;
-  dueAt: string;
+  dueAt: string | null;
   /** Repeating a command with this key returns the task created first. */
   idempotencyKey: string;
 }

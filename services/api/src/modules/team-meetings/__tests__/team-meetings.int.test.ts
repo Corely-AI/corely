@@ -340,6 +340,38 @@ describe.skipIf(!url)("Team meetings against disposable PostgreSQL", { timeout: 
     expect(swap.status).toBe(400);
     expect(swap.body.code).toBe("TeamMeetings:LINK_UNAVAILABLE");
 
+    // Someone who may not open the target cannot resend its id. Leaving the link out keeps it.
+    const done = await f.send("patch", `/${meeting.id}/agenda/${item.id}`, {
+      actor: "manager",
+      body: {
+        title: "Opening checklist v2",
+        ownerStaffId: null,
+        notes: null,
+        done: true,
+        expectedVersion: keep.body.version,
+      },
+    });
+    expect(done.status).toBe(200);
+    expect(done.body.agenda[0]).toMatchObject({
+      done: true,
+      link: { kind: "procedure", status: "unavailable" },
+    });
+    expect((await stored(meeting.id))?.agenda[0].link).toEqual(procedure);
+    // `null` still removes it.
+    const unlinked = await f.send("patch", `/${meeting.id}/agenda/${item.id}`, {
+      actor: "manager",
+      body: {
+        title: "Opening checklist v2",
+        ownerStaffId: null,
+        notes: null,
+        link: null,
+        done: true,
+        expectedVersion: done.body.version,
+      },
+    });
+    expect(unlinked.status).toBe(200);
+    expect((await stored(meeting.id))?.agenda[0].link).toBeNull();
+
     const unknownField = await f.send("post", `/${meeting.id}/agenda`, {
       body: { title: "Copy", link: { ...procedure, title: "Smuggled content" } },
     });
