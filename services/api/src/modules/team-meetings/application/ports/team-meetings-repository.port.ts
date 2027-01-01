@@ -1,0 +1,54 @@
+import type { TeamMeeting } from "@corely/contracts";
+import type { TransactionContext } from "@corely/kernel";
+
+/** Trusted tenant/workspace scope resolved from the authenticated request context. */
+export interface TeamMeetingsScope {
+  tenantId: string;
+  workspaceId: string;
+}
+
+/** What a replayed command returns: the referenced meeting, read again without re-executing. */
+export type TeamMeetingsResultReference = { kind: "meeting"; id: string };
+
+export interface TeamMeetingsReplay {
+  fingerprint: string;
+  reference: TeamMeetingsResultReference;
+}
+
+/**
+ * Persistence for meeting records and command replays. Every write must run inside
+ * `transaction`, which serializes all meeting writers of a workspace.
+ */
+export interface TeamMeetingsRepositoryPort {
+  transaction<T>(
+    scope: TeamMeetingsScope,
+    work: (tx: TransactionContext) => Promise<T>
+  ): Promise<T>;
+
+  listMeetings(scope: TeamMeetingsScope, tx?: TransactionContext): Promise<TeamMeeting[]>;
+  countMeetings(scope: TeamMeetingsScope, tx?: TransactionContext): Promise<number>;
+  getMeeting(
+    scope: TeamMeetingsScope,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<TeamMeeting | null>;
+  saveMeeting(
+    scope: TeamMeetingsScope,
+    meeting: TeamMeeting,
+    tx: TransactionContext
+  ): Promise<void>;
+
+  getReplay(
+    scope: TeamMeetingsScope,
+    key: string,
+    tx: TransactionContext
+  ): Promise<TeamMeetingsReplay | null>;
+  saveReplay(
+    scope: TeamMeetingsScope,
+    key: string,
+    replay: TeamMeetingsReplay,
+    tx: TransactionContext
+  ): Promise<void>;
+}
+
+export const TEAM_MEETINGS_REPOSITORY = Symbol("TEAM_MEETINGS_REPOSITORY");
