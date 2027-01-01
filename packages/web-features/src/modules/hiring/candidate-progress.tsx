@@ -76,20 +76,17 @@ export function CandidateProgress({ candidate, opening }: Props) {
         <section className="space-y-2">
           <h3 className="font-medium">{t.history}</h3>
           <ol className="space-y-2 border-l pl-3">
-            {[...history, ...(decision ? [decision] : [])].map((item) => (
-              <li
-                key={"stage" in item ? item.stage : item.outcome}
-                className="flex flex-wrap gap-x-3 break-words"
-              >
-                <span className="font-medium">
-                  {t["stage" in item ? item.stage : item.outcome]}
-                </span>
-                <span>{item.actorName}</span>
-                <time dateTime={item.at} className="text-muted-foreground">
-                  {time.format(new Date(item.at))}
-                </time>
-              </li>
-            ))}
+            {[...history, ...(decision ? [{ ...decision, stage: decision.outcome }] : [])].map(
+              (item) => (
+                <li key={item.stage} className="flex flex-wrap gap-x-3 break-words">
+                  <span className="font-medium">{t[item.stage]}</span>
+                  <span>{item.actorName}</span>
+                  <time dateTime={item.at} className="text-muted-foreground">
+                    {time.format(new Date(item.at))}
+                  </time>
+                </li>
+              )
+            )}
           </ol>
         </section>
       )}

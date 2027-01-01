@@ -49,7 +49,7 @@ export const HiringOpeningSchema = z
         z.literal("interview"),
         z.literal("final"),
       ])
-      .default(() => [...hiringStages]),
+      .default([...hiringStages]),
   })
   .strict();
 export const HiringCandidateSchema = z
