@@ -74,6 +74,26 @@ Unknown event types and malformed facts remain failures. This acknowledgement ha
 notification or workflow side effect; future delivery consumers must extend it explicitly.
 No separate worker or provider delivery is introduced.
 
+## Linked source records
+
+A task can name the records it follows up on (`TaskSourceSchema`: `{ kind, id }`). The kinds are
+`booking`, `request`, `procedure`, `equipment` and, since
+[#1060](https://github.com/Corely-AI/corely/issues/1060), `meeting`. Each kind has a reader
+supplied by its owning module (`TASK_SOURCE_READERS`); a source the person may not open is shown
+as unavailable without its id. Adding a kind does not change the shape of a source or of a stored
+task context.
+
+For the module that owns a source, `TaskContextUseCase` offers, besides `createFollowUp`:
+
+- `linkSource` links an existing task inside the owner's transaction, with the same checks as
+  adding a source by hand.
+- `detachSource` removes the link from the given tasks when the owner deletes its record. The
+  tasks themselves are not changed.
+- `summariesForSource` returns title, status, assignee and due date of the given tasks for a
+  person who has access to Tasks and may read the source, and only for tasks that carry a link to
+  exactly that source. This lets readers of a meeting see the state of its follow-up, also for a
+  task assigned to someone else. It returns nothing else about a task and nothing for other tasks.
+
 ## Daily Work lookup for tools
 
 The Tasks owner exposes a read-only lookup that resolves the current tenant and workspace
