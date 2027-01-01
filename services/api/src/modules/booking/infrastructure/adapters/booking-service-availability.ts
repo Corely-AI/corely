@@ -19,7 +19,8 @@ export async function assertBookingServiceAvailable(
       tenantId,
       ...(visibility === "active"
         ? { isActive: true, OR: [{ workspaceId }, { workspaceId: null }] }
-        : { isActive: false, workspaceId }),
+        : // A sold programme keeps its sessions when the service returns to standard booking.
+          { workspaceId }),
     },
     select: { id: true },
   });

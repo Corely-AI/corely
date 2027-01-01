@@ -214,7 +214,10 @@ export class StartPaidBookingCheckoutUseCase {
           programme: service.programme && {
             sessionCount: service.programme.sessionCount,
             intervalWeeks: service.programme.intervalWeeks,
-            timezone: (await this.timezones.forWorkspace(scope)) ?? "UTC",
+            timezone:
+              (await this.timezones.forWorkspace(scope)) ??
+              (await this.availability.resourceTimezone(scope.tenantId, service.resourceId)) ??
+              "UTC",
             firstStartAt: sessionStart.toISOString(),
             durationMinutes: service.durationMinutes,
             bufferBeforeMinutes: service.bufferBeforeMinutes,

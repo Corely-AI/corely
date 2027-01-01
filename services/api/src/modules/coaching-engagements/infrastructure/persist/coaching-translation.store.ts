@@ -12,6 +12,7 @@ import { z } from "zod";
 export type TranslationScope = { tenantId: string; workspaceId: string; locale: string };
 type Area = "approved" | "suggestions" | "link";
 
+const recordNotFound = "P2025";
 const linkSchema = z.object({ hash: z.string().regex(/^[a-f0-9]{64}$/) });
 
 @Injectable()
@@ -57,7 +58,7 @@ export class CoachingTranslationStore {
   }
 
   async removeSuggestion(scope: TranslationScope, id: string, tx: TransactionContext) {
-    await this.remove({ ...this.area(scope, "suggestions"), key: id }, tx);
+    return this.remove({ ...this.area(scope, "suggestions"), key: id }, tx);
   }
 
   async linkHash(scope: TranslationScope): Promise<string | null> {
@@ -74,10 +75,19 @@ export class CoachingTranslationStore {
     await this.remove({ ...this.area(scope, "link"), key: "active" }, tx);
   }
 
-  /** Deleting a missing row fails, so a repeated removal stops here. */
+  /** Returns whether this call removed the row. Someone else may remove it at the same time. */
   private async remove(input: Parameters<ExtKvPort["get"]>[0], tx: TransactionContext) {
-    if (await this.storage.get(input, tx)) {
+    if (!(await this.storage.get(input, tx))) {
+      return false;
+    }
+    try {
       await this.storage.delete(input, tx);
+      return true;
+    } catch (error) {
+      if ((error as { code?: unknown }).code === recordNotFound) {
+        return false;
+      }
+      throw error;
     }
   }
 

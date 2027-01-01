@@ -20,7 +20,7 @@ export class InMemoryExtKv implements ExtKvPort {
 
   async delete(input: Key) {
     if (!this.entries.delete(this.id(input))) {
-      throw new Error("Record to delete does not exist.");
+      throw Object.assign(new Error("Record to delete does not exist."), { code: "P2025" });
     }
   }
 

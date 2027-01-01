@@ -19,6 +19,12 @@ const filenames = {
   bundle: "coaching-session-documents.pdf",
 };
 
+class DocumentRequestError extends Error {
+  constructor(readonly status: number) {
+    super("The requested coaching documents are unavailable.");
+  }
+}
+
 async function post(url: string, input: unknown) {
   const response = await fetch(url, {
     method: "POST",
@@ -28,7 +34,7 @@ async function post(url: string, input: unknown) {
     body: JSON.stringify(input),
   });
   if (!response.ok) {
-    throw new Error("The requested coaching documents are unavailable.");
+    throw new DocumentRequestError(response.status);
   }
   return response;
 }
@@ -64,6 +70,17 @@ export default function ClientCoachingDocumentsPage() {
       return ListCoachingDocumentsOutputSchema.parse(await response.json());
     },
   });
+  async function ask(question: string): Promise<unknown> {
+    try {
+      return await (await post(endpoint + "/ask", { token, question })).json();
+    } catch (error) {
+      if (error instanceof DocumentRequestError && error.status === 404) {
+        // The link has expired. Reloading shows how to get a new one.
+        await documents.refetch();
+      }
+      throw error;
+    }
+  }
   const send = useMutation({
     mutationFn: () => post(endpoint + "/request-link", { email }),
   });
@@ -134,12 +151,8 @@ export default function ClientCoachingDocumentsPage() {
           </Button>
         </section>
       )}
-      {token && documents.data?.assistant && (
-        <ClientHistoryAssistant
-          ask={async (question) =>
-            (await post(endpoint + "/ask", { token, question })).json() as Promise<unknown>
-          }
-        />
+      {token && !documents.isError && documents.data?.assistant && (
+        <ClientHistoryAssistant ask={ask} />
       )}
       {(!token || documents.isError) && (
         <form className="mt-6 space-y-4" onSubmit={requestLink}>

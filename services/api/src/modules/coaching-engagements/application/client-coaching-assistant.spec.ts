@@ -19,6 +19,7 @@ const counters = mock<Deps[7]>();
 const storage = mock<Deps[8]>();
 const model = mock<Deps[9]>();
 const audit = mock<Deps[10]>();
+const timezones = mock<Deps[12]>();
 
 const assistant = new ClientCoachingAssistant(
   documents,
@@ -32,14 +33,24 @@ const assistant = new ClientCoachingAssistant(
   storage,
   model,
   audit,
-  { now: () => now }
+  { now: () => now },
+  timezones
 );
 const ask = (question = "What did I want to practise?") => assistant.ask(scope, "token", question);
 
 beforeEach(() => {
-  [documents, services, entitlements, repo, holds, counters, storage, model, audit].forEach(
-    (dependency) => mockReset(dependency)
-  );
+  [
+    documents,
+    services,
+    entitlements,
+    repo,
+    holds,
+    counters,
+    storage,
+    model,
+    audit,
+    timezones,
+  ].forEach((dependency) => mockReset(dependency));
   documents.authorize.mockResolvedValue({
     checkout: { serviceOfferingId: "service", bookingHoldId: "hold", clientPartyId: "client" },
     engagement: { archivedAt: null },
@@ -79,13 +90,32 @@ describe("client coaching assistant", () => {
   });
 
   it.each([
-    ["not JSON", "You wanted to practise."],
     ["no source", '{"answer":"Practise speaking.","ids":[]}'],
-    ["an unknown source", '{"answer":"Practise speaking.","ids":[9]}'],
     ["an abstention", '{"answer":"","ids":[]}'],
   ])("does not show an answer for %s", async (_case, output) => {
     model.generateText.mockResolvedValue(output);
     await expect(ask()).resolves.toEqual({ status: "insufficient" });
+  });
+
+  it.each([
+    ["an empty reply", ""],
+    ["a reply that was cut off", '{"answer":"You wanted to pra'],
+    ["an unknown source", '{"answer":"Practise speaking.","ids":[9]}'],
+  ])("does not blame the client's records for %s", async (_case, output) => {
+    model.generateText.mockResolvedValue(output);
+    await expect(ask()).resolves.toEqual({ status: "unavailable" });
+  });
+
+  it("gives the model session times in the workspace's time zone", async () => {
+    const late = new Date("2027-03-01T23:30:00.000Z");
+    repo.listEngagementSessions.mockResolvedValue([
+      { id: "session", sequenceNo: 1, status: "completed", startAt: late, endAt: late },
+    ] as CoachingSessionRecord[]);
+    timezones.forWorkspace.mockResolvedValue("Europe/Berlin");
+    await ask();
+    expect(model.generateText.mock.calls[0][0].userPrompt).toContain(
+      "2027-03-02 00:30 Europe/Berlin"
+    );
   });
 
   it("does not call the model when the coach, the workspace or the limit forbids it", async () => {
@@ -117,5 +147,9 @@ describe("client coaching assistant", () => {
     const { kept, omitted } = limitHistory([record(1, 2), record(2, 9), record(3, 5)], 10);
     expect(kept.map(({ sequenceNo }) => sequenceNo)).toEqual([3]);
     expect(omitted).toBe(2);
+
+    const long = limitHistory([record(1, 2), record(2, 30)], 10);
+    expect(long.kept.map(({ text }) => text.length)).toEqual([10]);
+    expect(long.omitted).toBe(2);
   });
 });

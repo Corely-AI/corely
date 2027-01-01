@@ -147,6 +147,9 @@ describe("PrepFormDispatchService", () => {
     });
     const repo = {
       findSessionById: vi.fn().mockResolvedValue(session),
+      findLatestPaymentByEngagement: vi
+        .fn()
+        .mockResolvedValue({ status: "captured", amountCents: 9000, refundedAmountCents: 0 }),
       reservePrepToken: vi.fn().mockResolvedValue("stable-token"),
       markPrepRequested: vi.fn().mockImplementation((_scope: unknown, date: Date) => {
         session.prepRequestedAt = date;
@@ -189,6 +192,14 @@ describe("PrepFormDispatchService", () => {
     expect(sendEmail).not.toHaveBeenCalled();
     const due = { ...scope, now: new Date("2026-03-20T11:30:00.000Z") };
     resolve.mockResolvedValueOnce({ kind: "unavailable" });
+    expect(await service.dispatchIfDue(due)).toBe("skipped");
+    expect(sendEmail).not.toHaveBeenCalled();
+
+    repo.findLatestPaymentByEngagement.mockResolvedValueOnce({
+      status: "refunded",
+      amountCents: 9000,
+      refundedAmountCents: 9000,
+    });
     expect(await service.dispatchIfDue(due)).toBe("skipped");
     expect(sendEmail).not.toHaveBeenCalled();
 

@@ -284,11 +284,33 @@ it.skipIf(!enabled)(
       ).toBe(true);
       expect((await programmes.schedule(scope))?.sessions).toHaveLength(4);
 
-      await prisma.coachingPayment.updateMany({
-        where: { engagementId },
-        data: { status: "refunded" },
+      // The service returns to standard booking and part of the price is refunded.
+      await prisma.bookingServiceOffering.update({
+        where: { id: serviceOfferingId },
+        data: { isActive: true },
       });
-      await expect(pick(4, "2031-04-08T08:00:00.000Z")).rejects.toThrow("no session");
+      const refund = (refundedAmountCents: number) =>
+        prisma.coachingPayment.updateMany({
+          where: { engagementId },
+          data: { status: "refunded", refundedAmountCents },
+        });
+      const cancel = async (holdId: string | null) => {
+        await prisma.booking.updateMany({
+          where: { tenantId, holdId },
+          data: { status: "CANCELLED" },
+        });
+        await prisma.bookingAllocation.deleteMany({ where: { booking: { holdId } } });
+      };
+      await refund(7500);
+      await cancel(booked[2].bookingHoldId);
+      const last = await pick(4, "2031-04-08T08:00:00.000Z");
+      expect(last.id).toBe(booked[2].id);
+
+      await refund(90000);
+      await cancel(last.bookingHoldId ?? null);
+      await expect(pick(4, "2031-04-09T08:00:00.000Z")).rejects.toThrow("no session");
+      expect((await programmes.describe(scope))?.toSchedule).toEqual([]);
+      await expect(programmes.schedule(scope)).resolves.toBeNull();
     } finally {
       await prisma.$disconnect();
     }

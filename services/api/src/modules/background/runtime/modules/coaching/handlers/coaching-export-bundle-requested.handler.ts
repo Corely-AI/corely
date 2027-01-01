@@ -27,12 +27,11 @@ export class CoachingExportBundleRequestedHandler implements EventHandler {
       return;
     }
 
-    const sessions = await this.repo.listSessions(
-      event.tenantId,
-      payload.workspaceId,
-      { engagementId: engagement.id },
-      { page: 1, pageSize: 50 }
-    );
+    const sessions = await this.repo.listEngagementSessions({
+      tenantId: event.tenantId,
+      workspaceId: payload.workspaceId,
+      engagementId: engagement.id,
+    });
     const timeline = await this.repo.listTimeline(event.tenantId, engagement.id);
     const linked = await this.documents.listLinkedDocuments.execute(
       { entityType: "COACHING_ENGAGEMENT", entityId: engagement.id },
@@ -44,8 +43,8 @@ export class CoachingExportBundleRequestedHandler implements EventHandler {
       `Status: ${engagement.status}`,
       `Payment: ${engagement.paymentStatus}`,
       `Contract: ${engagement.contractStatus}`,
-      `Sessions: ${sessions.items.length}`,
-      ...sessions.items.map(
+      `Sessions: ${sessions.length}`,
+      ...sessions.map(
         (session) => `${session.id} ${session.status} ${session.startAt.toISOString()}`
       ),
       ...timeline.map((entry) => `${entry.occurredAt.toISOString()} ${entry.eventType}`),

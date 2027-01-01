@@ -38,9 +38,12 @@ function useApprovedTranslations(
     retry: false,
   });
   useEffect(() => {
-    if (data) {
-      void applyCatalogOverrides(locale, data);
+    if (!data) {
+      return;
     }
+    void applyCatalogOverrides(locale, data);
+    // Another workspace must not show these texts, even when its own cannot be loaded.
+    return () => void applyCatalogOverrides(locale, []);
   }, [data, locale]);
 }
 

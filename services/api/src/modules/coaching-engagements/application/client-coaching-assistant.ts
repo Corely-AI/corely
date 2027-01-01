@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import type { CoachingHistoryAnswer, CoachingHistorySource } from "@corely/contracts";
 import { EXT_KV_PORT, PrismaExtKvAdapter, type ExtKvPort } from "@corely/data";
@@ -8,7 +8,11 @@ import { formatInTimeZone } from "date-fns-tz";
 import { z } from "zod";
 import { AI_TEXT_PORT, type AiTextPort } from "../../../shared/ai/ai-text.port";
 import { buildPromptContext } from "../../../shared/prompts/prompt-context";
-import { CoachingBookingHolds, GetPaidCoachingServiceUseCase } from "../../booking/public";
+import {
+  CoachingBookingHolds,
+  GetPaidCoachingServiceUseCase,
+  OpenBukTimezone,
+} from "../../booking/public";
 import { TenantEntitlementService } from "../../platform/public";
 import type { ReadableAnswer } from "../domain/readable-answers";
 import type { ClientDocumentScope } from "../infrastructure/persist/client-document-grant.store";
@@ -41,14 +45,22 @@ function parseModelAnswer(raw: string) {
 
 /** Keeps the newest answers when a long programme exceeds the request limit. */
 export function limitHistory(records: HistoryRecord[], maxChars = maxRecordChars) {
-  let used = 0;
-  const kept = [...records]
-    .reverse()
-    .filter(({ text }) => {
-      used += text.length;
-      return used <= maxChars;
-    })
-    .reverse();
+  const kept: HistoryRecord[] = [];
+  let room = maxChars;
+  for (const record of [...records].reverse()) {
+    if (record.text.length > room) {
+      if (!kept.length) {
+        // One very long record is shortened, so the question can still be answered.
+        return {
+          kept: [{ ...record, text: record.text.slice(0, room) }],
+          omitted: records.length,
+        };
+      }
+      break;
+    }
+    room -= record.text.length;
+    kept.unshift(record);
+  }
   return { kept, omitted: records.length - kept.length };
 }
 
@@ -58,6 +70,8 @@ export function limitHistory(records: HistoryRecord[], maxChars = maxRecordChars
  */
 @Injectable()
 export class ClientCoachingAssistant {
+  private readonly logger = new Logger(ClientCoachingAssistant.name);
+
   constructor(
     private readonly documents: ClientDocumentBundle,
     private readonly services: GetPaidCoachingServiceUseCase,
@@ -70,7 +84,8 @@ export class ClientCoachingAssistant {
     @Inject(EXT_KV_PORT) private readonly storage: ExtKvPort,
     @Inject(AI_TEXT_PORT) private readonly model: AiTextPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
-    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort,
+    private readonly timezones: OpenBukTimezone
   ) {}
 
   async available(scope: ClientDocumentScope, token: string) {
@@ -132,13 +147,19 @@ export class ClientCoachingAssistant {
           records: kept.map(({ text }, index) => ({ id: index + 1, text })),
         }),
         temperature: 0,
-        maxOutputTokens: 800,
+        // Reasoning models spend part of this before they write the short answer.
+        maxOutputTokens: 4000,
       });
-    } catch {
+    } catch (error) {
+      this.logFailure(scope, error instanceof Error ? error.name : "unknown error");
       return { status: "unavailable" };
     }
     const result = parseModelAnswer(raw);
-    if (!result?.answer || !result.ids.length || result.ids.some((id) => id > kept.length)) {
+    if (!result || result.ids.some((id) => id > kept.length)) {
+      this.logFailure(scope, result ? "unknown source" : "unreadable reply");
+      return { status: "unavailable" };
+    }
+    if (!result.answer || !result.ids.length) {
       return { status: "insufficient" };
     }
     return {
@@ -153,6 +174,11 @@ export class ClientCoachingAssistant {
       checkedAt: this.clock.now().toISOString(),
       omittedRecords: omitted,
     };
+  }
+
+  /** Questions, records and replies are private, so only the kind of failure is logged. */
+  private logFailure({ engagementId }: ClientDocumentScope, reason: string) {
+    this.logger.warn(`Client assistant failed for engagement ${engagementId}: ${reason}`);
   }
 
   private async isOffered(scope: ClientDocumentScope, { checkout, engagement }: Access) {
@@ -200,7 +226,8 @@ export class ClientCoachingAssistant {
         })
       ).map((appointment) => [appointment.sequenceNo, appointment])
     );
-    const timezone = checkout.programme?.timezone ?? "UTC";
+    const timezone =
+      checkout.programme?.timezone ?? (await this.timezones.forWorkspace(scope)) ?? "UTC";
     const records = await Promise.all(
       sessions.map(async ({ id, sequenceNo, startAt }): Promise<HistoryRecord[]> => {
         const appointment = appointments.get(sequenceNo);

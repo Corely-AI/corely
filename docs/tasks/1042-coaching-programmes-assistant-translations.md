@@ -71,6 +71,32 @@ Interactions checked in the browser:
 
 Found and fixed during these checks: the booking status page included the coach's buffer in the appointment time, the engagement page had no content inset, and the client record gave two cards the same React key.
 
+## Code review on 2027-01-01
+
+CodeRabbit skipped the pull request because of its size. The full change was reviewed by its author and by two separate AI reviewers that had not seen the implementation work. They found no double booking and no access to another client's, workspace's or tenant's data. Fixed, with a regression test where marked:
+
+- A workspace without a booking studio sold programmes in UTC, so later sessions moved by an hour when the clocks changed. The coach's own time zone is now used (test).
+- A sold programme could not be rescheduled after its service returned to standard booking (PostgreSQL test).
+- A partial refund blocked scheduling, and a fully refunded programme still listed sessions to schedule (PostgreSQL test).
+- Preparation emails continued after a full refund (test). A programme refunded before its schedule email no longer sends one.
+- One skipped debrief kept a finished programme open (test).
+- An export was never rebuilt (test) and left out the earliest sessions of programmes with more than 50.
+- The scheduling card stayed outdated after a refused request.
+- A failed AI reply was shown as "your records do not answer this question" (test), one very long record blocked every answer (test), and failures were not logged.
+- The assistant used UTC for single sessions in workspaces with a booking studio (test).
+- An expired document link told the client to try again later instead of offering a new link (test).
+- Approved texts of one workspace stayed visible in another (test).
+- A failed background refresh discarded a translation being written (test).
+- Two simultaneous reviews could both approve one suggestion (test), and community suggestions could block members (test).
+
+Checks after the fixes: API coaching and booking with PostgreSQL 175 passed and 14 skipped. API background 56 passed and 3 skipped; one test timed out under load and passed when run alone. Web coaching, booking, CRM and app 197 passed. The api and web typechecks, ESLint, Prettier and `pnpm arch:check` passed. The screens were not opened in a browser again; the fixes change no layout.
+
+Left as they are:
+
+- The client gets no email when the coach schedules or replaces a later session, and the coach gets no reminder to add its meeting link.
+- The "meeting link is ready" email does not name the session, and the status page shows the link of the next session only.
+- Community suggestions can only be rejected one at a time.
+
 ## Impact and remaining work
 
 - Release order: migration, API, Backoffice, then the landing page. The landing page must not go out first.

@@ -27,7 +27,8 @@ import {
   type TranslationScope,
 } from "../infrastructure/persist/coaching-translation.store";
 
-const maxPendingSuggestions = 500;
+/** The community limit is lower, so a shared link can never block the workspace's own members. */
+const maxPendingSuggestions = { member: 300, community: 200 };
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
 type SuggestionInput = { key: string; text: string; contributorName?: string };
@@ -78,20 +79,24 @@ export class CoachingTranslations {
   ) {
     await this.uow.withinTransaction(async (tx) => {
       const suggestion = await this.store.suggestion(scope, suggestionId, tx);
-      if (!suggestion) {
+      if (
+        suggestion &&
+        input.decision === "approve" &&
+        !keepsTranslationPlaceholders(input.source, input.text)
+      ) {
+        throw new BadRequestException("Keep every placeholder from the English text.");
+      }
+      // Removing the suggestion first lets only one of two simultaneous reviews continue.
+      if (!suggestion || !(await this.store.removeSuggestion(scope, suggestionId, tx))) {
         throw new NotFoundException("This suggestion has already been reviewed.");
       }
       if (input.decision === "approve") {
-        if (!keepsTranslationPlaceholders(input.source, input.text)) {
-          throw new BadRequestException("Keep every placeholder from the English text.");
-        }
         await this.store.saveApproved(
           scope,
           { key: suggestion.key, text: input.text, source: input.source },
           tx
         );
       }
-      await this.store.removeSuggestion(scope, suggestionId, tx);
       await this.log(
         scope,
         userId,
@@ -145,7 +150,7 @@ export class CoachingTranslations {
     if (pending.some((item) => item.key === key && item.text === text)) {
       return;
     }
-    if (pending.length >= maxPendingSuggestions) {
+    if (pending.filter((item) => item.origin === origin).length >= maxPendingSuggestions[origin]) {
       throw new ConflictException("Too many suggestions are waiting for review.");
     }
     await this.store.saveSuggestion(scope, {

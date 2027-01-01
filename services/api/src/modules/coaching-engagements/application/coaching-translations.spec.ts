@@ -50,6 +50,33 @@ describe("coaching translations", () => {
     expect(await translations.approved(scope)).toEqual([]);
   });
 
+  it("lets only one of two simultaneous reviews decide", async () => {
+    await translations.suggest(scope, { key, text: "Ihre {{count}} Dokumente" });
+    const [{ id: suggestionId }] = (await translations.workspace(scope)).suggestions;
+    const approve = (text: string) =>
+      translations.review(scope, suggestionId, { decision: "approve", source, text }, "coach");
+    const results = await Promise.allSettled([
+      approve("Ihre {{count}} Dokumente"),
+      approve("Ihre {{count}} Unterlagen"),
+    ]);
+    expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(results.find(({ status }) => status === "rejected")).toMatchObject({
+      reason: { message: expect.stringContaining("already been reviewed") },
+    });
+  });
+
+  it("keeps room for members when community suggestions reach their limit", async () => {
+    const token = await translations.createLink(scope, "coach");
+    const fromCommunity = (text: string) =>
+      translations.suggestFromCommunity(scope, token, { key, text });
+    for (let index = 0; index < 200; index++) {
+      await fromCommunity(`Text ${index}`);
+    }
+    await expect(fromCommunity("One more")).rejects.toThrow("Too many suggestions");
+    await translations.suggest(scope, { key, text: "Von einem Mitglied" });
+    expect((await translations.workspace(scope)).suggestions).toHaveLength(201);
+  });
+
   it("accepts community suggestions only through the current link", async () => {
     const input = { key, text: "Ihre {{count}} Dokumente", contributorName: "Mai" };
     const first = await translations.createLink(scope, "coach");

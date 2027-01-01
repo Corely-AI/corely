@@ -75,10 +75,9 @@ function ScheduleSession({
         sequenceNo,
         startAt: new Date(startAt).toISOString(),
       }),
-    onSuccess: async () => {
-      toast.success(t("coaching.programme.scheduled", { number: sequenceNo }));
-      await queries.invalidateQueries({ queryKey: coachingKeys.detail(engagementId) });
-    },
+    onSuccess: () => toast.success(t("coaching.programme.scheduled", { number: sequenceNo })),
+    // A refused request can mean that the session was already scheduled elsewhere.
+    onSettled: () => queries.invalidateQueries({ queryKey: coachingKeys.detail(engagementId) }),
   });
   const unavailable = schedule.isError && normalizeError(schedule.error).status === 409;
   return (

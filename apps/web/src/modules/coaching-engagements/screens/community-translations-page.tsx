@@ -50,7 +50,8 @@ export default function CommunityTranslationsPage() {
     <main className="mx-auto w-full max-w-3xl space-y-6 px-5 py-10">
       <meta name="referrer" content="no-referrer" />
       <h1 className="text-2xl font-semibold">{copy("community-title")}</h1>
-      {!available || link.isError || isError ? (
+      {/* A failed refresh keeps the list, so unsent text is not lost. */}
+      {!available || (link.isError && !link.data) || isError ? (
         <p role="alert">{copy("community-unavailable")}</p>
       ) : !entries ? (
         <PageLoadingSkeleton />

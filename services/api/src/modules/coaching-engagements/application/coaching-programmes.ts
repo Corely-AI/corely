@@ -31,8 +31,12 @@ import {
   LegacyPublicBookingAvailabilityUseCase,
 } from "../../booking/public";
 import { programmeSessionStart } from "../domain/coaching-programme";
-import { canManageEngagement } from "../domain/coaching-state.machine";
-import type { CoachingSessionRecord } from "../domain/coaching.types";
+import { canManageEngagement, isFullyRefunded } from "../domain/coaching-state.machine";
+import type {
+  CoachingEngagementRecord,
+  CoachingPaymentRecord,
+  CoachingSessionRecord,
+} from "../domain/coaching.types";
 import {
   CoachingBookingCheckoutStore,
   type CoachingBookingCheckout,
@@ -51,6 +55,22 @@ const holdMs = 10 * 60_000;
 type Scope = { tenantId: string; workspaceId: string; engagementId: string };
 type Programme = NonNullable<CoachingBookingCheckout["programme"]>;
 type Reservation = { sequenceNo: number; startAt: Date; actorUserId: string | null };
+
+/** Sessions can be booked while the programme is signed, paid and not refunded in full. */
+function isActiveProgramme(
+  checkout: CoachingBookingCheckout,
+  engagement: CoachingEngagementRecord | null,
+  payment: CoachingPaymentRecord | null
+) {
+  return (
+    engagement?.paymentStatus === "captured" &&
+    engagement.contractStatus === "signed" &&
+    !engagement.archivedAt &&
+    engagement.clientPartyId === checkout.clientPartyId &&
+    (payment?.status === "captured" || payment?.status === "refunded") &&
+    !isFullyRefunded(payment)
+  );
+}
 
 @Injectable()
 export class CoachingProgrammes {
@@ -150,10 +170,10 @@ export class CoachingProgrammes {
     });
   }
 
-  /** Arranged sessions in order, at the times of their current appointments. */
+  /** Arranged sessions of an active programme, at the times of their current appointments. */
   async schedule(scope: Scope) {
     const checkout = await this.checkouts.getByEngagement(scope);
-    if (!checkout?.programme) {
+    if (!checkout?.programme || !isActiveProgramme(checkout, ...(await this.standing(scope)))) {
       return null;
     }
     const sessions = await this.repo.listEngagementSessions(scope);
@@ -175,9 +195,9 @@ export class CoachingProgrammes {
     if (!checkout || !programme) {
       return null;
     }
-    const [sessions, engagement] = await Promise.all([
+    const [sessions, standing] = await Promise.all([
       this.repo.listEngagementSessions(scope),
-      this.repo.findEngagementById(scope.tenantId, scope.workspaceId, scope.engagementId),
+      this.standing(scope),
     ]);
     const active = await this.activeSessionIds(scope, checkout, sessions);
     const arranged = new Set(
@@ -189,38 +209,32 @@ export class CoachingProgrammes {
       intervalWeeks,
       timezone,
       completedCount: sessions.filter(({ status }) => status === "completed").length,
-      toSchedule:
-        engagement?.contractStatus === "signed"
-          ? Array.from({ length: sessionCount }, (_, index) => index + 1)
-              .filter((sequenceNo) => !arranged.has(sequenceNo))
-              .map((sequenceNo) => ({
+      toSchedule: isActiveProgramme(checkout, ...standing)
+        ? Array.from({ length: sessionCount }, (_, index) => index + 1)
+            .filter((sequenceNo) => !arranged.has(sequenceNo))
+            .map((sequenceNo) => ({
+              sequenceNo,
+              suggestedStartAt: programmeSessionStart(
+                new Date(firstStartAt),
                 sequenceNo,
-                suggestedStartAt: programmeSessionStart(
-                  new Date(firstStartAt),
-                  sequenceNo,
-                  programme
-                ).toISOString(),
-              }))
-          : [],
+                programme
+              ).toISOString(),
+            }))
+        : [],
     };
+  }
+
+  private async standing({ tenantId, workspaceId, engagementId }: Scope, tx?: TransactionContext) {
+    return [
+      await this.repo.findEngagementById(tenantId, workspaceId, engagementId, tx),
+      await this.repo.findLatestPaymentByEngagement(tenantId, engagementId, tx),
+    ] as const;
   }
 
   private async lockActiveProgramme(scope: Scope, tx: TransactionContext) {
     await this.repo.lockInvoiceIssuance(scope, tx);
-    const [checkout, engagement, payment] = [
-      await this.checkouts.getByEngagement(scope, tx),
-      await this.repo.findEngagementById(scope.tenantId, scope.workspaceId, scope.engagementId, tx),
-      await this.repo.findLatestPaymentByEngagement(scope.tenantId, scope.engagementId, tx),
-    ];
-    if (
-      !checkout?.programme ||
-      !engagement ||
-      engagement.archivedAt ||
-      engagement.paymentStatus !== "captured" ||
-      engagement.contractStatus !== "signed" ||
-      engagement.clientPartyId !== checkout.clientPartyId ||
-      payment?.status !== "captured"
-    ) {
+    const checkout = await this.checkouts.getByEngagement(scope, tx);
+    if (!checkout?.programme || !isActiveProgramme(checkout, ...(await this.standing(scope, tx)))) {
       return null;
     }
     return {

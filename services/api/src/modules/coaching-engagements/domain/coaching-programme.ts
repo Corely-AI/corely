@@ -10,6 +10,7 @@ export interface CoachingProgrammePlan {
 type ProgrammeSession = {
   id: string;
   status: "scheduled" | "completed" | "cancelled";
+  completedAt: Date | null;
   debriefSubmittedAt: Date | null;
 };
 
@@ -41,7 +42,10 @@ export function hasRemainingProgrammeSessions(
   return completedCount(others) + 1 < plan.sessionCount;
 }
 
-/** A debrief completes the engagement only when nothing else in the programme is open. */
+/**
+ * After every session took place, the debrief of the latest one completes the engagement. An
+ * earlier debrief that the client skipped does not keep the programme open.
+ */
 export function statusAfterDebrief(
   current: CoachingEngagementStatus,
   plan: Pick<CoachingProgrammePlan, "sessionCount"> | undefined,
@@ -51,11 +55,11 @@ export function statusAfterDebrief(
   if (!plan) {
     return "completed";
   }
+  const [latest] = sessions
+    .filter(({ status }) => status === "completed")
+    .sort((left, right) => Number(right.completedAt) - Number(left.completedAt));
   const settled =
     completedCount(sessions) >= plan.sessionCount &&
-    sessions.every(
-      ({ id, status, debriefSubmittedAt }) =>
-        status !== "completed" || id === submittedSessionId || Boolean(debriefSubmittedAt)
-    );
+    (latest.id === submittedSessionId || Boolean(latest.debriefSubmittedAt));
   return settled ? "completed" : current;
 }

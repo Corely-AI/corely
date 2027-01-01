@@ -59,7 +59,7 @@ export function CoachingTranslationsPage() {
           ))}
         </select>
       </div>
-      {workspace.isError || isError ? (
+      {(workspace.isError && !workspace.data) || isError ? (
         <div className="space-y-3">
           <p role="alert">{copy("load-error")}</p>
           <Button variant="outline" onClick={() => void refresh()}>

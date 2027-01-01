@@ -23,6 +23,7 @@ import {
 } from "@corely/kernel";
 import { EnvService } from "@corely/config";
 import { PrismaCoachingEngagementRepositoryAdapter } from "../../../../../coaching-engagements/infrastructure/persist/prisma-coaching-engagement-repository.adapter";
+import { isFullyRefunded } from "../../../../../coaching-engagements/domain/coaching-state.machine";
 import { COACHING_EVENTS } from "@corely/contracts";
 import {
   createCoachingAccessToken,
@@ -114,6 +115,11 @@ export class PrepFormDispatchService {
     }
 
     if (access.kind === "confirmed") {
+      // A refund leaves the engagement and its appointments in place until the coach cancels them.
+      const payment = await this.repo.findLatestPaymentByEngagement(params.tenantId, engagement.id);
+      if (payment && isFullyRefunded(payment)) {
+        return "skipped";
+      }
       const proposed = createCoachingAccessToken();
       const token = await this.repo.reservePrepToken(params, {
         raw: proposed,

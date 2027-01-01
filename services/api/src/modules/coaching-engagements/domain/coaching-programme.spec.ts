@@ -6,9 +6,15 @@ import {
 } from "./coaching-programme";
 
 const weekly = { sessionCount: 52, intervalWeeks: 1, timezone: "Europe/Berlin" };
-const session = (id: string, status: "scheduled" | "completed" | "cancelled", debrief = false) => ({
+const session = (
+  id: string,
+  status: "scheduled" | "completed" | "cancelled",
+  debrief = false,
+  completedOn = 1
+) => ({
   id,
   status,
+  completedAt: status === "completed" ? new Date(2027, 0, completedOn) : null,
   debriefSubmittedAt: debrief ? new Date() : null,
 });
 
@@ -42,12 +48,14 @@ describe("coaching programme", () => {
     expect(hasRemainingProgrammeSessions(undefined, sessions, "a")).toBe(false);
   });
 
-  it("completes the engagement with the last outstanding debrief", () => {
-    const all = [session("a", "completed"), session("b", "completed", true)];
-    expect(statusAfterDebrief("debrief_pending", { sessionCount: 2 }, all, "a")).toBe("completed");
+  it("completes the engagement with the debrief of the session held last", () => {
+    // Session "a" was moved and took place after "b".
+    const all = [session("a", "completed", false, 20), session("b", "completed", false, 10)];
     expect(statusAfterDebrief("debrief_pending", { sessionCount: 2 }, all, "b")).toBe(
       "debrief_pending"
     );
+    // The skipped debrief of "b" does not keep the programme open.
+    expect(statusAfterDebrief("debrief_pending", { sessionCount: 2 }, all, "a")).toBe("completed");
     expect(statusAfterDebrief("confirmed", { sessionCount: 3 }, all, "a")).toBe("confirmed");
     expect(statusAfterDebrief("debrief_pending", undefined, [], "a")).toBe("completed");
   });

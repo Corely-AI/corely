@@ -78,7 +78,16 @@ export class GenerateCoachingExportBundleUseCase extends BaseUseCase<
 
     const existing = await this.deps.repo.findLatestArtifactBundle(ctx.tenantId, engagement.id);
     if (existing?.status === "ready" && existing.documentId) {
-      return ok({ documentId: existing.documentId, status: "ready" });
+      const exportedAt = existing.completedAt;
+      const sessions = await this.deps.repo.listEngagementSessions({
+        tenantId: ctx.tenantId,
+        workspaceId: ctx.workspaceId,
+        engagementId: engagement.id,
+      });
+      // A programme continues after an export, so an outdated file is built again.
+      if (!exportedAt || sessions.every(({ updatedAt }) => updatedAt <= exportedAt)) {
+        return ok({ documentId: existing.documentId, status: "ready" });
+      }
     }
 
     const now = this.deps.clock.now();
