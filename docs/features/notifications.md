@@ -117,7 +117,7 @@ The web module is `apps/web/src/modules/notifications`. It uses `notificationsAp
 - The page keeps the Unread tab in the URL as `?status=unread`.
 - Query keys include the active workspace, so switching workspaces never shows another inbox.
 - Marking as read updates the screen first and reconciles with the API afterwards.
-- Opening a notification follows `resource.url` when it is an internal route.
+- Opening a notification follows `resource.url`. Producers must set an internal route or leave it empty.
 
 ---
 
@@ -130,10 +130,10 @@ Sending has two steps, so the sender confirms the exact number of recipients:
 
 `GET /notifications/broadcasts` lists what was sent in the workspace, with delivered and total recipients.
 
-- All three routes require `notifications.broadcast`. System Owner and Admin roles have it by default; existing tenants receive it through the migration. Custom roles need an explicit grant.
+- All three routes require `notifications.broadcast`. System Owner and Admin roles have it by default; existing tenants receive it through the migration. Custom roles need an explicit grant. A platform admin in a tenant admin session cannot send, because only workspace members can.
 - A message goes to everyone in the workspace or to at most 500 selected active members. The title has at most 80 characters and the message 500.
 - The sender chooses a named destination (dashboard, Apps or account settings). The server owns the routes, so a message cannot carry a link.
-- A broadcast shows **Sending** until the background runtime has delivered it. A delivery that fails permanently also stays at **Sending**; check the outbox event in that case.
+- A broadcast shows **Sending** until the background runtime has delivered it. A delivery that fails permanently also stays at **Sending**; check the outbox event in that case. Recent sends refreshes every 3 seconds for two minutes after a send, then every 30 seconds.
 - A sent message cannot be recalled. Only the in-app inbox is used: there is no email, Web Push or native push.
 
 Broadcasts are stored in `platform."NotificationBroadcast"`. Unsent drafts are removed when their author starts a new review after they expire.

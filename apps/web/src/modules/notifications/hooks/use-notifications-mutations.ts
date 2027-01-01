@@ -1,8 +1,10 @@
 import {
+  hashKey,
   useMutation,
   useQueryClient,
   type InfiniteData,
   type QueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 import type { ListNotificationsResponse, NotificationListItem } from "@corely/contracts";
 import { notificationsApi } from "@/lib/notifications-api";
@@ -10,74 +12,87 @@ import { notificationListKey, notificationUnreadCountKey } from "../api/queries"
 
 const readMutationKey = ["notifications", "read"];
 
+/**
+ * One optimistic change. It stays plain data because the offline cache stores the context of a
+ * paused mutation, and IndexedDB rejects functions. The keys are fixed at the start, so a workspace
+ * switch cannot redirect a late response.
+ */
 interface ReadChange {
-  /** The unread count this change belongs to, which also identifies the workspace. */
-  countKey: string;
-  /** Applies the change again after the server accepted it. */
-  confirm: () => void;
-  undo: () => void;
+  listKey: QueryKey;
+  countKey: QueryKey;
+  id?: string;
+  readAt: string;
+  changedIds: string[];
+  removed: number;
 }
 
-/**
- * Marks one cached notification read, or all of them without an id. Undo reverts only this change.
- * The keys are fixed at the start, so a workspace switch cannot redirect a late response.
- */
-async function startRead(queryClient: QueryClient, id?: string): Promise<ReadChange> {
-  const listKey = notificationListKey();
-  const countKey = notificationUnreadCountKey();
-  const updateItems = (update: (item: NotificationListItem) => NotificationListItem) =>
-    queryClient.setQueriesData<InfiniteData<ListNotificationsResponse>>(
-      { queryKey: listKey },
-      (data) =>
-        data && {
-          ...data,
-          pages: data.pages.map((page) => ({ ...page, items: page.items.map(update) })),
-        }
-    );
-  const markRead = () => {
-    const readAt = new Date().toISOString();
-    const changed = new Set<string>();
-    updateItems((item) => {
-      if (item.readAt || (id && item.id !== id)) {
-        return item;
+const updateItems = (
+  queryClient: QueryClient,
+  listKey: QueryKey,
+  update: (item: NotificationListItem) => NotificationListItem
+) =>
+  queryClient.setQueriesData<InfiniteData<ListNotificationsResponse>>(
+    { queryKey: listKey },
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => ({ ...page, items: page.items.map(update) })),
       }
-      changed.add(item.id);
-      return { ...item, readAt };
-    });
-    const before = queryClient.getQueryData<number>(countKey) ?? 0;
-    const after = id ? Math.max(0, before - changed.size) : 0;
-    queryClient.setQueryData<number>(countKey, (count) => count && after);
-    return { readAt, changed, removed: before - after };
-  };
+  );
 
+/** Marks one cached notification read, or all of them without an id. */
+function applyRead(
+  queryClient: QueryClient,
+  { listKey, countKey, id }: Pick<ReadChange, "listKey" | "countKey" | "id">
+): ReadChange {
+  const readAt = new Date().toISOString();
+  const changedIds = new Set<string>();
+  updateItems(queryClient, listKey, (item) => {
+    if (item.readAt || (id && item.id !== id)) {
+      return item;
+    }
+    changedIds.add(item.id);
+    return { ...item, readAt };
+  });
+  const before = queryClient.getQueryData<number>(countKey) ?? 0;
+  const after = id ? Math.max(0, before - changedIds.size) : 0;
+  queryClient.setQueryData<number>(countKey, (count) => count && after);
+  return { listKey, countKey, id, readAt, changedIds: [...changedIds], removed: before - after };
+}
+
+async function startRead(queryClient: QueryClient, id?: string): Promise<ReadChange> {
+  const keys = { listKey: notificationListKey(), countKey: notificationUnreadCountKey(), id };
   await Promise.all([
-    queryClient.cancelQueries({ queryKey: listKey }),
-    queryClient.cancelQueries({ queryKey: countKey }),
+    queryClient.cancelQueries({ queryKey: keys.listKey }),
+    queryClient.cancelQueries({ queryKey: keys.countKey }),
   ]);
-  const { readAt, changed, removed } = markRead();
-  return {
-    countKey: JSON.stringify(countKey),
-    confirm: () => void markRead(),
-    undo: () => {
-      updateItems((item) =>
-        changed.has(item.id) && item.readAt === readAt ? { ...item, readAt: null } : item
-      );
-      queryClient.setQueryData<number>(countKey, (count) =>
-        count === undefined ? undefined : count + removed
-      );
-    },
-  };
+  return applyRead(queryClient, keys);
+}
+
+/** Reverts only what this change did. */
+function undoRead(queryClient: QueryClient, change: ReadChange | undefined) {
+  if (!change) {
+    return;
+  }
+  const { listKey, countKey, readAt, changedIds, removed } = change;
+  updateItems(queryClient, listKey, (item) =>
+    changedIds.includes(item.id) && item.readAt === readAt ? { ...item, readAt: null } : item
+  );
+  queryClient.setQueryData<number>(countKey, (count) =>
+    count === undefined ? undefined : count + removed
+  );
 }
 
 /** Everything is read on the server, so a request that fails later has nothing left to undo. */
-function dropPendingUndo(queryClient: QueryClient, countKey: string) {
+function dropPendingUndo(queryClient: QueryClient, countKey: QueryKey) {
   const pending = queryClient
     .getMutationCache()
     .findAll({ mutationKey: readMutationKey, status: "pending" });
   for (const { state } of pending) {
     const change = state.context as ReadChange | undefined;
-    if (change?.countKey === countKey) {
-      change.undo = () => undefined;
+    if (change && hashKey(change.countKey) === hashKey(countKey)) {
+      change.changedIds = [];
+      change.removed = 0;
     }
   }
 }
@@ -98,8 +113,8 @@ export function useMarkNotificationRead() {
     mutationKey: readMutationKey,
     mutationFn: (id: string) => notificationsApi.markRead(id),
     onMutate: (id) => startRead(queryClient, id),
-    onSuccess: (_data, _id, change) => change.confirm(),
-    onError: (_error, _id, change) => change?.undo(),
+    onSuccess: (_data, _id, change) => void applyRead(queryClient, change),
+    onError: (_error, _id, change) => undoRead(queryClient, change),
     onSettled: () => reconcile(queryClient),
   });
 }
@@ -112,10 +127,10 @@ export function useMarkAllNotificationsRead() {
     mutationFn: () => notificationsApi.markAllRead(),
     onMutate: () => startRead(queryClient),
     onSuccess: (_data, _variables, change) => {
-      change.confirm();
+      applyRead(queryClient, change);
       dropPendingUndo(queryClient, change.countKey);
     },
-    onError: (_error, _variables, change) => change?.undo(),
+    onError: (_error, _variables, change) => undoRead(queryClient, change),
     onSettled: () => reconcile(queryClient),
   });
 }

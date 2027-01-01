@@ -1,10 +1,9 @@
 import { Send } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { NOTIFICATION_BROADCAST_PERMISSION } from "@corely/contracts";
 import { Badge, Button, Tabs, TabsContent, TabsList, TabsTrigger } from "@corely/ui";
 import { CrudListPageLayout } from "@/shared/crud";
-import { hasPermission, useEffectivePermissions } from "@/shared/lib/permissions";
+import { useBroadcastAccess } from "../hooks/use-notification-broadcasts";
 import { MarkAllReadButton } from "../components/mark-all-read-button";
 import { NotificationInbox } from "../components/notification-inbox";
 import { useUnreadNotificationsCount } from "../hooks/use-notifications-queries";
@@ -29,7 +28,7 @@ export function NotificationsPage() {
       { replace: true }
     );
   const { data: unreadCount = 0 } = useUnreadNotificationsCount();
-  const { data: access } = useEffectivePermissions();
+  const { canSend } = useBroadcastAccess();
 
   return (
     <Tabs value={tab} onValueChange={setTab}>
@@ -38,7 +37,7 @@ export function NotificationsPage() {
         primaryAction={
           <div className="flex flex-wrap items-center gap-2">
             <MarkAllReadButton variant="outline" compact />
-            {hasPermission(access?.permissions, NOTIFICATION_BROADCAST_PERMISSION) && (
+            {canSend && (
               <Button asChild>
                 <Link to="/notifications/send">
                   <Send className="size-4" aria-hidden="true" />

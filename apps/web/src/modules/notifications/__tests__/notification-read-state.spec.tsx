@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider, type InfiniteData } from "@tanstack/react-query";
+import {
+  dehydrate,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+  type InfiniteData,
+} from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ListNotificationsResponse } from "@corely/contracts";
@@ -61,7 +67,7 @@ const setup = () => {
     act(() => (ok ? request.resolve() : request.reject(new Error("offline"))));
     await waitFor(() => expect(result.current[name].isPending).toBe(false));
   };
-  return { client, state, start, settle };
+  return { client, state, start, settle, hooks: result };
 };
 
 describe("overlapping read requests without a refresh", () => {
@@ -103,6 +109,31 @@ describe("overlapping read requests without a refresh", () => {
       await settle(order[1], false);
       expect(state()).toEqual({ count: 5, unread: ["a", "b"] });
     }
+  });
+
+  it("keeps a paused request storable in the offline cache", async () => {
+    const { client, state, hooks } = setup();
+    onlineManager.setOnline(false);
+    try {
+      act(() => hooks.current.one.mutate("a"));
+      await waitFor(() => expect(hooks.current.one.isPaused).toBe(true));
+      expect(state()).toEqual({ count: 4, unread: ["b"] });
+      const snapshot = dehydrate(client);
+      expect(snapshot.mutations).toHaveLength(1);
+      expect(structuredClone(snapshot)).toEqual(snapshot);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("ignores a list that an older version left in the offline cache", async () => {
+    const { client, start, state } = setup();
+    client.setQueryData(
+      ["notifications", "list", { workspaceId: "workspace-a", page: 1, status: "all" }],
+      { items: [], pageInfo: {} }
+    );
+    await start();
+    expect(state()).toEqual({ count: 0, unread: [] });
   });
 
   it("does not change another workspace when a request fails after switching", async () => {

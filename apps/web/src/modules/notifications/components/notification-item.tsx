@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { Check } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -33,6 +34,28 @@ export function NotificationItem({ notification, onMarkRead, onNavigate }: Notif
       onMarkRead(notification.id);
     }
   };
+
+  // Marking in place removes the focused control, so keep the focus on the row.
+  const row = useRef<HTMLLIElement>(null);
+  const markReadInPlace = () => {
+    row.current?.focus();
+    markRead();
+  };
+  // A row that leaves the Unread list hands the focus to its neighbor.
+  useLayoutEffect(() => {
+    const element = row.current;
+    return () => {
+      if (element?.contains(document.activeElement)) {
+        const next =
+          element.nextElementSibling ??
+          element.previousElementSibling ??
+          element.closest("[role=tabpanel], [role=dialog]");
+        if (next instanceof HTMLElement) {
+          next.focus();
+        }
+      }
+    };
+  }, []);
 
   const content = (
     <>
@@ -89,7 +112,14 @@ export function NotificationItem({ notification, onMarkRead, onNavigate }: Notif
     "flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
   return (
-    <li className={cn("relative", isUnread && "bg-sky-500/5")}>
+    <li
+      ref={row}
+      tabIndex={-1}
+      className={cn(
+        "relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        isUnread && "bg-sky-500/5"
+      )}
+    >
       {notification.resource.url ? (
         <Link
           to={notification.resource.url}
@@ -102,7 +132,7 @@ export function NotificationItem({ notification, onMarkRead, onNavigate }: Notif
           {content}
         </Link>
       ) : isUnread ? (
-        <button type="button" className={rowClass} onClick={markRead}>
+        <button type="button" className={rowClass} onClick={markReadInPlace}>
           {content}
         </button>
       ) : (
@@ -114,7 +144,7 @@ export function NotificationItem({ notification, onMarkRead, onNavigate }: Notif
           title={uiCopy("mark-as-read")}
           aria-label={`${uiCopy("mark-as-read")}: ${title}`}
           className="group absolute right-0 top-0 flex size-11 items-center justify-center rounded-full focus-visible:outline-none"
-          onClick={markRead}
+          onClick={markReadInPlace}
         >
           <span
             aria-hidden="true"

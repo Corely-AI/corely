@@ -78,6 +78,15 @@ UI/UX review on 2027-01-01, measured in Chromium in light and dark themes:
 The loading, error, empty and send screenshots predate this review and show the earlier badge color.
 Open from the review: the bell opens the same list on the Notifications page, rows show no exact time, and the empty state does not use the shared component.
 
+Code review follow-up on 2027-01-01, checked in Chromium unless noted:
+
+- A read change made offline is saved with the offline cache and sent when the connection returns. Before, it stopped the whole cache from being saved.
+- The inbox ignores lists that an older version left in the offline cache (unit test).
+- Recent sends refreshes every 3 seconds for two minutes after a send, then every 30 seconds (unit test).
+- Sending is hidden in a tenant admin session, where the API rejects it (unit test).
+- Focus returns to the title when the confirmation closes, and stays in the list after a row is marked read.
+- Enter in the people search no longer submits the form (unit test).
+
 ## Impact and remaining work
 
 - The migration adds one table and inserts permission grants. It changes no existing rows. Older API versions ignore both, so the application can be rolled back without reverting the migration.

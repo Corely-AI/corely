@@ -43,6 +43,12 @@ export function RecipientPicker({
         value={search}
         placeholder={t("notifications.send.searchPeople")}
         onChange={(event) => setSearch(event.target.value)}
+        onKeyDown={(event) => {
+          // Enter would submit the surrounding form before the selection is finished.
+          if (event.key === "Enter") {
+            event.preventDefault();
+          }
+        }}
       />
       <div className="max-h-64 overflow-y-auto rounded-md border border-border">
         {members.isPending ? (

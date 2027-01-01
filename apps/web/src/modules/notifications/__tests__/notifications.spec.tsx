@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationListItem } from "@corely/contracts";
 import { NotificationBell } from "../components/notification-bell";
 import { formatNotificationTime } from "../components/notification-presentation";
+import { deliveryRefreshInterval } from "../hooks/use-notification-broadcasts";
 import { NotificationsPage } from "../screens/notifications-page";
 import { SendNotificationPage } from "../screens/send-notification-page";
 
@@ -18,6 +19,7 @@ const api = vi.hoisted(() => ({
 const broadcasts = vi.hoisted(() => ({ review: vi.fn(), send: vi.fn(), list: vi.fn() }));
 const access = vi.hoisted(() => ({ allowed: [] as string[], failed: false, refetch: vi.fn() }));
 const listMembers = vi.hoisted(() => vi.fn());
+const tenantAdmin = vi.hoisted(() => ({ session: null as object | null }));
 
 vi.mock("react-i18next", async () => ({
   ...(await vi.importActual("react-i18next")),
@@ -41,6 +43,9 @@ vi.mock("@/shared/lib/permissions", () => ({
   }),
   hasPermission: (set: { allowed: string[] } | undefined, key: string) =>
     !!set?.allowed.includes(key),
+}));
+vi.mock("@corely/web-shared/lib/tenant-admin-session", () => ({
+  getTenantAdminSession: () => tenantAdmin.session,
 }));
 vi.mock("@/lib/notifications-api", () => ({ notificationsApi: api }));
 vi.mock("@/lib/notification-broadcasts-api", () => ({ notificationBroadcastsApi: broadcasts }));
@@ -83,6 +88,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   access.allowed = [];
   access.failed = false;
+  tenantAdmin.session = null;
   api.listNotifications.mockResolvedValue(page([item("a"), item("b", { readAt: "2026-12-01" })]));
   api.getUnreadCount.mockResolvedValue({ count: 12 });
   api.markRead.mockResolvedValue(undefined);
@@ -98,6 +104,21 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("Recent sends refresh", () => {
+  const now = Date.parse("2027-01-01T12:00:00Z");
+  const sent = (secondsAgo: number, status: "SENDING" | "DELIVERED" = "SENDING") => ({
+    status,
+    sentAt: new Date(now - secondsAgo * 1000).toISOString(),
+  });
+
+  it("slows down when a delivery is late and stops when all are delivered", () => {
+    expect(deliveryRefreshInterval([sent(5), sent(3600)], now)).toBe(3_000);
+    expect(deliveryRefreshInterval([sent(3600), sent(5, "DELIVERED")], now)).toBe(30_000);
+    expect(deliveryRefreshInterval([sent(5, "DELIVERED")], now)).toBe(false);
+    expect(deliveryRefreshInterval([], now)).toBe(false);
+  });
+});
+
 describe("Notification inbox", () => {
   it("caps the badge, opens a linked row and marks it read", async () => {
     show(<NotificationBell />);
@@ -106,6 +127,20 @@ describe("Notification inbox", () => {
     fireEvent.click(await screen.findByRole("link", { name: /Title a/ }));
     await screen.findByText("Opened");
     expect(api.markRead.mock.calls).toEqual([["a"]]);
+  });
+
+  it("keeps the keyboard position after marking rows read", async () => {
+    let unread = [item("a"), item("b")];
+    api.listNotifications.mockImplementation(async () => page(unread));
+    api.markRead.mockImplementation(async (id: string) => {
+      unread = unread.filter((row) => row.id !== id);
+    });
+    show(<NotificationsPage />, "/?status=unread");
+    const dot = await screen.findByRole("button", { name: /: Title a$/ });
+    dot.focus();
+    fireEvent.click(dot);
+    await waitFor(() => expect(screen.queryByText("Title a")).toBeNull());
+    expect(document.activeElement).toBe(screen.getByText("Title b").closest("li"));
   });
 
   it("keeps focus off mark all when the panel opens", async () => {
@@ -242,6 +277,36 @@ describe("Send notification", () => {
     show(<SendNotificationPage />);
     expect(screen.getByRole("alert").textContent).toBe("notifications.send.denied");
     expect(broadcasts.list).not.toHaveBeenCalled();
+  });
+
+  it("hides sending in a tenant admin session", async () => {
+    tenantAdmin.session = {};
+    show(<NotificationsPage />);
+    await screen.findByText("Title a");
+    expect(screen.queryByRole("link", { name: "notifications.send.title" })).toBeNull();
+    cleanup();
+    show(<SendNotificationPage />);
+    expect(screen.getByRole("alert").textContent).toBe("notifications.send.denied");
+  });
+
+  it("returns the focus to the form when the confirmation closes", async () => {
+    broadcasts.send.mockResolvedValue({ id: "draft" });
+    show(<SendNotificationPage />);
+    const title = screen.getByLabelText("notifications.send.titleLabel");
+    for (const close of ["notifications.send.edit", "notifications.send.confirm"]) {
+      write();
+      click("notifications.send.review");
+      const button = await screen.findByRole("button", { name: close });
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() => expect(document.activeElement).toBe(title));
+    }
+  });
+
+  it("does not submit when Enter is pressed in the people search", async () => {
+    const { RecipientPicker } = await import("../components/recipient-picker");
+    show(<RecipientPicker selected={[]} onChange={vi.fn()} />);
+    expect(fireEvent.keyDown(await screen.findByRole("searchbox"), { key: "Enter" })).toBe(false);
   });
 
   it("offers retry when the permission check fails", () => {

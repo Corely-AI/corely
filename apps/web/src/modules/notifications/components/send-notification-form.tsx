@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import {
@@ -57,6 +57,21 @@ export function SendNotificationForm() {
       ? review.data
       : undefined;
 
+  // The confirmation holds the focus, so give it back to the form when it closes.
+  const titleInput = useRef<HTMLInputElement>(null);
+  const wasConfirming = useRef(false);
+  const isConfirming = Boolean(reviewed);
+  useEffect(() => {
+    if (isConfirming) {
+      wasConfirming.current = true;
+    } else if (wasConfirming.current && !send.isPending) {
+      wasConfirming.current = false;
+      if (document.activeElement === document.body) {
+        titleInput.current?.focus();
+      }
+    }
+  }, [isConfirming, send.isPending]);
+
   const change = (next: Partial<typeof emptyForm>) => {
     setForm((current) => ({ ...current, ...next }));
     setMissing(undefined);
@@ -113,6 +128,7 @@ export function SendNotificationForm() {
         <div className="space-y-2">
           <Label htmlFor="notification-title">{t("notifications.send.titleLabel")}</Label>
           <Input
+            ref={titleInput}
             id="notification-title"
             value={form.title}
             maxLength={MAX_BROADCAST_TITLE_LENGTH}
