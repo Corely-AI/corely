@@ -13,7 +13,9 @@ const sourceRoutes = {
   request: "/requests/",
   procedure: "/knowledge/published/",
   equipment: "/equipment/",
-} as const;
+  // An internal team meeting, not a Booking appointment.
+  meeting: "/team-meetings/",
+} as const satisfies Record<TaskSource["kind"], string>;
 
 const text = {
   en: {
@@ -33,12 +35,13 @@ const text = {
     retry: "Retry",
     loading: "Loading task context",
     invalidLink:
-      "Enter a booking, request, equipment or published procedure URL from this workspace.",
+      "Enter a booking, request, equipment, meeting or published procedure URL from this workspace.",
     invalidFile: "Use a PDF, PNG or JPEG up to 1 MB.",
     booking: "Booking",
     request: "Request",
     procedure: "Procedure",
     equipment: "Equipment",
+    meeting: "Meeting",
   },
   de: {
     context: "Aufgabenkontext",
@@ -57,12 +60,13 @@ const text = {
     retry: "Erneut versuchen",
     loading: "Aufgabenkontext wird geladen",
     invalidLink:
-      "Gib einen Link zu einer Buchung, Anfrage, Ausstattung oder veröffentlichten Anleitung aus diesem Arbeitsbereich ein.",
+      "Gib einen Link zu einer Buchung, Anfrage, Ausstattung, Besprechung oder veröffentlichten Anleitung aus diesem Arbeitsbereich ein.",
     invalidFile: "Verwende PDF, PNG oder JPEG bis 1 MB.",
     booking: "Buchung",
     request: "Anfrage",
     procedure: "Anleitung",
     equipment: "Ausstattung",
+    meeting: "Besprechung",
   },
   vi: {
     context: "Bối cảnh công việc",
@@ -81,12 +85,13 @@ const text = {
     retry: "Thử lại",
     loading: "Đang tải bối cảnh",
     invalidLink:
-      "Hãy nhập đường dẫn lịch hẹn, yêu cầu, thiết bị hoặc quy trình đã xuất bản trong không gian làm việc này.",
+      "Hãy nhập đường dẫn lịch hẹn, yêu cầu, thiết bị, cuộc họp hoặc quy trình đã xuất bản trong không gian làm việc này.",
     invalidFile: "Sử dụng PDF, PNG hoặc JPEG tối đa 1 MB.",
     booking: "Lịch hẹn",
     request: "Yêu cầu",
     procedure: "Quy trình",
     equipment: "Thiết bị",
+    meeting: "Cuộc họp",
   },
 } as const;
 

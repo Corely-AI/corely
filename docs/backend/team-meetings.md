@@ -71,7 +71,7 @@ is marked as sensitive in the role editor.
   Its author, the organizer and managers can change the text until the meeting
   is closed.
 - **Close and delete.** The organizer and managers close a meeting and delete
-  it.
+  it. They can still start the next meeting from a closed one.
 - **Follow up.** Any reader of the meeting can link follow-up, subject to what
   Tasks allows that person: creating a task needs task management in Tasks,
   linking an existing task needs read access to that task.
@@ -151,6 +151,10 @@ meeting: `{ taskId, agendaItemId | decisionId }`.
 - **Tasks is optional.** Tasks is not a dependency of the app. While it is off,
   meetings, agendas and decisions work; follow-up cannot be created and is
   shown as unavailable.
+- **Linked in Tasks instead.** Tasks lets a person add a meeting as a source
+  of a task on the task itself. That is a reference on the task only: the
+  meeting lists the follow-up created or linked from the meeting, and gives
+  no summary for other tasks.
 - Actions can be added after the meeting is closed, because follow-up is often
   agreed at the end. Adding one changes no recorded decision.
 

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { CalendarClock } from "lucide-react";
 import { toast } from "sonner";
 import {
+  Badge,
   Button,
   EmptyState,
   Input,
@@ -197,11 +198,18 @@ export function MeetingList({
             <Table>
               <TableHeader>
                 <TableRow>
-                  {[t.meeting, t.when, t.organizer, t.participants, t.agenda, t.actions].map(
-                    (label) => (
-                      <TableHead key={label}>{label}</TableHead>
-                    )
-                  )}
+                  {[
+                    t.meeting,
+                    t.when,
+                    t.organizer,
+                    t.participants,
+                    t.agenda,
+                    t.decisions,
+                    t.followUps,
+                    t.actions,
+                  ].map((label) => (
+                    <TableHead key={label}>{label}</TableHead>
+                  ))}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -214,6 +222,11 @@ export function MeetingList({
                       >
                         {meeting.title}
                       </Link>
+                      {meeting.status === "CLOSED" && (
+                        <Badge variant="secondary" className="ml-2 align-middle">
+                          {t.statusClosed}
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <time dateTime={meeting.startsAt}>
@@ -233,6 +246,8 @@ export function MeetingList({
                     </TableCell>
                     <TableCell>{meeting.participantCount}</TableCell>
                     <TableCell>{agendaProgress(t, meeting)}</TableCell>
+                    <TableCell>{meeting.decisionCount}</TableCell>
+                    <TableCell>{meeting.actionCount}</TableCell>
                     <TableCell>
                       <CrudRowActions
                         primaryAction={{ label: t.open, href: `${basePath}/${meeting.id}` }}
