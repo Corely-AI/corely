@@ -32,7 +32,7 @@ export async function hiringFixture() {
     MAX_UPLOAD_BYTES: undefined,
   });
   // Reuse the two-tenant fixture, including its real workspace guard and entitlement catalog.
-  let retention: HiringRetention;
+  let retention: HiringRetention | undefined;
   const base = await assetsFixture(prisma, {
     manifests: [hiringAppManifest],
     grants: {
@@ -76,6 +76,9 @@ export async function hiringFixture() {
       };
     },
   });
+  if (!retention) {
+    throw new Error("Hiring fixture did not initialize retention");
+  }
   const send = (
     body?: object,
     actor: AssetsActor = "manager",
@@ -109,7 +112,7 @@ export async function hiringFixture() {
     opening,
     person,
     objects,
-    retention: retention!,
+    retention,
     cleanup: async () => {
       await base.cleanup();
       await prisma.$disconnect();
