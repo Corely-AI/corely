@@ -137,6 +137,39 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("CLI sign-in with isolated P
           { id: workspace.id, tenantId: fixture.tenantId, name: "Berlin Mitte", slug: null },
         ],
       });
+
+      const status = () =>
+        client.get("/sso/cli/session").set(ingress).set("Authorization", authorization);
+      const cliSession = await fixture.prisma.ssoAppSession.findUniqueOrThrow({
+        where: { handleHash: fixture.crypto.hash(exchanged.body.accessToken) },
+      });
+      const expiry = await status().expect(200);
+      expect(expiry.body).toEqual({ expiresAt: cliSession.expiresAt.toISOString() });
+      expect(expiry.headers["cache-control"]).toBe("no-store");
+      await client
+        .get("/sso/cli/session")
+        .set(ingress)
+        .set("Accept", "application/json")
+        .expect(401);
+      // CLI use leaves the browser's idle deadline alone and outlives the browser timing out.
+      const browserTimedOut = { idleExpiresAt: new Date(0), expiresAt: new Date(0) };
+      const family = { where: { id: cliSession.familyId } };
+      await fixture.prisma.ssoCentralSession.update({ ...family, data: browserTimedOut });
+      await account().expect(200);
+      expect(await fixture.prisma.ssoCentralSession.findUniqueOrThrow(family)).toMatchObject(
+        browserTimedOut
+      );
+      expect((await status().expect(200)).body).toEqual(expiry.body);
+      // A session from before the fixed lifetime reports the idle deadline that will end it.
+      const byId = { where: { id: cliSession.id } };
+      const earlier = new Date(cliSession.expiresAt.getTime() - 60_000);
+      await fixture.prisma.ssoAppSession.update({ ...byId, data: { idleExpiresAt: earlier } });
+      expect((await status().expect(200)).body).toEqual({ expiresAt: earlier.toISOString() });
+      await fixture.prisma.ssoAppSession.update({
+        ...byId,
+        data: { idleExpiresAt: cliSession.idleExpiresAt },
+      });
+
       await fixture.prisma.workspaceMembership.delete({ where: { id: membership.id } });
       expect((await account().expect(200)).body.workspaces).toEqual([]);
       await client

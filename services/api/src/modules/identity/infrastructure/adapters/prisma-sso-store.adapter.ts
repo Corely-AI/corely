@@ -12,6 +12,14 @@ import type {
 import { ssoEqual } from "../security/sso-crypto";
 import { AUDIT_PORT_TOKEN, type AuditPort } from "../../application/ports/audit.port";
 
+/**
+ * CLI sessions keep their own expiry after the browser sign-in that approved them times out.
+ * Family revocation, password changes and lost access still end them.
+ */
+function hasOwnLifetime(appKey: string) {
+  return appKey === "cli";
+}
+
 @Injectable()
 export class PrismaSsoStore implements SsoStorePort {
   constructor(
@@ -44,8 +52,8 @@ export class PrismaSsoStore implements SsoStorePort {
         family.revokedAt ||
         session.expiresAt <= input.now ||
         session.idleExpiresAt <= input.now ||
-        family.expiresAt <= input.now ||
-        family.idleExpiresAt <= input.now
+        (!hasOwnLifetime(session.appKey) &&
+          (family.expiresAt <= input.now || family.idleExpiresAt <= input.now))
       ) {
         throw new UnauthorizedException("Session expired; sign in again");
       }
@@ -319,12 +327,16 @@ export class PrismaSsoStore implements SsoStorePort {
         data: {
           ...input.session,
           userId: family.userId,
-          expiresAt: new Date(
-            Math.min(family.expiresAt.getTime(), input.session.expiresAt.getTime())
-          ),
-          idleExpiresAt: new Date(
-            Math.min(family.idleExpiresAt.getTime(), input.session.idleExpiresAt.getTime())
-          ),
+          ...(hasOwnLifetime(input.session.appKey)
+            ? {}
+            : {
+                expiresAt: new Date(
+                  Math.min(family.expiresAt.getTime(), input.session.expiresAt.getTime())
+                ),
+                idleExpiresAt: new Date(
+                  Math.min(family.idleExpiresAt.getTime(), input.session.idleExpiresAt.getTime())
+                ),
+              }),
         },
       });
       await this.record(tx, "identity.sso.app_session_created", family.userId, input.session.id);

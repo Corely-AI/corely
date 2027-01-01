@@ -79,7 +79,8 @@ Legacy bearer routes retain their existing contract.
   challenge ID as the provider idempotency key. Delivery errors retry normally;
   expired/replaced/consumed challenges are not sent. No live email was sent in tests.
 - Central/app records use 30-minute idle and 12-hour absolute expiry. A linked app
-  cannot outlive its family. Membership/account changes are checked at issuance
+  cannot outlive its family. CLI sessions are the exception: 12 hours from sign-in, no
+  idle limit, independent of the family's expiry but not its revocation. Membership/account changes are checked at issuance
   and redemption; password hash changes invalidate existing central families and
   pending email proofs. Renewal, global revocation, stream disconnect and expired
   record cleanup must be completed with #385/#387 before activation.
