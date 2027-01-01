@@ -17,6 +17,7 @@ export function register(): HiringRegister {
         ownerId: "user-a",
         managerId: "user-b",
         status: "open",
+        stages: ["applied", "screening", "interview", "final"],
       },
     ],
     candidates: [
@@ -30,6 +31,10 @@ export function register(): HiringRegister {
         source: "Referral",
         notes: "Available on Tuesdays.",
         documents: [],
+        stage: "applied",
+        interviews: [],
+        history: [],
+        decision: null,
       },
     ],
   };
