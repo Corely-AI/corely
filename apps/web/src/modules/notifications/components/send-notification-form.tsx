@@ -108,70 +108,78 @@ export function SendNotificationForm() {
 
   return (
     <form onSubmit={submit} className="max-w-2xl space-y-5" noValidate>
-      <div className="space-y-2">
-        <Label htmlFor="notification-title">{t("notifications.send.titleLabel")}</Label>
-        <Input
-          id="notification-title"
-          value={form.title}
-          maxLength={MAX_BROADCAST_TITLE_LENGTH}
-          aria-invalid={missing === "title"}
-          onChange={(event) => change({ title: event.target.value })}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="notification-body">{t("notifications.send.bodyLabel")}</Label>
-        <Textarea
-          id="notification-body"
-          rows={4}
-          value={form.body}
-          maxLength={MAX_BROADCAST_BODY_LENGTH}
-          aria-invalid={missing === "body"}
-          onChange={(event) => change({ body: event.target.value })}
-        />
-        <p className="text-right text-xs tabular-nums text-muted-foreground">
-          {form.body.length} / {MAX_BROADCAST_BODY_LENGTH}
-        </p>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="notification-destination">{t("notifications.send.destination")}</Label>
-        <Select value={form.destination} onValueChange={(value) => change({ destination: value })}>
-          <SelectTrigger id="notification-destination">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {[NO_DESTINATION, ...NotificationBroadcastDestinationSchema.options].map((value) => (
-              <SelectItem key={value} value={value}>
-                {t(`notifications.send.destinations.${value}`)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="notification-audience">{t("notifications.send.audience")}</Label>
-        <Select
-          value={form.audience}
-          onValueChange={(value) => change({ audience: value === "ALL" ? "ALL" : "SELECTED" })}
-        >
-          <SelectTrigger id="notification-audience">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ALL">{t("notifications.send.audiences.ALL")}</SelectItem>
-            <SelectItem value="SELECTED">{t("notifications.send.audiences.SELECTED")}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      {form.audience === "SELECTED" && (
-        <RecipientPicker selected={form.userIds} onChange={(userIds) => change({ userIds })} />
-      )}
+      {/* Editing would detach the running send and allow the same message to be sent twice. */}
+      <fieldset disabled={send.isPending} className="min-w-0 space-y-5">
+        <div className="space-y-2">
+          <Label htmlFor="notification-title">{t("notifications.send.titleLabel")}</Label>
+          <Input
+            id="notification-title"
+            value={form.title}
+            maxLength={MAX_BROADCAST_TITLE_LENGTH}
+            aria-invalid={missing === "title"}
+            onChange={(event) => change({ title: event.target.value })}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="notification-body">{t("notifications.send.bodyLabel")}</Label>
+          <Textarea
+            id="notification-body"
+            rows={4}
+            value={form.body}
+            maxLength={MAX_BROADCAST_BODY_LENGTH}
+            aria-invalid={missing === "body"}
+            onChange={(event) => change({ body: event.target.value })}
+          />
+          <p className="text-right text-xs tabular-nums text-muted-foreground">
+            {form.body.length} / {MAX_BROADCAST_BODY_LENGTH}
+          </p>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="notification-destination">{t("notifications.send.destination")}</Label>
+          <Select
+            disabled={send.isPending}
+            value={form.destination}
+            onValueChange={(value) => change({ destination: value })}
+          >
+            <SelectTrigger id="notification-destination">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {[NO_DESTINATION, ...NotificationBroadcastDestinationSchema.options].map((value) => (
+                <SelectItem key={value} value={value}>
+                  {t(`notifications.send.destinations.${value}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="notification-audience">{t("notifications.send.audience")}</Label>
+          <Select
+            disabled={send.isPending}
+            value={form.audience}
+            onValueChange={(value) => change({ audience: value === "ALL" ? "ALL" : "SELECTED" })}
+          >
+            <SelectTrigger id="notification-audience">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">{t("notifications.send.audiences.ALL")}</SelectItem>
+              <SelectItem value="SELECTED">{t("notifications.send.audiences.SELECTED")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {form.audience === "SELECTED" && (
+          <RecipientPicker selected={form.userIds} onChange={(userIds) => change({ userIds })} />
+        )}
+      </fieldset>
       {(title || body) && (
         <div className="space-y-1 rounded-md border border-border bg-muted/40 p-4">
           <p className="text-xs font-semibold text-muted-foreground">
             {t("notifications.send.preview")}
           </p>
           <p className="break-words text-sm font-semibold">{title}</p>
-          <p className="break-words text-sm text-muted-foreground">{body}</p>
+          <p className="whitespace-pre-line break-words text-sm text-muted-foreground">{body}</p>
         </div>
       )}
       {error && (

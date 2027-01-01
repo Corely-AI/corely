@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({
   markAllRead: vi.fn(),
 }));
 const broadcasts = vi.hoisted(() => ({ review: vi.fn(), send: vi.fn(), list: vi.fn() }));
-const access = vi.hoisted(() => ({ allowed: [] as string[] }));
+const access = vi.hoisted(() => ({ allowed: [] as string[], failed: false, refetch: vi.fn() }));
 const listMembers = vi.hoisted(() => vi.fn());
 
 vi.mock("react-i18next", async () => ({
@@ -34,7 +34,10 @@ vi.mock("@/shared/workspaces/workspace-provider", () => ({
 vi.mock("@/shared/lib/permissions", () => ({
   useEffectivePermissions: () => ({
     isPending: false,
-    data: { permissions: { allowAll: false, allowed: access.allowed, denied: [] } },
+    data: access.failed
+      ? undefined
+      : { permissions: { allowAll: false, allowed: access.allowed, denied: [] } },
+    refetch: access.refetch,
   }),
   hasPermission: (set: { allowed: string[] } | undefined, key: string) =>
     !!set?.allowed.includes(key),
@@ -77,6 +80,7 @@ const show = (ui: ReactElement) =>
 beforeEach(() => {
   vi.resetAllMocks();
   access.allowed = [];
+  access.failed = false;
   api.listNotifications.mockResolvedValue(page([item("a"), item("b", { readAt: "2026-12-01" })]));
   api.getUnreadCount.mockResolvedValue({ count: 12 });
   api.markRead.mockResolvedValue(undefined);
@@ -116,6 +120,30 @@ describe("Notification inbox", () => {
     fireEvent.click(await screen.findByRole("button", { name }));
     await waitFor(() => expect(api.listNotifications).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole("button", { name })).toBeTruthy();
+  });
+
+  it("restores the count and rows when marking all read fails and the refresh fails too", async () => {
+    show(<NotificationsPage />);
+    await screen.findByText("Title a");
+    const name = "notifications.markAllRead";
+    await screen.findByRole("button", { name });
+    api.markAllRead.mockRejectedValue(new Error("offline"));
+    api.getUnreadCount.mockRejectedValue(new Error("offline"));
+    api.listNotifications.mockRejectedValue(new Error("offline"));
+    fireEvent.click(screen.getByRole("button", { name }));
+    await waitFor(() => expect(api.getUnreadCount).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name })).toBeTruthy();
+    expect(screen.getByText("12")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Title a$/ })).toBeTruthy();
+  });
+
+  it("shows a written message in full and shortens other notifications", async () => {
+    api.listNotifications.mockResolvedValue(
+      page([item("a"), item("b", { type: "notifications.broadcast" })])
+    );
+    show(<NotificationsPage />);
+    expect((await screen.findByText("Body a")).className).toContain("line-clamp-2");
+    expect(screen.getByText("Body b").className).not.toContain("line-clamp");
   });
 
   it("loads older notifications without repeating shifted rows", async () => {
@@ -172,6 +200,33 @@ describe("Send notification", () => {
     show(<SendNotificationPage />);
     expect(screen.getByRole("alert").textContent).toBe("notifications.send.denied");
     expect(broadcasts.list).not.toHaveBeenCalled();
+  });
+
+  it("offers retry when the permission check fails", () => {
+    access.failed = true;
+    show(<SendNotificationPage />);
+    expect(screen.getByText("notifications.send.accessError")).toBeTruthy();
+    expect(screen.queryByText("notifications.send.denied")).toBeNull();
+    click("common.retry");
+    expect(access.refetch).toHaveBeenCalledOnce();
+  });
+
+  it("locks the message while it is being sent", async () => {
+    let finish: (value: object) => void = () => undefined;
+    broadcasts.send.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    show(<SendNotificationPage />);
+    write();
+    click("notifications.send.review");
+    await screen.findByText("notifications.send.recipientCount:2");
+    click("notifications.send.confirm");
+    const title = screen.getByLabelText<HTMLInputElement>("notifications.send.titleLabel");
+    await waitFor(() => expect(title.matches(":disabled")).toBe(true));
+    for (const select of screen.getAllByRole("combobox")) {
+      expect(select.matches(":disabled")).toBe(true);
+    }
+    finish({ id: "draft" });
+    await waitFor(() => expect(title.value).toBe(""));
+    expect(title.matches(":disabled")).toBe(false);
   });
 
   it("sends only after the reviewed recipient count is confirmed", async () => {
@@ -236,5 +291,14 @@ describe("Send notification", () => {
     expect(screen.queryByText("ben@example.test")).toBeNull();
     fireEvent.click(within(list.closest("label")!).getByRole("checkbox"));
     expect(onChange).toHaveBeenCalledWith(["ben", "lena"]);
+  });
+
+  it("keeps someone who is no longer active removable", async () => {
+    const { RecipientPicker } = await import("../components/recipient-picker");
+    const onChange = vi.fn();
+    show(<RecipientPicker selected={["ben", "old"]} onChange={onChange} />);
+    const chip = (await screen.findByText("notifications.send.inactivePerson")).closest("li")!;
+    fireEvent.click(within(chip).getByRole("button"));
+    expect(onChange).toHaveBeenCalledWith(["ben"]);
   });
 });

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { NOTIFICATION_BROADCAST_PERMISSION } from "@corely/contracts";
-import { Card, CardContent, CardHeader, CardTitle } from "@corely/ui";
+import { Button, Card, CardContent, CardHeader, CardTitle } from "@corely/ui";
 import { PageLoadingSkeleton } from "@/shared/components/page-loading-skeleton";
 import { PageHeader, PageLayout } from "@/shared/crud";
 import { hasPermission, useEffectivePermissions } from "@/shared/lib/permissions";
@@ -23,7 +23,14 @@ export function SendNotificationPage() {
         subtitle={canSend ? t("notifications.send.subtitle") : undefined}
         back={{ to: "/notifications", label: t("common.back") }}
       />
-      {canSend ? (
+      {!access.data ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3">
+          <p className="text-sm text-destructive">{t("notifications.send.accessError")}</p>
+          <Button variant="outline" size="sm" onClick={() => void access.refetch()}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      ) : canSend ? (
         <>
           <Card>
             <CardContent className="pt-6">

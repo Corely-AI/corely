@@ -52,7 +52,9 @@
       "edit": "Düzenlemeye devam et",
       "sent": "Bildirim gönderildi",
       "failed": "Bildirim gönderilemedi. Tekrar deneyin.",
-      "denied": "Bildirim gönderme izniniz yok."
+      "denied": "Bildirim gönderme izniniz yok.",
+      "accessError": "Bildirim gönderme izniniz kontrol edilemedi.",
+      "inactivePerson": "Artık etkin değil"
     },
     "history": {
       "title": "Son gönderilenler",

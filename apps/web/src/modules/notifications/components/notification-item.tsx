@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import type { NotificationListItem } from "@corely/contracts";
+import { NOTIFICATION_BROADCAST_TYPE, type NotificationListItem } from "@corely/contracts";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import { cn } from "@/shared/lib/utils";
 import {
@@ -54,7 +54,15 @@ export function NotificationItem({ notification, onMarkRead, onNavigate }: Notif
           {title}
         </span>
         {notification.body && (
-          <span className="line-clamp-2 break-words text-sm text-muted-foreground">
+          <span
+            className={cn(
+              "break-words text-sm text-muted-foreground",
+              // A written message has no other screen that shows the rest of it.
+              notification.type === NOTIFICATION_BROADCAST_TYPE
+                ? "block whitespace-pre-line"
+                : "line-clamp-2"
+            )}
+          >
             {notification.body}
           </span>
         )}

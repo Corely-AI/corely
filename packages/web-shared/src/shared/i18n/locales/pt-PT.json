@@ -52,7 +52,9 @@
       "edit": "Continuar a editar",
       "sent": "Notificação enviada",
       "failed": "Não foi possível enviar a notificação. Tente novamente.",
-      "denied": "Não tem permissão para enviar notificações."
+      "denied": "Não tem permissão para enviar notificações.",
+      "accessError": "Não foi possível verificar se pode enviar notificações.",
+      "inactivePerson": "Já não está ativo"
     },
     "history": {
       "title": "Envios recentes",

@@ -52,7 +52,9 @@
       "edit": "Tiếp tục chỉnh sửa",
       "sent": "Đã gửi thông báo",
       "failed": "Không thể gửi thông báo. Hãy thử lại.",
-      "denied": "Bạn không có quyền gửi thông báo."
+      "denied": "Bạn không có quyền gửi thông báo.",
+      "accessError": "Không thể kiểm tra quyền gửi thông báo của bạn.",
+      "inactivePerson": "Không còn hoạt động"
     },
     "history": {
       "title": "Đã gửi gần đây",

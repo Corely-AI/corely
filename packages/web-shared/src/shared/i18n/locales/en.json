@@ -52,7 +52,9 @@
       "edit": "Keep editing",
       "sent": "Notification sent",
       "failed": "Couldn't send the notification. Try again.",
-      "denied": "You don't have permission to send notifications."
+      "denied": "You don't have permission to send notifications.",
+      "accessError": "Couldn't check whether you can send notifications.",
+      "inactivePerson": "No longer active"
     },
     "history": {
       "title": "Recent sends",

@@ -52,7 +52,9 @@
       "edit": "Kontynuuj edycję",
       "sent": "Powiadomienie wysłane",
       "failed": "Nie udało się wysłać powiadomienia. Spróbuj ponownie.",
-      "denied": "Nie masz uprawnień do wysyłania powiadomień."
+      "denied": "Nie masz uprawnień do wysyłania powiadomień.",
+      "accessError": "Nie udało się sprawdzić uprawnień do wysyłania powiadomień.",
+      "inactivePerson": "Osoba już nieaktywna"
     },
     "history": {
       "title": "Ostatnio wysłane",

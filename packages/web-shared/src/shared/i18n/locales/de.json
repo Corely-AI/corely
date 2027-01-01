@@ -52,7 +52,9 @@
       "edit": "Weiter bearbeiten",
       "sent": "Benachrichtigung gesendet",
       "failed": "Die Benachrichtigung konnte nicht gesendet werden. Versuchen Sie es erneut.",
-      "denied": "Sie haben keine Berechtigung, Benachrichtigungen zu senden."
+      "denied": "Sie haben keine Berechtigung, Benachrichtigungen zu senden.",
+      "accessError": "Es konnte nicht geprüft werden, ob Sie Benachrichtigungen senden dürfen.",
+      "inactivePerson": "Nicht mehr aktiv"
     },
     "history": {
       "title": "Zuletzt gesendet",

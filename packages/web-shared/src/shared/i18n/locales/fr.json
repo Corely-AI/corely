@@ -52,7 +52,9 @@
       "edit": "Continuer la modification",
       "sent": "Notification envoyée",
       "failed": "Impossible d'envoyer la notification. Réessayez.",
-      "denied": "Vous n'avez pas l'autorisation d'envoyer des notifications."
+      "denied": "Vous n'avez pas l'autorisation d'envoyer des notifications.",
+      "accessError": "Impossible de vérifier si vous pouvez envoyer des notifications.",
+      "inactivePerson": "N'est plus actif"
     },
     "history": {
       "title": "Envois récents",

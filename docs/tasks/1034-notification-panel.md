@@ -50,21 +50,26 @@ The local API has no scheduler, so the check called the outbox drain endpoint th
 
 Checked in Chromium as Owner and Staff at 1280×800 and 375×812, mostly in English and German, with the phone panel also in Russian and Polish. The dark theme was checked on the inbox only. There was no sideways page scroll on the phone size and the phone bell is 44×44 px. Safari, Firefox and a screen reader were not tested.
 
-| State                          | Evidence                                                                                                                                                              |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bell panel                     | [Desktop](1034-assets/bell-panel-desktop-light.png), [phone, German](1034-assets/bell-panel-mobile-de.png), [phone, Russian](1034-assets/bell-panel-mobile-ru.png)    |
-| Inbox                          | [Light](1034-assets/inbox-desktop-light.png), [dark](1034-assets/inbox-desktop-dark.png), [phone, German](1034-assets/inbox-mobile-de.png)                            |
-| Inbox loading, error and empty | [Loading](1034-assets/inbox-loading-desktop-light.png), [error](1034-assets/inbox-error-desktop-light.png), [empty](1034-assets/inbox-empty-desktop-light.png)        |
-| Choose people and confirm      | [Choose](1034-assets/send-selected-desktop-light.png), [confirm](1034-assets/send-confirm-desktop-light.png), [phone, German](1034-assets/send-confirm-mobile-de.png) |
-| Recent sends                   | [Desktop](1034-assets/send-history-desktop-light.png), [phone, German](1034-assets/send-history-mobile-de.png)                                                        |
-| No permission                  | [Staff](1034-assets/send-denied-desktop-light.png)                                                                                                                    |
+| State                            | Evidence                                                                                                                                                              |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bell panel                       | [Desktop](1034-assets/bell-panel-desktop-light.png), [phone, German](1034-assets/bell-panel-mobile-de.png), [phone, Russian](1034-assets/bell-panel-mobile-ru.png)    |
+| Inbox                            | [Light](1034-assets/inbox-desktop-light.png), [dark](1034-assets/inbox-desktop-dark.png), [phone, German](1034-assets/inbox-mobile-de.png)                            |
+| Inbox loading, error and empty   | [Loading](1034-assets/inbox-loading-desktop-light.png), [error](1034-assets/inbox-error-desktop-light.png), [empty](1034-assets/inbox-empty-desktop-light.png)        |
+| Choose people and confirm        | [Choose](1034-assets/send-selected-desktop-light.png), [confirm](1034-assets/send-confirm-desktop-light.png), [phone, German](1034-assets/send-confirm-mobile-de.png) |
+| Recent sends                     | [Desktop](1034-assets/send-history-desktop-light.png), [phone, German](1034-assets/send-history-mobile-de.png)                                                        |
+| No permission                    | [Staff](1034-assets/send-denied-desktop-light.png)                                                                                                                    |
+| Long message in full             | [Desktop](1034-assets/inbox-long-message-desktop-light.png), [phone panel](1034-assets/bell-panel-long-message-mobile.png)                                            |
+| Selected person no longer active | [Desktop](1034-assets/send-inactive-person-desktop-light.png)                                                                                                         |
+| Permission check failed          | [Desktop](1034-assets/send-access-error-desktop-light.png)                                                                                                            |
+
+Review follow-up, also checked in the browser: the form is locked while a message is being sent, and a failed **Mark all as read** keeps the unread count even when the refresh fails too.
 
 Interactions checked: opening a row marks it read and goes to its screen, load more, mark all as read, Escape returns focus to the bell, retry after an error, editing discards a review, and Recent sends changes from Sending to Delivered without a reload. After a review the focus is on **Keep editing**, so a repeated Enter cannot send.
 
 ## Impact and remaining work
 
 - The migration adds one table and inserts permission grants. It changes no existing rows. Older API versions ignore both, so the application can be rolled back without reverting the migration.
-- New notifications appear within 30 seconds, because the web app polls.
+- The web app polls the inbox every 30 seconds. When a notification appears also depends on when the background runtime delivers it.
 - If a delivery fails permanently, the broadcast stays at **Sending**. There is no Failed status.
 - Translations other than English were not reviewed by native speakers.
 - Deployment is not part of this ticket.

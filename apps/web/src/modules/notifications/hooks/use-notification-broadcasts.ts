@@ -5,6 +5,7 @@ import { useWorkspace } from "@/shared/workspaces/workspace-provider";
 import { broadcastListKey, notificationListKey, notificationUnreadCountKey } from "../api/queries";
 
 const DELIVERY_REFRESH_MS = 3_000;
+const WORKSPACE_MEMBERS_KEY = "workspace-members";
 
 export function useNotificationBroadcasts() {
   return useInfiniteQuery({
@@ -23,7 +24,12 @@ export function useNotificationBroadcasts() {
 }
 
 export function useReviewBroadcast() {
-  return useMutation({ mutationFn: notificationBroadcastsApi.review });
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: notificationBroadcastsApi.review,
+    // A rejected review can mean that the member list on screen is out of date.
+    onError: () => void queryClient.invalidateQueries({ queryKey: [WORKSPACE_MEMBERS_KEY] }),
+  });
 }
 
 export function useSendBroadcast() {
@@ -42,7 +48,7 @@ export function useSendBroadcast() {
 export function useActiveMembers() {
   const { activeWorkspaceId } = useWorkspace();
   return useQuery({
-    queryKey: ["workspace-members", { workspaceId: activeWorkspaceId }],
+    queryKey: [WORKSPACE_MEMBERS_KEY, { workspaceId: activeWorkspaceId }],
     queryFn: () => workspacesApi.listMembers(activeWorkspaceId ?? ""),
     select: ({ members }) =>
       members

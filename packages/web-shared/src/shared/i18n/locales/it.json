@@ -52,7 +52,9 @@
       "edit": "Continua a modificare",
       "sent": "Notifica inviata",
       "failed": "Impossibile inviare la notifica. Riprova.",
-      "denied": "Non hai l'autorizzazione per inviare notifiche."
+      "denied": "Non hai l'autorizzazione per inviare notifiche.",
+      "accessError": "Impossibile verificare l'autorizzazione a inviare notifiche.",
+      "inactivePerson": "Non più attivo"
     },
     "history": {
       "title": "Invii recenti",

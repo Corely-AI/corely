@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button, Checkbox, Input, Label, LoadingSkeleton, Skeleton } from "@corely/ui";
 import { MAX_BROADCAST_SELECTED_RECIPIENTS } from "@corely/contracts";
+import { cn } from "@/shared/lib/utils";
 import { useActiveMembers } from "../hooks/use-notification-broadcasts";
 
 export function RecipientPicker({
@@ -21,6 +22,7 @@ export function RecipientPicker({
   const visible = people.filter(({ name, email }) =>
     `${name} ${email}`.toLowerCase().includes(query)
   );
+  const names = new Map(people.map((person) => [person.id, person.name]));
   const isFull = selected.length >= MAX_BROADCAST_SELECTED_RECIPIENTS;
   const remove = (userId: string) => onChange(selected.filter((value) => value !== userId));
 
@@ -91,26 +93,32 @@ export function RecipientPicker({
           })
         )}
       </div>
-      {selected.length > 0 && (
+      {members.data && selected.length > 0 && (
         <ul className="flex flex-wrap gap-2">
-          {people
-            .filter(({ id: userId }) => selected.includes(userId))
-            .map((person) => (
+          {selected.map((userId) => {
+            // Someone who left since being selected stays visible, so they can be removed.
+            const activeName = names.get(userId);
+            const name = activeName ?? t("notifications.send.inactivePerson");
+            return (
               <li
-                key={person.id}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-border py-0.5 pl-3 pr-1 text-xs"
+                key={userId}
+                className={cn(
+                  "inline-flex max-w-full items-center gap-1 rounded-full border border-border py-0.5 pl-3 pr-1 text-xs",
+                  !activeName && "border-destructive text-destructive"
+                )}
               >
-                <span className="truncate">{person.name}</span>
+                <span className="truncate">{name}</span>
                 <button
                   type="button"
-                  aria-label={t("notifications.send.remove", { name: person.name })}
+                  aria-label={t("notifications.send.remove", { name })}
                   className="flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-                  onClick={() => remove(person.id)}
+                  onClick={() => remove(userId)}
                 >
                   <X className="size-3" aria-hidden="true" />
                 </button>
               </li>
-            ))}
+            );
+          })}
         </ul>
       )}
     </div>
