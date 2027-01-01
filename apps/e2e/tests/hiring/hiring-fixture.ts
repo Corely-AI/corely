@@ -5,6 +5,8 @@ import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture"
 export function register(): HiringRegister {
   return {
     canManage: true,
+    canHandoff: false,
+    retentionDays: 30,
     members: [
       { id: "user-a", name: "Alex Example" },
       { id: "user-b", name: "Kim Nguyen" },
@@ -17,6 +19,7 @@ export function register(): HiringRegister {
         ownerId: "user-a",
         managerId: "user-b",
         status: "open",
+        stages: ["applied", "screening", "interview", "final"],
       },
     ],
     candidates: [
@@ -30,6 +33,12 @@ export function register(): HiringRegister {
         source: "Referral",
         notes: "Available on Tuesdays.",
         documents: [],
+        stage: "applied",
+        interviews: [],
+        history: [],
+        decision: null,
+        retentionAt: null,
+        staffId: null,
       },
     ],
   };
