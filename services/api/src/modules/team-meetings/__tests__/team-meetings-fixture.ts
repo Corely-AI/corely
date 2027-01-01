@@ -61,10 +61,10 @@ export async function retryWriteConflict<T>(action: () => Promise<T>, attempts =
   }
 }
 
-const participate = ["team-meetings.participate"];
+const participate = ["meetings.participate"];
 const roleKeys = {
   /** Sees and changes every meeting; has no staff profile. */
-  manager: [...participate, "team-meetings.manage"],
+  manager: [...participate, "meetings.manage"],
   organizer: participate,
   attendee: participate,
   /** Holds the permission but attends nothing. */
@@ -72,9 +72,9 @@ const roleKeys = {
   /** Holds the permission but has no staff profile. */
   noProfile: participate,
   /** Holds manage without participate: every endpoint must still refuse. */
-  manageOnly: ["team-meetings.manage"],
+  manageOnly: ["meetings.manage"],
   bystander: ["people.directory.read"],
-  outsider: [...participate, "team-meetings.manage"],
+  outsider: [...participate, "meetings.manage"],
 } as const;
 export type MeetingsActor = keyof typeof roleKeys;
 const withProfile: MeetingsActor[] = ["organizer", "attendee", "colleague"];
