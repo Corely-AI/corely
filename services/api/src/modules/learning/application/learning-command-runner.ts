@@ -31,7 +31,7 @@ export function toHttpError(error: unknown): unknown {
 
 export function staleVersion(): HttpException {
   return new ConflictException({
-    message: "This training path changed. Reload it before trying again.",
+    message: "This record changed. Reload it before trying again.",
     code: "Learning:STALE_VERSION",
   });
 }

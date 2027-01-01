@@ -8,8 +8,9 @@ import { buildAuthHeaders, loginAsSeededUser } from "../helpers/auth.ts";
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 
 /**
- * One tenant with Learning enabled, a training owner (the tenant owner) and two members who may
- * read training paths: one who can also read Knowledge and one who cannot.
+ * One tenant with Learning, Knowledge, People and Tasks enabled, a training owner (the tenant
+ * owner) and members who may read training paths: one who can also read Knowledge and one who
+ * cannot. `member` and `addStaff` add further people for the assignment journeys.
  */
 export async function learningFixture(request: APIRequestContext) {
   const seeded = await seedTestData();
@@ -31,7 +32,7 @@ export async function learningFixture(request: APIRequestContext) {
     },
   });
   await prisma.tenantAppInstall.createMany({
-    data: ["knowledge", "learning"].map((appId) => ({
+    data: ["people", "tasks", "knowledge", "learning"].map((appId) => ({
       tenantId,
       appId,
       enabled: true,
@@ -96,6 +97,15 @@ export async function learningFixture(request: APIRequestContext) {
     const { revision } = (await response.json()) as { revision: number };
     await post(`/knowledge/${id}/archive`, { revision });
   };
+  /** A People staff profile, optionally linked to a member's account and to a manager. */
+  const addStaff = async (displayName: string, actor?: Actor, managerStaffId?: string) =>
+    (
+      await post("/people/staff", {
+        displayName,
+        accountId: actor?.userId ?? null,
+        managerStaffId: managerStaffId ?? null,
+      })
+    ).id;
   const path = (data: Record<string, unknown>) => post("/learning/paths", data);
   const publishPath = (id: string, version: number) =>
     post(`/learning/paths/${id}/publish`, { version });
@@ -105,6 +115,8 @@ export async function learningFixture(request: APIRequestContext) {
     reader: await member("Riley Reader", ["learning.paths.read", "knowledge.read"]),
     readerWithoutKnowledge: await member("Noor Newcomer", ["learning.paths.read"]),
     bystander: await member("Bo Bystander", ["knowledge.read"]),
+    member,
+    addStaff,
     procedure,
     archiveProcedure,
     path,

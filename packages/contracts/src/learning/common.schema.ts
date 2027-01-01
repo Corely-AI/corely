@@ -5,6 +5,14 @@ export const LEARNING_APP_ID = "learning";
 export const LearningPermissions = {
   pathsRead: "learning.paths.read",
   pathsManage: "learning.paths.manage",
+  /** See your own assigned training. */
+  ownRead: "learning.own.read",
+  /** Mark steps of your own assigned training as done. */
+  ownAttest: "learning.own.attest",
+  /** See training records of staff who report to you. */
+  recordsRead: "learning.records.read",
+  /** Assign training, see every record and confirm completion. */
+  recordsManage: "learning.records.manage",
 } as const;
 export type LearningPermission = (typeof LearningPermissions)[keyof typeof LearningPermissions];
 
@@ -20,6 +28,10 @@ export const LEARNING_LIMITS = {
   searchMax: 160,
   pageSizeMax: 100,
   procedureOptionsMax: 20,
+  /** Every assignment of a workspace is read to build a list; more needs a dedicated store. */
+  assignmentsPerWorkspace: 5000,
+  /** Staff chosen in one assign command. */
+  assignStaffMax: 50,
 } as const;
 
 export const LearningIdempotencyKeyPattern = /^[\w-]{1,160}$/;

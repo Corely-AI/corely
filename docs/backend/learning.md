@@ -1,24 +1,31 @@
-# Learning: training paths
+# Learning: training paths and completion records
 
-[LEARN-01 / #1055](https://github.com/Corely-AI/corely/issues/1055) under
-[EP-LEARNING / #1054](https://github.com/Corely-AI/corely/issues/1054) adds the
+[LEARN-01 / #1055](https://github.com/Corely-AI/corely/issues/1055) and
+[LEARN-02 / #1056](https://github.com/Corely-AI/corely/issues/1056) under
+[EP-LEARNING / #1054](https://github.com/Corely-AI/corely/issues/1054) add the
 `learning` domain module (product app "Corely Learning", runtime `appId`
 `learning`). A training path is an ordered list of steps. Each step points at a
-procedure published in Knowledge or at an approved web link. Implementation
+procedure published in Knowledge or at an approved web link. A path is assigned
+to staff, and each person's record states which steps were marked as done, by
+whom and when. Implementation
 proceeds under a bounded maintainer exception recorded in the
 [Learning decision](../products/corely/learning.md). Customer demand is **not
 validated** and the app ships `defaultEnabled: false`.
 
 A path is **not** a course, a class, a test or a copy of a procedure. The
 module holds no content, score, grade or competence rating, and the create and
-update contracts reject unknown fields. Assignment and completion records are
-[#1056](https://github.com/Corely-AI/corely/issues/1056) and are not built.
+update contracts reject unknown fields. A completion is an attestation: a
+person's statement that a step was done. It is not a test result, and nothing
+in the module decides anything about a person.
 
 ## Ownership and references
 
 | Concern                     | Owner                                                                              | How Learning uses it                                                                            |
 | --------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | Training paths and steps    | Learning, `ext.kv` (moduleId `learning`)                                           | Owned here                                                                                      |
+| Assignments and completions | Learning, `ext.kv` (moduleId `learning`)                                           | Owned here. One record per path and staff member                                                |
+| Staff profiles, reporting   | People (`people/public` `StaffOperationsLookup`)                                   | A record stores `staffId` only. Names, the account link and direct reports are read per request |
+| Follow-up tasks             | Tasks (`tasks/public` `TaskContextUseCase.createFollowUp`)                         | Tasks owns the task. Learning keeps its id and the follow-up state                              |
 | Procedures and their text   | Knowledge (`knowledge/public` `PUBLISHED_PROCEDURE_CATALOG`)                       | A step stores `procedureId` only. Title and published version are read with the reader's access |
 | Owner names                 | Identity (`USER_REPOSITORY_TOKEN`)                                                 | Display name of the path owner                                                                  |
 | Permissions, app enablement | Identity (`GetWorkspacePermissionsUseCase`), Platform (`TenantEntitlementService`) | Server-side authorization on every request                                                      |
@@ -26,7 +33,8 @@ update contracts reject unknown fields. Assignment and completion records are
 
 No Prisma schema, table or migration is added. Storage follows the
 [persistence strategy](../architecture/DATABASE_PERSISTENCE_STRATEGY.md) for
-small modules. No outbox event is emitted by this slice.
+small modules. One outbox event type is emitted, `learning.assignment.due`,
+and handled by `TrainingAssignmentDueHandler` in the API-hosted outbox runner.
 
 ### Change to Knowledge
 
@@ -37,12 +45,27 @@ are published, not archived and readable by the caller. A caller without
 Knowledge access gets an empty result from `summarizePublished`. No Knowledge
 record, route or rule changes.
 
+### Changes to People and Tasks
+
+People's `StaffOperationsLookup` gains `reportsOf(scope, managerStaffId)`. It
+returns id, display name and archive date of current staff whose profile names
+that manager. Direct reports only.
+
+Tasks gains the source kind `training` (`TaskSourceKindSchema`). Its id is an
+assignment id. Tasks asks Learning's `TrainingSourceAccess` on every read
+whether the reader may open that record, as it does for bookings, requests,
+procedures and equipment. `TasksModule` imports `LearningModule` for this, so
+the commands that call Tasks live in a second module,
+`LearningAssignmentsModule`.
+
 ## Storage (`ext.kv`, moduleId `learning`)
 
-| Scope                    | Key                                     | Value                                                               |
-| ------------------------ | --------------------------------------- | ------------------------------------------------------------------- |
-| `workspace:<id>:paths`   | path id                                 | `TrainingPath` (name, description, owner, status, steps, `version`) |
-| `workspace:<id>:replays` | hash of acting user and idempotency key | request fingerprint and the id of the path the command returned     |
+| Scope                              | Key                                     | Value                                                                                                   |
+| ---------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `workspace:<id>:paths`             | path id                                 | `TrainingPath` (name, description, owner, status, steps, `version`)                                     |
+| `workspace:<id>:assignments`       | assignment id                           | `TrainingAssignment` (path, staff, due date, reviewer, completions, confirmation, follow-up, `version`) |
+| `workspace:<id>:assignment-claims` | hash of path id and staff id            | the assignment id. Insert-only, so a second record for the pair cannot be stored                        |
+| `workspace:<id>:replays`           | hash of acting user and idempotency key | request fingerprint and the ids of the records the command returned                                     |
 
 Every write takes a transaction-scoped advisory lock for the tenant and
 workspace, so versions, the path limit and replays are checked under one
@@ -69,6 +92,70 @@ writer.
   first result. The same key with different input is refused. Updates carry the
   `version` they were based on.
 
+### Assignments and completion
+
+- A published path is assigned to current staff profiles. There is one record
+  per path and person. Assigning again returns the existing record unchanged
+  and reports it as already assigned. A draft or archived path, an unknown
+  profile and an archived profile are refused.
+- A step is attested by the assigned person, or by a training owner on their
+  behalf. The record stores the acting account, the time and, for a procedure
+  step, the version that was published at that moment. The person attesting
+  must be able to open the procedure. Attesting the same step again changes
+  nothing. An attestation cannot be taken back.
+- A path can name one reviewer, a current staff profile. The reviewer is copied
+  to the assignment when it is made. Changing the path's reviewer later does
+  not change existing assignments.
+- Without a reviewer the record is completed when the last step is attested.
+  With a reviewer it waits until the reviewer or a training owner confirms. The
+  person and their manager cannot confirm. The reviewer must hold
+  `learning.paths.read`.
+- `completedAt` is set once and stays. Steps added to the path later do not
+  reopen a completed record. A completion for a step that left the path is
+  kept but no longer counted.
+- A training owner can withdraw open training. Completions are kept. Assigning
+  the path again reopens the same record with the new due date and the path's
+  current reviewer. A completed record cannot be withdrawn.
+- Training is overdue when its due date has passed, it is neither completed nor
+  withdrawn and its path is still published. An archived path leaves "open".
+- Limits: 5000 assignments per workspace, 50 staff per assign command.
+
+### Follow-up through Tasks
+
+An assignment with a due date gets at most one task. When the due date is today
+or earlier the task is created in the assign command. Otherwise
+`learning.assignment.due` is queued for 06:00 UTC on the due date.
+
+Delivery acts as the account that assigned the training. It checks again that
+this account may still assign training and create tasks, and that the record is
+still open on a published path. The task is created through Tasks with the
+assigned person as owner, the due date, the source `training:<assignment id>`
+and the Tasks idempotency key `learning-due-<assignment id>`. Its title names
+neither the path nor the person.
+
+| Follow-up state | Meaning                                                                   |
+| --------------- | ------------------------------------------------------------------------- |
+| `none`          | No due date, or the training was completed or withdrawn before it was due |
+| `scheduled`     | The event is queued for the due date                                      |
+| `created`       | Tasks holds the task. Its id is shown only to readers who can see it      |
+| `blocked`       | Tasks refused, or the assigner lost the needed permissions                |
+
+A repeated or stale delivery finds the state already settled and does nothing.
+Completing or withdrawing training does not close a task that already exists.
+Tasks owns it.
+
+### Who sees a record
+
+| Reader                                           | Sees                              |
+| ------------------------------------------------ | --------------------------------- |
+| Training owner (`paths.read` + `records.manage`) | Every record of the workspace     |
+| Staff member (`own.read`, linked profile)        | Their own records                 |
+| Manager (`records.read`, linked profile)         | Records of current direct reports |
+| Named reviewer (`paths.read`, linked profile)    | The records they are named on     |
+
+Everyone else gets 404 for a record, as does any reader in another workspace
+or tenant. A command on a visible record the reader may not change answers 403.
+
 ### What a reader sees
 
 A member with `learning.paths.read` sees published paths only. Drafts and
@@ -83,10 +170,16 @@ procedure steps show as unavailable and new ones cannot be added. Links work.
 
 ## Permissions
 
-| Key                     | Grants                                       | Default roles                         |
-| ----------------------- | -------------------------------------------- | ------------------------------------- |
-| `learning.paths.read`   | See published training paths                 | Owner, admin, staff, read-only        |
-| `learning.paths.manage` | Build, publish and archive paths (sensitive) | Owner and admin. Grant it explicitly. |
+| Key                       | Grants                                                                    | Default roles                         |
+| ------------------------- | ------------------------------------------------------------------------- | ------------------------------------- |
+| `learning.paths.read`     | See published training paths                                              | Owner, admin, staff, read-only        |
+| `learning.paths.manage`   | Build, publish and archive paths, name a reviewer (sensitive)             | Owner and admin. Grant it explicitly. |
+| `learning.own.read`       | See your own assigned training                                            | Owner, admin, staff, read-only        |
+| `learning.own.attest`     | Mark steps of your own training as done                                   | Owner, admin, staff                   |
+| `learning.records.read`   | See records of staff who report to you (sensitive)                        | Owner and admin. Grant it explicitly. |
+| `learning.records.manage` | Assign, see every record, attest on behalf, confirm, withdraw (sensitive) | Owner and admin. Grant it explicitly. |
+
+`learning.records.manage` works only together with `learning.paths.read`.
 
 The app must be enabled for the tenant (`app.learning.enabled`). Menu
 visibility and route guards are not the authorization; the API checks both on
@@ -96,57 +189,91 @@ every request.
 
 All routes need an authenticated member and the `X-Workspace-Id` header.
 
-| Route                                  | Permission | Purpose                                            |
-| -------------------------------------- | ---------- | -------------------------------------------------- |
-| `GET /learning/paths`                  | read       | Search, filter by status, page                     |
-| `POST /learning/paths`                 | manage     | Create a draft                                     |
-| `GET /learning/paths/:pathId`          | read       | Path with resolved steps                           |
-| `PATCH /learning/paths/:pathId`        | manage     | Replace name, description, owner and steps         |
-| `POST /learning/paths/:pathId/publish` | manage     | Publish a draft                                    |
-| `POST /learning/paths/:pathId/archive` | manage     | Archive                                            |
-| `GET /learning/procedure-options`      | manage     | Published procedures the caller can read, by title |
+| Route                                                 | Permission                                  | Purpose                                                        |
+| ----------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------- |
+| `GET /learning/paths`                                 | read                                        | Search, filter by status, page                                 |
+| `POST /learning/paths`                                | manage                                      | Create a draft                                                 |
+| `GET /learning/paths/:pathId`                         | read                                        | Path with resolved steps                                       |
+| `PATCH /learning/paths/:pathId`                       | manage                                      | Replace name, description, owner and steps                     |
+| `POST /learning/paths/:pathId/publish`                | manage                                      | Publish a draft                                                |
+| `POST /learning/paths/:pathId/archive`                | manage                                      | Archive                                                        |
+| `GET /learning/procedure-options`                     | manage                                      | Published procedures the caller can read, by title             |
+| `POST /learning/paths/:pathId/reviewer`               | manage                                      | Name or clear the reviewer                                     |
+| `GET /learning/staff-options`                         | manage                                      | Current staff by name, for the reviewer picker                 |
+| `GET /learning/my-training`                           | own.read                                    | Own records, and records waiting for the reader's confirmation |
+| `GET /learning/assignments`                           | records.manage or records.read              | Records, filtered by status, path and person                   |
+| `POST /learning/assignments`                          | records.manage                              | Assign a path to staff                                         |
+| `GET /learning/assign-options`                        | records.manage                              | Published paths and current staff                              |
+| `GET /learning/assignments/:id`                       | see "Who sees a record"                     | One record with its steps                                      |
+| `POST /learning/assignments/:id/steps/:stepId/attest` | own.attest on own record, or records.manage | Mark a step as done                                            |
+| `POST /learning/assignments/:id/confirm`              | named reviewer or records.manage            | Confirm completion                                             |
+| `POST /learning/assignments/:id/withdraw`             | records.manage                              | Withdraw open training                                         |
 
 Web routes: `/learning/paths`, `/learning/paths/new`,
-`/learning/paths/:pathId` and `/learning/paths/:pathId/edit`.
+`/learning/paths/:pathId`, `/learning/paths/:pathId/edit`, `/learning/my`,
+`/learning/records`, `/learning/records/assign` and
+`/learning/assignments/:assignmentId`.
 
 ## Errors
 
-| Code                               | Status | Meaning                                                   |
-| ---------------------------------- | ------ | --------------------------------------------------------- |
-| `Learning:STALE_VERSION`           | 409    | The path changed since it was loaded                      |
-| `Learning:IDEMPOTENCY_KEY_REUSED`  | 409    | The key was used with different input                     |
-| `Learning:PATH_ARCHIVED`           | 409    | The path is archived                                      |
-| `Learning:PATH_NOT_DRAFT`          | 409    | Only a draft can be published                             |
-| `Learning:PATH_NEEDS_STEP`         | 400    | A published path needs at least one step                  |
-| `Learning:DUPLICATE_STEP`          | 400    | The same procedure or link appears twice                  |
-| `Learning:STEP_NOT_FOUND`          | 400    | A step id is not part of this path                        |
-| `Learning:STEP_CHANGED`            | 400    | A step's target was changed under the same id             |
-| `Learning:PROCEDURE_NOT_PUBLISHED` | 400    | A procedure is not published or not readable by the owner |
-| `Learning:OWNER_NOT_ALLOWED`       | 400    | Ownership can only stay or move to the acting user        |
-| `Learning:PATH_LIMIT_REACHED`      | 400    | The workspace has 500 paths                               |
+| Code                                | Status | Meaning                                                    |
+| ----------------------------------- | ------ | ---------------------------------------------------------- |
+| `Learning:STALE_VERSION`            | 409    | The path changed since it was loaded                       |
+| `Learning:IDEMPOTENCY_KEY_REUSED`   | 409    | The key was used with different input                      |
+| `Learning:PATH_ARCHIVED`            | 409    | The path is archived                                       |
+| `Learning:PATH_NOT_DRAFT`           | 409    | Only a draft can be published                              |
+| `Learning:PATH_NEEDS_STEP`          | 400    | A published path needs at least one step                   |
+| `Learning:DUPLICATE_STEP`           | 400    | The same procedure or link appears twice                   |
+| `Learning:STEP_NOT_FOUND`           | 400    | A step id is not part of this path                         |
+| `Learning:STEP_CHANGED`             | 400    | A step's target was changed under the same id              |
+| `Learning:PROCEDURE_NOT_PUBLISHED`  | 400    | A procedure is not published or not readable by the owner  |
+| `Learning:OWNER_NOT_ALLOWED`        | 400    | Ownership can only stay or move to the acting user         |
+| `Learning:PATH_LIMIT_REACHED`       | 400    | The workspace has 500 paths                                |
+| `Learning:REVIEWER_NOT_AVAILABLE`   | 400    | The reviewer is not a current staff profile                |
+| `Learning:PATH_NOT_PUBLISHED`       | 409    | Only a published path can be assigned                      |
+| `Learning:STAFF_NOT_AVAILABLE`      | 400    | A chosen person is not a current staff profile             |
+| `Learning:ASSIGNMENT_LIMIT_REACHED` | 400    | The workspace has 5000 assignments                         |
+| `Learning:ASSIGNMENT_WITHDRAWN`     | 409    | The training was withdrawn                                 |
+| `Learning:ASSIGNMENT_COMPLETED`     | 409    | A completed record cannot be withdrawn                     |
+| `Learning:STEP_UNAVAILABLE`         | 409    | The procedure is not published or the actor cannot open it |
+| `Learning:STEPS_OUTSTANDING`        | 409    | Completion cannot be confirmed before every step is done   |
+| `Learning:REVIEW_NOT_REQUIRED`      | 409    | The assignment has no reviewer                             |
 
 ## Audit
 
-`learning.path.created`, `learning.path.updated`, `learning.path.published`
-and `learning.path.archived` on entity type `TrainingPath`. Metadata holds the
-workspace id, version, status, step count and the names of changed fields. It
-holds no name, description, link or procedure title. A failed audit write rolls
-the command back.
+`learning.path.created`, `learning.path.updated`, `learning.path.published`,
+`learning.path.archived` and `learning.path.reviewer-set` on entity type
+`TrainingPath`. Metadata holds the workspace id, version, status, step count
+and the names of changed fields. It holds no name, description, link or
+procedure title.
+
+On entity type `TrainingAssignment`: `learning.assignment.assigned`,
+`.reassigned`, `.step-attested`, `.confirmed`, `.completed`, `.withdrawn` and
+`.follow-up-scheduled`, `-created`, `-blocked` and `-none`. Metadata holds the
+workspace id, path id, staff id, version, due date, follow-up state and, for an
+attestation, the step id and procedure version. It holds no names.
+
+A failed audit write rolls the command back.
 
 ## Not implemented
 
-Assignment, completion, attestation, reviewers, reminders and follow-up tasks
-(#1056). Overviews, re-attestation after a procedure is republished, assistant
-tools and export (#1057). There is no restore for archived paths, no sharing of
-paths between workspaces and no notification when a path changes.
+Overviews, re-attestation after a procedure is republished, assistant tools and
+export (#1057). There is no restore for archived paths, no sharing of paths
+between workspaces and no notification when a path changes or training is
+assigned: the follow-up task is the only prompt. An attestation cannot be
+retracted and a due date cannot be changed without withdrawing and assigning
+again. A manager sees direct reports only, and not staff who have left. A task
+that already exists stays open when training is completed or withdrawn.
 
 ## Tests
 
 - `services/api/src/modules/learning/__tests__`: domain rules, access and
-  default grants, and an integration suite against PostgreSQL. The integration
-  suite runs only when `LEARNING_TEST_DATABASE_URL` names a disposable
-  `learning_test_*` database.
+  default grants, and integration suites against PostgreSQL with the real
+  Knowledge, People and Tasks use cases. The integration suites run only when
+  `LEARNING_TEST_DATABASE_URL` names a disposable `learning_test_*` database.
+  The assignment suites also need `DATABASE_URL` set when the files are loaded.
 - `packages/web-features/src/modules/learning/*.spec.tsx`: list, detail and
-  editor states.
-- `apps/e2e/playwright.learning.config.ts`: owner, reader and refused member
-  in a browser against a running API.
+  editor states, My training, records, the assign form, the record detail and
+  the reviewer picker.
+- `apps/e2e/playwright.learning.config.ts`: owner, reader, assigned person,
+  manager, reviewer and refused members in a browser against a running API.

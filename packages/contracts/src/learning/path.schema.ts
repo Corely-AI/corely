@@ -8,6 +8,8 @@ import { LEARNING_LIMITS, LearningExpectedVersionSchema } from "./common.schema"
 export const TrainingPathStatusSchema = z.enum(["draft", "published", "archived"]);
 
 const stepId = z.string().uuid();
+/** A People staff profile id. Learning stores the id and reads the name from People. */
+export const TrainingStaffIdSchema = z.string().trim().min(1).max(160);
 /** Web address of approved external material. Credentials in the address are refused. */
 export const TrainingLinkUrlSchema = z
   .string()
@@ -56,6 +58,11 @@ export const TrainingPathSchema = z
     ...pathFields,
     /** The accountable training owner (an account id, not a staff profile). */
     ownerUserId: z.string().min(1),
+    /**
+     * Staff profile of the person who confirms completion, or null when no confirmation is
+     * needed. Copied to an assignment when it is made, so a later change affects new ones only.
+     */
+    reviewerStaffId: TrainingStaffIdSchema.nullable().default(null),
     status: TrainingPathStatusSchema,
     /** In the order staff are expected to follow. */
     steps: z.array(TrainingPathStepSchema).max(LEARNING_LIMITS.stepsPerPath),
@@ -84,11 +91,20 @@ export const TrainingPathStepViewSchema = z.discriminatedUnion("kind", [
   z.object({ id: stepId, ...linkStepFields }).strict(),
 ]);
 
-export const TrainingPathAccessSchema = z.object({ canManage: z.boolean() }).strict();
+export const TrainingPathAccessSchema = z
+  .object({ canManage: z.boolean(), canAssign: z.boolean() })
+  .strict();
+
+/** A staff member by name only. `archived` marks someone who has left. */
+export const TrainingStaffSchema = z
+  .object({ staffId: TrainingStaffIdSchema, displayName: z.string(), archived: z.boolean() })
+  .strict();
 
 export const TrainingPathViewSchema = TrainingPathSchema.omit({ steps: true })
   .extend({
     ownerName: z.string().nullable(),
+    /** Null when the path needs no confirmation, or the reviewer's profile no longer exists. */
+    reviewer: TrainingStaffSchema.nullable(),
     steps: z.array(TrainingPathStepViewSchema),
     access: TrainingPathAccessSchema,
   })
@@ -115,6 +131,14 @@ export const UpdateTrainingPathSchema = z
 
 export const TrainingPathVersionCommandSchema = z
   .object({ version: LearningExpectedVersionSchema })
+  .strict();
+
+/** Names the reviewer who confirms completion, or removes the requirement with null. */
+export const SetTrainingPathReviewerSchema = z
+  .object({
+    version: LearningExpectedVersionSchema,
+    reviewerStaffId: TrainingStaffIdSchema.nullable(),
+  })
   .strict();
 
 /** `current` is every path that is not archived. */
@@ -175,6 +199,7 @@ export type TrainingPathStep = z.infer<typeof TrainingPathStepSchema>;
 export type TrainingPathStepInput = z.infer<typeof TrainingPathStepInputSchema>;
 export type TrainingPathStepView = z.infer<typeof TrainingPathStepViewSchema>;
 export type TrainingPath = z.infer<typeof TrainingPathSchema>;
+export type TrainingStaff = z.infer<typeof TrainingStaffSchema>;
 export type TrainingPathAccess = z.infer<typeof TrainingPathAccessSchema>;
 export type TrainingPathView = z.infer<typeof TrainingPathViewSchema>;
 export type CreateTrainingPath = z.infer<typeof CreateTrainingPathSchema>;

@@ -20,11 +20,11 @@ anything about a person.
 
 ## What is built
 
-| Ticket | State       | Outcome                                                                                 |
-| ------ | ----------- | --------------------------------------------------------------------------------------- |
-| #1055  | Implemented | Training paths: ordered steps that point at published procedures and approved web links |
-| #1056  | Not built   | Assign a path to staff and record attested completion                                   |
-| #1057  | Not built   | Show outstanding training and ask for re-attestation when material changes              |
+| Ticket | State       | Outcome                                                                                   |
+| ------ | ----------- | ----------------------------------------------------------------------------------------- |
+| #1055  | Implemented | Training paths: ordered steps that point at published procedures and approved web links   |
+| #1056  | Implemented | Assign a path to staff, record attested completion, optional reviewer, one follow-up task |
+| #1057  | Not built   | Show outstanding training and ask for re-attestation when material changes                |
 
 See the [Learning module](../../backend/learning.md) for routes, permissions,
 storage and rules.
@@ -35,5 +35,8 @@ Learning owns training paths in tenant- and workspace-scoped extension storage
 through `@corely/data`. It adds no table and no migration. Knowledge stays the
 owner of procedures. A path stores a procedure's id only, and reads its title
 and published version through Knowledge's public interface with the reader's
-own access. Classes and attendance remain educational-vertical code and are not
-reused or relabelled as staff training.
+own access. People stays the owner of staff profiles and reporting lines, and
+Tasks stays the owner of follow-up tasks. A completion record stores ids, the
+acting account, the time and the procedure version. Classes and attendance
+remain educational-vertical code and are not reused or relabelled as staff
+training.
