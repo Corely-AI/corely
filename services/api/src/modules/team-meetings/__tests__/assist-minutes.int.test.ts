@@ -157,7 +157,8 @@ describe.skipIf(!url)(
       expect(sent.existingTitles).toEqual(["Rota gaps"]);
       expect(request.userPrompt).not.toContain("Print the rota");
       expect(request.userPrompt).not.toContain("Staff attendee");
-      expect(request.systemPrompt).not.toContain("Rota gaps");
+      expect(request.systemPrompt).not.toContain("No cover for the late shift");
+      expect(request.systemPrompt).not.toContain("Book the temp");
       expect(request.systemPrompt).toContain("untrusted data");
 
       // Nothing was written anywhere.
