@@ -179,6 +179,36 @@ describe("Initiative milestones", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Sign lease" })).toBeInTheDocument();
   });
 
+  it("sends only the edited milestone field over someone else's change", async () => {
+    const command = vi
+      .fn<InitiativesClient["command"]>()
+      .mockRejectedValueOnce({ status: 409, code: "Initiatives:STALE_VERSION" })
+      .mockResolvedValueOnce(view({ version: 6 }));
+    const theirs = { ...lease, targetDate: "2027-03-01" };
+    const detail = vi
+      .fn<InitiativesClient["detail"]>()
+      .mockResolvedValueOnce(view())
+      .mockResolvedValueOnce(view({ milestones: [theirs, opening], version: 5 }));
+    await setup({ command, detail });
+    fireEvent.click(card("Sign lease").getByRole("button", { name: "Edit" }));
+    const name = screen.getByLabelText("Milestone name");
+    fireEvent.change(name, { target: { value: "Sign the lease" } });
+    const form = screen.getByRole("form", { name: "Edit milestone" });
+    fireEvent.submit(form);
+    expect(name).toBeDisabled();
+    fireEvent.click(await screen.findByRole("button", { name: "Load the current version" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(name).toHaveValue("Sign the lease");
+    fireEvent.submit(form);
+    await waitFor(() =>
+      expect(command.mock.calls[1]?.[2]).toEqual({
+        version: 5,
+        name: "Sign the lease",
+        targetDate: "2027-03-01",
+      })
+    );
+  });
+
   it("offers the current version when the initiative changed in the meantime", async () => {
     const command = vi
       .fn<InitiativesClient["command"]>()
