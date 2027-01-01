@@ -347,6 +347,7 @@ export class HiringUseCase {
         interviews: [...candidate.interviews, { id: randomUUID(), at, location, interviewerIds }],
       };
     }
+    if (candidate.documents.length >= 30) throw new ConflictException("Document limit reached");
     const content = Buffer.from(input.base64, "base64");
     if (content.toString("base64") !== input.base64)
       throw new BadRequestException("Invalid content");

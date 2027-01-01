@@ -16,3 +16,26 @@ storage through @corely/data. Private files use the Documents storage boundary.
 Candidates stay separate from Party, CRM, Booking, user accounts and staff. Only
 People can create staff after explicit confirmation. No public intake, message
 delivery, AI retrieval, candidate ranking, automated decisions, offers or payroll.
+
+## Restricted register
+
+Enable Hiring for the tenant and grant `hiring.manage` to recruiters only.
+At `/hiring`, active members with this permission can manage all openings in
+the selected workspace. The named hiring manager has read access to that
+opening, including its candidate documents. Ownership alone grants no access.
+An archived opening is read-only. Closed openings cannot reopen. Only open
+positions accept new candidates. Email is required, compared trimmed and
+case-insensitive within the opening. Phone numbers also collide after removing
+formatting and normalizing an international 00 prefix.
+
+The small register loads the workspace together. Reassess pagination and
+write contention before expanding volumes. Commands use an Idempotency-Key,
+record versions and a workspace transaction lock. Audit and outbox carry
+identifiers and versions without contact data, notes or filenames.
+
+Uploads accept PDF files up to 2 MiB subject to the configured upload cap.
+Configure private GCS storage with read, write, list and delete access.
+Keep the bucket and prefix stable. Changing either blocks access and deletion
+until the original namespace is restored. Only Hiring serves the bytes after
+a fresh access check. Failed writes leave an opaque staging marker for cleanup.
+Keep real candidate data out until retention is operational and reviewed.
