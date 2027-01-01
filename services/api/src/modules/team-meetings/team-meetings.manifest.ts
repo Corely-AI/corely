@@ -12,6 +12,7 @@ export const teamMeetingsAppManifest: AppManifest = {
   tier: 1,
   version: "1.0.0",
   description: "Internal meeting records with participants and an agenda",
+  // Follow-up tasks need Tasks, but a meeting can be recorded without it: not a hard dependency.
   dependencies: ["people"],
   allowedSurfaces: ["platform"],
   capabilities: ["team-meetings.records"],

@@ -3,8 +3,14 @@ import {
   TEAM_MEETINGS_LIMITS,
   TeamMeetingExpectedVersionSchema,
   TeamMeetingInstantSchema,
+  TeamMeetingPersonSchema,
   TeamMeetingStaffIdSchema,
 } from "./common.schema";
+import {
+  MeetingActionSchema,
+  MeetingDecisionSchema,
+  TeamMeetingStatusSchema,
+} from "./decision.schema";
 
 const optionalText = (max: number) => z.string().trim().min(1).max(max).nullable();
 
@@ -67,6 +73,14 @@ export const TeamMeetingSchema = z
     agenda: z.array(AgendaItemSchema).max(TEAM_MEETINGS_LIMITS.agendaItemsPerMeeting),
     /** The meeting this one was copied from, when it continues a series. */
     previousMeetingId: z.string().uuid().nullable(),
+    /** Records written before decisions existed have none of the fields below. */
+    status: TeamMeetingStatusSchema.default("OPEN"),
+    closedAt: z.string().datetime().nullable().default(null),
+    decisions: z
+      .array(MeetingDecisionSchema)
+      .max(TEAM_MEETINGS_LIMITS.decisionsPerMeeting)
+      .default([]),
+    actions: z.array(MeetingActionSchema).max(TEAM_MEETINGS_LIMITS.actionsPerMeeting).default([]),
     createdByUserId: z.string().min(1),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
@@ -118,15 +132,6 @@ export const ReorderAgendaSchema = z
   })
   .strict();
 
-export const TeamMeetingPersonSchema = z
-  .object({
-    staffId: TeamMeetingStaffIdSchema,
-    displayName: z.string(),
-    /** The profile was archived in People or no longer exists. */
-    archived: z.boolean(),
-  })
-  .strict();
-
 /** A link as one reader sees it. An unreadable target reveals neither its id nor its title. */
 export const AgendaLinkViewSchema = z.discriminatedUnion("status", [
   AgendaLinkSchema.extend({ status: z.literal("available"), title: z.string() }).strict(),
@@ -151,11 +156,32 @@ export const TeamMeetingAccessSchema = z
     canEdit: z.boolean(),
     /** Participant or manager: may suggest agenda items. */
     canPropose: z.boolean(),
+    /** Participant or manager, while the meeting is open. */
+    canRecordDecisions: z.boolean(),
+    /** Participant or manager, once the meeting is closed. */
+    canCorrectDecisions: z.boolean(),
+    /** Organizer or manager, while the meeting is open. */
+    canClose: z.boolean(),
+    /** Organizer or manager. Follow-up tasks stay in Tasks. */
+    canDelete: z.boolean(),
+  })
+  .strict();
+
+export const MeetingDecisionViewSchema = MeetingDecisionSchema.omit({
+  recordedByStaffId: true,
+  recordedByUserId: true,
+})
+  .extend({
+    recordedBy: TeamMeetingPersonSchema.nullable(),
+    /** Whether this reader may still change the text. Never true once the meeting is closed. */
+    canEdit: z.boolean(),
   })
   .strict();
 
 export const TeamMeetingDetailSchema = TeamMeetingSchema.omit({
   agenda: true,
+  decisions: true,
+  actions: true,
   participantStaffIds: true,
   organizerStaffId: true,
   createdByUserId: true,
@@ -164,6 +190,11 @@ export const TeamMeetingDetailSchema = TeamMeetingSchema.omit({
     organizer: TeamMeetingPersonSchema,
     participants: z.array(TeamMeetingPersonSchema),
     agenda: z.array(AgendaItemViewSchema),
+    status: TeamMeetingStatusSchema,
+    closedAt: z.string().datetime().nullable(),
+    decisions: z.array(MeetingDecisionViewSchema),
+    /** How many follow-up tasks are linked; their state is read from Tasks separately. */
+    actionCount: z.number().int().nonnegative(),
     /** The reader's own staff profile, when they have one. */
     viewerStaffId: TeamMeetingStaffIdSchema.nullable(),
     access: TeamMeetingAccessSchema,
@@ -182,6 +213,9 @@ export const TeamMeetingSummarySchema = z
     agendaItemCount: z.number().int().nonnegative(),
     openAgendaItemCount: z.number().int().nonnegative(),
     previousMeetingId: z.string().uuid().nullable(),
+    status: TeamMeetingStatusSchema,
+    decisionCount: z.number().int().nonnegative(),
+    actionCount: z.number().int().nonnegative(),
   })
   .strict();
 
@@ -219,12 +253,12 @@ export const TeamMeetingStaffOptionsSchema = z
   })
   .strict();
 
+export type MeetingDecisionView = z.infer<typeof MeetingDecisionViewSchema>;
 export type AgendaLink = z.infer<typeof AgendaLinkSchema>;
 export type AgendaLinkView = z.infer<typeof AgendaLinkViewSchema>;
 export type AgendaItem = z.infer<typeof AgendaItemSchema>;
 export type AgendaItemView = z.infer<typeof AgendaItemViewSchema>;
 export type TeamMeeting = z.infer<typeof TeamMeetingSchema>;
-export type TeamMeetingPerson = z.infer<typeof TeamMeetingPersonSchema>;
 export type TeamMeetingAccess = z.infer<typeof TeamMeetingAccessSchema>;
 export type TeamMeetingDetail = z.infer<typeof TeamMeetingDetailSchema>;
 export type TeamMeetingSummary = z.infer<typeof TeamMeetingSummarySchema>;

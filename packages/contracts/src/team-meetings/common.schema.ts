@@ -21,6 +21,9 @@ export const TEAM_MEETINGS_LIMITS = {
   meetingsPerWorkspace: 2000,
   participantsPerMeeting: 50,
   agendaItemsPerMeeting: 50,
+  decisionsPerMeeting: 200,
+  actionsPerMeeting: 100,
+  decisionTextMax: 2000,
   titleMax: 160,
   itemTitleMax: 200,
   notesMax: 4000,
@@ -40,3 +43,14 @@ export const TeamMeetingInstantSchema = z
   .refine((value) => Number.isFinite(Date.parse(value)), "Invalid time offset")
   .transform((value) => new Date(value).toISOString())
   .pipe(z.string().datetime());
+
+/** A staff profile as shown on a meeting; People stays the owner of the profile. */
+export const TeamMeetingPersonSchema = z
+  .object({
+    staffId: TeamMeetingStaffIdSchema,
+    displayName: z.string(),
+    /** The profile was archived in People or no longer exists. */
+    archived: z.boolean(),
+  })
+  .strict();
+export type TeamMeetingPerson = z.infer<typeof TeamMeetingPersonSchema>;

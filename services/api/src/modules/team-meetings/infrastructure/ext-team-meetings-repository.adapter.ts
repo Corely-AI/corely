@@ -85,6 +85,12 @@ export class ExtTeamMeetingsRepositoryAdapter implements TeamMeetingsRepositoryP
     );
   }
 
+  async deleteMeeting(scope: TeamMeetingsScope, id: string, tx: TransactionContext) {
+    await getPrismaClient(this.prisma, tx).extKv.deleteMany({
+      where: { ...this.where(scope, "meetings"), key: id },
+    });
+  }
+
   async getReplay(scope: TeamMeetingsScope, key: string, tx: TransactionContext) {
     const row = await this.kv.get(keyFor(scope, "replays", key), tx);
     return row ? (replaySchema.parse(row.value) as TeamMeetingsReplay) : null;

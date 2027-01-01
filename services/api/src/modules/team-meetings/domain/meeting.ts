@@ -4,6 +4,10 @@ import {
   type AgendaItem,
   type CopyTeamMeeting,
   type CreateTeamMeeting,
+  type LinkMeetingAction,
+  type RecordDecision,
+  type MeetingAction,
+  type MeetingDecision,
   type TeamMeeting,
   type UpdateAgendaItem,
   type UpdateTeamMeeting,
@@ -39,6 +43,16 @@ export const canEditAgendaItem = (meeting: TeamMeeting, item: AgendaItem, actor:
   (item.state === "PROPOSED" &&
     item.addedByStaffId === actor.staffId &&
     isParticipant(meeting, actor.staffId));
+
+/** A closed meeting is a record: its details, agenda and decisions no longer change. */
+function requireOpen(meeting: TeamMeeting) {
+  if (meeting.status === "CLOSED") {
+    throw new TeamMeetingsRuleViolation(
+      "MEETING_CLOSED",
+      "This meeting is closed and can no longer be changed"
+    );
+  }
+}
 
 function requireEditor(meeting: TeamMeeting, actor: MeetingActor) {
   if (!canEditMeeting(meeting, actor)) {
@@ -101,6 +115,10 @@ export function createMeeting(
     participantStaffIds: participantsOf(input),
     agenda: seed.agenda ?? [],
     previousMeetingId: seed.previousMeetingId ?? null,
+    status: "OPEN",
+    closedAt: null,
+    decisions: [],
+    actions: [],
     createdByUserId: actor.userId,
     createdAt: seed.now,
     updatedAt: seed.now,
@@ -122,6 +140,7 @@ export function updateMeeting(
   now: string
 ): TeamMeeting {
   requireEditor(meeting, actor);
+  requireOpen(meeting);
   const participantStaffIds = participantsOf(input);
   const unchanged =
     meeting.title === input.title &&
@@ -162,6 +181,7 @@ export function addAgendaItem(
   if (!canReadMeeting(meeting, actor)) {
     throw new TeamMeetingsRuleViolation("NOT_ALLOWED", "Only participants can suggest items");
   }
+  requireOpen(meeting);
   if (meeting.agenda.length >= TEAM_MEETINGS_LIMITS.agendaItemsPerMeeting) {
     throw new TeamMeetingsRuleViolation(
       "AGENDA_LIMIT_EXCEEDED",
@@ -212,6 +232,7 @@ export function updateAgendaItem(
 ): TeamMeeting {
   const item = findAgendaItem(meeting, itemId);
   requireItemEditor(meeting, item, actor);
+  requireOpen(meeting);
   requireOwnerAttends(meeting.participantStaffIds, input.ownerStaffId);
   if (input.done && item.state !== "ACCEPTED") {
     throw new TeamMeetingsRuleViolation(
@@ -239,6 +260,7 @@ export function acceptAgendaItem(
   now: string
 ): TeamMeeting {
   requireEditor(meeting, actor);
+  requireOpen(meeting);
   const item = findAgendaItem(meeting, itemId);
   if (item.state === "ACCEPTED") {
     throw new TeamMeetingsRuleViolation(
@@ -257,6 +279,21 @@ export function removeAgendaItem(
 ): TeamMeeting {
   const item = findAgendaItem(meeting, itemId);
   requireItemEditor(meeting, item, actor);
+  requireOpen(meeting);
+  const decisions = meeting.decisions.filter((decision) => decision.agendaItemId === itemId);
+  const referenced =
+    decisions.length > 0 ||
+    meeting.actions.some(
+      (action) =>
+        action.agendaItemId === itemId ||
+        decisions.some((decision) => decision.id === action.decisionId)
+    );
+  if (referenced) {
+    throw new TeamMeetingsRuleViolation(
+      "AGENDA_ITEM_HAS_RECORDS",
+      "This item has decisions or follow-up tasks and stays on the agenda"
+    );
+  }
   return bump(meeting, { agenda: meeting.agenda.filter((entry) => entry.id !== itemId) }, now);
 }
 
@@ -268,6 +305,7 @@ export function reorderAgenda(
   now: string
 ): TeamMeeting {
   requireEditor(meeting, actor);
+  requireOpen(meeting);
   const byId = new Map(meeting.agenda.map((item) => [item.id, item]));
   const complete =
     itemIds.length === byId.size &&
@@ -316,6 +354,191 @@ export function copyMeeting(
         .map((item) => ({ ...item, id: seed.newItemId(), createdAt: seed.now })),
     }
   );
+}
+
+function requireReader(meeting: TeamMeeting, actor: MeetingActor) {
+  if (!canReadMeeting(meeting, actor)) {
+    throw new TeamMeetingsRuleViolation("NOT_ALLOWED", "Only participants can record this");
+  }
+}
+
+export function findDecision(meeting: TeamMeeting, decisionId: string): MeetingDecision {
+  const decision = meeting.decisions.find((entry) => entry.id === decisionId);
+  if (!decision) {
+    throw new TeamMeetingsRuleViolation("DECISION_NOT_FOUND", "Decision not found");
+  }
+  return decision;
+}
+
+/** The person who recorded a decision, the organizer and managers, while the meeting is open. */
+export const canEditDecision = (
+  meeting: TeamMeeting,
+  decision: MeetingDecision,
+  actor: MeetingActor
+) =>
+  meeting.status === "OPEN" &&
+  (canEditMeeting(meeting, actor) ||
+    (decision.recordedByUserId === actor.userId && canReadMeeting(meeting, actor)));
+
+function appendDecision(
+  meeting: TeamMeeting,
+  fields: Pick<MeetingDecision, "agendaItemId" | "text" | "correctsDecisionId">,
+  actor: MeetingActor,
+  seed: { id: string; now: string }
+): TeamMeeting {
+  if (meeting.decisions.length >= TEAM_MEETINGS_LIMITS.decisionsPerMeeting) {
+    throw new TeamMeetingsRuleViolation(
+      "DECISION_LIMIT_EXCEEDED",
+      `A meeting keeps at most ${TEAM_MEETINGS_LIMITS.decisionsPerMeeting} decisions`
+    );
+  }
+  const decision: MeetingDecision = {
+    id: seed.id,
+    ...fields,
+    recordedByStaffId: actor.staffId,
+    recordedByUserId: actor.userId,
+    recordedAt: seed.now,
+    updatedAt: seed.now,
+  };
+  return bump(meeting, { decisions: [...meeting.decisions, decision] }, seed.now);
+}
+
+/** Any participant writes down what was decided about an agenda item. */
+export function recordDecision(
+  meeting: TeamMeeting,
+  input: RecordDecision,
+  actor: MeetingActor,
+  seed: { id: string; now: string }
+): TeamMeeting {
+  requireReader(meeting, actor);
+  requireOpen(meeting);
+  findAgendaItem(meeting, input.agendaItemId);
+  return appendDecision(
+    meeting,
+    { agendaItemId: input.agendaItemId, text: input.text, correctsDecisionId: null },
+    actor,
+    seed
+  );
+}
+
+export function updateDecision(
+  meeting: TeamMeeting,
+  decisionId: string,
+  text: string,
+  actor: MeetingActor,
+  now: string
+): TeamMeeting {
+  const decision = findDecision(meeting, decisionId);
+  requireOpen(meeting);
+  if (!canEditDecision(meeting, decision, actor)) {
+    throw new TeamMeetingsRuleViolation(
+      "NOT_ALLOWED",
+      "Only the person who recorded a decision or the organizer can change it"
+    );
+  }
+  if (decision.text === text) {
+    return meeting;
+  }
+  return bump(
+    meeting,
+    {
+      decisions: meeting.decisions.map((entry) =>
+        entry.id === decisionId ? { ...entry, text, updatedAt: now } : entry
+      ),
+    },
+    now
+  );
+}
+
+/**
+ * After closing, the record is corrected by adding to it: a new entry names the decision it
+ * corrects. The original is never rewritten or removed.
+ */
+export function correctDecision(
+  meeting: TeamMeeting,
+  decisionId: string,
+  text: string,
+  actor: MeetingActor,
+  seed: { id: string; now: string }
+): TeamMeeting {
+  requireReader(meeting, actor);
+  const original = findDecision(meeting, decisionId);
+  if (meeting.status !== "CLOSED") {
+    throw new TeamMeetingsRuleViolation(
+      "MEETING_NOT_CLOSED",
+      "This meeting is still open: change the decision instead of correcting it"
+    );
+  }
+  return appendDecision(
+    meeting,
+    { agendaItemId: original.agendaItemId, text, correctsDecisionId: original.id },
+    actor,
+    seed
+  );
+}
+
+export function closeMeeting(meeting: TeamMeeting, actor: MeetingActor, now: string): TeamMeeting {
+  requireEditor(meeting, actor);
+  requireOpen(meeting);
+  return bump(meeting, { status: "CLOSED", closedAt: now }, now);
+}
+
+/** The organizer and managers may delete a meeting, open or closed. */
+export function requireDeletable(meeting: TeamMeeting, actor: MeetingActor) {
+  requireEditor(meeting, actor);
+}
+
+/**
+ * Links a task in Tasks to the agenda item or decision it follows up on. Allowed on a closed
+ * meeting too: follow-up is usually agreed at the end or afterwards, and it adds a link without
+ * changing what was recorded.
+ */
+export function addAction(
+  meeting: TeamMeeting,
+  input: LinkMeetingAction,
+  actor: MeetingActor,
+  seed: { id: string; now: string }
+): TeamMeeting {
+  requireReader(meeting, actor);
+  if (meeting.actions.length >= TEAM_MEETINGS_LIMITS.actionsPerMeeting) {
+    throw new TeamMeetingsRuleViolation(
+      "ACTION_LIMIT_EXCEEDED",
+      `A meeting keeps at most ${TEAM_MEETINGS_LIMITS.actionsPerMeeting} follow-up tasks`
+    );
+  }
+  requireActionOrigin(meeting, input);
+  if (meeting.actions.some((action) => action.taskId === input.taskId)) {
+    throw new TeamMeetingsRuleViolation(
+      "ACTION_ALREADY_LINKED",
+      "This task is already linked to the meeting"
+    );
+  }
+  const action: MeetingAction = {
+    id: seed.id,
+    taskId: input.taskId,
+    agendaItemId: input.agendaItemId,
+    decisionId: input.decisionId,
+    createdByStaffId: actor.staffId,
+    createdByUserId: actor.userId,
+    createdAt: seed.now,
+  };
+  return bump(meeting, { actions: [...meeting.actions, action] }, seed.now);
+}
+
+/** An action names an agenda item or a decision of this meeting. */
+export function requireActionOrigin(
+  meeting: TeamMeeting,
+  origin: Pick<LinkMeetingAction, "agendaItemId" | "decisionId">
+) {
+  const found = origin.decisionId
+    ? meeting.decisions.some((decision) => decision.id === origin.decisionId)
+    : meeting.agenda.some((item) => item.id === origin.agendaItemId);
+  if (!found) {
+    throw new TeamMeetingsRuleViolation(
+      "ACTION_ORIGIN_NOT_FOUND",
+      "The agenda item or decision this action comes from no longer exists"
+    );
+  }
 }
 
 /** Whether the meeting is over at `now`; a meeting without a length counts as one hour. */

@@ -19,7 +19,7 @@ import { toUseCaseContext, type ContextAwareRequest } from "../../../../shared/r
 import { AuthGuard } from "../../../identity/adapters/http/auth.guard";
 import { TeamMeetingsUseCase } from "../../application/team-meetings.usecase";
 
-/** Thin HTTP adapter for internal meeting records and their agendas. */
+/** Thin HTTP adapter for internal meeting records, their agendas and decisions. */
 @Controller("team-meetings")
 @UseGuards(AuthGuard)
 @UseInterceptors(PrivateResponseInterceptor)
@@ -55,6 +55,57 @@ export class TeamMeetingsController {
   @Post(":meetingId/copy")
   copy(@Param("meetingId") id: string, @Body() body: unknown, @Req() req: ContextAwareRequest) {
     return this.meetings.copy(id, body, resolveIdempotencyKey(req), toUseCaseContext(req));
+  }
+
+  @Post(":meetingId/close")
+  close(@Param("meetingId") id: string, @Body() body: unknown, @Req() req: ContextAwareRequest) {
+    return this.meetings.close(id, body, resolveIdempotencyKey(req), toUseCaseContext(req));
+  }
+
+  @Post(":meetingId/decisions")
+  recordDecision(
+    @Param("meetingId") id: string,
+    @Body() body: unknown,
+    @Req() req: ContextAwareRequest
+  ) {
+    return this.meetings.recordDecision(
+      id,
+      body,
+      resolveIdempotencyKey(req),
+      toUseCaseContext(req)
+    );
+  }
+
+  @Patch(":meetingId/decisions/:decisionId")
+  updateDecision(
+    @Param("meetingId") id: string,
+    @Param("decisionId") decisionId: string,
+    @Body() body: unknown,
+    @Req() req: ContextAwareRequest
+  ) {
+    return this.meetings.updateDecision(
+      id,
+      decisionId,
+      body,
+      resolveIdempotencyKey(req),
+      toUseCaseContext(req)
+    );
+  }
+
+  @Post(":meetingId/decisions/:decisionId/corrections")
+  correctDecision(
+    @Param("meetingId") id: string,
+    @Param("decisionId") decisionId: string,
+    @Body() body: unknown,
+    @Req() req: ContextAwareRequest
+  ) {
+    return this.meetings.correctDecision(
+      id,
+      decisionId,
+      body,
+      resolveIdempotencyKey(req),
+      toUseCaseContext(req)
+    );
   }
 
   @Post(":meetingId/agenda")

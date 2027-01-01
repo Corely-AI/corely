@@ -15,6 +15,16 @@ export type TeamMeetingsRuleCode =
   | "AGENDA_ITEM_ALREADY_ACCEPTED"
   | "AGENDA_ORDER_MISMATCH"
   | "LINK_UNAVAILABLE"
+  | "MEETING_CLOSED"
+  | "MEETING_NOT_CLOSED"
+  | "AGENDA_ITEM_HAS_RECORDS"
+  | "DECISION_NOT_FOUND"
+  | "DECISION_LIMIT_EXCEEDED"
+  | "ACTION_LIMIT_EXCEEDED"
+  | "ACTION_ALREADY_LINKED"
+  | "ACTION_ORIGIN_NOT_FOUND"
+  | "TASKS_UNAVAILABLE"
+  | "TASK_UNAVAILABLE"
   | "NOT_ALLOWED";
 
 const kinds: Record<TeamMeetingsRuleCode, "invalid" | "conflict" | "not-found" | "forbidden"> = {
@@ -30,6 +40,16 @@ const kinds: Record<TeamMeetingsRuleCode, "invalid" | "conflict" | "not-found" |
   AGENDA_ITEM_ALREADY_ACCEPTED: "conflict",
   AGENDA_ORDER_MISMATCH: "conflict",
   LINK_UNAVAILABLE: "invalid",
+  MEETING_CLOSED: "conflict",
+  MEETING_NOT_CLOSED: "conflict",
+  AGENDA_ITEM_HAS_RECORDS: "conflict",
+  DECISION_NOT_FOUND: "not-found",
+  DECISION_LIMIT_EXCEEDED: "invalid",
+  ACTION_LIMIT_EXCEEDED: "invalid",
+  ACTION_ALREADY_LINKED: "conflict",
+  ACTION_ORIGIN_NOT_FOUND: "invalid",
+  TASKS_UNAVAILABLE: "forbidden",
+  TASK_UNAVAILABLE: "invalid",
   NOT_ALLOWED: "forbidden",
 };
 

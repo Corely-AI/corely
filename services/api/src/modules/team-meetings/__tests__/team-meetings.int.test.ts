@@ -93,7 +93,15 @@ describe.skipIf(!url)("Team meetings against disposable PostgreSQL", { timeout: 
       ).toContain(meeting.id);
     }
     const attendee = await f.send("get", `/${meeting.id}`, { actor: "attendee" });
-    expect(attendee.body.access).toEqual({ canManage: false, canEdit: false, canPropose: true });
+    expect(attendee.body.access).toEqual({
+      canManage: false,
+      canEdit: false,
+      canPropose: true,
+      canRecordDecisions: true,
+      canCorrectDecisions: false,
+      canClose: false,
+      canDelete: false,
+    });
 
     for (const actor of ["colleague", "noProfile"] as const) {
       const detail = await f.send("get", `/${meeting.id}`, { actor });

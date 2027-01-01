@@ -38,6 +38,8 @@ export interface TeamMeetingsRepositoryPort {
     tx: TransactionContext
   ): Promise<void>;
 
+  deleteMeeting(scope: TeamMeetingsScope, id: string, tx: TransactionContext): Promise<void>;
+
   getReplay(
     scope: TeamMeetingsScope,
     key: string,

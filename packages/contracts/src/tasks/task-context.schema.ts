@@ -1,7 +1,14 @@
 import { z } from "zod";
-import { CreateEmployeeTaskSchema } from "./task.schema";
+import { CreateEmployeeTaskSchema, TaskStatusSchema } from "./task.schema";
 
-export const TaskSourceKindSchema = z.enum(["booking", "request", "procedure", "equipment"]);
+/** `meeting` is an internal team meeting, not a Booking appointment or its meeting link. */
+export const TaskSourceKindSchema = z.enum([
+  "booking",
+  "request",
+  "procedure",
+  "equipment",
+  "meeting",
+]);
 export const TaskSourceSchema = z
   .object({
     kind: TaskSourceKindSchema,
@@ -67,6 +74,23 @@ export const TaskContextSchema = z
   })
   .strict();
 
+/**
+ * What the readers of a source record see of a task that follows up on it: enough to know who
+ * owes what by when. Comments, files, checklists and other sources stay with Tasks.
+ */
+export const TaskSourceSummarySchema = z
+  .object({
+    id: z.string().uuid(),
+    title: z.string(),
+    status: TaskStatusSchema,
+    ownerStaffId: z.string().uuid(),
+    ownerName: z.string(),
+    ownerArchived: z.boolean(),
+    dueAt: z.string().datetime().nullable(),
+  })
+  .strict();
+
 export type TaskSource = z.infer<typeof TaskSourceSchema>;
+export type TaskSourceSummary = z.infer<typeof TaskSourceSummarySchema>;
 export type TaskAttachment = z.infer<typeof TaskAttachmentSchema>;
 export type TaskContext = z.infer<typeof TaskContextSchema>;
