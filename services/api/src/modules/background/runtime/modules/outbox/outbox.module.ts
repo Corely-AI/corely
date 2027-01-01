@@ -42,6 +42,7 @@ import {
   createSsoRecordedEventHandlers,
 } from "../identity/sso-email-code-requested.handler";
 import { createStaffLifecycleEventHandlers } from "../tasks/staff-lifecycle-recorded.handler";
+import { hiringRecordedHandlers } from "./hiring-recorded.handlers";
 import { createChecklistEventHandlers } from "../tasks/recurring-checklist-recorded.handler";
 import { createIdentityMergeHandlers } from "../crm/identity-merged.handler";
 import { createExpenseClaimEventHandlers } from "../expenses/expense-claim-recorded.handler";
@@ -387,6 +388,7 @@ import {
           new CrmMeetingChangedHandler(),
           ...createTimeEventHandlers(),
           ...createProcedurePublicationHandlers(),
+          ...hiringRecordedHandlers,
           ...createChecklistEventHandlers(),
           ...createStaffLifecycleEventHandlers(),
           verified,
