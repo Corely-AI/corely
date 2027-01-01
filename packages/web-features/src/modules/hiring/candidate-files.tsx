@@ -32,7 +32,9 @@ export function CandidateFiles({
     setError("");
     try {
       const blob = await client.download(candidate.id, id, controller.signal);
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        return;
+      }
       const link = document.createElement("a");
       const url = URL.createObjectURL(blob);
       link.href = url;
@@ -40,9 +42,14 @@ export function CandidateFiles({
       link.click();
       URL.revokeObjectURL(url);
     } catch (reason) {
-      if (controller.signal.aborted) return;
-      if (denied(reason)) revoke();
-      else setError(t.error);
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (denied(reason)) {
+        revoke();
+      } else {
+        setError(t.error);
+      }
     }
   }
   function upload(event: FormEvent<HTMLFormElement>) {
@@ -76,11 +83,15 @@ export function CandidateFiles({
         filename: file.name,
         base64,
       });
-      if (result) form.reset();
+      if (result) {
+        form.reset();
+      }
     };
     reader.current.readAsDataURL(file);
   }
-  if (!canUpload && !candidate.documents.length) return null;
+  if (!canUpload && !candidate.documents.length) {
+    return null;
+  }
   return (
     <div className="space-y-2 border-t pt-4">
       <h3 className="font-medium">{t.privateFiles}</h3>

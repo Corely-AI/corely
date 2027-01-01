@@ -9,7 +9,9 @@ export function createHiringClient(api: Pick<ApiClient, "request">, workspace: s
     idempotencyKey?: string,
     parseJson = true
   ) {
-    if (!workspace) throw new Error("Missing workspace");
+    if (!workspace) {
+      throw new Error("Missing workspace");
+    }
     return api.request<T>(
       "/hiring" + path,
       {

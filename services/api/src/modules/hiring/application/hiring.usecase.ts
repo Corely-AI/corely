@@ -39,12 +39,15 @@ function current<T extends HiringOpening | HiringCandidate>(
   record: T | undefined,
   version: number
 ) {
-  if (!record) throw new NotFoundException();
-  if (record.version !== version)
+  if (!record) {
+    throw new NotFoundException();
+  }
+  if (record.version !== version) {
     throw new ConflictException({
       code: "Hiring:STALE_VERSION",
       message: "Reload this record before making changes",
     });
+  }
   return record;
 }
 
@@ -66,16 +69,21 @@ export class HiringUseCase {
     run: (access: Access, tx: TransactionContext) => Promise<T>
   ) {
     const { tenantId, workspaceId, userId } = ctx;
-    if (!tenantId || !workspaceId || !userId) throw new ForbiddenException();
+    if (!tenantId || !workspaceId || !userId) {
+      throw new ForbiddenException();
+    }
     return this.store.transaction({ tenantId, workspaceId }, async (tx) => {
       const { permissions } = await this.permissions.execute(ctx, tx);
       const canManage =
         !permissions.denied.includes("hiring.manage") &&
         (permissions.allowAll || permissions.allowed.includes("hiring.manage"));
-      if ((write && !canManage) || !(await this.apps.isAppEnabled(tenantId, "hiring", tx)))
+      if ((write && !canManage) || !(await this.apps.isAppEnabled(tenantId, "hiring", tx))) {
         throw new ForbiddenException();
+      }
       const members = await this.workspaces.memberNames(tenantId, workspaceId, tx);
-      if (!members.some((m) => m.id === userId)) throw new ForbiddenException();
+      if (!members.some((m) => m.id === userId)) {
+        throw new ForbiddenException();
+      }
       return run({ tenantId, workspaceId, userId, canManage, members }, tx);
     });
   }
@@ -84,7 +92,9 @@ export class HiringUseCase {
     const { userId, canManage, members } = access;
     const { openings, candidates } = await this.store.load(access, tx);
     const visible = visibleRegister(openings, candidates, userId, canManage);
-    if (!canManage && !visible.openings.length) throw new ForbiddenException();
+    if (!canManage && !visible.openings.length) {
+      throw new ForbiddenException();
+    }
     return {
       ...visible,
       canManage,
@@ -106,7 +116,9 @@ export class HiringUseCase {
       const file = view.candidates
         .find((c) => c.id === id)
         ?.documents.find((d) => d.id === documentId);
-      if (!file) throw new NotFoundException();
+      if (!file) {
+        throw new NotFoundException();
+      }
       await this.audit.log(
         {
           tenantId: access.tenantId,
@@ -124,18 +136,22 @@ export class HiringUseCase {
   }
 
   async execute(ctx: UseCaseContext, key: string | undefined, body: unknown) {
-    if (!key || !/^[\w-]{1,160}$/.test(key))
+    if (!key || !/^[\w-]{1,160}$/.test(key)) {
       throw new BadRequestException("Idempotency-Key required");
+    }
     const parsed = HiringCommandSchema.safeParse(body);
-    if (!parsed.success) throw new BadRequestException("Invalid hiring command");
+    if (!parsed.success) {
+      throw new BadRequestException("Invalid hiring command");
+    }
     const input = parsed.data;
     const receiptKey = hash([ctx.userId, key]);
     const fingerprint = hash(input);
     return this.authorized(ctx, true, async (access, tx) => {
       const receipt = await this.store.replay(access, receiptKey, tx);
       if (receipt) {
-        if (receipt.fingerprint !== fingerprint)
+        if (receipt.fingerprint !== fingerprint) {
           throw new ConflictException("Idempotency key already used");
+        }
         return { id: receipt.id };
       }
       const data = await this.store.load(access, tx);
@@ -177,10 +193,12 @@ export class HiringUseCase {
   ): Promise<HiringOpening | HiringCandidate> {
     if (input.type === "createOpening" || input.type === "editOpening") {
       const { title, ownerId, managerId } = input;
-      if (![ownerId, managerId].every((id) => access.members.some((m) => m.id === id)))
+      if (![ownerId, managerId].every((id) => access.members.some((m) => m.id === id))) {
         throw new BadRequestException("Choose active workspace members");
-      if (input.type === "createOpening")
+      }
+      if (input.type === "createOpening") {
         return { title, ownerId, managerId, id: randomUUID(), version: 1, status: "open" };
+      }
       const previous = current(
         openings.find((o) => o.id === input.id),
         input.version
@@ -188,8 +206,9 @@ export class HiringUseCase {
       if (
         previous.status === "archived" ||
         (previous.status === "closed" && input.status === "open")
-      )
+      ) {
         throw new ConflictException("Invalid opening transition");
+      }
       return {
         title,
         ownerId,
@@ -202,13 +221,18 @@ export class HiringUseCase {
     if (input.type === "addCandidate") {
       const { openingId, name, email, phone, source, notes } = input;
       const opening = openings.find((o) => o.id === openingId);
-      if (!opening) throw new NotFoundException();
-      if (opening.status !== "open") throw new ConflictException("Opening closed");
-      if (isDuplicate(candidates, input))
+      if (!opening) {
+        throw new NotFoundException();
+      }
+      if (opening.status !== "open") {
+        throw new ConflictException("Opening closed");
+      }
+      if (isDuplicate(candidates, input)) {
         throw new ConflictException({
           code: "Hiring:DUPLICATE_CONTACT",
           message: "Contact already registered",
         });
+      }
       return {
         openingId,
         name,
@@ -226,11 +250,16 @@ export class HiringUseCase {
       input.version
     );
     const opening = openings.find((o) => o.id === candidate.openingId);
-    if (!opening || opening.status !== "open") throw new ConflictException("Opening closed");
-    if (candidate.documents.length >= 30) throw new ConflictException("Document limit reached");
+    if (!opening || opening.status !== "open") {
+      throw new ConflictException("Opening closed");
+    }
+    if (candidate.documents.length >= 30) {
+      throw new ConflictException("Document limit reached");
+    }
     const content = Buffer.from(input.base64, "base64");
-    if (content.toString("base64") !== input.base64)
+    if (content.toString("base64") !== input.base64) {
       throw new BadRequestException("Invalid content");
+    }
     const document = { id: this.files.newId(), filename: input.filename };
     // Keep an independent cleanup record until the transaction referencing these bytes commits.
     await this.store.stageFile(access, candidate.id, document.id);

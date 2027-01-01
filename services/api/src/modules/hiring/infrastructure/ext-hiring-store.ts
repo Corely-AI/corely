@@ -69,7 +69,9 @@ export class ExtHiringStore implements HiringStore {
   }
   async replay(scope: HiringScope, key: string, tx: TransactionContext) {
     const row = await this.kv.get({ ...partition(scope, "receipts"), key }, tx);
-    if (!row) return null;
+    if (!row) {
+      return null;
+    }
     const { fingerprint, id } = z
       .object({ fingerprint: z.string(), id: z.string() })
       .parse(row.value);

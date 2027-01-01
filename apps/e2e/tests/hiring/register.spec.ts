@@ -5,8 +5,8 @@ test("a recruiter can create an opening, register a candidate and retrieve a pri
   page,
 }, info) => {
   const data = register();
-  const opening = data.openings.pop()!;
-  const candidate = data.candidates.pop()!;
+  const [opening] = data.openings.splice(0);
+  const [candidate] = data.candidates.splice(0);
   const api = await hiring(page, data);
   let release = () => {};
   api.beforeRead = new Promise<void>((resolve) => {
