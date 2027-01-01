@@ -136,9 +136,9 @@ import {
   PaidCoachingDeadlineHandler,
   PaidCoachingReleasedHandler,
 } from "../coaching/handlers/paid-coaching-booking.handler";
-import {HiringModule} from "../../../../hiring/hiring.module";
-import {HiringRetention} from "../../../../hiring/public";
-import {HiringRetentionHandler} from "./hiring-retention.handler";
+import { HiringModule } from "../../../../hiring/hiring.module";
+import { HiringRetention } from "../../../../hiring/public";
+import { HiringRetentionHandler } from "./hiring-retention.handler";
 import { CoachingProgrammeScheduleHandler } from "../coaching/handlers/coaching-programme.handler";
 import { CoachingPaymentCapturedHandler } from "../coaching/handlers/coaching-payment-captured.handler";
 import { CoachingContractSignedHandler } from "../coaching/handlers/coaching-contract-signed.handler";

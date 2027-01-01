@@ -42,6 +42,7 @@ test("a recruiter records an interview, moves through the fixed stages and confi
   await dialog.getByRole("button", { name: "Save interview" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Choose at least one interviewer");
   await dialog.getByRole("checkbox", { name: "Kim Nguyen" }).check();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
   await capture(page, info, "schedule");
   await dialog.getByRole("button", { name: "Save interview" }).click();
   await expect(page.getByText("Studio 2")).toBeVisible();
@@ -99,8 +100,17 @@ test("a stale move refreshes the current stage without repeating a decision", as
   };
   await page.goto("/hiring/opening-a");
   await page.getByText(candidate.name, { exact: true }).click();
-  await page.getByRole("button", { name: "Move to Screening" }).click();
-  await expect(page.getByRole("alert")).toContainText("This record changed");
+  // Hold the refetch until the conflict is visible. The new version replaces the stale controls.
+  let release = () => {};
+  api.beforeRead = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await page.getByRole("button", { name: "Move to Screening" }).click();
+    await expect(page.getByRole("alert")).toContainText("This record changed");
+  } finally {
+    release();
+  }
   await expect(page.getByRole("button", { name: "Move to Interview" })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "Screening" })).toContainText(
     "Kim Nguyen"
