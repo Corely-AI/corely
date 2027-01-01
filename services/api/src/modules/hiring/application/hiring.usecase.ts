@@ -9,6 +9,7 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import {
   HiringCommandSchema,
+  hiringStages,
   type HiringCommand,
   type HiringRegister,
   type HiringCandidate,
@@ -87,8 +88,12 @@ export class HiringUseCase {
       canManage,
       members: canManage
         ? members
-        : members.filter((m) =>
-            visible.openings.some((o) => o.ownerId === m.id || o.managerId === m.id)
+        : members.filter(
+            (m) =>
+              visible.openings.some((o) => o.ownerId === m.id || o.managerId === m.id) ||
+              visible.candidates.some((c) =>
+                c.interviews.some((i) => i.interviewerIds.includes(m.id))
+              )
           ),
     };
   }
@@ -177,7 +182,15 @@ export class HiringUseCase {
       if (![ownerId, managerId].every((id) => access.members.some((m) => m.id === id)))
         throw new BadRequestException("Choose active workspace members");
       if (input.type === "createOpening")
-        return { title, ownerId, managerId, id: randomUUID(), version: 1, status: "open" };
+        return {
+          title,
+          ownerId,
+          managerId,
+          id: randomUUID(),
+          version: 1,
+          status: "open",
+          stages: [...hiringStages],
+        };
       const previous = current(
         openings.find((o) => o.id === input.id),
         input.version
@@ -193,6 +206,7 @@ export class HiringUseCase {
         managerId,
         id: previous.id,
         status: input.status,
+        stages: previous.stages,
         version: previous.version + 1,
       };
     }
@@ -216,6 +230,10 @@ export class HiringUseCase {
         id: randomUUID(),
         version: 1,
         documents: [],
+        stage: "applied",
+        interviews: [],
+        history: [],
+        decision: null,
       };
     }
     const candidate = current(
@@ -224,6 +242,35 @@ export class HiringUseCase {
     );
     const opening = openings.find((o) => o.id === candidate.openingId);
     if (!opening || opening.status !== "open") throw new ConflictException("Opening closed");
+    if (candidate.decision) throw new ConflictException("Decision already recorded");
+    const actor = {
+      actorId: access.userId,
+      actorName: access.members.find((m) => m.id === access.userId)!.name,
+      at: new Date().toISOString(),
+    };
+    const updated = { ...candidate, version: candidate.version + 1 };
+    if (input.type === "move") {
+      if (opening.stages[opening.stages.indexOf(candidate.stage) + 1] !== input.stage)
+        throw new ConflictException("Choose the next stage");
+      return {
+        ...updated,
+        stage: input.stage,
+        history: [...candidate.history, { ...actor, stage: input.stage }],
+      };
+    }
+    if (input.type === "decide") {
+      return { ...updated, decision: { ...actor, outcome: input.outcome } };
+    }
+    if (input.type === "schedule") {
+      const { interviewerIds, location, at } = input;
+      if (!interviewerIds.every((id) => access.members.some((m) => m.id === id)))
+        throw new BadRequestException("Choose active interviewers");
+      if (candidate.interviews.length >= 50) throw new ConflictException("Interview limit reached");
+      return {
+        ...updated,
+        interviews: [...candidate.interviews, { id: randomUUID(), at, location, interviewerIds }],
+      };
+    }
     const content = Buffer.from(input.base64, "base64");
     if (content.toString("base64") !== input.base64)
       throw new BadRequestException("Invalid content");

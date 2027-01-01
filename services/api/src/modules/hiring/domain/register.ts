@@ -18,7 +18,36 @@ export function visibleRegister(
   userId: string,
   canManage: boolean
 ) {
-  const visible = openings.filter((o) => canManage || o.managerId === userId);
-  const ids = new Set(visible.map((o) => o.id));
-  return { openings: visible, candidates: candidates.filter((c) => ids.has(c.openingId)) };
+  const managed = new Set(
+    openings.filter((o) => canManage || o.managerId === userId).map((o) => o.id)
+  );
+  const visible = new Set(managed);
+  const result: HiringCandidate[] = [];
+  for (const candidate of candidates) {
+    if (managed.has(candidate.openingId)) {
+      result.push(candidate);
+      continue;
+    }
+    const interviews = candidate.interviews.filter((i) => i.interviewerIds.includes(userId));
+    if (!interviews.length || candidate.decision) continue;
+    visible.add(candidate.openingId);
+    // Explicit projection keeps future private fields out of interviewer views.
+    const { id, version, openingId, name, stage } = candidate;
+    result.push({
+      id,
+      version,
+      openingId,
+      name,
+      stage,
+      interviews,
+      email: "",
+      phone: "",
+      source: "",
+      notes: "",
+      history: [],
+      documents: [],
+      decision: null,
+    });
+  }
+  return { openings: openings.filter((o) => visible.has(o.id)), candidates: result };
 }
