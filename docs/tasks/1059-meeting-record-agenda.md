@@ -15,7 +15,7 @@ The promotion gate, the decision between a shared feature and a standalone app, 
 - **People** supplies participants through `StaffOperationsLookup`; the meeting stores staff ids only.
 - **Knowledge** and **Documents** decide whether a reader may open a linked procedure or document; the meeting stores `{ kind, id }`.
 - **Extension storage** (`ext.kv`) holds one document per meeting; no table or migration was added.
-- **Platform** app registry, entitlements and permissions carry the new disabled-by-default app `team-meetings` with the permissions `team-meetings.participate` and `team-meetings.manage`.
+- **Platform** app registry, entitlements and permissions carry the new disabled-by-default app `team-meetings` with the permissions `meetings.participate` and `meetings.manage`.
 - The Assets module was the structural precedent for the command runner (idempotent replay, one writer per workspace) and for the Backoffice module layout.
 
 Steps taken: contracts, domain rules, use case with access and replay, `ext.kv` adapter, HTTP adapter, manifest and permission registration, Backoffice pages, documentation.
@@ -26,16 +26,19 @@ One change came out of building the pages: an update of an agenda item may leave
 
 Checked at the head of `1059-meeting-record-agenda` on Windows 11 with Node and pnpm from the repository, against a disposable PostgreSQL 17 container with the checked-in migrations applied by `prisma migrate deploy`.
 
-| Command or manual check                                                                                                | Result and limits                                                                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `npx vitest run src/modules/team-meetings` in `services/api` with `TEAM_MEETINGS_TEST_DATABASE_URL` and `DATABASE_URL` | 3 files, 27 tests passed: 12 domain, 3 link checks, 12 against PostgreSQL. Without the variable the 12 PostgreSQL tests are skipped.   |
-| `npx tsc --noEmit -p .` in `services/api`                                                                              | Passed.                                                                                                                                |
-| `npx vitest run src/modules/team-meetings` in `packages/web-features`                                                  | 3 files, 36 tests passed.                                                                                                              |
-| `pnpm --filter @corely/web-features typecheck`, `pnpm --filter @corely/web typecheck`                                  | Passed.                                                                                                                                |
-| `npx eslint` on the new API module, contracts, web module and route file                                               | No errors or warnings.                                                                                                                 |
-| `npx prettier --check` on the same files and the new documents                                                         | Passed.                                                                                                                                |
-| `pnpm arch:check`                                                                                                      | Passed.                                                                                                                                |
-| `pnpm locales:check`                                                                                                   | Fails on `development` as well. This branch adds 7 findings of the kind the Assets copy already has: no catalog for 7 other languages. |
+| Command or manual check                                                                                                                                           | Result and limits                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `npx vitest run src/modules/team-meetings` in `services/api` with `TEAM_MEETINGS_TEST_DATABASE_URL` and `DATABASE_URL`                                            | 3 files, 27 tests passed: 12 domain, 3 link checks, 12 against PostgreSQL. Without the variable the 12 PostgreSQL tests are skipped.      |
+| `npx tsc --noEmit -p .` in `services/api`                                                                                                                         | Passed.                                                                                                                                   |
+| `npx vitest run src/modules/team-meetings` in `packages/web-features`                                                                                             | 3 files, 36 tests passed.                                                                                                                 |
+| `pnpm --filter @corely/web-features typecheck`, `pnpm --filter @corely/web typecheck`                                                                             | Passed.                                                                                                                                   |
+| `npx eslint` on the new API module, contracts, web module and route file                                                                                          | No errors or warnings.                                                                                                                    |
+| `npx prettier --check` on the same files and the new documents                                                                                                    | Passed.                                                                                                                                   |
+| `npx vitest run src/modules/identity/permissions` in `services/api`                                                                                               | 3 tests passed, one of which validates the catalog the API starts with.                                                                   |
+| `node build.mjs`, then `node dist/main.js` with `NODE_ENV=test` in `services/api`                                                                                 | The API starts and answers `/health`; `/team-meetings` answers 401 without a session.                                                     |
+| `pnpm exec playwright test -c playwright.team-meetings.config.ts` in `apps/e2e` with `API_URL`, `DATABASE_URL`, `TEST_HARNESS_SECRET` and `TEAM_MEETINGS_WEB_URL` | 1 test passed in 1.7 min against that API and the Vite dev server. The config's default path (previewing a built `apps/web`) was not run. |
+| `pnpm arch:check`                                                                                                                                                 | Passed.                                                                                                                                   |
+| `pnpm locales:check`                                                                                                                                              | Fails on `development` as well. This branch adds 7 findings of the kind the Assets copy already has: no catalog for 7 other languages.    |
 
 Which test covers which criterion:
 
@@ -46,11 +49,29 @@ Which test covers which criterion:
 - Copy to start the next meeting: "copies a meeting with the same participants and the unfinished agenda items".
 - Concurrent edits are reported: "reports concurrent edits instead of overwriting them" and "runs a retried command once and refuses a reused key with other input".
 
+The permissions were first named `team-meetings.participate` and `team-meetings.manage`. The shared catalog allows no hyphen in a key, so the API refused to start; the module tests build the use cases directly and did not notice. The keys are now `meetings.participate` and `meetings.manage`, and a test validates the whole catalog.
+
 Not run: the full `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` and `pnpm test:int` across the repository, and `pnpm docs:check`.
 
 ## UI/UX evidence
 
-See "Rendered pages" below once the screenshots are attached. Until then the PR stays Draft.
+Captured by `apps/e2e/tests/team-meetings/meeting-record.e2e.spec.ts` against the API built from this branch, a disposable PostgreSQL database and the Backoffice dev server. Accounts, staff profiles and meetings are synthetic. Desktop is 1440×900 in English, the phone is 390×844; the theme is the dark one.
+
+- Organizer: [empty list](./assets/1059/desktop-en-list-empty.png), [create form with a validation message](./assets/1059/desktop-en-create-validation.png), [list](./assets/1059/desktop-en-list.png), [meeting with agenda, a suggestion and a finished item](./assets/1059/desktop-en-detail-organizer.png).
+- Organizer, concurrent edit: [a stale save is refused and offers Reload](./assets/1059/desktop-en-edit-conflict.png).
+- Organizer, next meeting: [dialog](./assets/1059/desktop-en-copy-dialog.png), [the copied meeting with its unfinished items](./assets/1059/desktop-en-detail-next-meeting.png).
+- Meeting manager without a staff profile: [create form with an organizer to choose](./assets/1059/desktop-en-create-manager.png).
+- Participant: [suggesting an item](./assets/1059/desktop-en-detail-participant-suggest.png), [the meeting afterwards, with controls on their own suggestions only](./assets/1059/desktop-en-detail-participant.png), [a meeting they do not attend](./assets/1059/desktop-en-detail-not-found.png).
+- Account without the permission: [denied](./assets/1059/desktop-en-list-denied.png).
+- Phone, German: [list](./assets/1059/mobile-de-list.png), [meeting](./assets/1059/mobile-de-detail.png). Phone, Vietnamese: [list](./assets/1059/mobile-vi-list.png), [meeting](./assets/1059/mobile-vi-detail.png).
+
+The run also asserts that the document does not overflow sideways on the phone. Seen in the pictures and left as is:
+
+- On a phone the list table scrolls sideways inside its card, as the shared list layout does; the title, time and the link to the meeting stay visible.
+- Error text uses the shared `text-destructive` colour, which is dark red on the dark theme and hard to read. Other modules use the same class.
+- The denied list shows its message on the page and as a toast.
+
+Not captured: the loading skeleton and the generic load error with Retry; component tests cover both.
 
 ## Impact and remaining work
 
