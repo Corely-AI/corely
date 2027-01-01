@@ -91,7 +91,7 @@ test("a recruiter can create an opening, register a candidate and retrieve a pri
   await page
     .getByLabel("Upload PDF")
     .setInputFiles({ name: "resume.pdf", mimeType: "application/pdf", buffer: pdf });
-  await page.getByRole("button", { name: "Upload PDF" }).click();
+  await page.getByRole("button", { name: "Upload PDF", exact: true }).click();
   await expect(page.getByText("resume.pdf")).toBeVisible();
   await capture(page, info, "candidate");
   const download = page.waitForEvent("download");

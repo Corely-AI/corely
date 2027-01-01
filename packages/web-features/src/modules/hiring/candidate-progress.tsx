@@ -170,7 +170,14 @@ function ProcessDialog({
           </DialogTitle>
           <DialogDescription>{schedule ? t.logistics : t.decisionHint}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={save} autoComplete="off">
+        <form
+          onSubmit={save}
+          autoComplete="off"
+          onChange={() => {
+            setIssue("");
+            reset();
+          }}
+        >
           <fieldset disabled={busy} className="grid min-w-0 gap-4">
             {schedule ? (
               <>
@@ -231,7 +238,7 @@ function ProcessDialog({
               </div>
             )}
             {issue && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-sm text-red-700 dark:text-red-300">
                 {issue}
               </p>
             )}
