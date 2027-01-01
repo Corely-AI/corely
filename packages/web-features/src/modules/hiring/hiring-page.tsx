@@ -69,7 +69,9 @@ export function HiringScreen({
     denied(error) ||
     Boolean(data && !data.canManage && (view === "create" || view === "edit"));
   useEffect(() => {
-    if (error) toast.error(denied(error) ? t.denied : t.loadError);
+    if (error) {
+      toast.error(denied(error) ? t.denied : t.loadError);
+    }
   }, [error, t]);
   if (
     (view === "edit" && opening?.status === "archived") ||

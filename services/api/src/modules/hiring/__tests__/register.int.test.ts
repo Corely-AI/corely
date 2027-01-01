@@ -95,8 +95,9 @@ describe.skipIf(!database)("Hiring register", { timeout: 60000 }, () => {
       where: { tenantId: f.tenantA, eventType: "hiring.addCandidate" },
     });
     expect(events).toHaveLength(2);
-    for (const value of [add.name, add.email, add.notes, upload.filename])
+    for (const value of [add.name, add.email, add.notes, upload.filename]) {
       expect(JSON.stringify({ logs, events })).not.toContain(value);
+    }
   });
   it("rolls back changes and receipts on audit failure", async () => {
     const key = randomUUID();

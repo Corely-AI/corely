@@ -102,9 +102,8 @@ export async function hiring(
 }
 
 export async function capture(page: Page, info: TestInfo, name: string) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-    page.viewportSize()!.width
-  );
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
   await page.screenshot({
     path: info.outputPath(name + ".png"),
     animations: "disabled",

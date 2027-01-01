@@ -17,7 +17,9 @@ interface HiringContextValue {
 export const HiringContext = createContext<HiringContextValue | null>(null);
 export function useHiring() {
   const value = useContext(HiringContext);
-  if (!value) throw new Error("Missing Hiring context");
+  if (!value) {
+    throw new Error("Missing Hiring context");
+  }
   return value;
 }
 
@@ -30,14 +32,18 @@ export function useHiringCommand() {
   useEffect(() => () => pending.current?.abort(), []);
 
   async function submit(input: HiringCommand) {
-    if (pending.current) return;
+    if (pending.current) {
+      return;
+    }
     const parsed = HiringCommandSchema.safeParse(input);
     if (!parsed.success) {
       setError(t.invalid);
       return;
     }
     const body = JSON.stringify(parsed.data);
-    if (retry.current?.body !== body) retry.current = { body, key: crypto.randomUUID() };
+    if (retry.current?.body !== body) {
+      retry.current = { body, key: crypto.randomUUID() };
+    }
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
@@ -45,12 +51,20 @@ export function useHiringCommand() {
     try {
       const result = await client.command(body, retry.current.key, controller.signal);
       retry.current = undefined;
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        return;
+      }
       toast.success(t.saved);
-      if (input.type !== "createOpening" && input.type !== "editOpening") await refresh();
-      if (!controller.signal.aborted) return result;
+      if (input.type !== "createOpening" && input.type !== "editOpening") {
+        await refresh();
+      }
+      if (!controller.signal.aborted) {
+        return result;
+      }
     } catch (reason) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        return;
+      }
       if (denied(reason)) {
         revoke();
         return;
@@ -66,7 +80,9 @@ export function useHiringCommand() {
             : t.error;
       setError(message);
       toast.error(message);
-      if (status === 409) await refresh();
+      if (status === 409) {
+        await refresh();
+      }
     } finally {
       pending.current = undefined;
       setBusy(false);

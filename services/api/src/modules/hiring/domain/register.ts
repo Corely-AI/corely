@@ -29,7 +29,9 @@ export function visibleRegister(
       continue;
     }
     const interviews = candidate.interviews.filter((i) => i.interviewerIds.includes(userId));
-    if (!interviews.length || candidate.decision) continue;
+    if (!interviews.length || candidate.decision) {
+      continue;
+    }
     visible.add(candidate.openingId);
     // Explicit projection keeps future private fields out of interviewer views.
     const { id, version, openingId, name, stage } = candidate;
