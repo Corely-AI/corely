@@ -29,7 +29,7 @@ export function visibleRegister(
       continue;
     }
     const interviews = candidate.interviews.filter((i) => i.interviewerIds.includes(userId));
-    if (!interviews.length || candidate.decision) continue;
+    if (!interviews.length || candidate.decision || candidate.retentionAt) continue;
     visible.add(candidate.openingId);
     // Explicit projection keeps future private fields out of interviewer views.
     const { id, version, openingId, name, stage } = candidate;
@@ -47,6 +47,8 @@ export function visibleRegister(
       history: [],
       documents: [],
       decision: null,
+      retentionAt: null,
+      staffId: null,
     });
   }
   return { openings: openings.filter((o) => visible.has(o.id)), candidates: result };

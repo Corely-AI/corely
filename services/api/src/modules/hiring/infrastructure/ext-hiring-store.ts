@@ -12,7 +12,7 @@ import type { HiringScope, HiringStore, Receipt } from "../application/hiring-st
 
 const partition = (
   { tenantId, workspaceId }: HiringScope,
-  kind: "openings" | "candidates" | "receipts" | "staged"
+  kind: "openings" | "candidates" | "receipts" | "staged" | "policy"
 ) => ({
   tenantId,
   moduleId: "hiring",
@@ -35,6 +35,46 @@ export class ExtHiringStore implements HiringStore {
       },
       { timeout: 20000 }
     );
+  }
+  async candidate(scope: HiringScope, key: string, tx: TransactionContext) {
+    const row = await this.kv.get({ ...partition(scope, "candidates"), key }, tx);
+    return row ? HiringCandidateSchema.parse(row.value) : null;
+  }
+  private async policy(scope: HiringScope, tx: TransactionContext) {
+    const row = await this.kv.get({ ...partition(scope, "policy"), key: "retention" }, tx);
+    return row
+      ? z
+          .object({ days: z.number().int().min(1).max(3650), version: z.number().int().positive() })
+          .parse(row.value)
+      : { days: 30, version: 0 };
+  }
+  async days(scope: HiringScope, tx: TransactionContext) {
+    return (await this.policy(scope, tx)).days;
+  }
+  async configure(scope: HiringScope, days: number, tx: TransactionContext) {
+    const version = (await this.policy(scope, tx)).version + 1;
+    await this.kv.set(
+      { ...partition(scope, "policy"), key: "retention", value: { days, version } },
+      tx
+    );
+    return version;
+  }
+  async erase(scope: HiringScope, id: string, documents: string[], tx: TransactionContext) {
+    const db = getPrismaClient(this.prisma, tx);
+    await db.extKv.deleteMany({ where: { ...partition(scope, "candidates"), key: id } });
+    await db.extKv.updateMany({
+      where: { ...partition(scope, "receipts"), value: { path: ["id"], equals: id } },
+      data: { value: { id, fingerprint: "erased" } },
+    });
+    for (const key of documents)
+      await this.kv.set({ ...partition(scope, "staged"), key, value: { candidateId: id } }, tx);
+  }
+  async pending(scope: HiringScope, id: string, tx: TransactionContext) {
+    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: { ...partition(scope, "staged"), value: { path: ["candidateId"], equals: id } },
+      select: { key: true },
+    });
+    return rows.map((row) => row.key);
   }
   async stageFile(scope: HiringScope, candidateId: string, key: string) {
     await this.kv.set({ ...partition(scope, "staged"), key, value: { candidateId } });

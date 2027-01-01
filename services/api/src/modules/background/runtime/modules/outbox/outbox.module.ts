@@ -135,6 +135,9 @@ import {
   PaidCoachingDeadlineHandler,
   PaidCoachingReleasedHandler,
 } from "../coaching/handlers/paid-coaching-booking.handler";
+import {HiringModule} from "../../../../hiring/hiring.module";
+import {HiringRetention} from "../../../../hiring/public";
+import {HiringRetentionHandler} from "./hiring-retention.handler";
 import { CoachingProgrammeScheduleHandler } from "../coaching/handlers/coaching-programme.handler";
 import { CoachingPaymentCapturedHandler } from "../coaching/handlers/coaching-payment-captured.handler";
 import { CoachingContractSignedHandler } from "../coaching/handlers/coaching-contract-signed.handler";
@@ -163,6 +166,7 @@ import {
 
 @Module({
   imports: [
+    HiringModule,
     CrmModule,
     CrmMailModule,
     IdentityModule,
@@ -347,6 +351,7 @@ import {
         coachingMeetingReady: CoachingMeetingReadyHandler,
         paymentHandoffDelivered: PaymentBatchHandoffDeliveredHandler,
         financeWorkspaceRule: FinanceWorkspaceRuleHandler,
+        retention: HiringRetention,
         coachingProgrammeSchedule: CoachingProgrammeScheduleHandler
       ) => {
         return new OutboxPollerService(repo, env, [
@@ -419,6 +424,7 @@ import {
           paidCoachingPreparationRescheduledHandler,
           coachingPrepFormSubmittedHandler,
           coachingMeetingReady,
+          new HiringRetentionHandler(retention),
           coachingProgrammeSchedule,
           paymentHandoffDelivered,
           financeWorkspaceRule,
@@ -502,6 +508,7 @@ import {
         CoachingMeetingReadyHandler,
         PaymentBatchHandoffDeliveredHandler,
         FinanceWorkspaceRuleHandler,
+        HiringRetention,
         CoachingProgrammeScheduleHandler,
       ],
     },

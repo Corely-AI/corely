@@ -1,3 +1,5 @@
+import { PeopleModule } from "../people/people.module";
+import { HiringRetention } from "./application/hiring-retention";
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
 import { KernelModule } from "../../shared/kernel/kernel.module";
@@ -14,12 +16,14 @@ import { ExtHiringStore } from "./infrastructure/ext-hiring-store";
   imports: [
     DataModule,
     KernelModule,
+    PeopleModule,
     IdentityModule,
     PlatformModule,
     WorkspacesModule,
     DocumentsModule,
   ],
   controllers: [HiringController],
-  providers: [HiringUseCase, { provide: HiringStore, useClass: ExtHiringStore }],
+  exports: [HiringRetention],
+  providers: [HiringRetention, HiringUseCase, { provide: HiringStore, useClass: ExtHiringStore }],
 })
 export class HiringModule {}

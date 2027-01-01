@@ -56,6 +56,8 @@ export const HiringCandidateSchema = z
   .object({
     ...target,
     ...candidate,
+    retentionAt: z.string().datetime().nullable().default(null),
+    staffId: id.nullable().default(null),
     stage: stage.default("applied"),
     history: z.array(z.object({ ...actor, stage })).default([]),
     interviews: z.array(z.object({ ...interview, id })).default([]),
@@ -68,6 +70,8 @@ export const HiringCandidateSchema = z
   .strict();
 export const HiringRegisterSchema = z.object({
   canManage: z.boolean(),
+  canHandoff: z.boolean().default(false),
+  retentionDays: z.number().int().min(1).max(3650).default(30),
   members: z.array(z.object({ id, name: z.string() })),
   openings: z.array(HiringOpeningSchema),
   candidates: z.array(
@@ -75,6 +79,17 @@ export const HiringRegisterSchema = z.object({
   ),
 });
 export const HiringCommandSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("setRetention"), days: z.number().int().min(1).max(3650) }).strict(),
+  z.object({ type: z.literal("erase"), ...target, confirmed: z.literal(true) }).strict(),
+  z
+    .object({
+      type: z.literal("handoff"),
+      ...target,
+      confirmed: z.literal(true),
+      displayName: z.string().trim().min(1).max(160),
+      jobTitle: z.string().trim().min(1).max(160),
+    })
+    .strict(),
   z.object({ type: z.literal("move"), ...target, stage }).strict(),
   z.object({ type: z.literal("schedule"), ...target, ...interview }).strict(),
   z.object({ type: z.literal("decide"), ...target, outcome }).strict(),

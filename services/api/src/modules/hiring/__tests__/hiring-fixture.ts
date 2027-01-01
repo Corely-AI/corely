@@ -5,6 +5,12 @@ import { assetsFixture, type AssetsActor } from "../../assets/__tests__/assets-f
 import { ActiveWorkspaceQuery } from "../../workspaces/public";
 import { CandidateDocumentsAdapter } from "../../documents/infrastructure/candidate-documents.adapter";
 import { FakeObjectStoragePort } from "../../documents/testkit/fakes/fake-object-storage";
+import { StaffDirectoryUseCase } from "../../people/public";
+import { ExtStaffRepositoryAdapter } from "../../people/infrastructure/ext-staff-repository.adapter";
+import { GetEffectivePermissionsUseCase } from "../../identity/public";
+import { PrismaRolePermissionGrantRepository } from "../../identity/infrastructure/adapters/prisma-role-permission-grant-repository.adapter";
+import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
+import { HiringRetention } from "../application/hiring-retention";
 import { HiringController } from "../adapters/http/hiring.controller";
 import { HiringUseCase } from "../application/hiring.usecase";
 import { ExtHiringStore } from "../infrastructure/ext-hiring-store";
@@ -24,16 +30,41 @@ export async function hiringFixture() {
     MAX_UPLOAD_BYTES: undefined,
   });
   // Reuse the two-tenant fixture, including its real workspace guard and entitlement catalog.
+  let retention: HiringRetention;
   const base = await assetsFixture(prisma, {
     manifests: [hiringAppManifest],
-    grants: { manager: ["hiring.manage"], outsider: ["hiring.manage"] },
-    extend: ({ kv, permissions, entitlements, audit }) => {
+    grants: {
+      manager: ["hiring.manage", "people.directory.read", "people.profile.manage"],
+      outsider: ["hiring.manage"],
+    },
+    extend: ({ kv, permissions, entitlements, audit, memberships, authorizeWorkspace }) => {
+      const outbox = new PrismaOutboxAdapter(prisma);
+      const lookup = { exists: async () => false };
+      const staff = new StaffDirectoryUseCase(
+        new ExtStaffRepositoryAdapter(prisma, kv),
+        new GetEffectivePermissionsUseCase(
+          new PrismaRolePermissionGrantRepository(prisma),
+          memberships,
+          authorizeWorkspace,
+          new PrismaUserRepository(prisma)
+        ),
+        lookup,
+        lookup,
+        lookup,
+        audit,
+        outbox,
+        entitlements,
+        { lock: async () => {}, commitments: async () => [] }
+      );
+      retention = new HiringRetention(new ExtHiringStore(prisma, kv), files, audit, outbox);
       const service = new HiringUseCase(
         new ExtHiringStore(prisma, kv),
         permissions,
         entitlements,
         new ActiveWorkspaceQuery(prisma),
         files,
+        staff,
+        retention,
         audit,
         new PrismaOutboxAdapter(prisma)
       );
@@ -76,6 +107,7 @@ export async function hiringFixture() {
     opening,
     person,
     objects,
+    retention: retention!,
     cleanup: async () => {
       await base.cleanup();
       await prisma.$disconnect();
