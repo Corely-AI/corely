@@ -36,6 +36,8 @@ import { SsoRegistrationService } from "./sso-registration.service";
 const MINUTE = 60_000;
 export const SSO_IDLE_MS = 30 * MINUTE;
 export const SSO_ABSOLUTE_MS = 12 * 60 * MINUTE;
+/** Fixed CLI lifetime from sign-in. Use never extends it and there is no idle limit. */
+export const SSO_CLI_ABSOLUTE_MS = 12 * 60 * MINUTE;
 
 @Injectable()
 export class SsoService {
@@ -170,6 +172,7 @@ export class SsoService {
       throw new UnauthorizedException("Restart CLI sign-in");
     }
     const accessToken = this.crypto.secret();
+    const expiresAt = new Date(now.getTime() + SSO_CLI_ABSOLUTE_MS);
     await this.store.redeem({
       transaction,
       codeHash: this.crypto.hash(input.code),
@@ -183,8 +186,9 @@ export class SsoService {
         environment: this.registrations.environment,
         appKey: "cli",
         handleHash: this.crypto.hash(accessToken),
-        expiresAt: new Date(now.getTime() + SSO_ABSOLUTE_MS),
-        idleExpiresAt: new Date(now.getTime() + SSO_IDLE_MS),
+        expiresAt,
+        // No idle limit: the idle deadline is the absolute one.
+        idleExpiresAt: expiresAt,
         revokedAt: null,
       },
     });

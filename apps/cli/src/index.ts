@@ -52,6 +52,7 @@ import {
   parseFinanceInboxCommand,
   runFinanceInboxCommand,
 } from "./finance-inbox-commands";
+import { describeSessionExpiry, readSessionExpiry } from "./session-expiry";
 
 const crmImportHelp = `CRM import (each command requires --workspace <id-or-slug> and supports --json)
   corely crm imports upload <csv> [--destination <type>] [--delimiter <value>] [--upload-key <key>]
@@ -502,6 +503,8 @@ async function run() {
   const origin = getOrigin();
   const credentials = await credentialEntry(origin);
   const token = credentials.get();
+  const sessionExpiry = (accessToken: string) =>
+    readSessionExpiry(() => api(origin, "session", { accessToken }));
   if (command === "auth login") {
     process.stderr.write("Continue sign-in in your web browser.\n");
     const proof = await authorizeInBrowser(origin, async (input) => {
@@ -521,7 +524,12 @@ async function run() {
       );
       throw error;
     }
-    emit({ signedIn: true }, "Signed in. Run corely workspaces list to see your workspaces.");
+    // Sign-in already succeeded, so a failed lookup only hides the expiry.
+    const expiresAt = await sessionExpiry(accessToken).catch(() => null);
+    emit(
+      { signedIn: true, session: { expiresAt } },
+      `Signed in.${expiresAt ? ` Session expires ${describeSessionExpiry(expiresAt)}.` : ""} Run corely workspaces list to see your workspaces.`
+    );
     return;
   }
   if (command === "auth logout") {
@@ -646,15 +654,17 @@ async function run() {
     emit(scoped, JSON.stringify(scoped, null, 2));
     return;
   }
+  const expiresAt = await sessionExpiry(token);
   emit(
     {
       user: { id: account.userId, email: account.email, name: account.name },
       tenantId: workspace.tenantId,
       workspace,
+      session: { expiresAt },
     },
     `${terminalLabel(account.email)}
 Workspace ${terminalLabel(workspace.name)} (${workspace.id})
-Tenant ${workspace.tenantId}`
+Tenant ${workspace.tenantId}${expiresAt ? `\nSession expires ${describeSessionExpiry(expiresAt)}` : ""}`
   );
 }
 

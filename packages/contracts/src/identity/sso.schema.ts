@@ -57,6 +57,8 @@ export const CliSsoExchangeSchema = z
   })
   .strict();
 export const CliSsoSessionSchema = z.object({ accessToken: SsoHandleSchema }).strict();
+/** Not strict, so installed CLIs accept fields added later. */
+export const CliSsoSessionStatusSchema = z.object({ expiresAt: z.string().datetime() });
 export const CliSsoAccountSchema = z
   .object({
     userId: z.string().min(1),
