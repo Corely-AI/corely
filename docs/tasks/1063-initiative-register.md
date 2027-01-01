@@ -29,12 +29,13 @@ larger work with an accountable person. Canonical description:
 ## Verification
 
 Run on 1 January 2027 on the branch, Windows, disposable PostgreSQL 16 with the
-checked-in migrations.
+checked-in migrations. Repeated on 2 January after the review fixes, except
+`locales:check`.
 
 | Command or manual check                                           | Result and limits                                                                                                                  |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `vitest run src/modules/initiatives` (API)                        | 18 passed: 8 unit, 10 PostgreSQL (`INITIATIVES_TEST_DATABASE_URL`). Without that variable the PostgreSQL tests are skipped         |
-| `vitest run src/modules/initiatives` (web-features)               | 15 passed                                                                                                                          |
+| `vitest run src/modules/initiatives` (API)                        | 19 passed: 9 unit, 10 PostgreSQL (`INITIATIVES_TEST_DATABASE_URL`). Without that variable the PostgreSQL tests are skipped         |
+| `vitest run src/modules/initiatives` (web-features)               | 22 passed                                                                                                                          |
 | `vitest run src/__tests__/di-smoke.int.test.ts`                   | 10 passed                                                                                                                          |
 | `playwright test -c playwright.initiatives.config.ts`             | 1 passed against a local API and the Vite dev server                                                                               |
 | Typecheck of `@corely/api`, `@corely/web-features`, `@corely/web` | Passed                                                                                                                             |
@@ -49,7 +50,8 @@ list, detail, invalid input, stale-edit conflict and archived record on desktop 
 member list, read-only detail and denied create on a 390 px phone (EN); detail on a
 phone in German and Vietnamese. Each phone page was checked for horizontal overflow.
 Loading, empty, no-match and load-error states are covered by component tests only.
-The stale-edit merge was changed after the screenshots; it changes no layout.
+The stale-edit merge was changed after the screenshots, and the form is now locked while a
+save is pending. Neither changes the layout.
 
 ## Impact and remaining work
 

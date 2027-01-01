@@ -24,15 +24,16 @@ Canonical description: [Initiatives module](../backend/initiatives.md#milestones
 ## Verification
 
 Run on 1 January 2027 on the branch, Windows, disposable PostgreSQL 16 databases with
-the checked-in migrations.
+the checked-in migrations. Initiatives, browser, typecheck and lint rows were repeated on
+2 January after the review fixes.
 
 | Command or manual check                                               | Result and limits                                                    |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `vitest run src/modules/initiatives` (API)                            | 33 passed, 19 of them on PostgreSQL                                  |
+| `vitest run src/modules/initiatives` (API)                            | 34 passed, 19 of them on PostgreSQL                                  |
 | `vitest run src/modules/tasks` (API)                                  | 47 passed                                                            |
 | `vitest run src/modules/assets/__tests__/follow-up.int.test.ts`       | 18 passed (the other user of task sources)                           |
 | `vitest run src/__tests__/task-source.schema.spec.ts` (contracts)     | 2 passed: earlier source kinds still parse, and the new one is valid |
-| `vitest run src/modules/initiatives src/modules/tasks` (web-features) | 37 passed                                                            |
+| `vitest run src/modules/initiatives src/modules/tasks` (web-features) | 45 passed                                                            |
 | `vitest run src/__tests__/di-smoke.int.test.ts`                       | 10 passed                                                            |
 | `playwright test -c playwright.initiatives.config.ts`                 | 2 passed against a local API and the Vite dev server                 |
 | Typecheck of `@corely/api`, `@corely/web-features`, `@corely/web`     | Passed                                                               |

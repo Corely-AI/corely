@@ -226,6 +226,13 @@ describe.skipIf(!url)(
       ]);
       const refused = await f.send("post", "", { body: input({ ownerStaffId: leaver }) });
       expect(refused.body.code).toBe("Initiatives:STAFF_UNAVAILABLE");
+      const promoted = await f.send("patch", `/${initiative.id}`, {
+        body: edit((await f.send("get", `/${initiative.id}`)).body, {
+          ownerStaffId: leaver,
+          memberStaffIds: [],
+        }),
+      });
+      expect(promoted.body.code).toBe("Initiatives:STAFF_UNAVAILABLE");
       const options = await f.send("get", "/staff-options");
       const ids = options.body.items.map((item: { staffId: string }) => item.staffId);
       expect(ids).toContain(owner);
@@ -245,6 +252,7 @@ describe.skipIf(!url)(
     });
 
     it("stores only ext.kv rows and refuses access while the app is disabled", async () => {
+      await f.create(input());
       const rows = await prisma.extKv.findMany({
         where: { tenantId: f.tenantA, moduleId: "initiatives" },
         select: { scope: true },

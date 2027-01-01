@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
+import type { InitiativeView } from "@corely/contracts";
 import { InitiativeDetail } from "./initiative-detail";
 import {
   initiativeId,
   initiativeView,
   leaver,
+  mila,
   mockClient,
   olivia,
   userId,
@@ -111,6 +113,103 @@ describe("Initiative detail", () => {
       name: "My name",
       status: "ON_HOLD",
     });
+  });
+
+  /** Opens the form on the first record; each later save conflicts, each reload gets the next. */
+  async function editWithConflicts(...records: (InitiativeView | { status: number })[]) {
+    const command = vi.fn<InitiativesClient["command"]>().mockRejectedValue({ status: 409 });
+    const detail = vi.fn<InitiativesClient["detail"]>();
+    for (const record of records) {
+      if ("id" in record) {
+        detail.mockResolvedValueOnce(record);
+      } else {
+        detail.mockRejectedValueOnce(record);
+      }
+    }
+    setup(mockClient({ command, detail }));
+    await screen.findByRole("heading", { level: 1 });
+    click("Edit");
+    await screen.findByLabelText("Name");
+    return command;
+  }
+  async function saveAndReload() {
+    click("Save changes");
+    fireEvent.click(await screen.findByRole("button", { name: "Load the current version" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  }
+
+  it("combines added and removed members with someone else's membership change", async () => {
+    const people = { owner: leaver, ownerStaffId: leaver.staffId };
+    const command = await editWithConflicts(
+      initiativeView({ ...people, members: [mila], memberStaffIds: [mila.staffId] }),
+      initiativeView({ ...people, members: [], memberStaffIds: [], version: 5 }),
+      initiativeView({ ...people, members: [], memberStaffIds: [], version: 6 })
+    );
+    fireEvent.click(screen.getByLabelText("Olivia Owner"));
+    await saveAndReload();
+    await saveAndReload();
+    expect(screen.getByLabelText("Mila Member")).not.toBeChecked();
+    click("Save changes");
+    await waitFor(() =>
+      expect(command.mock.lastCall?.[2]).toMatchObject({
+        version: 6,
+        memberStaffIds: [olivia.staffId],
+      })
+    );
+  });
+
+  it("keeps an edit when a newer record held the same value for a while", async () => {
+    await editWithConflicts(
+      initiativeView(),
+      initiativeView({ name: "My name", version: 5 }),
+      initiativeView({ name: "Their name", version: 6 })
+    );
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "My name" } });
+    await saveAndReload();
+    await saveAndReload();
+    expect(screen.getByLabelText("Name")).toHaveValue("My name");
+  });
+
+  it("offers the reload again after it failed", async () => {
+    await editWithConflicts(
+      initiativeView(),
+      { status: 500 },
+      initiativeView({ status: "ON_HOLD", version: 5 })
+    );
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "My name" } });
+    click("Save changes");
+    fireEvent.click(await screen.findByRole("button", { name: "Load the current version" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Could not load"));
+    click("Load the current version");
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Name")).toHaveValue("My name");
+    expect(screen.getByLabelText("Status")).toHaveValue("ON_HOLD");
+  });
+
+  it("clears the record when the reload reports lost access", async () => {
+    await editWithConflicts(initiativeView(), { status: 404 });
+    click("Save changes");
+    fireEvent.click(await screen.findByRole("button", { name: "Load the current version" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("not a member"));
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+    expect(screen.queryByText("Members added: Mila Member")).not.toBeInTheDocument();
+  });
+
+  it("locks the form while a save is pending", async () => {
+    let finish: (view: InitiativeView) => void = () => undefined;
+    const command = vi.fn<InitiativesClient["command"]>(
+      () => new Promise((resolve) => (finish = resolve))
+    );
+    setup(mockClient({ command }));
+    await screen.findByRole("heading", { level: 1 });
+    click("Edit");
+    await screen.findByLabelText("Name");
+    click("Save changes");
+    for (const label of ["Name", "Owner", "Mila Member", "Description (optional)"]) {
+      expect(screen.getByLabelText(label)).toBeDisabled();
+    }
+    finish(initiativeView({ version: 3 }));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
   });
 
   it("keeps a former colleague selectable while editing", async () => {

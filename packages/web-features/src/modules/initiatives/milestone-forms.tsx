@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Input, Label, LoadingSkeleton } from "@corely/ui";
 import type { CreateMilestoneTask, EmployeeTask, Milestone, TaskAssignee } from "@corely/contracts";
 import type { InitiativesClient } from "./initiatives-client";
@@ -29,6 +29,15 @@ function FormActions({
   );
 }
 
+/** What is typed during a save would be lost when it succeeds. */
+function LockedFields({ busy, children }: { busy: boolean; children: ReactNode }) {
+  return (
+    <fieldset disabled={busy} className="contents">
+      {children}
+    </fieldset>
+  );
+}
+
 export function MilestoneForm({
   t,
   milestone,
@@ -43,8 +52,10 @@ export function MilestoneForm({
   onSubmit: (fields: Pick<Milestone, "name" | "targetDate">) => void;
   onCancel: () => void;
 }) {
-  const [name, setName] = useState(milestone?.name ?? "");
-  const [targetDate, setTargetDate] = useState(milestone?.targetDate ?? "");
+  // Only what the user typed is kept here, so a reload after a conflict brings in the other field.
+  const [edits, setEdits] = useState<{ name?: string; targetDate?: string }>({});
+  const name = edits.name ?? milestone?.name ?? "";
+  const targetDate = edits.targetDate ?? milestone?.targetDate ?? "";
   const label = milestone ? t.save : t.addMilestone;
   return (
     <form
@@ -55,26 +66,28 @@ export function MilestoneForm({
         onSubmit({ name: name.trim(), targetDate: targetDate || null });
       }}
     >
-      <div className="grid gap-1">
-        <Label htmlFor="milestone-name">{t.milestoneName}</Label>
-        <Input
-          id="milestone-name"
-          required
-          pattern=".*\S.*"
-          maxLength={120}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </div>
-      <div className="grid gap-1">
-        <Label htmlFor="milestone-target">{t.targetDateOptional}</Label>
-        <Input
-          id="milestone-target"
-          type="date"
-          value={targetDate}
-          onChange={(event) => setTargetDate(event.target.value)}
-        />
-      </div>
+      <LockedFields busy={busy}>
+        <div className="grid gap-1">
+          <Label htmlFor="milestone-name">{t.milestoneName}</Label>
+          <Input
+            id="milestone-name"
+            required
+            pattern=".*\S.*"
+            maxLength={120}
+            value={name}
+            onChange={(event) => setEdits({ ...edits, name: event.target.value })}
+          />
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="milestone-target">{t.targetDateOptional}</Label>
+          <Input
+            id="milestone-target"
+            type="date"
+            value={targetDate}
+            onChange={(event) => setEdits({ ...edits, targetDate: event.target.value })}
+          />
+        </div>
+      </LockedFields>
       <FormActions t={t} label={label} busy={busy} onCancel={onCancel} />
     </form>
   );
@@ -161,44 +174,46 @@ export function MilestoneTaskForm({
         });
       }}
     >
-      <div className="grid gap-1 sm:col-span-2">
-        <Label htmlFor="milestone-task-title">{t.taskTitle}</Label>
-        <Input
-          id="milestone-task-title"
-          required
-          pattern=".*\S.*"
-          maxLength={240}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </div>
-      <div className="grid gap-1">
-        <Label htmlFor="milestone-task-assignee">{t.assignee}</Label>
-        <select
-          id="milestone-task-assignee"
-          className="h-10 w-full rounded-md border bg-background px-3"
-          required
-          value={ownerStaffId}
-          onChange={(event) => setOwner(event.target.value)}
-        >
-          <option value="">{t.chooseAssignee}</option>
-          {assignees.data.map(({ id, displayName }) => (
-            <option key={id} value={id}>
-              {displayName}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="grid gap-1">
-        <Label htmlFor="milestone-task-due">{t.dueOptional}</Label>
-        <Input
-          id="milestone-task-due"
-          type="datetime-local"
-          value={due}
-          onChange={(event) => setDue(event.target.value)}
-        />
-      </div>
-      <p className="text-xs text-muted-foreground sm:col-span-2">{t.taskHint}</p>
+      <LockedFields busy={busy}>
+        <div className="grid gap-1 sm:col-span-2">
+          <Label htmlFor="milestone-task-title">{t.taskTitle}</Label>
+          <Input
+            id="milestone-task-title"
+            required
+            pattern=".*\S.*"
+            maxLength={240}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="milestone-task-assignee">{t.assignee}</Label>
+          <select
+            id="milestone-task-assignee"
+            className="h-10 w-full rounded-md border bg-background px-3"
+            required
+            value={ownerStaffId}
+            onChange={(event) => setOwner(event.target.value)}
+          >
+            <option value="">{t.chooseAssignee}</option>
+            {assignees.data.map(({ id, displayName }) => (
+              <option key={id} value={id}>
+                {displayName}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="milestone-task-due">{t.dueOptional}</Label>
+          <Input
+            id="milestone-task-due"
+            type="datetime-local"
+            value={due}
+            onChange={(event) => setDue(event.target.value)}
+          />
+        </div>
+        <p className="text-xs text-muted-foreground sm:col-span-2">{t.taskHint}</p>
+      </LockedFields>
       <FormActions t={t} label={t.createTask} busy={busy} onCancel={onCancel} />
     </form>
   );
