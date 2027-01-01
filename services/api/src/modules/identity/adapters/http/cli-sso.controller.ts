@@ -16,6 +16,7 @@ import {
 import {
   CliSsoAccountSchema,
   CliSsoExchangeSchema,
+  CliSsoSessionStatusSchema,
   CliSsoStartSchema,
   SsoHandleSchema,
 } from "@corely/contracts";
@@ -151,6 +152,14 @@ export class CliSsoController {
       })
     );
     return CliSsoAccountSchema.parse({ userId, email, name, workspaces: groups.flat() });
+  }
+
+  /** Separate from exchange and account, whose strict schemas reject new fields in older CLIs. */
+  @Get("session")
+  @Header("Cache-Control", "no-store")
+  async session(@Req() req: Request) {
+    this.security.origin(req, true);
+    return CliSsoSessionStatusSchema.parse(await this.sessions.cliSession(bearer(req)));
   }
 
   @Post("logout")

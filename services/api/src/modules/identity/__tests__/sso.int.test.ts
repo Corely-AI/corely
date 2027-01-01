@@ -103,6 +103,61 @@ describe.skipIf(!process.env.SSO_TEST_DATABASE_URL)("Corely SSO with isolated Po
     ).resolves.toMatchObject({ userId: fixture.userId });
   });
 
+  it("gives the CLI a fixed 12 hours from sign-in without an idle limit", async () => {
+    const browser = await fixture.login();
+    const signedInAt = fixture.clock.now().getTime();
+    // A browser session close to its own limits must not shorten the CLI session.
+    await fixture.prisma.ssoCentralSession.updateMany({
+      where: { userId: fixture.userId },
+      data: {
+        idleExpiresAt: new Date(signedInAt + 60_000),
+        expiresAt: new Date(signedInAt + 60_000),
+      },
+    });
+    const verifier = fixture.crypto.secret();
+    const state = fixture.crypto.secret();
+    const port = 43125;
+    const { redirectTo } = await fixture.service.startCli(
+      { port, state, challenge: fixture.crypto.challenge(verifier) },
+      "synthetic-cli"
+    );
+    const id = new URL(redirectTo).searchParams.get("request")!;
+    const { csrfToken } = await fixture.service.cliConsent(id, browser.centralHandle);
+    const callback = new URL(
+      (await fixture.service.cliConsent(id, browser.centralHandle, csrfToken)).redirectTo
+    );
+    const { accessToken } = await fixture.service.exchangeCli({
+      request: id,
+      code: callback.searchParams.get("code")!,
+      state,
+      verifier,
+      port,
+    });
+    const useAfter = (ms: number) =>
+      fixture.store.useSession({
+        handleHash: fixture.crypto.hash(accessToken),
+        environment: fixture.registrations.environment,
+        appKey: "cli",
+        now: new Date(signedInAt + ms),
+      });
+    const twelveHours = 12 * 60 * 60_000;
+    // The first use comes long after the browser session timed out and extends nothing.
+    const session = await useAfter(twelveHours - 1000);
+    expect(session.expiresAt).toEqual(new Date(signedInAt + twelveHours));
+    await expect(useAfter(twelveHours)).rejects.toThrow("Session expired");
+
+    const family = { where: { id: session.familyId } };
+    await fixture.prisma.ssoCentralSession.update({ ...family, data: { revokedAt: new Date() } });
+    await expect(useAfter(1000)).rejects.toThrow("Session expired");
+    await fixture.prisma.ssoCentralSession.update({ ...family, data: { revokedAt: null } });
+    await expect(useAfter(1000)).resolves.toMatchObject({ userId: fixture.userId });
+    await fixture.prisma.user.update({
+      where: { id: fixture.userId },
+      data: { passwordHash: "changed" },
+    });
+    await expect(useAfter(1000)).rejects.toThrow("Unable to sign in");
+  });
+
   it("reuses the central session in a second app without credentials", async () => {
     const login = await fixture.login();
     await fixture.service.callback(origins.app, login.callback, login.handle);

@@ -88,16 +88,21 @@ export class SsoSessionService {
     });
   }
   async authenticateCli(handle: string) {
+    return (await this.useCliSession(handle)).userId;
+  }
+  async cliSession(handle: string) {
+    const { expiresAt } = await this.useCliSession(handle);
+    return { expiresAt: expiresAt.toISOString() };
+  }
+  /** Omits idleExpiresAt so CLI use renews neither its own session nor the browser's. */
+  private useCliSession(handle: string) {
     this.registrations.assertCliEnabled();
-    const now = this.clock.now();
-    const session = await this.store.useSession({
+    return this.store.useSession({
       handleHash: this.crypto.hash(handle),
       environment: this.registrations.environment,
       appKey: "cli",
-      now,
-      idleExpiresAt: new Date(now.getTime() + SSO_IDLE_MS),
+      now: this.clock.now(),
     });
-    return session.userId;
   }
   async logoutCli(handle: string) {
     this.registrations.assertCliEnabled();
