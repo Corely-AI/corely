@@ -1,0 +1,180 @@
+import { randomUUID } from "node:crypto";
+import { expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import {
+  TeamMeetingsPermissions,
+  type AddAgendaItem,
+  type TeamMeetingDetail,
+  type UpdateAgendaItem,
+  type UpdateTeamMeeting,
+} from "@corely/contracts";
+import { seedTestData } from "../../utils/testData.ts";
+import { getPrisma } from "../directory/helpers/db.ts";
+import { buildAuthHeaders, loginAsSeededUser, type AuthContext } from "../helpers/auth.ts";
+
+const apiUrl = process.env.API_URL ?? "http://localhost:3000";
+
+type Credentials = { email: string; password: string };
+export type Actor = { auth: AuthContext; credentials: Credentials; userId: string };
+
+/** A day from today at the given UTC time, so the run does not depend on the machine's zone. */
+export function inDays(days: number, hour: number, minute = 0): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + days);
+  date.setUTCHours(hour, minute, 0, 0);
+  return date.toISOString();
+}
+
+/**
+ * One tenant with People and Meetings enabled: a manager (owner, no staff profile), an organizer
+ * and an attendee who may take part and have staff profiles, a colleague who exists only as a
+ * staff profile, and an outsider whose role does not include Meetings.
+ */
+export async function teamMeetingsFixture(request: APIRequestContext) {
+  const seeded = await seedTestData();
+  if (!seeded) {
+    throw new Error("Test data could not be seeded");
+  }
+  const tenantId = seeded.tenant.id;
+  const workspaceId = seeded.workspace.id;
+  const managerAuth = await loginAsSeededUser(request, seeded);
+  const prisma = getPrisma();
+
+  // Meetings ships disabled. Enabling apps needs a host administrator, so the opt-in is seeded.
+  await prisma.tenantFeatureOverride.create({
+    data: {
+      tenantId,
+      featureKey: "app.team-meetings.enabled",
+      valueJson: JSON.stringify(true),
+      updatedBy: seeded.user.id,
+    },
+  });
+  await prisma.tenantAppInstall.createMany({
+    data: ["people", "team-meetings"].map((appId) => ({
+      tenantId,
+      appId,
+      enabled: true,
+      installedVersion: "1.0.0",
+      enabledByUserId: seeded.user.id,
+      enabledAt: new Date(),
+    })),
+  });
+
+  const { passwordHash } = await prisma.user.findUniqueOrThrow({ where: { id: seeded.user.id } });
+  const { tenant, workspace } = seeded;
+  const { password } = seeded.user;
+  async function member(name: string, roleName: string, permissionKeys: string[]): Promise<Actor> {
+    const role = await prisma.role.create({ data: { tenantId, name: roleName } });
+    await prisma.rolePermissionGrant.createMany({
+      data: permissionKeys.map((permissionKey) => ({
+        tenantId,
+        roleId: role.id,
+        permissionKey,
+        effect: "ALLOW" as const,
+      })),
+    });
+    const email = `${randomUUID()}@example.invalid`;
+    const user = await prisma.user.create({
+      data: { email, name, passwordHash, status: "ACTIVE" },
+    });
+    await prisma.membership.create({ data: { tenantId, userId: user.id, roleId: role.id } });
+    await prisma.workspaceMembership.create({
+      data: { workspaceId, userId: user.id, role: "MEMBER", status: "ACTIVE" },
+    });
+    const credentials = { email, password };
+    const auth = await loginAsSeededUser(request, {
+      tenant,
+      workspace,
+      user: { id: user.id, ...credentials },
+    });
+    return { auth, credentials, userId: user.id };
+  }
+
+  const manager: Actor = { auth: managerAuth, credentials: seeded.user, userId: seeded.user.id };
+  const participate = [TeamMeetingsPermissions.participate];
+  const organizer = await member("Olivia Organizer", "Meeting organizer", participate);
+  const attendee = await member("Arne Attendee", "Meeting attendee", participate);
+  // Signed in to the workspace, but the role carries no Meetings permission.
+  const outsider = await member("Otto Outsider", "Directory reader", ["people.directory.read"]);
+
+  async function send<T>(
+    actor: Actor,
+    method: "POST" | "PATCH" | "PUT" | "DELETE",
+    path: string,
+    data: object,
+    expected = method === "POST" ? 201 : 200
+  ): Promise<T> {
+    const response = await request.fetch(`${apiUrl}${path}`, {
+      method,
+      headers: { ...buildAuthHeaders(actor.auth), "X-Idempotency-Key": randomUUID() },
+      data,
+    });
+    expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(expected);
+    return (await response.json()) as T;
+  }
+
+  const addStaff = async (displayName: string, accountId: string | null = null) =>
+    (await send<{ id: string }>(manager, "POST", "/people/staff", { displayName, accountId })).id;
+  const staff = {
+    organizer: await addStaff("Olivia Organizer", organizer.userId),
+    attendee: await addStaff("Arne Attendee", attendee.userId),
+    colleague: await addStaff("Carla Colleague"),
+  };
+
+  const meetingPath = (meetingId: string) => `/team-meetings/${meetingId}`;
+  return {
+    manager,
+    organizer,
+    attendee,
+    outsider,
+    staff,
+    /** The manager creates the meeting; `organizerStaffId` names who runs it. */
+    createMeeting: (data: {
+      title: string;
+      startsAt: string;
+      durationMinutes?: number | null;
+      organizerStaffId: string;
+      participantStaffIds: string[];
+    }) => send<TeamMeetingDetail>(manager, "POST", "/team-meetings", data),
+    getMeeting: async (actor: Actor, meetingId: string) => {
+      const response = await request.get(`${apiUrl}${meetingPath(meetingId)}`, {
+        headers: buildAuthHeaders(actor.auth),
+      });
+      expect(response.status(), await response.text()).toBe(200);
+      return (await response.json()) as TeamMeetingDetail;
+    },
+    updateMeeting: (actor: Actor, meetingId: string, data: UpdateTeamMeeting) =>
+      send<TeamMeetingDetail>(actor, "PATCH", meetingPath(meetingId), data),
+    /** Accepted when the organizer or a manager adds it, a suggestion from anyone else. */
+    addItem: (actor: Actor, meetingId: string, data: Partial<AddAgendaItem> & { title: string }) =>
+      send<TeamMeetingDetail>(actor, "POST", `${meetingPath(meetingId)}/agenda`, data),
+    updateItem: (actor: Actor, meetingId: string, itemId: string, data: UpdateAgendaItem) =>
+      send<TeamMeetingDetail>(actor, "PATCH", `${meetingPath(meetingId)}/agenda/${itemId}`, data),
+  };
+}
+
+/** Signs the actor in through the Backoffice form in its own browser context. */
+export async function openAs(
+  browser: Browser,
+  actor: Actor,
+  viewport: { width: number; height: number },
+  language = "en"
+): Promise<Page> {
+  const context = await browser.newContext({
+    viewport,
+    locale: "en-US",
+    timezoneId: "Europe/Berlin",
+    reducedMotion: "reduce",
+  });
+  await context.addInitScript(
+    (value) => localStorage.setItem("Corely One ERP-language", value),
+    language
+  );
+  const page = await context.newPage();
+  await page.goto("/auth/login");
+  // A cold dev server compiles the app on the first visit.
+  await page.getByTestId("login-email").fill(actor.credentials.email, { timeout: 90_000 });
+  await page.getByTestId("login-password").fill(actor.credentials.password);
+  await page.getByTestId("login-submit").click();
+  await expect(page).not.toHaveURL(/\/auth\/login/);
+  return page;
+}

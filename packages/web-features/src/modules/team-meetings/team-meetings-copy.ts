@@ -24,6 +24,16 @@ export type TeamMeetingsErrorKind =
   | "meetingLimit"
   | "participantLimit"
   | "agendaLimit"
+  | "closed"
+  | "notClosed"
+  | "itemHasRecords"
+  | "decisionGone"
+  | "decisionLimit"
+  | "actionLimit"
+  | "actionAlreadyLinked"
+  | "actionOriginGone"
+  | "tasksUnavailable"
+  | "taskUnavailable"
   | "failed";
 
 export function statusOf(error: unknown): number {
@@ -59,6 +69,18 @@ const codeKinds: Partial<Record<string, TeamMeetingsErrorKind>> = {
   "TeamMeetings:MEETING_LIMIT_EXCEEDED": "meetingLimit",
   "TeamMeetings:PARTICIPANT_LIMIT_EXCEEDED": "participantLimit",
   "TeamMeetings:AGENDA_LIMIT_EXCEEDED": "agendaLimit",
+  "TeamMeetings:MEETING_CLOSED": "closed",
+  "TeamMeetings:MEETING_NOT_CLOSED": "notClosed",
+  "TeamMeetings:AGENDA_ITEM_HAS_RECORDS": "itemHasRecords",
+  // A 404 about one decision, not about the meeting: the meeting stays on screen.
+  "TeamMeetings:DECISION_NOT_FOUND": "decisionGone",
+  "TeamMeetings:DECISION_LIMIT_EXCEEDED": "decisionLimit",
+  "TeamMeetings:ACTION_LIMIT_EXCEEDED": "actionLimit",
+  "TeamMeetings:ACTION_ALREADY_LINKED": "actionAlreadyLinked",
+  "TeamMeetings:ACTION_ORIGIN_NOT_FOUND": "actionOriginGone",
+  // A 403 about Tasks, not about Meetings: the meeting stays on screen.
+  "TeamMeetings:TASKS_UNAVAILABLE": "tasksUnavailable",
+  "TeamMeetings:TASK_UNAVAILABLE": "taskUnavailable",
 };
 
 /**
@@ -81,9 +103,19 @@ export function commandErrorKind(error: unknown): TeamMeetingsErrorKind {
   );
 }
 
-/** Failures after which the loaded meeting is out of date and reloading is the way forward. */
-export const needsReload = (kind: TeamMeetingsErrorKind | "") =>
-  kind === "conflict" || kind === "notAllowed";
+const reloadKinds: readonly (TeamMeetingsErrorKind | "")[] = [
+  "conflict",
+  "notAllowed",
+  "notClosed",
+  "itemHasRecords",
+  "decisionGone",
+  "actionOriginGone",
+];
+/**
+ * Failures after which the loaded meeting is out of date and reloading is the way forward.
+ * `closed` is not among them: the page reloads a closed meeting by itself.
+ */
+export const needsReload = (kind: TeamMeetingsErrorKind | "") => reloadKinds.includes(kind);
 
 /** Shown in the reader's own timezone, like the `datetime-local` fields that record it. */
 export function formatInstant(value: string, locale: string): string {
@@ -103,6 +135,12 @@ export function fromLocalInput(value: string): string | null {
   const date = new Date(value);
   return value && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
 }
+
+/** A long text shortened for a label; the full text stays where it was recorded. */
+export const excerpt = (text: string, max = 80) => {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+};
 
 export const fill = (template: string, values: Record<string, string | number>) =>
   template.replace(/\{(\w+)\}/g, (match, name: string) =>

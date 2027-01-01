@@ -1,17 +1,25 @@
 import type { ApiClient } from "@corely/auth-client";
+import { z } from "zod";
 import {
   GetDownloadUrlOutputSchema,
+  MeetingActionListSchema,
   TeamMeetingDetailSchema,
   TeamMeetingListSchema,
   TeamMeetingStaffOptionsSchema,
   type AddAgendaItem,
   type CopyTeamMeeting,
+  type CreateMeetingAction,
   type CreateTeamMeeting,
+  type LinkMeetingAction,
   type ListTeamMeetingsQuery,
+  type RecordDecision,
   type ReorderAgenda,
   type UpdateAgendaItem,
+  type UpdateDecision,
   type UpdateTeamMeeting,
 } from "@corely/contracts";
+
+const DeletedMeetingSchema = z.object({ id: z.string(), deleted: z.literal(true) });
 
 export interface TeamMeetingListFilter {
   q: string;
@@ -42,21 +50,26 @@ export function createTeamMeetingsClient(api: Pick<ApiClient, "request">, worksp
   const root = "/team-meetings";
   const meeting = (meetingId: string) => `${root}/${id(meetingId)}`;
   const item = (meetingId: string, itemId: string) => `${meeting(meetingId)}/agenda/${id(itemId)}`;
-  /** Every command answers with the meeting as the reader sees it after the change. */
-  const send = async (
+  const decision = (meetingId: string, decisionId: string) =>
+    `${meeting(meetingId)}/decisions/${id(decisionId)}`;
+  const command = (
     method: "POST" | "PATCH" | "PUT" | "DELETE",
     path: string,
     body: unknown,
     key: string
   ) =>
-    TeamMeetingDetailSchema.parse(
-      await request(
-        path,
-        { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
-        undefined,
-        key
-      )
+    request(
+      path,
+      { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      undefined,
+      key
     );
+  /** Most commands answer with the meeting as the reader sees it after the change. */
+  const send = async (...args: Parameters<typeof command>) =>
+    TeamMeetingDetailSchema.parse(await command(...args));
+  /** Follow-up commands answer with the tasks of the meeting as Tasks reports them now. */
+  const sendAction = async (...args: Parameters<typeof command>) =>
+    MeetingActionListSchema.parse(await command(...args));
   return {
     list: async (filter: TeamMeetingListFilter, signal: AbortSignal) => {
       const params = new URLSearchParams({
@@ -89,6 +102,29 @@ export function createTeamMeetingsClient(api: Pick<ApiClient, "request">, worksp
       send("POST", `${item(meetingId, itemId)}/accept`, { expectedVersion }, key),
     removeItem: (meetingId: string, itemId: string, expectedVersion: number, key: string) =>
       send("DELETE", item(meetingId, itemId), { expectedVersion }, key),
+    recordDecision: (meetingId: string, body: RecordDecision, key: string) =>
+      send("POST", `${meeting(meetingId)}/decisions`, body, key),
+    /** Only while the meeting is open. */
+    updateDecision: (meetingId: string, decisionId: string, body: UpdateDecision, key: string) =>
+      send("PATCH", decision(meetingId, decisionId), body, key),
+    /** Only once the meeting is closed: adds an entry next to the decision it corrects. */
+    correctDecision: (meetingId: string, decisionId: string, text: string, key: string) =>
+      send("POST", `${decision(meetingId, decisionId)}/corrections`, { text }, key),
+    /** Cannot be undone: afterwards details, agenda and decisions no longer change. */
+    close: (meetingId: string, expectedVersion: number, key: string) =>
+      send("POST", `${meeting(meetingId)}/close`, { expectedVersion }, key),
+    /** Follow-up tasks stay in Tasks; only their link to the meeting is removed. */
+    remove: async (meetingId: string, expectedVersion: number, key: string) =>
+      DeletedMeetingSchema.parse(
+        await command("DELETE", meeting(meetingId), { expectedVersion }, key)
+      ),
+    /** Read from Tasks on every call; a separate request from the meeting itself. */
+    actions: async (meetingId: string, signal?: AbortSignal) =>
+      MeetingActionListSchema.parse(await request(`${meeting(meetingId)}/actions`, {}, signal)),
+    createAction: (meetingId: string, body: CreateMeetingAction, key: string) =>
+      sendAction("POST", `${meeting(meetingId)}/actions`, body, key),
+    linkAction: (meetingId: string, body: LinkMeetingAction, key: string) =>
+      sendAction("POST", `${meeting(meetingId)}/actions/link`, body, key),
     /** A short-lived link from Documents, which checks the reader again. */
     documentUrl: async (documentId: string) => {
       const { url } = GetDownloadUrlOutputSchema.parse(

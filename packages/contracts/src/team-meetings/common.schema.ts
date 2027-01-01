@@ -8,9 +8,9 @@ import { z } from "zod";
 export const TEAM_MEETINGS_APP_ID = "team-meetings";
 export const TeamMeetingsPermissions = {
   /** Create meetings and read the meetings one takes part in. */
-  participate: "team-meetings.participate",
+  participate: "meetings.participate",
   /** Read and change every meeting of the workspace. */
-  manage: "team-meetings.manage",
+  manage: "meetings.manage",
 } as const;
 export type TeamMeetingsPermission =
   (typeof TeamMeetingsPermissions)[keyof typeof TeamMeetingsPermissions];

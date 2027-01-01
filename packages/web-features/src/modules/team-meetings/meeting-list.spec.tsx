@@ -9,7 +9,9 @@ import {
   meetingDetail,
   meetingId,
   meetingList,
+  meetingSummary,
   mockClient,
+  nextMeetingId,
 } from "./team-meetings-fixtures";
 import type { TeamMeetingsClient } from "./team-meetings-client";
 import { formatInstant } from "./team-meetings-copy";
@@ -48,6 +50,46 @@ describe("Meeting list", () => {
       "href",
       "/team-meetings/new"
     );
+  });
+
+  it("marks closed meetings and shows how many decisions and follow-up tasks each has", async () => {
+    setup(
+      mockClient({
+        list: vi.fn(async () =>
+          meetingList({
+            items: [
+              meetingSummary({ status: "CLOSED", decisionCount: 4, actionCount: 2 }),
+              meetingSummary({ id: nextMeetingId, title: "Quarter planning" }),
+            ],
+          })
+        ),
+      })
+    );
+    const table = within(await screen.findByRole("table"));
+    const [header, closed, open] = table.getAllByRole("row");
+    expect(
+      within(header)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent)
+    ).toEqual([
+      "Meeting",
+      "When",
+      "Organizer",
+      "Participants",
+      "Agenda",
+      "Decisions",
+      "Follow-up tasks",
+      "Actions",
+    ]);
+    expect(within(closed).getByText("Closed")).toBeInTheDocument();
+    const counts = (row: HTMLElement) =>
+      within(row)
+        .getAllByRole("cell")
+        .slice(5, 7)
+        .map((cell) => cell.textContent);
+    expect(counts(closed)).toEqual(["4", "2"]);
+    expect(within(open).queryByText("Closed")).not.toBeInTheDocument();
+    expect(counts(open)).toEqual(["0", "0"]);
   });
 
   it("searches and filters on the server and resets to the first page", async () => {

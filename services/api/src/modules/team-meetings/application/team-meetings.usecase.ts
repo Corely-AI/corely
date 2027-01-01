@@ -570,6 +570,7 @@ export class TeamMeetingsUseCase {
         canCorrectDecisions: !open && reader,
         canClose: open && editor,
         canDelete: editor,
+        canCopy: editor,
         assistance: auth.assistance,
       },
     };

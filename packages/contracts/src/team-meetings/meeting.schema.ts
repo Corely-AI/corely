@@ -176,6 +176,8 @@ export const TeamMeetingAccessSchema = z
     canClose: z.boolean(),
     /** Organizer or manager. Follow-up tasks stay in Tasks. */
     canDelete: z.boolean(),
+    /** Organizer or manager, also once the meeting is closed. */
+    canCopy: z.boolean(),
     /**
      * Whether assistance is switched on for the workspace. Everything it can draft can also be
      * entered by hand, so this only decides whether the draft buttons are offered.

@@ -128,13 +128,13 @@ export const identityPermissions: PermissionGroup[] = [
     label: "Meeting notes",
     permissions: [
       {
-        key: "team-meetings.participate",
+        key: "meetings.participate",
         group: "team-meetings",
         label: "Organize meetings and read the meetings one attends",
       },
       // Manage opens every meeting of the workspace, including those the person does not attend.
       {
-        key: "team-meetings.manage",
+        key: "meetings.manage",
         group: "team-meetings",
         label: "Read and change every meeting in the workspace",
         danger: true,

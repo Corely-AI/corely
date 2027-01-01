@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import {
   Badge,
   Button,
@@ -13,11 +14,13 @@ import {
   Label,
   LoadingSkeleton,
 } from "@corely/ui";
-import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
+import { ConfirmDeleteDialog, PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import {
   TEAM_MEETINGS_LIMITS,
+  type AgendaItemView,
   type CopyTeamMeeting,
   type CreateTeamMeeting,
+  type MeetingActionList,
   type TeamMeetingDetail,
   type TeamMeetingStaffOptions,
 } from "@corely/contracts";
@@ -34,6 +37,8 @@ import {
   type TeamMeetingsErrorKind,
 } from "./team-meetings-copy";
 import { MeetingAgenda } from "./meeting-agenda";
+import { ItemDecisions, type ItemTasks } from "./meeting-decisions";
+import { MeetingFollowUps, type TaskRequest } from "./meeting-follow-ups";
 import {
   MeetingForm,
   afterMeetingFieldEdit,
@@ -44,7 +49,11 @@ import {
   type MeetingFormValues,
 } from "./meeting-form";
 
-type Scope = "details" | "agenda" | "copy";
+/** Where a failure is shown. `page` is the whole meeting; decisions report per agenda item. */
+type Scope = "details" | "agenda" | "copy" | "page" | "followUps" | `decisions:${string}`;
+
+/** Organizer or manager, also once the meeting is closed. */
+const organizes = (meeting: TeamMeetingDetail) => meeting.access.canCopy;
 
 /** The same local time one week later, when that is still ahead. */
 function nextWeek(startsAt: string): string {
@@ -74,7 +83,7 @@ export function MeetingDetail({
     null
   );
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState(false);
+  const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<{
     baseline: TeamMeetingDetail;
     values: MeetingFormValues;
@@ -82,20 +91,47 @@ export function MeetingDetail({
   const [staff, setStaff] = useState<TeamMeetingStaffOptions["items"]>();
   const [copying, setCopying] = useState<{ startsAt: string; title: string } | null>(null);
   const [copyInvalid, setCopyInvalid] = useState(false);
+  const [actions, setActions] = useState<MeetingActionList>();
+  const [actionsFailed, setActionsFailed] = useState(false);
+  const [taskRequest, setTaskRequest] = useState<TaskRequest | null>(null);
+  const [confirming, setConfirming] = useState<"close" | "delete" | null>(null);
   const keys = useRef(new Map<string, string>());
   const load = useRef<AbortController>();
+
+  /** Follow-up tasks are a request of their own: Tasks answers it, not the meeting record. */
+  const loadActions = useCallback(
+    async (signal: AbortSignal) => {
+      setActionsFailed(false);
+      try {
+        const list = await client.actions(meetingId, signal);
+        if (!signal.aborted) {
+          setActions(list);
+        }
+      } catch {
+        if (!signal.aborted) {
+          setActions(undefined);
+          setActionsFailed(true);
+        }
+      }
+    },
+    [client, meetingId]
+  );
 
   useEffect(() => {
     const controller = new AbortController();
     load.current = controller;
     setLoading(true);
     setMeeting(undefined);
+    setActions(undefined);
     setEditing(null);
     setCopying(null);
+    setTaskRequest(null);
+    setConfirming(null);
     setBusy(false);
     setFailure(null);
-    setNotice(false);
+    setNotice("");
     setLoadError("");
+    void loadActions(controller.signal);
     void client
       .detail(meetingId, controller.signal)
       .then((result) => !controller.signal.aborted && setMeeting(result))
@@ -110,7 +146,7 @@ export function MeetingDetail({
       })
       .finally(() => !controller.signal.aborted && setLoading(false));
     return () => load.current?.abort();
-  }, [client, meetingId, revision]);
+  }, [client, meetingId, revision, loadActions]);
 
   /** Shows a newer version of the meeting and moves an open details form onto it. */
   function show(latest: TeamMeetingDetail) {
@@ -120,9 +156,15 @@ export function MeetingDetail({
         ? { baseline: latest, values: rebaseMeetingValues(draft.baseline, draft.values, latest) }
         : null
     );
-    if (!latest.access.canEdit) {
+    if (!organizes(latest)) {
       setCopying(null);
     }
+    setConfirming((current) =>
+      (current === "close" && !latest.access.canClose) ||
+      (current === "delete" && !latest.access.canDelete)
+        ? null
+        : current
+    );
   }
 
   /** Losing access, or the meeting itself, clears it from the screen. */
@@ -132,9 +174,11 @@ export function MeetingDetail({
       setMeeting(undefined);
       setEditing(null);
       setCopying(null);
+      setConfirming(null);
       setLoadError(kind);
     }
-    setFailure({ scope, kind });
+    // A meeting that was closed meanwhile is explained once, on top of the reloaded meeting.
+    setFailure({ scope: kind === "closed" ? "page" : scope, kind });
     return kind;
   }
 
@@ -142,18 +186,18 @@ export function MeetingDetail({
    * Sends one command. A retry of the same command and input reuses its idempotency key, so a
    * repeated click or an unanswered request is applied once.
    */
-  async function send(
+  async function send<T>(
     scope: Scope,
     signature: unknown,
-    command: (key: string) => Promise<TeamMeetingDetail>
-  ): Promise<TeamMeetingDetail | null> {
+    command: (key: string) => Promise<T>
+  ): Promise<T | null> {
     const name = JSON.stringify(signature);
     const key = keys.current.get(name) ?? crypto.randomUUID();
     keys.current.set(name, key);
     const signal = load.current?.signal;
     setBusy(true);
     setFailure(null);
-    setNotice(false);
+    setNotice("");
     try {
       const result = await command(key);
       if (signal?.aborted) {
@@ -162,8 +206,19 @@ export function MeetingDetail({
       keys.current.delete(name);
       return result;
     } catch (error: unknown) {
-      if (!signal?.aborted && showFailure(scope, error) === "keyReused") {
+      if (signal?.aborted) {
+        return null;
+      }
+      const kind = showFailure(scope, error);
+      if (kind === "keyReused" || kind === "closed") {
         keys.current.delete(name);
+      }
+      if (kind === "closed") {
+        // The change can no longer be made: show the meeting as it is now.
+        void reload(true);
+      } else if (signal && (kind === "tasksUnavailable" || kind === "actionAlreadyLinked")) {
+        // What Tasks allows or holds differs from what is shown here.
+        void loadActions(signal);
       }
       return null;
     } finally {
@@ -177,30 +232,77 @@ export function MeetingDetail({
   async function run(
     scope: Scope,
     signature: unknown,
-    command: (key: string) => Promise<TeamMeetingDetail>
+    command: (key: string) => Promise<TeamMeetingDetail>,
+    message = t.saved
   ): Promise<boolean> {
     const updated = await send(scope, signature, command);
     if (updated) {
       show(updated);
-      setNotice(true);
+      setNotice(message);
     }
     return updated !== null;
   }
 
-  /** After a stale-version conflict: load the current meeting; entered values are kept. */
-  async function reload() {
+  /**
+   * A follow-up command answers with the tasks, not with the meeting, although linking a task
+   * advances the meeting's version. The meeting is read again so that the next change is not
+   * refused as out of date.
+   */
+  async function runAction(
+    signature: unknown,
+    command: (key: string) => Promise<MeetingActionList>,
+    message: string
+  ): Promise<boolean> {
+    const list = await send("followUps", signature, command);
+    if (!list) {
+      return false;
+    }
+    setActions(list);
+    setActionsFailed(false);
+    setNotice(message);
+    const signal = load.current?.signal;
+    if (signal) {
+      setBusy(true);
+      try {
+        const latest = await client.detail(meetingId, signal);
+        if (!signal.aborted) {
+          show(latest);
+        }
+      } catch (error: unknown) {
+        // The task is saved. Only lost access is shown now; a later change offers the reload.
+        if (!signal.aborted && ["denied", "notFound"].includes(commandErrorKind(error))) {
+          showFailure("page", error);
+        }
+      } finally {
+        if (!signal.aborted) {
+          setBusy(false);
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Loads the current meeting and its follow-up tasks; entered values are kept. Used after a
+   * stale-version conflict, and with `keepFailure` when the meeting turned out to be closed.
+   */
+  async function reload(keepFailure = false) {
     const controller = new AbortController();
     load.current?.abort();
     load.current = controller;
     setBusy(true);
+    void loadActions(controller.signal);
     try {
       const latest = await client.detail(meetingId, controller.signal);
       if (!controller.signal.aborted) {
         show(latest);
-        setFailure(null);
+        if (!keepFailure) {
+          setFailure(null);
+        }
       }
     } catch (error: unknown) {
-      if (!controller.signal.aborted) {
+      const lost = ["denied", "notFound"].includes(commandErrorKind(error));
+      if (!controller.signal.aborted && (!keepFailure || lost)) {
         showFailure(failure?.scope ?? "details", error);
       }
     } finally {
@@ -235,13 +337,13 @@ export function MeetingDetail({
     );
   }
 
-  const { canEdit, canManage } = meeting.access;
+  const { canEdit, canManage, canClose, canDelete } = meeting.access;
   const errorOf = (scope: Scope) => (failure?.scope === scope ? failure.kind : "");
+  const clearError = (scope: Scope) =>
+    setFailure((current) => (current?.scope === scope ? null : current));
 
-  function startEditing(current: TeamMeetingDetail) {
-    setFailure(null);
-    setNotice(false);
-    setEditing({ baseline: current, values: meetingFormValues(current) });
+  /** Active staff, for the participants of the meeting and the assignee of a task. */
+  function loadStaff() {
     if (!staff) {
       void client
         .staffOptions()
@@ -249,6 +351,47 @@ export function MeetingDetail({
         .catch(() => setStaff([]));
     }
   }
+
+  function startEditing(current: TeamMeetingDetail) {
+    setFailure(null);
+    setNotice("");
+    setEditing({ baseline: current, values: meetingFormValues(current) });
+    loadStaff();
+  }
+
+  function close(version: number) {
+    void run(
+      "page",
+      ["meeting.close", version],
+      (key) => client.close(meetingId, version, key),
+      t.closedNotice
+    );
+  }
+
+  async function remove(version: number) {
+    const deleted = await send("page", ["meeting.delete", version], (key) =>
+      client.remove(meetingId, version, key)
+    );
+    if (deleted) {
+      toast.success(t.meetingDeleted);
+      navigate(basePath);
+    }
+  }
+
+  const itemTasks: ItemTasks | undefined = actions && {
+    count: (origin) =>
+      actions.items.filter((action) =>
+        "decisionId" in origin
+          ? action.decisionId === origin.decisionId
+          : action.agendaItemId === origin.agendaItemId
+      ).length,
+    create: actions.access.canCreate
+      ? (origin, openerId) => setTaskRequest({ origin, openerId })
+      : undefined,
+  };
+  const hasRecords = (item: AgendaItemView) =>
+    meeting.decisions.some((decision) => decision.agendaItemId === item.id) ||
+    Boolean(actions?.items.some((action) => action.agendaItemId === item.id));
 
   async function save(fields: CreateTeamMeeting) {
     if (!editing) {
@@ -282,6 +425,8 @@ export function MeetingDetail({
   const copyKind = errorOf("copy");
   const copyError = copyInvalid ? t.invalidCopy : copyKind ? t[copyKind] : "";
   const detailsError = errorOf("details");
+  const pageError = errorOf("page") || (editing ? "" : detailsError);
+  const closed = meeting.status === "CLOSED";
 
   return (
     <PageLayout aria-busy={busy}>
@@ -290,35 +435,59 @@ export function MeetingDetail({
         subtitle={formatInstant(meeting.startsAt, locale)}
         back={{ to: basePath, label: t.back }}
         actions={
-          canEdit && !editing ? (
+          !editing && (organizes(meeting) || canClose) ? (
             <>
-              <Button disabled={busy} onClick={() => startEditing(meeting)}>
-                {t.editDetails}
-              </Button>
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => {
-                  setFailure(null);
-                  setCopyInvalid(false);
-                  setCopying({ startsAt: nextWeek(meeting.startsAt), title: "" });
-                }}
-              >
-                {t.startNext}
-              </Button>
+              {canEdit && (
+                <Button disabled={busy} onClick={() => startEditing(meeting)}>
+                  {t.editDetails}
+                </Button>
+              )}
+              {organizes(meeting) && (
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => {
+                    setFailure(null);
+                    setCopyInvalid(false);
+                    setCopying({ startsAt: nextWeek(meeting.startsAt), title: "" });
+                  }}
+                >
+                  {t.startNext}
+                </Button>
+              )}
+              {canClose && (
+                <Button variant="outline" disabled={busy} onClick={() => setConfirming("close")}>
+                  {t.closeMeeting}
+                </Button>
+              )}
+              {canDelete && (
+                <Button variant="outline" disabled={busy} onClick={() => setConfirming("delete")}>
+                  {t.deleteMeeting}
+                </Button>
+              )}
             </>
           ) : null
         }
       />
+      {closed && (
+        <div className="max-w-3xl space-y-2 rounded-lg border bg-muted/40 p-4 text-sm">
+          <Badge variant="secondary">{t.statusClosed}</Badge>
+          <p>
+            {meeting.closedAt &&
+              `${fill(t.closedOn, { date: formatInstant(meeting.closedAt, locale) })} `}
+            {t.closedExplanation}
+          </p>
+        </div>
+      )}
       {notice && !failure && (
         <p role="status" className="text-sm">
-          {t.saved}
+          {notice}
         </p>
       )}
-      {detailsError && !editing && (
+      {pageError && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
-          <p>{t[detailsError]}</p>
-          {needsReload(detailsError) && (
+          <p>{t[pageError]}</p>
+          {needsReload(pageError) && (
             <Button variant="outline" disabled={busy} onClick={() => void reload()}>
               {t.reload}
             </Button>
@@ -413,7 +582,70 @@ export function MeetingDetail({
         error={errorOf("agenda")}
         run={(signature, command) => run("agenda", signature, command)}
         onReload={() => void reload()}
-        onClearError={() => setFailure((current) => (current?.scope === "agenda" ? null : current))}
+        onClearError={() => clearError("agenda")}
+        hasRecords={hasRecords}
+        records={(item) => (
+          <ItemDecisions
+            t={t}
+            locale={locale}
+            client={client}
+            meeting={meeting}
+            item={item}
+            busy={busy}
+            error={errorOf(`decisions:${item.id}`)}
+            run={(signature, command) => run(`decisions:${item.id}`, signature, command)}
+            onReload={() => void reload()}
+            onClearError={() => clearError(`decisions:${item.id}`)}
+            tasks={itemTasks}
+          />
+        )}
+      />
+      <MeetingFollowUps
+        t={t}
+        locale={locale}
+        client={client}
+        meeting={meeting}
+        actions={actions}
+        failed={actionsFailed}
+        busy={busy}
+        error={errorOf("followUps")}
+        staff={staff}
+        request={taskRequest}
+        run={runAction}
+        onNeedStaff={loadStaff}
+        onRetry={() => {
+          if (load.current) {
+            void loadActions(load.current.signal);
+          }
+        }}
+        onReload={() => void reload()}
+        onClearError={() => clearError("followUps")}
+      />
+      <ConfirmDeleteDialog
+        trigger={null}
+        open={confirming === "close"}
+        onOpenChange={(next) => !next && setConfirming(null)}
+        title={t.closeTitle}
+        description={t.closeConfirm}
+        confirmLabel={t.closeMeeting}
+        cancelLabel={t.cancel}
+        onConfirm={() => {
+          setConfirming(null);
+          close(meeting.version);
+        }}
+      />
+      <ConfirmDeleteDialog
+        trigger={null}
+        open={confirming === "delete"}
+        onOpenChange={(next) => !next && setConfirming(null)}
+        title={t.deleteTitle}
+        description={fill(t.deleteConfirm, { title: meeting.title })}
+        confirmLabel={t.deleteMeeting}
+        cancelLabel={t.cancel}
+        onConfirm={() => {
+          setConfirming(null);
+          void remove(meeting.version);
+        }}
       />
       <Dialog
         open={copying !== null}
