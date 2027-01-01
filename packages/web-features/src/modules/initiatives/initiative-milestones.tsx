@@ -4,7 +4,12 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { Badge, Button, LoadingSkeleton } from "@corely/ui";
 import type { InitiativeTask, InitiativeTasks, InitiativeView, Milestone } from "@corely/contracts";
 import type { InitiativesClient } from "./initiatives-client";
-import { formatCivilDate, formatInstant, type InitiativesCopy } from "./initiatives-copy";
+import {
+  countsText,
+  formatCivilDate,
+  formatInstant,
+  type InitiativesCopy,
+} from "./initiatives-copy";
 import { MilestoneForm, MilestoneLinkForm, MilestoneTaskForm } from "./milestone-forms";
 import { useCommand } from "./use-command";
 
@@ -196,6 +201,13 @@ export function InitiativeMilestones({
           </Button>
         </div>
       )}
+      {milestones.length > 0 && tasks && (
+        <p className="text-sm text-muted-foreground">
+          {t.milestonesReached
+            .replace("{reached}", String(milestones.filter((entry) => entry.reachedAt).length))
+            .replace("{total}", String(milestones.length))}
+        </p>
+      )}
       <ol className="space-y-3">
         {milestones.map((milestone, index) => {
           const active = panel?.milestoneId === milestone.id;
@@ -342,9 +354,11 @@ function MilestoneTasks({
     return null;
   }
   const items = tasks.items.filter((task) => task.milestoneId === milestoneId);
+  const counts = tasks.progress.find((entry) => entry.milestoneId === milestoneId);
   const hidden = tasks.hidden.find((entry) => entry.milestoneId === milestoneId)?.count ?? 0;
   return (
     <>
+      {items.length > 0 && counts && <p className="text-sm">{countsText(t, counts)}</p>}
       {items.length > 0 ? (
         <ul className="divide-y rounded-md border">
           {items.map((task) => (
@@ -366,6 +380,7 @@ function MilestoneTasks({
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                {task.overdue && <Badge variant="destructive">{t.overdue}</Badge>}
                 <Badge variant={task.status === "COMPLETED" ? "default" : "secondary"}>
                   {t.taskStatus[task.status]}
                 </Badge>

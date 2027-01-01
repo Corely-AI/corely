@@ -18,6 +18,7 @@ import {
 } from "@corely/kernel";
 import { assertOpen } from "../domain/initiative";
 import { InitiativesRuleViolation } from "../domain/initiatives-rule-violation";
+import { milestoneProgress } from "../domain/milestone-progress";
 import { requireMilestone } from "../domain/milestones";
 import {
   InitiativesAccessService,
@@ -167,8 +168,8 @@ export class InitiativeTasksUseCase {
           hidden.set(milestoneId, (hidden.get(milestoneId) ?? 0) + 1);
           continue;
         }
-        const { id, title, status, dueAt, ownerName, ownerArchived } = task;
-        items.push({ id, milestoneId, title, status, dueAt, ownerName, ownerArchived });
+        const { id, title, status, dueAt, overdue, ownerName, ownerArchived } = task;
+        items.push({ id, milestoneId, title, status, dueAt, overdue, ownerName, ownerArchived });
       }
       const editable =
         auth.canManage && !initiative.archivedAt && initiative.status !== "COMPLETED";
@@ -176,6 +177,10 @@ export class InitiativeTasksUseCase {
         available: visible !== null,
         timezone: visible?.timezone ?? "UTC",
         items,
+        progress: milestoneProgress(
+          initiative.milestones.map(({ id }) => id),
+          items
+        ),
         hidden: [...hidden].map(([milestoneId, count]) => ({ milestoneId, count })),
         access: {
           canCreate: editable && Boolean(tasksAccess?.canCreate),

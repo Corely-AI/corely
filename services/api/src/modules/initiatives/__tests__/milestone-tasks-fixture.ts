@@ -14,12 +14,14 @@ import { InitiativeTasksController } from "../adapters/http/initiative-tasks.con
 import { MilestonesController } from "../adapters/http/milestones.controller";
 import { InitiativeTasksUseCase } from "../application/initiative-tasks.usecase";
 import { MilestoneSourceAccess } from "../application/milestone-source-access";
+import type { InitiativesUseCase } from "../application/initiatives.usecase";
 import { MilestonesUseCase } from "../application/milestones.usecase";
 import { MilestoneTasksAdapter } from "../infrastructure/milestone-tasks.adapter";
 import { initiativesFixture, type InitiativesFixtureParts } from "./initiatives-fixture";
 
 /** The Initiatives fixture with the real Tasks use cases, storage and HTTP endpoints. */
-export function milestoneTasksFixture(prisma: PrismaService) {
+export async function milestoneTasksFixture(prisma: PrismaService) {
+  let useCases: { initiatives: InitiativesUseCase; initiativeTasks: InitiativeTasksUseCase };
   const extend = (parts: InitiativesFixtureParts) => {
     const taskRepo = new ExtTaskRepositoryAdapter(prisma, parts.kv);
     const tasks = new EmployeeTasksUseCase(
@@ -53,6 +55,7 @@ export function milestoneTasksFixture(prisma: PrismaService) {
       parts.audit,
       parts.clock
     );
+    useCases = { initiatives: parts.initiatives, initiativeTasks };
     return {
       controllers: [
         MilestonesController,
@@ -71,7 +74,7 @@ export function milestoneTasksFixture(prisma: PrismaService) {
       ],
     };
   };
-  return initiativesFixture(prisma, {
+  const fixture = await initiativesFixture(prisma, {
     manifests: [tasksAppManifest],
     grants: {
       manager: ["tasks.read", "tasks.manage", "tasks.own.update"],
@@ -83,5 +86,6 @@ export function milestoneTasksFixture(prisma: PrismaService) {
     },
     extend,
   });
+  return { ...fixture, ...useCases };
 }
 export type MilestoneTasksFixture = Awaited<ReturnType<typeof milestoneTasksFixture>>;

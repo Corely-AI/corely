@@ -6,6 +6,7 @@ import { InitiativeForm, initiativeFormValues, type InitiativeFormValues } from 
 import { InitiativeHistory } from "./initiative-history";
 import { InitiativeBadges } from "./initiative-list";
 import { InitiativeMilestones } from "./initiative-milestones";
+import { InitiativeProgressDraft } from "./initiative-progress-draft";
 import type { InitiativesClient } from "./initiatives-client";
 import {
   errorKind,
@@ -36,11 +37,14 @@ export function InitiativeDetail({
   initiativeId,
   locale = "en",
   currentUserId,
+  canDraft = false,
 }: {
   client: InitiativesClient;
   initiativeId: string;
   locale?: string;
   currentUserId?: string;
+  /** The workspace has the assistant. */
+  canDraft?: boolean;
 }) {
   const t = initiativesCopy(locale);
   const [initiative, setInitiative] = useState<InitiativeView>();
@@ -105,6 +109,10 @@ export function InitiativeDetail({
       }
     }
   }
+  const loseAccess = (kind: "denied" | "notFound") => {
+    setInitiative(undefined);
+    setLoadError(kind);
+  };
   const transition = (command: LifecycleCommand) => void run("POST", `/${command}`);
 
   /**
@@ -308,11 +316,17 @@ export function InitiativeDetail({
           locale={locale}
           onChange={setInitiative}
           onReload={reloadKeepingInput}
-          onAccessLost={(kind) => {
-            setInitiative(undefined);
-            setLoadError(kind);
-          }}
+          onAccessLost={loseAccess}
         />
+        {canDraft && initiative.milestones.length > 0 && (
+          <InitiativeProgressDraft
+            t={t}
+            client={client}
+            initiativeId={initiative.id}
+            locale={locale}
+            onAccessLost={loseAccess}
+          />
+        )}
         <InitiativeHistory
           t={t}
           client={client}

@@ -13,7 +13,7 @@ export interface MilestoneTasksPort {
     taskIds: string[],
     ctx: UseCaseContext,
     tx?: TransactionContext
-  ): Promise<{ tasks: EmployeeTask[]; timezone: string } | null>;
+  ): Promise<{ tasks: (EmployeeTask & { overdue: boolean })[]; timezone: string } | null>;
   /** Creates the task in the caller's transaction, with the milestone as its source. */
   create(
     input: {

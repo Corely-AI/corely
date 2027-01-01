@@ -1,5 +1,5 @@
 import { OpenBukTimezone } from "../../booking/public";
-import { filterTaskList } from "../domain/task-list-filters";
+import { filterTaskList, overdueTaskIds } from "../domain/task-list-filters";
 import { authorizeTasks } from "./task-access-policy";
 import { persistTaskMutation } from "./task-mutation";
 import {
@@ -229,13 +229,13 @@ export class EmployeeTasksUseCase {
 
   /**
    * The tasks among `ids` that the caller may see, for modules that keep task references, with the
-   * workspace timezone in which Daily Work shows due dates.
+   * workspace timezone in which Daily Work shows due dates and decides what is overdue.
    */
   async visibleTasks(
     ids: readonly string[],
     ctx: UseCaseContext,
     tx?: TransactionContext
-  ): Promise<{ tasks: EmployeeTask[]; timezone: string }> {
+  ): Promise<{ tasks: (EmployeeTask & { overdue: boolean })[]; timezone: string }> {
     const auth = await this.authorize(ctx, tx);
     const timezone = (await this.workspaceTimezone?.forWorkspace(auth.scope)) ?? "UTC";
     if (!ids.length) {
@@ -245,6 +245,7 @@ export class EmployeeTasksUseCase {
     const records = (await this.repo.list(auth.scope, tx)).filter(
       (task) => wanted.has(task.id) && (auth.manage || task.ownerStaffId === auth.self?.id)
     );
+    const overdue = overdueTaskIds(records, timezone, new Date());
     const owners = new Map((await this.staff.list(auth.scope, tx)).map((p) => [p.id, p]));
     const tasks = records.map((record) => {
       const owner = owners.get(record.ownerStaffId);
@@ -252,6 +253,7 @@ export class EmployeeTasksUseCase {
         ...record,
         ownerName: owner?.displayName ?? record.ownerName,
         ownerArchived: !owner || Boolean(owner.archivedAt),
+        overdue: overdue.has(record.id),
       };
     });
     return { tasks, timezone };

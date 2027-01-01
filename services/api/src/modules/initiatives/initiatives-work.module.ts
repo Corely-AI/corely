@@ -20,5 +20,6 @@ import { InitiativesModule } from "./initiatives.module";
     { provide: MILESTONE_TASKS, useExisting: MilestoneTasksAdapter },
     InitiativeTasksUseCase,
   ],
+  exports: [InitiativeTasksUseCase],
 })
 export class InitiativesWorkModule {}

@@ -50,6 +50,27 @@ describe("Initiative milestones", () => {
     expect(card("Open doors").getByText("No tasks yet.")).toBeInTheDocument();
   });
 
+  it("shows open, overdue and completed counts per milestone and marks overdue tasks", async () => {
+    await setup({
+      tasks: vi.fn(async () =>
+        initiativeTasks({
+          items: [{ ...callTask, overdue: true }],
+          progress: [
+            { milestoneId: lease.id, open: 3, completed: 2, overdue: 1 },
+            { milestoneId: opening.id, open: 0, completed: 0, overdue: 0 },
+          ],
+          hidden: [{ milestoneId: lease.id, count: 1 }],
+        })
+      ),
+    });
+    expect(
+      await card("Sign lease").findByText("Open: 3 · Overdue: 1 · Completed: 2")
+    ).toBeInTheDocument();
+    expect(card("Sign lease").getByText("Overdue")).toBeInTheDocument();
+    expect(card("Sign lease").getByText(/^1 linked task is hidden/)).toBeInTheDocument();
+    expect(screen.getByText("Milestones reached: 1 of 2")).toBeInTheDocument();
+  });
+
   it("adds, reorders, reaches and removes milestones at the loaded version", async () => {
     const command = vi.fn<InitiativesClient["command"]>(async () => view());
     await setup({ command });

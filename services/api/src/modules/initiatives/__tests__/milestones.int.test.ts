@@ -227,6 +227,52 @@ describe.skipIf(!url)(
       expect(unlink.body.code).toBe("Initiatives:TASK_UNAVAILABLE");
     });
 
+    it("counts open, completed and overdue tasks per milestone from Tasks", async () => {
+      const view = await initiative("Sign lease", "Open doors");
+      const [lease, doors] = view.milestones.map(({ id }) => id);
+      const add = async (title: string, ownerStaffId: string, dueAt: string | null) => {
+        const response = await f.send("post", `${milestonePath(view)}/tasks`, {
+          body: { title, ownerStaffId, dueAt },
+        });
+        expect(response.status, response.text).toBe(201);
+        return (response.body as InitiativeTasks).items.find((task) => task.title === title);
+      };
+      const late = await add("Late", member, "2020-01-01T09:00:00.000Z");
+      await add("Later", member, "2120-01-01T09:00:00.000Z");
+      await add("Late for Otto", other, "2020-01-01T09:00:00.000Z");
+      const doors0 = { milestoneId: doors, open: 0, completed: 0, overdue: 0 };
+      expect(late?.overdue).toBe(true);
+      expect((await tasks(view)).progress).toEqual([
+        { milestoneId: lease, open: 3, completed: 0, overdue: 2 },
+        doors0,
+      ]);
+
+      // The member's counts leave out Otto's task and say that one is hidden.
+      const seen = await tasks(view, { actor: "member" });
+      expect(seen.progress).toEqual([
+        { milestoneId: lease, open: 2, completed: 0, overdue: 1 },
+        doors0,
+      ]);
+      expect(seen.hidden).toEqual([{ milestoneId: lease, count: 1 }]);
+
+      // A completed task is no longer overdue. Nothing was saved with the initiative.
+      await f.sendTo("post", `/tasks/${late?.id}/complete`, {
+        actor: "member",
+        body: { version: 1 },
+      });
+      expect((await tasks(view)).progress[0]).toEqual({
+        milestoneId: lease,
+        open: 2,
+        completed: 1,
+        overdue: 1,
+      });
+      // The same tasks are overdue in Daily Work.
+      const overdue = await f.sendTo("get", "/tasks?view=team&due=overdue");
+      expect(overdue.body.items.map(({ title }: { title: string }) => title)).toEqual([
+        "Late for Otto",
+      ]);
+    });
+
     it("needs both the initiative and the task permission to create a task", async () => {
       const view = await initiative("Sign lease");
       const body = { title: "Not created", ownerStaffId: member };

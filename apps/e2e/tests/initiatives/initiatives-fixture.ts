@@ -5,12 +5,12 @@ import { getPrisma } from "../directory/helpers/db.ts";
 import { buildAuthHeaders, loginAsSeededUser } from "../helpers/auth.ts";
 
 const apiUrl = process.env.API_URL ?? "http://localhost:3000";
-const apps = ["people", "tasks", "initiatives"];
+const apps = ["people", "tasks", "initiatives", "ai-copilot"];
 
 export type Credentials = { email: string; password: string };
 
 /**
- * One tenant with Initiatives, People and Tasks enabled, a manager (owner role) and a member who
+ * One tenant with Initiatives, People, Tasks and the assistant enabled, a manager (owner role) and a member who
  * may open initiatives and work on their own tasks. Both are linked to staff profiles.
  */
 export async function initiativesFixture(request: APIRequestContext) {
@@ -22,14 +22,14 @@ export async function initiativesFixture(request: APIRequestContext) {
   const auth = await loginAsSeededUser(request, seeded);
   const prisma = getPrisma();
 
-  // Initiatives ships disabled. Enabling apps needs a host administrator, so it is seeded.
-  await prisma.tenantFeatureOverride.create({
-    data: {
+  // These ship disabled. Enabling apps needs a host administrator, so it is seeded.
+  await prisma.tenantFeatureOverride.createMany({
+    data: ["initiatives", "ai-copilot"].map((appId) => ({
       tenantId,
-      featureKey: "app.initiatives.enabled",
+      featureKey: `app.${appId}.enabled`,
       valueJson: JSON.stringify(true),
       updatedBy: seeded.user.id,
-    },
+    })),
   });
   await prisma.tenantAppInstall.createMany({
     data: apps.map((appId) => ({

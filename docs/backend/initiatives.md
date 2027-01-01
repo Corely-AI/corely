@@ -7,6 +7,8 @@ leads one list of larger initiatives, each with an accountable owner, members, a
 start and target date, and a status.
 [PROJ-02 / #1064](https://github.com/Corely-AI/corely/issues/1064) adds ordered
 milestones whose work is the same employee task staff complete in Daily Work.
+[PROJ-03 / #1065](https://github.com/Corely-AI/corely/issues/1065) adds progress
+counts from Tasks and a summary draft that is never stored.
 
 Implementation proceeds under a bounded maintainer exception recorded in
 [P2 promotion criteria](../products/corely/p2-promotion-criteria.md#ep-projects--1062).
@@ -117,25 +119,47 @@ filtered in memory; reassess this before raising the limits.
 therefore holds everything that calls Tasks, so the imports form no cycle. Commands
 take the Initiatives lock first, then the Tasks and People locks.
 
+## Progress and the summary draft
+
+- `GET /initiatives/:id/tasks` also returns open, completed and overdue counts per
+  milestone. They are counted on each request from the tasks Tasks lets the reader see,
+  so two readers can get different numbers. Hidden tasks are in no count; the page
+  states how many there are. Nothing is counted per person.
+- Tasks decides what is overdue: open, and due before today in the workspace timezone,
+  the same rule as the overdue filter of Daily Work. Overdue tasks also count as open.
+- `POST /copilot/initiatives/:id/progress-draft` drafts a summary. It belongs to
+  `ai-copilot` and needs that app and read access to the initiative.
+  1. Milestones and visible tasks become facts. At most 40 tasks are offered,
+     overdue ones first.
+  2. The model receives states, dates and counts, without names, titles or people.
+     It answers with the numbers of up to eight facts. Any other answer drafts nothing.
+  3. Everything is read again under the reader's permissions. If a chosen fact
+     changed, the answer is `changed` instead of a draft.
+  4. The page writes the sentences from the stored values, links every fact to its
+     milestone or task, and states what is left out.
+- The draft writes no record, audit entry or event. The person reads it and copies the
+  text themselves. Without the assistant, all counts and lists still work.
+
 ## API
 
-| Route                                                                   | Permission | Purpose                                            |
-| ----------------------------------------------------------------------- | ---------- | -------------------------------------------------- |
-| `GET /initiatives`                                                      | read       | `q`, `status`, `archived`, `page`, `pageSize`      |
-| `POST /initiatives`                                                     | manage     | Create                                             |
-| `GET /initiatives/staff-options`                                        | manage     | Active staff to choose as owner or member          |
-| `GET /initiatives/:id`                                                  | read       | Detail with current names                          |
-| `PATCH /initiatives/:id`                                                | manage     | Replace the editable fields at a version           |
-| `POST /initiatives/:id/{complete\|reopen\|archive\|restore}`            | manage     | Lifecycle at a version                             |
-| `GET /initiatives/:id/history`                                          | read       | Newest first, with the people the entries mention  |
-| `POST /initiatives/:id/milestones`                                      | manage     | Add a milestone                                    |
-| `PATCH /initiatives/:id/milestones/:milestoneId`                        | manage     | Change name and target date                        |
-| `POST /initiatives/:id/milestones/order`                                | manage     | Set the order of all milestones                    |
-| `POST /initiatives/:id/milestones/:milestoneId/{reach\|reopen\|remove}` | manage     | Change state or remove                             |
-| `GET /initiatives/:id/tasks`                                            | read       | Linked tasks the reader may see, and hidden counts |
-| `POST /initiatives/:id/milestones/:milestoneId/tasks`                   | manage     | Create a task (also needs `tasks.manage`)          |
-| `POST /initiatives/:id/milestones/:milestoneId/task-links`              | manage     | Link a visible task                                |
-| `DELETE /initiatives/:id/task-links/:taskId`                            | manage     | Remove the link, not the task                      |
+| Route                                                                   | Permission | Purpose                                                                  |
+| ----------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------ |
+| `GET /initiatives`                                                      | read       | `q`, `status`, `archived`, `page`, `pageSize`                            |
+| `POST /initiatives`                                                     | manage     | Create                                                                   |
+| `GET /initiatives/staff-options`                                        | manage     | Active staff to choose as owner or member                                |
+| `GET /initiatives/:id`                                                  | read       | Detail with current names                                                |
+| `PATCH /initiatives/:id`                                                | manage     | Replace the editable fields at a version                                 |
+| `POST /initiatives/:id/{complete\|reopen\|archive\|restore}`            | manage     | Lifecycle at a version                                                   |
+| `GET /initiatives/:id/history`                                          | read       | Newest first, with the people the entries mention                        |
+| `POST /initiatives/:id/milestones`                                      | manage     | Add a milestone                                                          |
+| `PATCH /initiatives/:id/milestones/:milestoneId`                        | manage     | Change name and target date                                              |
+| `POST /initiatives/:id/milestones/order`                                | manage     | Set the order of all milestones                                          |
+| `POST /initiatives/:id/milestones/:milestoneId/{reach\|reopen\|remove}` | manage     | Change state or remove                                                   |
+| `GET /initiatives/:id/tasks`                                            | read       | Linked tasks the reader may see, counts per milestone, and hidden counts |
+| `POST /copilot/initiatives/:id/progress-draft`                          | read       | Draft a summary (also needs the `ai-copilot` app); changes nothing       |
+| `POST /initiatives/:id/milestones/:milestoneId/tasks`                   | manage     | Create a task (also needs `tasks.manage`)                                |
+| `POST /initiatives/:id/milestones/:milestoneId/task-links`              | manage     | Link a visible task                                                      |
+| `DELETE /initiatives/:id/task-links/:taskId`                            | manage     | Remove the link, not the task                                            |
 
 ## Web
 

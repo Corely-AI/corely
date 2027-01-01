@@ -59,7 +59,16 @@ export const InitiativeTaskSchema = EmployeeTaskSchema.pick({
   ownerName: true,
   ownerArchived: true,
 })
-  .extend({ milestoneId: z.string().uuid() })
+  .extend({
+    milestoneId: z.string().uuid(),
+    /** Decided by Tasks: open, and due before today in the workspace timezone. */
+    overdue: z.boolean(),
+  })
+  .strict();
+const taskCount = z.number().int().nonnegative();
+/** Counts of the tasks this reader may see. Overdue tasks are also counted as open. */
+export const TaskCountsSchema = z
+  .object({ open: taskCount, completed: taskCount, overdue: taskCount })
   .strict();
 export const InitiativeTasksSchema = z
   .object({
@@ -68,7 +77,9 @@ export const InitiativeTasksSchema = z
     /** Workspace timezone in which Tasks shows due dates. */
     timezone: z.string().min(1),
     items: z.array(InitiativeTaskSchema),
-    /** Linked tasks the reader may not see, per milestone. */
+    /** One entry per milestone, in milestone order. */
+    progress: z.array(TaskCountsSchema.extend({ milestoneId: z.string().uuid() }).strict()),
+    /** Linked tasks the reader may not see, per milestone. They are in no other count. */
     hidden: z.array(
       z.object({ milestoneId: z.string().uuid(), count: z.number().int().positive() }).strict()
     ),
@@ -92,5 +103,6 @@ export function parseMilestoneTaskSourceId(id: string) {
 export type Milestone = z.infer<typeof MilestoneSchema>;
 export type MilestoneTaskLink = z.infer<typeof MilestoneTaskLinkSchema>;
 export type CreateMilestoneTask = z.infer<typeof CreateMilestoneTaskSchema>;
+export type TaskCounts = z.infer<typeof TaskCountsSchema>;
 export type InitiativeTask = z.infer<typeof InitiativeTaskSchema>;
 export type InitiativeTasks = z.infer<typeof InitiativeTasksSchema>;
