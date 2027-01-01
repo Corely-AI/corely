@@ -24,6 +24,13 @@ export const TEAM_MEETINGS_LIMITS = {
   decisionsPerMeeting: 200,
   actionsPerMeeting: 100,
   decisionTextMax: 2000,
+  /** Sent minutes are kept with the meeting, so both their size and their number are bounded. */
+  minutesTextMax: 8000,
+  minutesPerMeeting: 10,
+  /** Bounds on what one assistance draft may return. */
+  draftItemsMax: 20,
+  draftNotesMax: 500,
+  draftExcerptMax: 300,
   titleMax: 160,
   itemTitleMax: 200,
   notesMax: 4000,

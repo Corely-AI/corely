@@ -514,8 +514,15 @@ export class TeamMeetingsUseCase {
     tx?: TransactionContext
   ): Promise<TeamMeetingDetail> {
     const directory = await this.directory(auth.scope, tx);
-    const { agenda, participantStaffIds, organizerStaffId, decisions, actions, ...stored } =
-      meeting;
+    const {
+      agenda,
+      participantStaffIds,
+      organizerStaffId,
+      decisions,
+      actions,
+      minutes,
+      ...stored
+    } = meeting;
     const open = meeting.status === "OPEN";
     const reader = canReadMeeting(meeting, auth.actor);
     const editor = canEditMeeting(meeting, auth.actor);
@@ -553,6 +560,7 @@ export class TeamMeetingsUseCase {
         })
       ),
       actionCount: actions.length,
+      minutesCount: minutes.length,
       viewerStaffId: auth.actor.staffId,
       access: {
         canManage: auth.actor.canManage,
@@ -562,6 +570,7 @@ export class TeamMeetingsUseCase {
         canCorrectDecisions: !open && reader,
         canClose: open && editor,
         canDelete: editor,
+        assistance: auth.assistance,
       },
     };
   }

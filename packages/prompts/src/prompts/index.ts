@@ -11,6 +11,7 @@ import { invoicePrompts } from "./invoices";
 import { restaurantPrompts } from "./restaurant";
 import { cashPrompts } from "./cash";
 import { expensePrompts } from "./expenses";
+import { teamMeetingsPrompts } from "./team-meetings";
 
 export const promptDefinitions = [
   ...copilotPrompts,
@@ -26,4 +27,5 @@ export const promptDefinitions = [
   ...restaurantPrompts,
   ...cashPrompts,
   ...expensePrompts,
+  ...teamMeetingsPrompts,
 ];

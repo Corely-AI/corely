@@ -6,6 +6,7 @@ import {
   LinkMeetingActionSchema,
   type LinkMeetingAction,
   type MeetingActionList,
+  type MeetingPreviousActions,
   type TeamMeeting,
 } from "@corely/contracts";
 import {
@@ -54,6 +55,34 @@ export class MeetingActionsUseCase {
   async list(meetingId: string, ctx: UseCaseContext): Promise<MeetingActionList> {
     const auth = await this.access.authorize(ctx);
     return this.view(auth, await this.readable(auth, meetingId), ctx);
+  }
+
+  /**
+   * What is still open from the meeting this one was copied from, so the next meeting starts
+   * with it. The earlier meeting is read with the same rule as opening it: someone who did not
+   * attend it and does not manage meetings gets nothing from it.
+   */
+  async previousOpen(meetingId: string, ctx: UseCaseContext): Promise<MeetingPreviousActions> {
+    const auth = await this.access.authorize(ctx);
+    const meeting = await this.readable(auth, meetingId);
+    const previous = meeting.previousMeetingId
+      ? await this.repo.getMeeting(auth.scope, meeting.previousMeetingId)
+      : null;
+    if (
+      !previous ||
+      previous.workspaceId !== auth.scope.workspaceId ||
+      !canReadMeeting(previous, auth.actor)
+    ) {
+      return { previous: null, items: [], unavailableCount: 0 };
+    }
+    const { items } = await this.view(auth, previous, ctx);
+    return {
+      previous: { meetingId: previous.id, title: previous.title, startsAt: previous.startsAt },
+      items: items.filter(
+        ({ task }) => task.availability === "available" && task.status === "OPEN"
+      ),
+      unavailableCount: items.filter(({ task }) => task.availability === "unavailable").length,
+    };
   }
 
   /** Creates the task through Tasks and records the link, in one transaction. */

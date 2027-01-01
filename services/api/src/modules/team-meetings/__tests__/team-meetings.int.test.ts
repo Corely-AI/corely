@@ -101,6 +101,7 @@ describe.skipIf(!url)("Team meetings against disposable PostgreSQL", { timeout: 
       canCorrectDecisions: false,
       canClose: false,
       canDelete: false,
+      assistance: true,
     });
 
     for (const actor of ["colleague", "noProfile"] as const) {

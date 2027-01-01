@@ -119,6 +119,7 @@ export function createMeeting(
     closedAt: null,
     decisions: [],
     actions: [],
+    minutes: [],
     createdByUserId: actor.userId,
     createdAt: seed.now,
     updatedAt: seed.now,
@@ -545,4 +546,63 @@ export function requireActionOrigin(
 export function hasEnded(meeting: Pick<TeamMeeting, "startsAt" | "durationMinutes">, now: Date) {
   const end = Date.parse(meeting.startsAt) + (meeting.durationMinutes ?? 60) * 60_000;
   return end < now.getTime();
+}
+
+/** Whether this person may send minutes: the organizer or a manager, once the record is fixed. */
+export function canSendMinutes(meeting: TeamMeeting, actor: MeetingActor): boolean {
+  return meeting.status === "CLOSED" && canEditMeeting(meeting, actor);
+}
+
+/**
+ * Records minutes that are being sent. The meeting must be closed, so the text a person approved
+ * describes a record that can no longer change underneath it. Each sending is kept; none is
+ * replaced.
+ */
+export function recordMinutes(
+  meeting: TeamMeeting,
+  input: { text: string; recipientStaffIds: readonly string[] },
+  actor: MeetingActor,
+  seed: { id: string; now: string }
+): TeamMeeting {
+  requireEditor(meeting, actor);
+  if (meeting.status !== "CLOSED") {
+    throw new TeamMeetingsRuleViolation(
+      "MEETING_NOT_CLOSED",
+      "Close the meeting before sending its minutes"
+    );
+  }
+  if (meeting.minutes.length >= TEAM_MEETINGS_LIMITS.minutesPerMeeting) {
+    throw new TeamMeetingsRuleViolation(
+      "MINUTES_LIMIT_EXCEEDED",
+      "The minutes of this meeting were sent too often"
+    );
+  }
+  const outsiders = input.recipientStaffIds.filter(
+    (staffId) => !meeting.participantStaffIds.includes(staffId)
+  );
+  if (outsiders.length || !input.recipientStaffIds.length) {
+    throw new TeamMeetingsRuleViolation(
+      "NO_MINUTES_RECIPIENTS",
+      outsiders.length
+        ? "Minutes go only to participants of the meeting"
+        : "No participant of this meeting can be notified"
+    );
+  }
+  return bump(
+    meeting,
+    {
+      minutes: [
+        ...meeting.minutes,
+        {
+          id: seed.id,
+          text: input.text,
+          sentAt: seed.now,
+          sentByStaffId: actor.staffId,
+          sentByUserId: actor.userId,
+          recipientStaffIds: [...input.recipientStaffIds],
+        },
+      ],
+    },
+    seed.now
+  );
 }

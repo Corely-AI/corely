@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { Test } from "@nestjs/testing";
 import { json } from "express";
-import { StaffProfileSchema, type AgendaLink } from "@corely/contracts";
+import {
+  NOTIFICATION_EVENTS,
+  StaffProfileSchema,
+  type AgendaLink,
+  type NotificationIntentPayload,
+} from "@corely/contracts";
+import { PromptRegistry, StaticPromptProvider, promptDefinitions } from "@corely/prompts";
+import type { EnvService } from "@corely/config";
 import request from "supertest";
 import {
   PrismaAuditAdapter,
@@ -10,7 +17,11 @@ import {
   type PrismaService,
 } from "@corely/data";
 import type { AuditPort, ClockPort, UseCaseContext } from "@corely/kernel";
+import type { AiTextPort, AiTextRequest } from "../../../shared/ai/ai-text.port";
+import { aiCopilotAppManifest } from "../../ai-copilot/ai-copilot.manifest";
 import type { TaskAttachmentsPort } from "../../documents/public";
+import { PrismaNotificationRepository } from "../../notifications/infrastructure/prisma-notification.repository";
+import { PublishNotificationUseCase } from "../../notifications/public";
 import { PrismaTenantFeatureOverrides } from "@/modules/platform-entitlements/infrastructure/prisma-tenant-feature-overrides.adapter";
 import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
 import { AuthGuard } from "../../identity/adapters/http/auth.guard";
@@ -42,8 +53,12 @@ import { tasksAppManifest } from "../../tasks/tasks.manifest";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import { PrismaWorkspaceRepository } from "../../workspaces/infrastructure/adapters/prisma-workspace-repository.adapter";
 import { MeetingActionsController } from "../adapters/http/meeting-actions.controller";
+import { MeetingAssistController } from "../adapters/http/meeting-assist.controller";
 import { TeamMeetingsController } from "../adapters/http/team-meetings.controller";
 import { MeetingActionsUseCase } from "../application/meeting-actions.usecase";
+import { MeetingAssistUseCase } from "../application/meeting-assist.usecase";
+import { MeetingHistoryUseCase } from "../application/meeting-history.usecase";
+import { MeetingMinutesUseCase } from "../application/meeting-minutes.usecase";
 import { MeetingSourceAccess } from "../application/meeting-source-access";
 import type { AgendaLinksPort } from "../application/ports/agenda-links.port";
 import { TeamMeetingsAccessService } from "../application/team-meetings-access.service";
@@ -174,7 +189,12 @@ export async function teamMeetingsFixture(
     authorizeWorkspace
   );
   const audit = new PrismaAuditAdapter(prisma);
-  const manifests = [peopleAppManifest, tasksAppManifest, teamMeetingsAppManifest];
+  const manifests = [
+    peopleAppManifest,
+    tasksAppManifest,
+    teamMeetingsAppManifest,
+    aiCopilotAppManifest,
+  ];
   const registry: AppRegistryPort = {
     get: (id) => manifests.find((manifest) => manifest.appId === id),
     list: () => manifests,
@@ -215,10 +235,11 @@ export async function teamMeetingsFixture(
     [tenantA, users.manager],
     [tenantB, users.outsider],
   ]) {
-    for (const appId of ["people", "tasks", "team-meetings"]) {
+    for (const appId of ["people", "tasks", "team-meetings", "ai-copilot"]) {
       await retryWriteConflict(() => enableApp.execute({ tenantId, actorUserId, appId }));
     }
     await setAppEnabled("tasks", tenantId, true);
+    await setAppEnabled("ai-copilot", tenantId, true);
     // Meeting notes ship `defaultEnabled: false`; the tenant opts in explicitly.
     await setAppEnabled("team-meetings", tenantId, true);
   }
@@ -273,15 +294,47 @@ export async function teamMeetingsFixture(
     {} as TaskAttachmentsPort,
     auditPort
   );
+  const meetingTasks = new MeetingTasksAdapter(tasks, taskContext);
   const actions = new MeetingActionsUseCase(
     repo,
     access,
     runner,
     staff,
-    new MeetingTasksAdapter(tasks, taskContext),
+    meetingTasks,
     auditPort,
     clock
   );
+
+  /** Stands in for the model: replies are queued by a test, requests are kept for inspection. */
+  const modelReplies: Array<string | Error> = [];
+  const modelRequests: AiTextRequest[] = [];
+  const model: AiTextPort = {
+    async generateText(request) {
+      modelRequests.push(request);
+      const reply = modelReplies.shift();
+      if (reply === undefined) {
+        throw new Error("No model reply was queued for this test");
+      }
+      if (reply instanceof Error) {
+        throw reply;
+      }
+      return reply;
+    },
+  };
+  const assist = new MeetingAssistUseCase(
+    repo,
+    access,
+    meetingTasks,
+    new PromptRegistry([new StaticPromptProvider(promptDefinitions)]),
+    { APP_ENV: "test" } as EnvService,
+    kv,
+    model,
+    auditPort,
+    clock
+  );
+  const outbox = new PrismaOutboxAdapter(prisma);
+  const minutes = new MeetingMinutesUseCase(repo, access, runner, staff, outbox, auditPort, clock);
+  const publisher = new PublishNotificationUseCase(new PrismaNotificationRepository(prisma));
 
   async function addStaff(
     displayName: string,
@@ -349,10 +402,13 @@ export async function teamMeetingsFixture(
     )
   );
   const module = await Test.createTestingModule({
-    controllers: [TeamMeetingsController, MeetingActionsController],
+    controllers: [TeamMeetingsController, MeetingActionsController, MeetingAssistController],
     providers: [
       { provide: TeamMeetingsUseCase, useValue: meetings },
       { provide: MeetingActionsUseCase, useValue: actions },
+      { provide: MeetingAssistUseCase, useValue: assist },
+      { provide: MeetingMinutesUseCase, useValue: minutes },
+      { provide: MeetingHistoryUseCase, useValue: new MeetingHistoryUseCase(repo, access, staff) },
       { provide: AuthGuard, useValue: auth },
     ],
   })
@@ -387,6 +443,8 @@ export async function teamMeetingsFixture(
   async function cleanup() {
     await app.close();
     for (const tenantId of [tenantA, tenantB]) {
+      await prisma.notificationRecipient.deleteMany({ where: { tenantId } });
+      await prisma.notification.deleteMany({ where: { tenantId } });
       await prisma.extKv.deleteMany({ where: { tenantId } });
       await prisma.auditLog.deleteMany({ where: { tenantId } });
       await prisma.outboxEvent.deleteMany({ where: { tenantId } });
@@ -414,6 +472,20 @@ export async function teamMeetingsFixture(
     },
     tasks,
     taskContext,
+    /** Queues what the model answers next; an Error makes the call fail. */
+    modelReplies,
+    /** Every request sent to the model so far. */
+    modelRequests,
+    /** The notification requests written to the outbox for tenant A, oldest first. */
+    async notificationIntents(): Promise<NotificationIntentPayload[]> {
+      const events = await prisma.outboxEvent.findMany({
+        where: { tenantId: tenantA, eventType: NOTIFICATION_EVENTS.INTENT },
+        orderBy: { createdAt: "asc" },
+      });
+      return events.map((event) => JSON.parse(event.payloadJson) as NotificationIntentPayload);
+    },
+    /** Delivers one request the way the background handler does. */
+    deliver: (payload: NotificationIntentPayload) => publisher.execute(payload),
     /** The trusted context a request of this actor would carry. */
     ctxOf(actor: MeetingsActor, workspaceId = workspaceA): UseCaseContext {
       return {

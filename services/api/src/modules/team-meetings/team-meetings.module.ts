@@ -7,6 +7,7 @@ import { KnowledgeModule } from "../knowledge/knowledge.module";
 import { PeopleModule } from "../people/people.module";
 import { PlatformModule } from "../platform/platform.module";
 import { TeamMeetingsController } from "./adapters/http/team-meetings.controller";
+import { MeetingHistoryUseCase } from "./application/meeting-history.usecase";
 import { MeetingSourceAccess } from "./application/meeting-source-access";
 import { AGENDA_LINKS } from "./application/ports/agenda-links.port";
 import { TEAM_MEETINGS_REPOSITORY } from "./application/ports/team-meetings-repository.port";
@@ -39,6 +40,7 @@ import { ExtTeamMeetingsRepositoryAdapter } from "./infrastructure/ext-team-meet
     TeamMeetingsAccessService,
     TeamMeetingsCommandRunner,
     TeamMeetingsUseCase,
+    MeetingHistoryUseCase,
     MeetingSourceAccess,
   ],
   exports: [
