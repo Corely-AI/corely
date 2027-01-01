@@ -296,6 +296,7 @@ describe.skipIf(!claimDatabase)(
           ],
           limits: [],
           receiptReading: true,
+          requireMealParticipants: false,
         });
       } finally {
         f.dimensionTypes.length = 0;

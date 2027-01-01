@@ -55,7 +55,10 @@ export function exportState(claim: ExpenseClaimRecord): ExpenseClaimExportState 
 /** Record evidence of a payment made elsewhere. It never releases money. */
 export function recordReimbursement(
   claim: ExpenseClaimRecord,
-  evidence: Pick<ExpenseClaimReimbursement, "id" | "amountCents" | "paidOn" | "reference" | "note">,
+  evidence: Pick<
+    ExpenseClaimReimbursement,
+    "id" | "amountCents" | "paidOn" | "reference" | "method" | "note"
+  >,
   bookkeeper: Bookkeeper,
   now: string
 ): ExpenseClaimRecord {
@@ -93,6 +96,7 @@ export function recordReimbursement(
         currency,
         recordedAt: now,
         recordedByName: bookkeeper.name,
+        recordedByUserId: bookkeeper.userId,
         voided: null,
       },
     ],

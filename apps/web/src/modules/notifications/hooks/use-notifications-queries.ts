@@ -1,42 +1,43 @@
-import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { notificationsApi } from "@/lib/notifications-api";
-import { notificationListKey, notificationUnreadCountKey } from "../api/queries";
 import { useAuth } from "@/lib/auth-provider";
+import { notificationListKey, notificationUnreadCountKey } from "../api/queries";
+import { useIsChangingReadState } from "./use-notifications-mutations";
 
-export function useNotificationsList(
-  params: {
-    page?: number;
-    pageSize?: number;
-    status?: "all" | "unread";
-  } = {}
-) {
+const PAGE_SIZE = 20;
+const REFRESH_MS = 30_000;
+
+export function useNotificationInbox(status: "all" | "unread") {
   const { user } = useAuth();
-  const enabled = !!user;
+  const isChangingReadState = useIsChangingReadState();
 
-  return useQuery({
-    queryKey: notificationListKey(params),
-    queryFn: () => notificationsApi.listNotifications(params),
-    placeholderData: keepPreviousData,
-    enabled,
-    staleTime: 1000 * 60 * 5, // 5 minutes (will be invalidated by mutations/SSE)
+  return useInfiniteQuery({
+    queryKey: notificationListKey(status),
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      notificationsApi.listNotifications({ page: pageParam, pageSize: PAGE_SIZE, status }),
+    getNextPageParam: ({ pageInfo }) => (pageInfo.hasNextPage ? pageInfo.page + 1 : undefined),
+    // New arrivals shift the pages, so one notification can appear on two of them.
+    select: ({ pages }) => [
+      ...new Map(pages.flatMap(({ items }) => items).map((item) => [item.id, item])).values(),
+    ],
+    enabled: !!user && !isChangingReadState,
+    staleTime: 0,
+    refetchInterval: REFRESH_MS,
+    refetchOnWindowFocus: true,
   });
 }
 
 export function useUnreadNotificationsCount() {
   const { user } = useAuth();
-  const enabled = !!user;
+  const isChangingReadState = useIsChangingReadState();
 
   return useQuery({
-    queryKey: notificationUnreadCountKey,
-    queryFn: async () => {
-      const res = await notificationsApi.getUnreadCount();
-      return res.count;
-    },
-    enabled,
-    refetchInterval: (query) => {
-      // Poll every 30s if enabled and window is focused, unless we have recent data
-      return 30_000;
-    },
-    staleTime: 1000 * 30, // 30 seconds
+    queryKey: notificationUnreadCountKey(),
+    queryFn: async () => (await notificationsApi.getUnreadCount()).count,
+    enabled: !!user && !isChangingReadState,
+    staleTime: REFRESH_MS,
+    refetchInterval: REFRESH_MS,
+    refetchOnWindowFocus: true,
   });
 }

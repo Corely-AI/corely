@@ -43,7 +43,8 @@ export interface ExpenseRepositoryPort {
   getDraftSnapshot(
     tenantId: string,
     id: string,
-    tx?: TransactionContext
+    tx?: TransactionContext,
+    includeRejected?: boolean
   ): Promise<ExpenseDraftSnapshot | null>;
   list(
     tenantId: string,

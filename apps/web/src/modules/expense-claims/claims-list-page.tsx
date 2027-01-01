@@ -1,4 +1,6 @@
+import { usePaymentBatchCopy } from "@/modules/payment-batches";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { Plus, Receipt } from "lucide-react";
@@ -34,6 +36,7 @@ function pageCopy(view: ClaimView, copy: ClaimsCopy) {
 /** "My claims" for employees, the queue of a reviewer and the open work of a bookkeeper. */
 export function ClaimsListPage({ view = "own" }: { view?: ClaimView }) {
   const { copy, locale } = useClaimsCopy();
+  const { copy: batches } = usePaymentBatchCopy();
   const { client, loading, queryKey } = useClaimsScope();
   const navigate = useNavigate();
   const review = view === "review";
@@ -65,6 +68,7 @@ export function ClaimsListPage({ view = "own" }: { view?: ClaimView }) {
     retry: retryOutage,
     meta: { persist: false },
   });
+  const { t } = useTranslation();
   const data = claims.data;
   const waiting = claims.isPending && (Boolean(client) || loading);
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
@@ -77,9 +81,14 @@ export function ClaimsListPage({ view = "own" }: { view?: ClaimView }) {
       primaryAction={
         bookkeeping ? (
           data && (
-            <Button variant="outline" asChild>
-              <Link to="/expenses/claims/exports">{copy.exports}</Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" asChild>
+                <Link to="/finance/payment-batches?source=CLAIM">{batches.title}</Link>
+              </Button>
+              <Button variant="outline" asChild>
+                <Link to="/expenses/claims/exports">{copy.exports}</Link>
+              </Button>
+            </div>
           )
         ) : review ? (
           data?.access.canConfigure && (
@@ -101,6 +110,13 @@ export function ClaimsListPage({ view = "own" }: { view?: ClaimView }) {
               </Link>
             </Button>
           </>
+        )
+      }
+      afterHeading={
+        data && (
+          <Button asChild size="sm" variant="outline">
+            <Link to="/expenses/finance-inbox">{t("financeInbox.title")}</Link>
+          </Button>
         )
       }
       toolbar={

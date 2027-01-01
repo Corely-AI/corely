@@ -27,7 +27,11 @@ export class GetPurchaseOrderUseCase extends BaseUseCase<
   ): Promise<Result<GetPurchaseOrderOutput, UseCaseError>> {
     const tenantId = ctx.tenantId!;
 
-    const purchaseOrder = await this.services.repo.findById(tenantId, input.purchaseOrderId);
+    const purchaseOrder = await this.services.repo.findById(
+      tenantId,
+      input.purchaseOrderId,
+      ctx.workspaceId ?? undefined
+    );
     if (!purchaseOrder) {
       return err(new NotFoundError("Purchase order not found"));
     }

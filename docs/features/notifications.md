@@ -1,6 +1,6 @@
 # Notifications Module
 
-The Notifications module provides a robust system for delivering in-app alerts and updates to users. It supports both **polling** and **real-time** delivery via Server-Sent Events (SSE), backed by persistent database storage and an asynchronous background pipeline for scalable event processing.
+The Notifications module provides a robust system for delivering in-app alerts and updates to users. The web app refreshes the inbox by **polling**, backed by persistent database storage and an asynchronous background pipeline for event processing. Owners and Admins can also [write a message to workspace members](#6-sending-a-notification).
 
 ## 1. Overview
 
@@ -9,7 +9,8 @@ The system is designed to handle high-throughput notification generation without
 ### Key Features
 
 - **In-App Inbox**: Persistent storage of notifications.
-- **Real-Time Updates**: SSE stream for instant badge count updates.
+- **Bell and panel**: Unread badge in the sidebar and the mobile header, refreshed every 30 seconds.
+- **Send notification**: A reviewed message from an Owner or Admin to workspace members.
 - **Read Tracking**: Per-user read status explicitly tracked.
 - **Idempotency**: Deduplication keys prevent duplicate alerts from retried jobs.
 - **Scalability**: Decoupled generation (background processing) from consumption (API).
@@ -27,9 +28,7 @@ The flow consists of three main stages: **Emission**, **Processing**, and **Deli
 3. **Handler**: `NotificationIntentHandler` processes the intent:
    - Creates a unique `Notification` entry (deduplicated by `dedupeKey`).
    - Fan-out: Creates `NotificationRecipient` entries for all targeted users.
-4. **Delivery**:
-   - **Polling**: Frontend calls `GET /notifications` to list items.
-   - **SSE**: Frontend subscribes to `GET /notifications/stream` for live unread count updates.
+4. **Delivery**: The web app polls `GET /notifications` and `GET /notifications/unread-count`.
 
 ---
 
@@ -99,53 +98,49 @@ The API provides endpoints for the frontend to consume.
 - `GET /notifications/unread-count`: Get the count of unread items.
 - `PATCH /notifications/:id/read`: Mark a single notification as read.
 - `POST /notifications/mark-all-read`: Mark all as read.
-- `GET /notifications/stream`: SSE stream for real-time updates.
+- `/notifications/broadcasts`: Send a message to members. See [Sending a notification](#6-sending-a-notification).
 
 ---
 
 ## 5. Frontend Integration
 
-A dedicated API client `notificationsApi` is available in `@apps/web/src/lib/notifications-api.ts`.
+The web module is `apps/web/src/modules/notifications`. It uses `notificationsApi` from `@corely/web-shared`.
 
-### Hooks & Usage
+| Entry point           | What it shows                                                                |
+| --------------------- | ---------------------------------------------------------------------------- |
+| Bell                  | Unread badge (capped at `9+`) and a panel with the inbox                     |
+| `/notifications`      | All and Unread tabs, load more, mark all as read                             |
+| `/notifications/send` | Compose, review and send, plus Recent sends. Needs `notifications.broadcast` |
 
-**1. Fetching Notifications:**
-Use standard React Query based on the API client.
-
-```typescript
-import { notificationsApi } from "@/lib/notifications-api";
-import { useQuery } from "@tanstack/react-query";
-
-const { data } = useQuery({
-  queryKey: ["notifications", "list"],
-  queryFn: () => notificationsApi.listNotifications({ page: 1 }),
-});
-```
-
-**2. Real-time Subscription:**
-Subscribe to the SSE stream to update the unread badge automatically.
-
-```typescript
-import { notificationsApi } from "@/lib/notifications-api";
-import { useEffect, useState } from "react";
-
-// inside your layout or specialized hook
-useEffect(() => {
-  const unsubscribe = notificationsApi.subscribeToNotifications({
-    onCountChanged: (count) => {
-      // Update badge store/context
-      setUnreadCount(count);
-    },
-    onError: (err) => console.error(err),
-  });
-
-  return unsubscribe;
-}, []);
-```
+- `useNotificationInbox(status)` loads pages of 20. `useUnreadNotificationsCount()` drives the badge.
+- Both refresh every 30 seconds and on window focus. The web app does not open an SSE stream.
+- The page keeps the Unread tab in the URL as `?status=unread`.
+- Query keys include the active workspace, so switching workspaces never shows another inbox.
+- Marking as read updates the screen first and reconciles with the API afterwards. The inbox and count do not refresh while a change is pending.
+- Opening a notification follows `resource.url`. Producers must set an internal route or leave it empty.
 
 ---
 
-## 6. Future Improvements
+## 6. Sending a notification
+
+Sending has two steps, so the sender confirms the exact number of recipients:
+
+1. `POST /notifications/broadcasts/review` checks the message, resolves the active workspace members and stores a draft with that exact recipient list. The draft is valid for 15 minutes and only for its author.
+2. `POST /notifications/broadcasts/:id/send` claims the draft once and writes an audit entry and a `notifications.intent` outbox event in the same transaction. Repeating the request returns the original broadcast and sends nothing new. An expired review returns `409`.
+
+`GET /notifications/broadcasts` lists what was sent in the workspace, with delivered and total recipients.
+
+- All three routes require `notifications.broadcast`. System Owner and Admin roles have it by default; existing tenants receive it through the migration. Custom roles need an explicit grant. A platform admin in a tenant admin session cannot send, because only workspace members can.
+- A message goes to everyone in the workspace or to at most 500 selected active members. The title has at most 80 characters and the message 500.
+- The sender chooses a named destination (dashboard, Apps or account settings). The server owns the routes, so a message cannot carry a link.
+- A broadcast shows **Sending** until the background runtime has delivered it. A delivery that fails permanently also stays at **Sending**; check the outbox event in that case. Recent sends refreshes every 3 seconds for two minutes after a send, then every 30 seconds.
+- A sent message cannot be recalled. Only the in-app inbox is used: there is no email, Web Push or native push.
+
+Broadcasts are stored in `platform."NotificationBroadcast"`. Unsent drafts are removed when their author starts a new review after they expire.
+
+---
+
+## 7. Future Improvements
 
 - **Email/Push Channels**: Extend `NotificationIntent` to support `channels: ['in-app', 'email']`.
 - **User Preferences**: Allow users to opt-out of specific notification types.

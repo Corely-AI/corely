@@ -1,16 +1,28 @@
+import {
+  GENERATE_RECURRING_PURCHASE_ORDER,
+  RecurringOrderEventSchema,
+  RecurringPurchaseOrders,
+} from "../application/recurring-purchase-orders";
+import { RecurringPurchaseOrderStoreAdapter } from "../infrastructure/adapters/recurring-purchase-order-store.adapter";
 import { randomUUID } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { SubmitSupplierInvoiceSchema } from "@corely/contracts";
 import {
   PrismaAuditAdapter,
+  PrismaExtKvAdapter,
   PrismaOutboxAdapter,
   OutboxRepository,
   PrismaService,
   PrismaUnitOfWork,
 } from "@corely/data";
-import type { SendEmailRequest } from "@corely/kernel";
+import type { OutboxPort, SendEmailRequest } from "@corely/kernel";
+import type { INestApplication } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import supertest from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
 import { SupplierInvoiceRequestedHandler } from "../../background/runtime/modules/outbox/supplier-invoice-requested.handler";
+import { PublicSupplierInvoiceRequestController } from "../adapters/http/public-supplier-invoice-request.controller";
 import {
   SUPPLIER_INVOICE_REQUESTED,
   COMPOSED_SUPPLIER_INVOICE_REQUESTED,
@@ -35,6 +47,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
   let prisma: PrismaService;
   let bills: PrismaVendorBillRepository;
   let requests: SupplierInvoiceRequests;
+  let app: INestApplication;
   let now: Date;
   const sendEmail = vi.fn(async (_email: SendEmailRequest) => ({
     provider: "test",
@@ -88,6 +101,7 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       workspaceName: async (scope) =>
         scope.tenantId === tenantId && scope.workspaceId === workspaceId ? "Example Buyer" : null,
       createBill: (bill, tx, details) => bills.createSupplierInvoiceDraft(bill, tx, details),
+      latestSubmission: (scope) => bills.findLatestSupplierInvoiceSubmission(scope),
       documents: {
         stage: async (_owner, file, attemptId) => ({
           filename: file.filename,
@@ -116,9 +130,17 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       signingSecret: "test-signing-key",
       backofficeUrl: "https://backoffice.example.invalid",
     });
+    const module = await Test.createTestingModule({
+      controllers: [PublicSupplierInvoiceRequestController],
+      providers: [{ provide: SupplierInvoiceRequests, useValue: requests }],
+    }).compile();
+    app = module.createNestApplication();
+    app.useGlobalFilters(new ProblemDetailsExceptionFilter());
+    await app.init();
   });
 
   afterAll(async () => {
+    await app?.close();
     if (prisma) {
       await prisma.supplierInvoiceRequest.deleteMany({ where: { tenantId } });
       await prisma.vendorBill.deleteMany({ where: { tenantId } });
@@ -129,6 +151,11 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       await prisma.onModuleDestroy();
     }
   });
+
+  const submitMultipart = (input: unknown) =>
+    supertest(app.getHttpServer())
+      .post("/public/supplier-invoice-requests/submit")
+      .field("invoice", JSON.stringify(input));
 
   async function createOrder(
     status: "APPROVED" | "DRAFT" = "APPROVED",
@@ -188,6 +215,101 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       dueDate: "2027-01-02",
       lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],
     });
+
+  it("serializes recurring drafts in PostgreSQL and keeps invitations and reminders workspace-scoped", async () => {
+    const orders = new PrismaPurchaseOrderRepository(prisma);
+    const unitOfWork = new PrismaUnitOfWork(prisma);
+    const outbox = { enqueue: vi.fn<OutboxPort["enqueue"]>() };
+    const recurring = new RecurringPurchaseOrders({
+      store: new RecurringPurchaseOrderStoreAdapter(new PrismaExtKvAdapter(prisma), prisma),
+      orders,
+      suppliers: new PrismaSupplierQueryAdapter(prisma),
+      requests,
+      canRun: async () => true,
+      unitOfWork,
+      outbox,
+      audit: { log: vi.fn() },
+      clock: { now: () => new Date("2026-02-01T12:00:00Z") },
+    });
+    const settings = {
+      name: "Synthetic maintenance",
+      supplierPartyId,
+      startDate: "2026-02-01",
+      endDate: null,
+      frequency: "MONTHLY" as const,
+      timeZone: "UTC",
+      dueDays: 2,
+      currency: "EUR",
+      priceToleranceMinor: 5,
+      lines: [
+        { description: "Variable services", quantity: 1, expectedUnitPriceMinor: null },
+        { description: "Included services", quantity: 1, expectedUnitPriceMinor: 0 },
+      ],
+      reminder: null,
+    };
+    const schedule = await recurring.save(buyer, null, { settings, commandId: randomUUID() });
+    const event = RecurringOrderEventSchema.parse(
+      outbox.enqueue.mock.calls.find(
+        ([row]) => row.eventType === GENERATE_RECURRING_PURCHASE_ORDER
+      )?.[0].payload
+    );
+    await Promise.all([recurring.generate(tenantId, event), recurring.generate(tenantId, event)]);
+    const orderId = (await recurring.list(buyer)).find(({ id }) => id === schedule.id)?.lastOrderId;
+    expect(orderId).toBeTruthy();
+    expect((await recurring.list(otherWorkspace)).some(({ id }) => id === schedule.id)).toBe(false);
+    expect(await orders.findById(tenantId, orderId!, otherWorkspace.workspaceId)).toBeNull();
+    expect(
+      (await orders.findById(tenantId, orderId!, workspaceId))?.lineItems.map((line) => [
+        line.unitCostCents,
+        line.unitPriceUnset,
+      ])
+    ).toEqual([
+      [0, true],
+      [0, false],
+    ]);
+    expect(
+      await prisma.purchaseOrder.count({
+        where: { tenantId, workspaceId, orderDate: new Date("2026-02-01") },
+      })
+    ).toBe(1);
+    await expect(requests.status(otherWorkspace, orderId!)).rejects.toThrow("not found");
+    await expect(requests.request(buyer, orderId!)).rejects.toThrow("Approve the purchase order");
+    await prisma.purchaseOrder.update({ where: { id: orderId! }, data: { status: "APPROVED" } });
+    sendEmail.mockClear();
+    const sender = { sendEmail };
+    const scheduledReminder = (scope: typeof buyer, recipient = supplierEmail) =>
+      unitOfWork.withinTransaction((tx) =>
+        requests.deliverScheduledReminder(
+          scope,
+          orderId!,
+          recipient,
+          `schedule-test/${orderId}`,
+          sender,
+          tx
+        )
+      );
+    expect(await scheduledReminder(buyer)).toBe("WAIT");
+    expect(await scheduledReminder(otherWorkspace)).toBe("STOP");
+    await requests.request(buyer, orderId!);
+    const request = await prisma.supplierInvoiceRequest.findUniqueOrThrow({
+      where: { purchaseOrderId: orderId! },
+    });
+    await requests.deliver(
+      tenantId,
+      { requestId: request.id, deliveryId: request.deliveryId },
+      sender
+    );
+    expect(await scheduledReminder(buyer)).toBe("SENT");
+    expect(sendEmail).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        to: [supplierEmail],
+        idempotencyKey: `schedule-test/${orderId}`,
+      })
+    );
+    expect(await scheduledReminder(buyer, "old@example.invalid")).toBe("STOP");
+    await prisma.purchaseOrder.update({ where: { id: orderId! }, data: { status: "CANCELED" } });
+    expect(await scheduledReminder(buyer)).toBe("STOP");
+  });
 
   it("keeps composed requests on the evidence-collecting form when an older client retries", async () => {
     const order = await createOrder();
@@ -289,14 +411,25 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       bankName: " Example Bank ",
       notes: "Development <December>",
     });
-    await expect(requests.submit(input)).rejects.toThrow("attach the original");
-    await expect(
-      requests.submit(input, {
+    await expect(requests.submit(base)).rejects.toThrow(
+      "Enter the supplier billing and payment details"
+    );
+    const invalidDate = await submitMultipart({ ...input, dueDate: "2026-01-01" }).expect(400);
+    expect(invalidDate.body).toMatchObject({
+      validationErrors: [{ members: ["dueDate"] }],
+    });
+    const invalidFile = await submitMultipart(input)
+      .attach("file", Buffer.from("Not a PDF"), {
         filename: "invalid.pdf",
         contentType: "application/pdf",
-        bytes: Buffer.from("Not a PDF"),
       })
-    ).rejects.toThrow("Upload a valid PDF");
+      .expect(400);
+    expect(invalidFile.body).toMatchObject({
+      code: "originalFormat",
+      validationErrors: [
+        { members: ["file"], message: expect.stringContaining("Upload a valid PDF") },
+      ],
+    });
     const pdf = await PDFDocument.create();
     pdf.addPage();
     const original = {
@@ -527,13 +660,10 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
         },
       ],
     });
-    expect(await requests.review(token)).toEqual({
+    expect(await requests.review(token)).toMatchObject({
       submitted: false,
       buyerName: "Example Buyer",
       supplierName: "Example Supplier",
-      billingEmail: supplierEmail,
-      billingAddress: "12 Example Street, Building B Floor 2, 10115 Berlin, DE",
-      vatId: "DE123456789",
       orderReference: order.poNumber,
       currency: "EUR",
       lineItems: [
@@ -589,6 +719,79 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
       lineItems: [{ unitCostCents: 25 }],
     });
   });
+
+  it.each([
+    { currency: "VND", unitCostCents: 2_500_000_000, amountScale: 0 },
+    { currency: "VND", unitCostCents: 1_900_000_000, amountScale: 0 },
+    { currency: "VND", unitCostCents: 2_500_000_001, amountScale: null },
+    { currency: "EUR", unitCostCents: 2_500_000_000, amountScale: null },
+  ])(
+    "applies the $currency limit to $unitCostCents and supports submissions without an original",
+    async ({ currency, unitCostCents, amountScale }) => {
+      const order = await createOrder("APPROVED", currency);
+      await requests.request(buyer, order.id, {
+        recipient: supplierEmail,
+        subject: "Large invoice",
+        message: "Please submit your invoice.",
+      });
+      await requests.deliver(tenantId, (await eventFor(order.id)).payload, { sendEmail });
+      const input = SubmitSupplierInvoiceSchema.parse({
+        ...invoice(latestToken(), `LARGE-${currency}-${unitCostCents}`),
+        details: {
+          legalName: "Example Supplier",
+          billingAddress: "1 Test Street",
+          billingEmail: supplierEmail,
+          declaredVatCents: 250_000_000,
+          payment: { method: "OTHER", instructions: "Contact accounts payable." },
+        },
+        lineItems: [{ description: "Service", quantity: 1, unitCostCents }],
+      });
+
+      if (currency === "EUR") {
+        const rejectedPrice = await submitMultipart(input).expect(400);
+        expect(rejectedPrice.body).toMatchObject({
+          code: "amountLimit",
+          validationErrors: [{ members: ["lineItems", "0", "unitCostCents"] }],
+        });
+        const rejectedTotal = await submitMultipart({
+          ...input,
+          lineItems: [{ description: "Service", quantity: 1, unitCostCents: 1_900_000_000 }],
+        }).expect(400);
+        expect(rejectedTotal.body).toMatchObject({ code: "totalLimit" });
+        expect((await requests.status(buyer, order.id)).request?.vendorBillId).toBeNull();
+        return;
+      }
+
+      const previousWideWrites = process.env.CORELY_ENABLE_WIDE_MONEY;
+      try {
+        vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "false");
+        if (amountScale === null) {
+          await expect(requests.submit(input)).rejects.toMatchObject({
+            code: "wideMoneyUnavailable",
+          });
+          vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", "true");
+        }
+        await submitMultipart(input).expect(201, { submitted: true });
+        await submitMultipart(input).expect(201, { submitted: true });
+      } finally {
+        vi.stubEnv("CORELY_ENABLE_WIDE_MONEY", previousWideWrites);
+      }
+      const request = await prisma.supplierInvoiceRequest.findUniqueOrThrow({
+        where: { purchaseOrderId: order.id },
+      });
+      expect(request.completedWithOriginal).toBe(false);
+      const storedAmount = amountScale === 0 ? unitCostCents / 100 : unitCostCents;
+      expect(await bills.findById(tenantId, request.vendorBillId!, workspaceId)).toMatchObject({
+        currency: "VND",
+        amountScale,
+        totals: { totalCents: storedAmount },
+        lineItems: [{ unitCostCents: storedAmount }],
+      });
+      expect(
+        await bills.findSupplierInvoiceDetails(tenantId, workspaceId, request.vendorBillId!)
+      ).toMatchObject({ netCents: unitCostCents, details: { declaredVatCents: 250_000_000 } });
+    }
+  );
 
   it("preserves fractional dong unit prices and the order link on verified VND drafts", async () => {
     const order = await createOrder("APPROVED", "VND", 10_001, 1);
@@ -676,5 +879,171 @@ describe.skipIf(!database)("supplier invoice requests against disposable Postgre
     await expect(requests.request(buyer, (await createOrder("DRAFT")).id)).rejects.toMatchObject({
       status: 409,
     });
+  });
+
+  it("prefills only earlier submissions and selects bank details for the new invoice currency", async () => {
+    async function nextRequest(currency = "EUR") {
+      now = new Date(now.getTime() + 1_000);
+      const order = await createOrder("APPROVED", currency);
+      await requests.request(buyer, order.id);
+      await requests.deliver(tenantId, (await eventFor(order.id)).payload, { sendEmail });
+      return { order, token: latestToken() };
+    }
+
+    const first = await nextRequest();
+    const saved = SubmitSupplierInvoiceSchema.parse({
+      ...invoice(first.token, "PREFILL-1"),
+      bankName: "Example Bank",
+      details: {
+        legalName: "Updated Supplier Legal Name",
+        billingAddress: "42 Example Street",
+        billingEmail: "accounts@example.invalid",
+        serviceFrom: "2026-11-01",
+        serviceTo: "2026-11-30",
+        declaredVatCents: 500,
+        payment: {
+          method: "LOCAL",
+          bankCountry: "United States",
+          accountHolder: "Example Supplier",
+          accountNumber: "00001234",
+          routingCode: "LOCAL-TEST",
+          reference: "PREFILL-1",
+        },
+      },
+    });
+    const priorTime = now;
+    now = new Date(now.getTime() + 1_000);
+    await submitMultipart(saved).expect(201);
+    const next = await nextRequest();
+    const review = (token: string) =>
+      supertest(app.getHttpServer())
+        .post("/public/supplier-invoice-requests/review")
+        .send({ token })
+        .expect(201);
+    expect((await review(next.token)).body).toEqual({
+      submitted: false,
+      buyerName: "Example Buyer",
+      supplierName: "Updated Supplier Legal Name",
+      billingPrefilled: true,
+      billingAddress: "42 Example Street",
+      billingEmail: "accounts@example.invalid",
+      orderReference: next.order.poNumber,
+      currency: "EUR",
+      bankName: "Example Bank",
+      payment: {
+        method: "LOCAL",
+        bankCountry: "United States",
+        accountHolder: "Example Supplier",
+        accountNumber: "00001234",
+        routingCode: "LOCAL-TEST",
+      },
+      lineItems: [{ description: "Service", quantity: 2, unitCostCents: 2500 }],
+    });
+    expect(
+      await bills.findLatestSupplierInvoiceSubmission({
+        ...otherWorkspace,
+        supplierPartyId,
+        recipient: supplierEmail,
+        submittedBefore: now,
+      })
+    ).toBeNull();
+
+    const olderOpenLink = await nextRequest();
+    const otherCurrency = await nextRequest("CHF");
+    const crossCurrencyPrefill = (await review(otherCurrency.token)).body;
+    expect(crossCurrencyPrefill).toMatchObject({
+      billingAddress: "42 Example Street",
+      billingPrefilled: true,
+    });
+    expect(crossCurrencyPrefill).not.toHaveProperty("payment");
+    expect(crossCurrencyPrefill).not.toHaveProperty("bankName");
+
+    now = new Date(now.getTime() + 1_000);
+    await submitMultipart({
+      ...saved,
+      token: next.token,
+      billNumber: "PREFILL-2",
+      bankName: "New EUR Bank",
+      details: {
+        ...saved.details,
+        billingAddress: "43 Example Street",
+        payment: {
+          method: "LOCAL",
+          bankCountry: "United States",
+          accountHolder: "Example Supplier",
+          accountNumber: "00004321",
+        },
+      },
+    }).expect(201);
+    expect((await review(olderOpenLink.token)).body).toMatchObject({
+      billingAddress: "42 Example Street",
+      bankName: "Example Bank",
+      payment: { method: "LOCAL", accountNumber: "00001234" },
+    });
+
+    now = new Date(now.getTime() + 1_000);
+    await submitMultipart({
+      ...saved,
+      token: otherCurrency.token,
+      billNumber: "PREFILL-CHF",
+      bankName: "CHF Bank",
+      details: {
+        ...saved.details,
+        billingAddress: "44 Example Street",
+        payment: {
+          method: "LOCAL",
+          bankCountry: "Switzerland",
+          accountHolder: "Example Supplier",
+          accountNumber: "00998877",
+        },
+      },
+    }).expect(201);
+    const otherCurrencyBill = (await requests.status(buyer, otherCurrency.order.id)).request!;
+    await prisma.vendorBill.update({
+      where: { id: otherCurrencyBill.vendorBillId! },
+      data: { currency: "EUR" },
+    });
+    const later = await nextRequest();
+    expect((await review(later.token)).body).toMatchObject({
+      billingAddress: "44 Example Street",
+      bankName: "New EUR Bank",
+      payment: { method: "LOCAL", accountNumber: "00004321" },
+    });
+
+    const contact = { tenantId, partyId: supplierPartyId, type: "EMAIL" as const, isPrimary: true };
+    try {
+      const newRecipient = "new-recipient@example.invalid";
+      await prisma.contactPoint.updateMany({ where: contact, data: { value: newRecipient } });
+      const replacement = await nextRequest();
+      const oldLinkReview = await review(later.token);
+      const replacementReview = await review(replacement.token);
+      expect(oldLinkReview.body).not.toHaveProperty("payment");
+      expect(replacementReview.body).not.toHaveProperty("payment");
+      expect(replacementReview.body).toMatchObject({
+        billingEmail: newRecipient,
+        billingAddress: "12 Example Street, Building B Floor 2, 10115 Berlin, DE",
+      });
+    } finally {
+      now = priorTime;
+      await prisma.contactPoint.updateMany({ where: contact, data: { value: supplierEmail } });
+    }
+  });
+
+  it("accepts a 10 MiB original and rejects one byte more without consuming the request", async () => {
+    const order = await createOrder();
+    await requests.request(buyer, order.id);
+    await requests.deliver(tenantId, (await eventFor(order.id)).payload, { sendEmail });
+    const input = invoice(latestToken(), "ORIGINAL-AT-LIMIT");
+    const exactSize = Buffer.alloc(10 * 1024 * 1024, 0x20);
+    exactSize.write('<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"/>');
+
+    await submitMultipart(input)
+      .attach("file", Buffer.concat([exactSize, Buffer.from(" ")]), "invoice.xml")
+      .expect(413);
+    expect((await requests.status(buyer, order.id)).request?.vendorBillId).toBeNull();
+    await submitMultipart(input)
+      .attach("file", exactSize, "invoice.xml")
+      .expect(201, { submitted: true });
+    expect((await requests.status(buyer, order.id)).request?.state).toBe("SUBMITTED");
   });
 });

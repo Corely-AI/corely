@@ -37,6 +37,16 @@ import {
 } from "../../modules/issues";
 import { TeacherDashboardPage } from "../../modules/classes";
 import { accountingRoutes } from "./app-shell-accounting-routes";
+import {
+  PaymentBatchesPage,
+  PaymentBatchPage,
+} from "../../modules/payment-batches/payment-batches-page";
+import { PaymentBatchHandoffPage } from "../../modules/payment-batches/payment-batch-handoff-page";
+import { PaymentReconciliationPage } from "../../modules/payment-batches/payment-reconciliation-page";
+import { FinanceStatementPage } from "../../modules/payment-batches/finance-statement-page";
+import { FinanceDocumentsPage } from "../../modules/finance-documents/finance-documents-page";
+import { FinanceWorkspaceRulesPage } from "../../modules/finance-inbox/finance-workspace-rules-page";
+import { FinanceFollowUpsPage } from "../../modules/finance-inbox/finance-follow-ups-page";
 import { expenseRoutes } from "./app-shell-expense-routes";
 import { CmsPostsPage, CmsPostEditorPage, CmsCommentsPage } from "../../modules/cms";
 import {
@@ -79,6 +89,7 @@ import { catalogRoutes } from "./catalog-routes";
 import { capabilityRoutes } from "./app-shell-capability-routes";
 import { bookingRoutes } from "./booking-routes";
 import { NotificationsPage } from "../../modules/notifications/screens/notifications-page";
+import { SendNotificationPage } from "../../modules/notifications/screens/send-notification-page";
 import { CoachingEngagementsPage } from "../../modules/coaching-engagements/screens/CoachingEngagementsPage";
 import { CoachingSessionsPage } from "../../modules/coaching-engagements/screens/CoachingSessionsPage";
 import { CoachingEngagementDetailPage } from "../../modules/coaching-engagements/screens/CoachingEngagementDetailPage";
@@ -276,6 +287,7 @@ export const appShellRoutes = (
       <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/dashboard/teacher" element={<TeacherDashboardPage />} />
       <Route path="/notifications" element={<NotificationsPage />} />
+      <Route path="/notifications/send" element={<SendNotificationPage />} />
       {assistantRoutes}
       {timeRoutes}
       <Route path="/cms/posts" element={<CmsPostsPage />} />
@@ -309,7 +321,57 @@ export const appShellRoutes = (
       <Route path="/issues/submit" element={<SubmitRequestPage />} />
       <Route path="/issues/new" element={<NewIssuePage />} />
       <Route path="/issues/:id" element={<IssueDetailPage />} />
+      <Route path="/finance/documents" element={<FinanceDocumentsPage />} />
+      <Route
+        path="/finance/workspace-rules"
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <FinanceWorkspaceRulesPage />
+          </RequireSurface>
+        }
+      />
+      <Route path="/finance/follow-ups" element={<FinanceFollowUpsPage />} />
       {expenseRoutes}
+      <Route
+        path="/finance/statement-import"
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <FinanceStatementPage />
+          </RequireSurface>
+        }
+      />
+      <Route
+        path="/finance/payment-batches"
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <PaymentBatchesPage />
+          </RequireSurface>
+        }
+      />
+      <Route
+        path="/finance/payment-batches/:id/handoff"
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <PaymentBatchHandoffPage />
+          </RequireSurface>
+        }
+      />
+      <Route
+        path="/finance/payment-batches/:id/reconciliation"
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <PaymentReconciliationPage />
+          </RequireSurface>
+        }
+      />
+      <Route
+        path="/finance/payment-batches/:id"
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <PaymentBatchPage />
+          </RequireSurface>
+        }
+      />
       <Route
         path="/cash/*"
         element={

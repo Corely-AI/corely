@@ -102,10 +102,16 @@ Backend specific documentation.
 - [Invoice delivery and receivables](./backend/invoice-receivables.md) — delivery history, payments, credits and reminder policy
 
 - [Incoming supplier invoices](./backend/incoming-invoice-email.md) — upload, workspace forwarding, draft review, and Resend setup
+- [Duplicate spend and payment holds](./backend/spend-safety.md)
+- [Workspace finance rules](./backend/finance-workspace-rules.md)
+- [Payment batches, approval, and Finance handoff](./backend/payment-batches.md)
+- [External payment reconciliation](./backend/payment-reconciliation.md)
+- [Bank statement and supplier activity import](./backend/finance-statement-import.md)
+- [Native Finance statuses and payment evidence](./tasks/956-native-finance-status.md)
 - [Vendor bill review and settlement](./backend/vendor-bill-review.md) — review policies, outstanding balances, and external schedule evidence
 - [Budget plans](./tasks/362-budget-plans.md), [Purchasing spend projection](./tasks/363-budget-source.md), and [advisory variance](./tasks/364-budget-variance.md)
 - [Vendor bill accountant export](./backend/vendor-bill-accountant-export.md) — original files, batch replay, and linked adjustments
-- [Supplier invoice requests](./backend/supplier-invoice-requests.md) — purchase order emails, supplier forms, and payment instructions on vendor bill PDFs
+- [Supplier invoice requests](./backend/supplier-invoice-requests.md) — purchase order emails, recurring invoice collection, supplier validation, optional originals, payment instructions on vendor bill PDFs, and supplier balance top-ups
 - [Customer invoice issuance and corrections](./backend/invoice-lifecycle.md) — tax and currency checks, issuance retries, correction drafts and optional Accounting
 - [Vietnamese sales journal pilot](./tasks/669-vietnam-sales-postings.md) — sales, cash and bank receipts, corrections, and verification
 - [Invoice accountant handoff](./backend/invoice-accountant-handoff.md) — private PDF and reconciliation package for manual review
@@ -115,7 +121,14 @@ Backend specific documentation.
 - [Clockify import and corrections verification](./tasks/340-time-import-corrections.md)
 - [Working-time period review and export verification](./tasks/341-time-period-export.md)
 - [Appointment invoice drafts](./backend/appointment-invoice-drafts.md) — reviewed billing from OpenBuk appointments
+- [Finance inbox](./backend/finance-inbox.md) — a shared queue in Purchasing and Expenses with per-source access and owner record links
+- [Finance Inbox acceptance](./tasks/944-finance-inbox-acceptance.md) — the twelve journeys and their browser, PostgreSQL, and CLI verification
+- [Finance follow-ups](./backend/finance-follow-ups.md) — overdue owner items and scoped in-app reminders. [Verification and screenshots](./tasks/957-finance-follow-up.md)
+- [Finance document routing](./backend/finance-document-routing.md) — payer confirmation, owner draft handoff and restricted originals
+- [Finance register](./backend/finance-register.md) — historical and outstanding owner records, currency totals, payment history and accounting exports
 - [Expense claims](./backend/expense-claims.md) — employee claims, original receipts, immutable submissions, access and storage
+- [Finance documents](./backend/finance-documents.md) — native originals, payment evidence and document revisions
+- [Mobile receipt capture verification](./tasks/947-mobile-receipt-capture.md)
 - [Employee claim capture verification](./tasks/342-employee-claim-capture.md)
 - [Claim review routing verification](./tasks/343-claim-review-routing.md)
 - [Claim reimbursement and export verification](./tasks/344-claim-reimbursement-export.md)
@@ -268,7 +281,7 @@ General developer guides and references.
 - [Operational access and private-data policy](./platform/operational-access.md) — shared foundation acceptance, current membership, conversation/file access, workspace caches and linked People owner requirements.
 - [Opt-in browser session providers](frontend/browser-sessions.md) — shared bootstrap, logout, stale-tab isolation and legacy-origin migration.
 - [Focused app navigation and API access](backend/focused-app-navigation.md) — menu contexts and separate operation authorization.
-- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, browser sign-in, workspace selection, CRM lead editing and timeline notes, expense receipt upload, cash-bookkeeping grants, and scheduled support agent authorization.
+- [Corely CLI](backend/corely-cli.md) — npm installation and publishing, sign-in, workspaces, CRM lead editing and timeline notes, cash-bookkeeping grants, receipt and supplier document intake, finance routing, the native finance register and documents, and interactive and scheduled support agent grants.
 - [Daily support investigation](backend/scheduled-support-investigation.md) — external runner setup, private recovery, and a synthetic pilot drill.
 - [Remote MCP authorization pilot](backend/remote-mcp-authorization.md) — client registration, consent, revocation and configuration.
 - [Host-specific sessions and shared API transport](backend/host-sessions.md) — Identity-owned cookie transport and verification limits.

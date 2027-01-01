@@ -16,6 +16,7 @@ import { ReportingModule } from "./modules/reporting";
 import { TestHarnessModule } from "./modules/test-harness";
 import { PartyModule } from "./modules/party";
 import { CrmModule } from "./modules/crm";
+import { FinanceDocumentsModule } from "./modules/documents/finance-documents.module";
 import { DocumentsModule } from "./modules/documents";
 import { VendorBillVatReviewModule } from "./modules/purchasing/vendor-bill-vat-review.module";
 import { TaxModule } from "./modules/tax/tax.module";
@@ -75,6 +76,9 @@ import { PublicWorkspacePathMiddleware, PublicWorkspaceResolver } from "./shared
 import { SurfaceGuard } from "./shared/surface";
 
 import { SignModule } from "./modules/sign/sign.module";
+import { PaymentBatchModule } from "./modules/payment-batches/public";
+import { PaymentReconciliationModule } from "./modules/payment-batches/public/reconciliation";
+import { FinanceInboxModule } from "./modules/finance-inbox/finance-inbox.module";
 @Module({
   controllers: [AppController],
   providers: [
@@ -106,9 +110,12 @@ import { SignModule } from "./modules/sign/sign.module";
     ExpensesModule,
     ExpenseReceiptEmailModule,
     ExpenseClaimsModule,
+    PaymentBatchModule,
+    PaymentReconciliationModule,
     InvoicesModule,
     VietnameseEInvoiceModule,
     DocumentsModule,
+    FinanceDocumentsModule,
     TaxModule,
     AccountingModule,
     SalesModule,
@@ -160,6 +167,7 @@ import { SignModule } from "./modules/sign/sign.module";
     NotificationsModule,
     BackgroundModule,
     OnboardingModule,
+    FinanceInboxModule,
     // Conditional imports based on env
     ...(function () {
       // We need to access EnvService here, but it's not available yet

@@ -27,13 +27,13 @@ export class ExpenseReceiptCollectionController {
   @Header("Cache-Control", "no-store")
   async upload(@Req() req: ContextAwareRequest, @Body() body: unknown) {
     const { actor } = await this.access.actor(req);
-    const { fileName, contentType, base64, idempotencyKey } = parseReceiptBody(
+    const { fileName, contentType, base64, idempotencyKey, companyCapture } = parseReceiptBody(
       UploadExpenseReceiptSchema,
       body
     );
     const bytes = Buffer.from(base64, "base64");
     return runReceiptUseCase(() =>
-      this.receipts.upload(actor, { fileName, contentType, bytes, idempotencyKey })
+      this.receipts.upload(actor, { fileName, contentType, bytes, idempotencyKey, companyCapture })
     );
   }
 }

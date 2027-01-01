@@ -23,9 +23,11 @@ import { purchasingApi } from "@/lib/purchasing-api";
 export function VendorBillExportDialog({
   workspaceId,
   bills,
+  onPrepared,
 }: {
   workspaceId: string;
-  bills: VendorBillDto[];
+  bills: Pick<VendorBillDto, "id" | "status" | "billNumber" | "sourceFilename">[];
+  onPrepared?: () => void;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
@@ -41,7 +43,10 @@ export function VendorBillExportDialog({
   const prepare = useMutation({
     mutationFn: ({ ids, key }: { ids: string[]; key: string }) =>
       purchasingApi.prepareVendorBillExport(workspaceId, ids, key),
-    onSuccess: () => client.invalidateQueries({ queryKey }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey });
+      onPrepared?.();
+    },
   });
   const download = useMutation({
     mutationFn: async (id: string) => {

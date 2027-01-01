@@ -1,5 +1,7 @@
+import { ExpiredFinanceInboxCursor } from "../../../../shared/finance-inbox/finance-inbox-source";
+import { readFinanceInboxStoragePage } from "../../../../shared/infrastructure/read-finance-inbox-storage-page";
 import { Injectable } from "@nestjs/common";
-import { PrismaExtKvAdapter, PrismaService } from "@corely/data";
+import { getPrismaClient, PrismaExtKvAdapter, PrismaService } from "@corely/data";
 import {
   ExpenseClaimDraftSchema,
   ExpenseClaimEventSchema,
@@ -14,6 +16,7 @@ import {
   type ExpenseClaimExport,
 } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
+import type { FinanceInboxSourcePage } from "../../../../shared/finance-inbox/finance-inbox-source";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import {
@@ -54,6 +57,7 @@ const exportedLineSchema = z.object({
   reversesLineId: z.string().nullable(),
 });
 const recordSchema = z.object({
+  routedDocument: z.boolean().optional(),
   id: z.string().uuid(),
   claimantUserId: z.string(),
   staffId: z.string(),
@@ -78,6 +82,7 @@ const settingsSchema = z.object({
     z.object({ currency: z.string(), amountCents: z.number().int(), policyId: z.string() })
   ),
   limits: z.array(ExpenseClaimLimitSchema),
+  requireMealParticipants: z.boolean().optional(),
   lastCommand: z.object({ key: z.string(), fingerprint: z.string() }),
 });
 const replaySchema = z.object({ fingerprint: z.string(), record: recordSchema });
@@ -117,14 +122,20 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
   }
 
   transaction<T>(scope: ClaimScope, work: (tx: TransactionContext) => Promise<T>) {
-    const lock = JSON.stringify([moduleId, scope.tenantId, scope.workspaceId]);
     return this.prisma.$transaction(
       async (client) => {
-        await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
-        return work(client as unknown as TransactionContext);
+        const tx = client as unknown as TransactionContext;
+        await this.lock(scope, tx);
+        return work(tx);
       },
       { timeout: 15000 }
     );
+  }
+
+  async lock(scope: ClaimScope, tx: TransactionContext) {
+    const lock = JSON.stringify([moduleId, scope.tenantId, scope.workspaceId]);
+    await getPrismaClient(this.prisma, tx)
+      .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))::text`;
   }
 
   async get(scope: ClaimScope, id: string, tx?: TransactionContext) {
@@ -147,16 +158,7 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
   async list(scope: ClaimScope, filter: ClaimListFilter) {
     const { tenantId, scope: kvScope } = keyFor(scope, "records", "");
     const { audience, status, open, page, pageSize } = filter;
-    const conditions: Prisma.ExtKvWhereInput[] = {
-      claimant: [field("claimantUserId", audience.userId)],
-      bookkeeper: [field("index.approved", true)],
-      reviewer: [
-        field("approval.reviewerUserId", audience.userId),
-        { NOT: field("claimantUserId", audience.userId) },
-        { NOT: field("status", "DRAFT") },
-        { NOT: field("status", "WITHDRAWN") },
-      ],
-    }[audience.kind];
+    const conditions = this.audienceConditions(audience);
     if (open) {
       conditions.push(
         field(open === "export" ? "index.openExport" : "index.openReimbursement", true)
@@ -164,6 +166,9 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
     }
     if (status) {
       conditions.push(field("status", status));
+    }
+    if (filter.excludeClaimant) {
+      conditions.push({ NOT: field("claimantUserId", filter.excludeClaimant) });
     }
     const where: Prisma.ExtKvWhereInput = { tenantId, moduleId, scope: kvScope, AND: conditions };
     const [rows, total] = await Promise.all([
@@ -180,6 +185,88 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
       items: rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord),
       total,
     };
+  }
+
+  async listPayableClaims(
+    claimScope: ClaimScope,
+    bookkeeperId: string,
+    take: number,
+    afterId?: string
+  ) {
+    const { tenantId, scope } = keyFor(claimScope, "records", "");
+    // Resolve the anchor independently of current eligibility and keep its timestamp in PostgreSQL.
+    const seek = afterId
+      ? Prisma.sql`AND (claim."createdAt", claim.key) < (
+          SELECT anchor."createdAt", anchor.key
+          FROM ext."ExtKv" anchor
+          WHERE anchor."tenantId" = ${tenantId} AND anchor."moduleId" = ${moduleId}
+            AND anchor.scope = ${scope} AND anchor.key = ${afterId}
+        )`
+      : Prisma.empty;
+    const rows = await this.prisma.$queryRaw<Array<{ value: Prisma.JsonValue }>>`
+      SELECT claim.value
+      FROM ext."ExtKv" claim
+      WHERE claim."tenantId" = ${tenantId} AND claim."moduleId" = ${moduleId}
+        AND claim.scope = ${scope}
+        AND claim.value #> '{index,approved}' = 'true'::jsonb
+        AND claim.value #> '{index,openReimbursement}' = 'true'::jsonb
+        AND claim.value->>'status' = 'APPROVED'
+        AND claim.value->>'claimantUserId' <> ${bookkeeperId}
+        ${seek}
+      ORDER BY claim."createdAt" DESC, claim.key DESC
+      LIMIT ${take}`;
+    return rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord);
+  }
+
+  private audienceConditions(audience: ClaimListFilter["audience"]): Prisma.ExtKvWhereInput[] {
+    return {
+      claimant: [field("claimantUserId", audience.userId)],
+      bookkeeper: [field("index.approved", true)],
+      reviewer: [
+        field("approval.reviewerUserId", audience.userId),
+        { NOT: field("claimantUserId", audience.userId) },
+        { NOT: field("status", "DRAFT") },
+        { NOT: field("status", "WITHDRAWN") },
+      ],
+    }[audience.kind];
+  }
+
+  async listFinanceInboxClaims(
+    claimScope: ClaimScope,
+    audiences: ClaimListFilter["audience"][],
+    { snapshotAt, after, take, recordId, register }: FinanceInboxSourcePage
+  ) {
+    const { tenantId, scope } = keyFor(claimScope, "records", "");
+    const rows = await readFinanceInboxStoragePage(this.prisma, after, async (client) => {
+      const key = after ? { tenantId, moduleId, scope, key: after.id } : null;
+      if (
+        key &&
+        !(await client.extKv.findUnique({
+          where: { tenantId_moduleId_scope_key: key },
+          select: { id: true },
+        }))
+      ) {
+        throw new ExpiredFinanceInboxCursor();
+      }
+      return client.extKv.findMany({
+        where: {
+          tenantId,
+          moduleId,
+          scope,
+          createdAt: { lte: snapshotAt },
+          key: recordId ?? (after ? { not: after.id } : undefined),
+          OR: audiences.map((audience) => ({ AND: this.audienceConditions(audience) })),
+        },
+        orderBy: [{ createdAt: register?.order ?? "desc" }, { key: register?.order ?? "desc" }],
+        ...(key ? { cursor: { tenantId_moduleId_scope_key: key } } : {}),
+        take,
+        select: { key: true, value: true, createdAt: true },
+      });
+    });
+    return rows.map(({ value, ...cursor }) => ({
+      ...cursor,
+      claim: recordSchema.parse(value) as ExpenseClaimRecord,
+    }));
   }
 
   async unassignedSubmissions(scope: ClaimScope, tx: TransactionContext) {
@@ -250,7 +337,16 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
     return { items: rows.map(({ value }) => ExpenseClaimExportSummarySchema.parse(value)), total };
   }
 
-  async similar(scope: ClaimScope, exceptId: string, { sha256, facts }: SimilarClaims) {
+  async similar(
+    scope: ClaimScope,
+    exceptId: string,
+    { sha256, facts }: SimilarClaims,
+    {
+      includeApprovedHistory,
+      afterId,
+      tx,
+    }: { includeApprovedHistory?: boolean; afterId?: string; tx?: TransactionContext } = {}
+  ) {
     const matches: Prisma.ExtKvWhereInput[] = [
       ...sha256.flatMap((hash) => [
         contains("receipts", { sha256: hash }),
@@ -271,10 +367,20 @@ export class ExtExpenseClaimRepository extends ExpenseClaimRepository {
       return [];
     }
     const { tenantId, scope: kvScope } = keyFor(scope, "records", "");
-    const rows = await this.prisma.extKv.findMany({
-      where: { tenantId, moduleId, scope: kvScope, NOT: { key: exceptId }, OR: matches },
+    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: {
+        tenantId,
+        moduleId,
+        scope: kvScope,
+        ...(includeApprovedHistory && afterId ? { key: { gt: afterId } } : {}),
+        NOT: { key: exceptId },
+        OR: matches,
+        ...(includeApprovedHistory
+          ? { AND: [{ OR: [field("status", "APPROVED"), field("index.approved", true)] }] }
+          : {}),
+      },
       select: { value: true },
-      orderBy: [{ createdAt: "desc" }, { key: "asc" }],
+      orderBy: includeApprovedHistory ? { key: "asc" } : [{ createdAt: "desc" }, { key: "asc" }],
       take: 100,
     });
     return rows.map(({ value }) => recordSchema.parse(value) as ExpenseClaimRecord);

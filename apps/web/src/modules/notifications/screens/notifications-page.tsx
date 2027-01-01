@@ -1,123 +1,72 @@
-import React, { useState } from "react";
+import { Send } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { CrudListPageLayout, CrudRowActions } from "@/shared/crud";
-import { LoadingSkeleton, Tabs, TabsList, TabsTrigger, Button, Badge } from "@corely/ui";
-import { CheckCheck } from "lucide-react";
-import {
-  useNotificationsList,
-  useUnreadNotificationsCount,
-} from "../hooks/use-notifications-queries";
-import {
-  useMarkNotificationRead,
-  useMarkAllNotificationsRead,
-} from "../hooks/use-notifications-mutations";
-import { NotificationItem } from "../components/notification-item";
-import { EmptyState } from "@/shared/components/EmptyState";
-import { useListUrlState, ActiveFilterChips, FilterPanel, ListToolbar } from "@/shared/list-kit";
+import { Badge, Button, Tabs, TabsContent, TabsList, TabsTrigger } from "@corely/ui";
+import { CrudListPageLayout } from "@/shared/crud";
+import { useBroadcastAccess } from "../hooks/use-notification-broadcasts";
+import { MarkAllReadButton } from "../components/mark-all-read-button";
+import { NotificationInbox } from "../components/notification-inbox";
+import { useUnreadNotificationsCount } from "../hooks/use-notifications-queries";
+
+const tabs = ["all", "unread"] as const;
 
 export function NotificationsPage() {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<"unread" | "all">("unread");
-
-  const {
-    data: listData,
-    isLoading,
-    isError,
-    error,
-    refetch,
-  } = useNotificationsList({
-    page: 1,
-    pageSize: 50, // Larger page size for full page
-    status: tab,
-  });
-
-  const { data: unreadCount } = useUnreadNotificationsCount();
-  const markReadMutation = useMarkNotificationRead();
-  const markAllReadMutation = useMarkAllNotificationsRead();
-
-  const handleMarkRead = (id: string) => {
-    markReadMutation.mutate(id);
-  };
-
-  const handleMarkAllRead = () => {
-    markAllReadMutation.mutate();
-    if (tab === "unread") {
-      // stay or switch? maybe stay
-    }
-  };
-
-  const items = listData?.items ?? [];
-
-  const primaryAction = (
-    <>
-      {unreadCount > 0 && (
-        <Button
-          variant="outline"
-          onClick={handleMarkAllRead}
-          disabled={markAllReadMutation.isPending}
-        >
-          <CheckCheck className="mr-2 h-4 w-4" />
-          {t("notifications.markAllRead", "Mark all read")}
-        </Button>
-      )}
-    </>
-  );
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("status") === "unread" ? "unread" : "all";
+  const setTab = (value: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value === "unread") {
+          next.set("status", value);
+        } else {
+          next.delete("status");
+        }
+        return next;
+      },
+      { replace: true }
+    );
+  const { data: unreadCount = 0 } = useUnreadNotificationsCount();
+  const { canSend } = useBroadcastAccess();
 
   return (
-    <CrudListPageLayout
-      title={t("notifications.title", "Notifications")}
-      primaryAction={primaryAction}
-    >
-      <Tabs value={tab} onValueChange={(v) => setTab(v as any)} className="w-full">
-        <div className="flex items-center justify-between mb-4">
+    <Tabs value={tab} onValueChange={setTab}>
+      <CrudListPageLayout
+        title={t("notifications.title")}
+        primaryAction={
+          <div className="flex flex-wrap items-center gap-2">
+            <MarkAllReadButton variant="outline" compact />
+            {canSend && (
+              <Button asChild>
+                <Link to="/notifications/send">
+                  <Send className="size-4" aria-hidden="true" />
+                  {t("notifications.send.title")}
+                </Link>
+              </Button>
+            )}
+          </div>
+        }
+        toolbar={
           <TabsList>
+            <TabsTrigger value="all">{t("notifications.all")}</TabsTrigger>
             <TabsTrigger value="unread">
-              {t("notifications.tabs.unread", "Unread")}
+              {t("notifications.unread")}
               {unreadCount > 0 && (
-                <Badge variant="secondary" className="ml-2">
+                <Badge variant="secondary" className="ml-2 tabular-nums">
                   {unreadCount}
                 </Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="all">{t("notifications.tabs.all", "All")}</TabsTrigger>
           </TabsList>
-
-          <Button variant="ghost" size="sm" onClick={() => refetch()} disabled={isLoading}>
-            {t("common.refresh", "Refresh")}
-          </Button>
-        </div>
-
-        <div className="space-y-2">
-          {isLoading ? (
-            <LoadingSkeleton variant="list" label={t("common.loading", "Loading...")} />
-          ) : isError ? (
-            <div className="p-8 text-center text-destructive">
-              {t("notifications.error", "Failed to load notifications.")}
-            </div>
-          ) : items.length === 0 ? (
-            <EmptyState
-              title={t("notifications.emptyTitle", "No notifications")}
-              description={
-                tab === "unread"
-                  ? t("notifications.emptyUnread", "You're all caught up!")
-                  : t("notifications.emptyAll", "You have no notifications yet.")
-              }
-            />
-          ) : (
-            <div className="grid gap-2">
-              {items.map((item) => (
-                <div key={item.id} className="bg-card border rounded-lg overflow-hidden">
-                  <NotificationItem
-                    notification={item}
-                    onMarkRead={handleMarkRead}
-                    className="border-0 rounded-none"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </Tabs>
-    </CrudListPageLayout>
+        }
+      >
+        {tabs.map((status) => (
+          <TabsContent key={status} value={status} className="mt-0">
+            <NotificationInbox status={status} />
+          </TabsContent>
+        ))}
+      </CrudListPageLayout>
+    </Tabs>
   );
 }

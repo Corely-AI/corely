@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  checkSupplierInvoiceAmounts,
+  supplierInvoiceAmountLimit,
+  SUPPLIER_INVOICE_MAX_ORIGINAL_BYTES,
   SubmitSupplierInvoiceSchema,
   SupplierInvoiceReviewSchema,
   SupplierInvoiceSubmissionSchema,
@@ -8,13 +11,17 @@ import {
   type SupplierInvoiceReview,
   type SupplierInvoiceSubmission,
 } from "@corely/contracts";
+import { z } from "zod";
 import { Button, Card, CardContent, Input, Label, LoadingSkeleton, Textarea } from "@corely/ui";
 import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
 import {
+  invoiceErrorProps,
+  InvoiceFieldError,
   SupplierBillingFields,
   SupplierInvoiceOriginalFields,
   SupplierPaymentFields,
 } from "../components/supplier-invoice-details-fields";
+import { invoiceFieldErrors } from "../supplier-invoice-validation";
 
 type OpenInvoiceRequest = Extract<SupplierInvoiceReview, { submitted?: false }>;
 type OrderLine = NonNullable<OpenInvoiceRequest["lineItems"]>[number];
@@ -42,7 +49,14 @@ const post = (action: "review" | "submit", body: unknown, signal?: AbortSignal) 
   });
 
 const minorAmount = (value: string) =>
-  /^\d+(?:[.,]\d{1,2})?$/.test(value) ? Math.round(Number(value.replace(",", ".")) * 100) : NaN;
+  /^\d+(?:[.,]\d{1,2})?$/.test(value.trim())
+    ? Math.round(Number(value.replace(",", ".")) * 100)
+    : NaN;
+
+const submissionProblemSchema = z.object({
+  code: z.string().optional(),
+  validationErrors: z.array(z.object({ members: z.array(z.string()) })).optional(),
+});
 
 export default function SupplierInvoiceRequestPage() {
   const { t } = useTranslation();
@@ -159,12 +173,40 @@ function InvoiceForm({
   review: OpenInvoiceRequest;
   onSubmitted: (submission: SupplierInvoiceSubmission) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [lines, setLines] = useState(() =>
     review.lineItems?.length ? review.lineItems.map(newLine) : [newLine()]
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<"invalid" | "unavailable" | "network" | "duplicate">();
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  const focusInvalid = useRef(false);
+  useEffect(() => {
+    if (!pending && focusInvalid.current) {
+      focusInvalid.current = false;
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    }
+  }, [fieldErrors, pending]);
+
+  function showIssues(issues: Parameters<typeof invoiceFieldErrors>[0]) {
+    const limit = new Intl.NumberFormat(i18n.language).format(
+      supplierInvoiceAmountLimit(review.currency) / 100
+    );
+    const errors = invoiceFieldErrors(issues, lines, t, `${limit} ${review.currency}`);
+    focusInvalid.current = Object.keys(errors).length > 0;
+    setFieldErrors(errors);
+    setError(focusInvalid.current ? undefined : "invalid");
+  }
+  function clearFieldError(id: string) {
+    if (fieldErrors[id]) {
+      setFieldErrors((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    }
+  }
   const updateLine = (id: string, patch: Partial<InvoiceLine>) =>
     setLines((current) => current.map((line) => (line.id === id ? { ...line, ...patch } : line)));
 
@@ -175,11 +217,12 @@ function InvoiceForm({
     }
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? "").trim() || undefined;
-    const file = form.get("file");
-    if (!(file instanceof File) || file.size === 0 || file.size > 10 * 1024 * 1024) {
-      setError("invalid");
-      return;
-    }
+    const original = form.get("file");
+    const file = original instanceof File && original.name ? original : undefined;
+    const fileIssues =
+      file && (file.size === 0 || file.size > SUPPLIER_INVOICE_MAX_ORIGINAL_BYTES)
+        ? [{ path: ["file"], code: "originalSize" }]
+        : [];
     const method = value("paymentMethod");
     const bank = {
       bankCountry: value("bankCountry"),
@@ -222,29 +265,51 @@ function InvoiceForm({
       })),
     });
     if (!input.success) {
-      setError("invalid");
+      showIssues([...input.error.issues, ...fileIssues]);
+      return;
+    }
+    const amounts = checkSupplierInvoiceAmounts(input.data, review.currency);
+    if (amounts) {
+      showIssues([{ path: amounts.path, code: amounts.reason }, ...fileIssues]);
+      return;
+    }
+    if (fileIssues.length) {
+      showIssues(fileIssues);
       return;
     }
     setPending(true);
     setError(undefined);
+    setFieldErrors({});
     try {
       const payload: SubmitSupplierInvoiceInput = input.data;
       const upload = new FormData();
       upload.set("invoice", JSON.stringify(payload));
-      upload.set("file", file);
+      if (file) {
+        upload.set("file", file);
+      }
       const response = await post("submit", upload);
       if (response.ok) {
         onSubmitted(SupplierInvoiceSubmissionSchema.parse(await response.json()));
+      } else if (response.status === 413) {
+        showIssues([{ path: ["file"], code: "originalSize" }]);
+      } else if (response.status === 400) {
+        const problem = submissionProblemSchema.safeParse(await response.json().catch(() => null));
+        showIssues(
+          problem.success
+            ? (problem.data.validationErrors ?? []).map(({ members }) => ({
+                path: members,
+                ...(problem.data.code ? { code: problem.data.code } : {}),
+              }))
+            : []
+        );
       } else {
-        const failure =
+        setError(
           response.status === 409
             ? "duplicate"
             : response.status === 404
               ? "unavailable"
-              : response.status === 400 || response.status === 413
-                ? "invalid"
-                : "network";
-        setError(failure);
+              : "network"
+        );
       }
     } catch {
       setError("network");
@@ -254,7 +319,17 @@ function InvoiceForm({
   }
 
   return (
-    <form className="space-y-5" onSubmit={(event) => void submit(event)}>
+    <form
+      ref={formRef}
+      className="space-y-5 [&_[aria-invalid=true]]:!border-red-700 dark:[&_[aria-invalid=true]]:!border-red-400"
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      onChange={(event) => {
+        if (event.target instanceof HTMLElement) {
+          clearFieldError(event.target.id);
+        }
+      }}
+    >
       <p className="text-sm text-muted-foreground">
         {t("purchasing.supplierInvoice.orderSummary", {
           buyer: review.buyerName,
@@ -262,7 +337,13 @@ function InvoiceForm({
         })}
       </p>
       <fieldset disabled={pending} className="space-y-5">
+        {(review.billingPrefilled || review.payment) && (
+          <p className="text-sm text-muted-foreground">
+            {t("purchasing.supplierInvoice.details.prefillHint")}
+          </p>
+        )}
         <SupplierBillingFields
+          errors={fieldErrors}
           supplierName={review.supplierName}
           billingAddress={review.billingAddress}
           billingEmail={review.billingEmail}
@@ -271,7 +352,17 @@ function InvoiceForm({
         <h2 className="font-semibold">{t("purchasing.supplierInvoice.details.invoiceTitle")}</h2>
         <div className="space-y-1">
           <Label htmlFor="supplier-bill-number">{t("purchasing.supplierInvoice.billNumber")}</Label>
-          <Input id="supplier-bill-number" name="billNumber" maxLength={100} required />
+          <Input
+            id="supplier-bill-number"
+            name="billNumber"
+            maxLength={100}
+            required
+            {...invoiceErrorProps("supplier-bill-number", fieldErrors["supplier-bill-number"])}
+          />
+          <InvoiceFieldError
+            id="supplier-bill-number"
+            message={fieldErrors["supplier-bill-number"]}
+          />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
@@ -282,6 +373,11 @@ function InvoiceForm({
               type="date"
               className="dark:[color-scheme:dark]"
               required
+              {...invoiceErrorProps("supplier-bill-date", fieldErrors["supplier-bill-date"])}
+            />
+            <InvoiceFieldError
+              id="supplier-bill-date"
+              message={fieldErrors["supplier-bill-date"]}
             />
           </div>
           <div className="space-y-1">
@@ -292,7 +388,9 @@ function InvoiceForm({
               type="date"
               className="dark:[color-scheme:dark]"
               required
+              {...invoiceErrorProps("supplier-due-date", fieldErrors["supplier-due-date"])}
             />
+            <InvoiceFieldError id="supplier-due-date" message={fieldErrors["supplier-due-date"]} />
           </div>
         </div>
         <div className="space-y-3">
@@ -312,6 +410,14 @@ function InvoiceForm({
                   onChange={(event) => updateLine(line.id, { description: event.target.value })}
                   maxLength={500}
                   required
+                  {...invoiceErrorProps(
+                    `description-${line.id}`,
+                    fieldErrors[`description-${line.id}`]
+                  )}
+                />
+                <InvoiceFieldError
+                  id={`description-${line.id}`}
+                  message={fieldErrors[`description-${line.id}`]}
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -327,6 +433,14 @@ function InvoiceForm({
                     min={1}
                     max={1_000_000}
                     required
+                    {...invoiceErrorProps(
+                      `quantity-${line.id}`,
+                      fieldErrors[`quantity-${line.id}`]
+                    )}
+                  />
+                  <InvoiceFieldError
+                    id={`quantity-${line.id}`}
+                    message={fieldErrors[`quantity-${line.id}`]}
                   />
                 </div>
                 <div className="space-y-1">
@@ -339,6 +453,11 @@ function InvoiceForm({
                     value={line.unitPrice}
                     onChange={(event) => updateLine(line.id, { unitPrice: event.target.value })}
                     required
+                    {...invoiceErrorProps(`price-${line.id}`, fieldErrors[`price-${line.id}`])}
+                  />
+                  <InvoiceFieldError
+                    id={`price-${line.id}`}
+                    message={fieldErrors[`price-${line.id}`]}
                   />
                 </div>
               </div>
@@ -365,15 +484,29 @@ function InvoiceForm({
             {t("purchasing.supplierInvoice.addLine")}
           </Button>
         </div>
-        <SupplierInvoiceOriginalFields currency={review.currency} />
-        <SupplierPaymentFields />
+        <SupplierInvoiceOriginalFields
+          currency={review.currency}
+          errors={fieldErrors}
+          onRemove={() => clearFieldError("supplier-original")}
+        />
+        <SupplierPaymentFields
+          errors={fieldErrors}
+          payment={review.payment}
+          bankName={review.bankName}
+        />
         <div className="space-y-1">
           <Label htmlFor="supplier-notes">{t("purchasing.supplierInvoice.notes")}</Label>
-          <Textarea id="supplier-notes" name="notes" maxLength={2000} />
+          <Textarea
+            id="supplier-notes"
+            name="notes"
+            maxLength={2000}
+            {...invoiceErrorProps("supplier-notes", fieldErrors["supplier-notes"])}
+          />
+          <InvoiceFieldError id="supplier-notes" message={fieldErrors["supplier-notes"]} />
         </div>
       </fieldset>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
           {t(`purchasing.supplierInvoice.errors.${error}`)}
         </p>
       )}

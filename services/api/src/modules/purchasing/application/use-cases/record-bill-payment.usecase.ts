@@ -4,6 +4,7 @@ import {
   type Result,
   type UseCaseContext,
   type UseCaseError,
+  type TransactionContext,
   ConflictError,
   ValidationError,
   NotFoundError,
@@ -28,6 +29,8 @@ import {
 } from "../statutory-ledger-context";
 import type { PaymentDeps } from "./purchasing-payment.deps";
 import type { BillPayment } from "../../domain/purchasing.types";
+import type { VendorBillAggregate } from "../../domain/vendor-bill.aggregate";
+import { publishFinanceRuleOwnerEvent } from "../../../../shared/finance-inbox/finance-rule-owner";
 
 @RequireTenant()
 export class RecordBillPaymentUseCase extends BaseUseCase<
@@ -51,13 +54,16 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
     const vendorBill = await this.services.billRepo.findById(
       tenantId,
       input.vendorBillId,
-      ctx.workspaceId
+      ctx.workspaceId,
+      ctx.transaction
     );
     if (!vendorBill) {
       return err(new NotFoundError("Vendor bill not found"));
     }
     if (input.confirmedExternally) {
-      return ok(await this.recordExternalPayment(input, tenantId, ctx.workspaceId, userId));
+      return ok(
+        await this.recordExternalPayment(input, tenantId, ctx.workspaceId, userId, ctx.transaction)
+      );
     }
     const ledgerCtx =
       vendorBill.amountScale === 0 ? ctx : await purchasingLedgerContext(ctx, this.services);
@@ -195,6 +201,16 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
         if (bill.totals.dueCents < payment.amountCents) {
           throw new ValidationError("Payment exceeds remaining balance");
         }
+        if (bill.workspaceId && this.services.safety) {
+          if (!tx) {
+            throw new ConflictError("Spend verification requires a transaction.");
+          }
+          await this.services.safety.assertClear(
+            { kind: "BILL", id: bill.id },
+            { tenantId, workspaceId: bill.workspaceId },
+            tx
+          );
+        }
         const created = await this.services.accounting.createJournalEntry.execute(
           createInput,
           ledger
@@ -217,6 +233,7 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
 
         await this.services.paymentRepo.create(tenantId, payment, tx);
         await this.services.billRepo.save(tenantId, bill, tx);
+        await this.publishSettlement(bill, userId, tx);
         await this.services.audit.log(
           {
             tenantId,
@@ -263,7 +280,8 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
     input: RecordBillPaymentInput,
     tenantId: string,
     workspaceId: string | null | undefined,
-    userId: string
+    userId: string,
+    transaction?: TransactionContext
   ) {
     if (!workspaceId || !this.services.unitOfWork) {
       throw new ConflictError("External settlement requires a workspace bill and a transaction");
@@ -288,7 +306,7 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
         ])
       )
       .digest("hex");
-    return this.services.unitOfWork.withinTransaction(async (tx) => {
+    const record = async (tx: TransactionContext) => {
       const bill = await this.services.billRepo.findByIdForUpdate(
         tenantId,
         input.vendorBillId,
@@ -315,6 +333,11 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
         }
         return stored.result;
       }
+      await this.services.safety?.assertClear(
+        { kind: "BILL", id: bill.id },
+        { tenantId, workspaceId },
+        tx
+      );
       if (
         bill.currency === "VND" &&
         (await this.services.accounting.getSetupStatus.getStatus(tenantId)).settings
@@ -327,6 +350,7 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
       bill.addExternalPayment(payment, now);
       await this.services.paymentRepo.create(tenantId, payment, tx);
       await this.services.billRepo.save(tenantId, bill, tx);
+      await this.publishSettlement(bill, userId, tx);
       await this.services.audit.log(
         {
           tenantId,
@@ -341,6 +365,28 @@ export class RecordBillPaymentUseCase extends BaseUseCase<
       const result = { vendorBill: toVendorBillDto(bill) };
       await storeIdempotentResult({ ...replay, body: { fingerprint, result } });
       return result;
-    });
+    };
+    return transaction ? record(transaction) : this.services.unitOfWork.withinTransaction(record);
+  }
+
+  private async publishSettlement(
+    bill: VendorBillAggregate,
+    actorUserId: string,
+    tx?: TransactionContext
+  ) {
+    if (!tx || !this.services.outbox || !bill.workspaceId || bill.status !== "PAID") return;
+    await publishFinanceRuleOwnerEvent(
+      this.services.outbox,
+      bill.tenantId,
+      {
+        workspaceId: bill.workspaceId,
+        actorUserId,
+        source: { kind: "BILL", id: bill.id },
+        revision: bill.updatedAt.toISOString(),
+        occurredAt: this.services.clock.now().toISOString(),
+        event: "SETTLEMENT_RECORDED",
+      },
+      tx
+    );
   }
 }

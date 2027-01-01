@@ -1,6 +1,10 @@
+import {
+  FINANCE_OBJECT_STORAGE,
+  FINANCE_PRIVATE_ORIGINALS,
+} from "../../../../shared/infrastructure/document-object-storage";
 import { Inject, Injectable } from "@nestjs/common";
 import { PrismaService } from "@corely/data";
-import { GcsObjectStorageAdapter } from "@corely/storage";
+import type { GcsObjectStorageAdapter } from "@corely/storage";
 import { EXPENSE_RECEIPT_DOCUMENT_PREFIX } from "@corely/domain";
 import type { TransactionContext } from "@corely/kernel";
 import type {
@@ -13,9 +17,9 @@ import { PrivateEmailOriginalsAdapter } from "./private-email-originals.adapter"
 @Injectable()
 export class ExpenseReceiptDocumentsAdapter implements ExpenseReceiptDocumentsPort {
   constructor(
-    private readonly originals: PrivateEmailOriginalsAdapter,
+    @Inject(FINANCE_PRIVATE_ORIGINALS) private readonly originals: PrivateEmailOriginalsAdapter,
     private readonly prisma: PrismaService,
-    @Inject(GcsObjectStorageAdapter)
+    @Inject(FINANCE_OBJECT_STORAGE)
     private readonly storage: Pick<GcsObjectStorageAdapter, "deleteObjectsByPrefix">
   ) {}
 
@@ -74,6 +78,14 @@ export class ExpenseReceiptDocumentsAdapter implements ExpenseReceiptDocumentsPo
       { ...owner, id: owner.receiptId },
       "receipt-originals",
       attemptId
+    );
+  }
+
+  hasRegisteredOriginal(owner: ExpenseReceiptDocumentOwner, tx: TransactionContext) {
+    return this.originals.hasRegisteredOriginal(
+      { ...owner, id: owner.receiptId },
+      `${EXPENSE_RECEIPT_DOCUMENT_PREFIX}${owner.receiptId}`,
+      tx
     );
   }
 

@@ -1,9 +1,10 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { RawBodyRequest } from "@nestjs/common";
 import type { Request } from "express";
-import type { PartyDto } from "@corely/contracts";
+import { FinanceRuleOwnerEventType, type PartyDto } from "@corely/contracts";
 import type { EnvService } from "@corely/config";
-import { parseLocalDate, type AuditPort } from "@corely/kernel";
+import { parseLocalDate, type AuditPort, type OutboxPort } from "@corely/kernel";
 import { PrismaExtKvAdapter, PrismaService, PrismaUnitOfWork } from "@corely/data";
 import { isRestrictedDocumentId } from "@corely/domain";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
@@ -18,6 +19,8 @@ import { InvoiceEmailSettingsAdapter } from "../infrastructure/adapters/invoice-
 import { PrismaVendorBillRepository } from "../infrastructure/adapters/prisma-vendor-bill-repository.adapter";
 import { PrismaIdempotencyStorageAdapter } from "../../../shared/infrastructure/persistence/prisma-idempotency-storage.adapter";
 import { VendorBillReviewStoreAdapter } from "../infrastructure/adapters/vendor-bill-review-store.adapter";
+import { SupplierTopUpStoreAdapter } from "../infrastructure/adapters/supplier-top-up-store.adapter";
+import { SupplierTopUps } from "../application/supplier-top-ups";
 import { VendorBillReviewService } from "../application/vendor-bill-review";
 import { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 
@@ -298,6 +301,11 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       intake.uploadOriginal(actor, file),
     ]);
     expect(replay.vendorBill.id).toBe(vendorBill.id);
+    const recoveryKey = createHash("sha256").update(file.bytes).digest("hex");
+    await expect(intake.recoverUpload(scope, recoveryKey)).resolves.toEqual({ id: vendorBill.id });
+    await expect(intake.recoverUpload(otherScope, recoveryKey)).rejects.toThrow(
+      "Supplier upload not found"
+    );
     expect(vendorBill).toMatchObject({ status: "DRAFT", sourceFilename: file.filename });
     await expect(intake.original(otherScope, vendorBill.id)).rejects.toThrow(
       "Original invoice not found"
@@ -311,6 +319,18 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
     expect(
       audit.log.mock.calls.filter(([entry]) => entry.action === "purchasing.bill.original-uploaded")
     ).toHaveLength(1);
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    const pdfBytes = Buffer.from(await pdf.save());
+    const pdfSource = await intake.uploadOriginal(actor, {
+      filename: "synthetic.pdf",
+      contentType: "application/pdf",
+      bytes: pdfBytes,
+    });
+    const pdfKey = createHash("sha256").update(pdfBytes).digest("hex");
+    await expect(intake.recoverUpload(scope, pdfKey)).resolves.toEqual({
+      id: pdfSource.vendorBill.id,
+    });
   });
 
   it("routes the current bill revision, preserves returns, and serializes decisions and settlement evidence", async () => {
@@ -322,11 +342,13 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
     const manager = { ...scope, userId: randomUUID(), canManage: true };
     const revoked = new Set<string>();
     const foreign = { ...otherScope, userId };
-    const outbox = { enqueue: vi.fn(async () => {}) };
+    const outbox = { enqueue: vi.fn<OutboxPort["enqueue"]>(async () => {}) };
+    const unitOfWork = new PrismaUnitOfWork(prisma);
+    const extensionStore = new PrismaExtKvAdapter(prisma);
     const service = new VendorBillReviewService({
       bills,
       suppliers: supplierQuery,
-      store: new VendorBillReviewStoreAdapter(new PrismaExtKvAdapter(prisma)),
+      store: new VendorBillReviewStoreAdapter(extensionStore),
       policies: {
         getPolicy: async (_tenant, id) => ({
           id,
@@ -360,10 +382,18 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
         }),
       },
       idempotency: new PrismaIdempotencyStorageAdapter(prisma),
-      unitOfWork: new PrismaUnitOfWork(prisma),
+      unitOfWork,
       audit,
       outbox,
       clock,
+      topUps: new SupplierTopUps({
+        bills,
+        suppliers: supplierQuery,
+        store: new SupplierTopUpStoreAdapter(extensionStore, prisma),
+        unitOfWork,
+        audit,
+        clock,
+      }),
     });
     const draft = VendorBillAggregate.createDraft({
       ...scope,
@@ -501,12 +531,29 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       paidCents: 0,
       dueCents: 5000,
     });
-    expect(outbox.enqueue).toHaveBeenCalledTimes(8);
+    const ownerCalls = outbox.enqueue.mock.calls.filter(
+      ([event]) => event.eventType === FinanceRuleOwnerEventType
+    );
+    expect(ownerCalls).toHaveLength(1);
+    const [ownerEvent, ownerTransaction] = ownerCalls[0] ?? [];
+    expect(ownerEvent).toMatchObject({
+      tenantId,
+      payload: {
+        workspaceId,
+        actorUserId: newReviewerId,
+        source: { kind: "BILL", id: draft.id },
+        event: "APPROVED",
+        revision: approved.billRevision,
+      },
+    });
+    expect(Boolean(ownerTransaction)).toBe(true);
   });
 
   it("reconciles and corrects confirmed payments on an unposted workspace bill", async () => {
     const actor = { ...scope, userId };
     const accounting = mockDeep<PaymentDeps["accounting"]>();
+    const safety = mock<NonNullable<PaymentDeps["safety"]>>();
+    const outbox = { enqueue: vi.fn<OutboxPort["enqueue"]>(async () => {}) };
     const deps = Object.assign(mock<PaymentDeps>(), {
       logger: new NoopLogger(),
       billRepo: bills,
@@ -515,7 +562,9 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       unitOfWork: new PrismaUnitOfWork(prisma),
       idGenerator: { newId: randomUUID },
       accounting,
+      safety,
       audit,
+      outbox,
       clock,
     });
     const record = new RecordBillPaymentUseCase(deps);
@@ -545,12 +594,18 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       reference: "Payment 777",
     } as const;
     const partial = unwrap(await record.execute(input, actor)).vendorBill;
+    expect(safety.assertClear).toHaveBeenCalledWith(
+      { kind: "BILL", id: bill.id },
+      scope,
+      expect.anything()
+    );
     expect(unwrap(await record.execute(input, actor)).vendorBill).toEqual(partial);
     expect(partial).toMatchObject({
       status: "PARTIALLY_PAID",
       totals: { paidCents: 2000, dueCents: 3000 },
       payments: [{ reference: "Payment 777" }],
     });
+    expect(outbox.enqueue).not.toHaveBeenCalled();
     const paymentId = partial.payments?.[0]?.id;
     if (!paymentId) throw new Error("Missing external payment");
     expect(
@@ -566,6 +621,18 @@ describe.skipIf(!database)("incoming invoice email against disposable PostgreSQL
       )
     ).vendorBill;
     expect(settled).toMatchObject({ status: "PAID", totals: { dueCents: 0 } });
+    const [ownerEvent, ownerTransaction] = outbox.enqueue.mock.calls[0] ?? [];
+    expect(ownerEvent).toMatchObject({
+      tenantId,
+      eventType: FinanceRuleOwnerEventType,
+      payload: {
+        workspaceId,
+        actorUserId: userId,
+        source: { kind: "BILL", id: bill.id },
+        event: "SETTLEMENT_RECORDED",
+      },
+    });
+    expect(Boolean(ownerTransaction)).toBe(true);
     const corrected = unwrap(
       await reverse.execute(
         {

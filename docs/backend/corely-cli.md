@@ -416,6 +416,105 @@ The `app.corely.one` ingress forwards `/sso/cli/expense-receipts` to the API's
 upload and list. Receipt settings, single receipts, originals, assignment, editing and
 submission reject CLI sessions.
 
+## Finance register and supporting documents
+
+Finance commands use the same Corely sign-in and require `--workspace <id-or-slug>`. Select the workspace that owns the record. The register keeps Purchasing, Expenses and claim permissions in effect and includes a cursor for the next page. Use `--status open --overdue` to find outstanding obligations that the owning record marks overdue.
+
+```bash
+corely finance register list --workspace accounting --status open --overdue --json
+corely finance register get vendor-bill:<bill-id> --workspace accounting --json
+corely finance register get claim:<claim-id> --workspace accounting --json
+corely finance documents show invoice:<invoice-id> --workspace accounting --json
+corely finance documents show expense:manual:<expense-id> --workspace accounting --json
+corely finance documents download expense:manual:<expense-id> <file-id> --workspace accounting --output receipt.pdf
+```
+
+Register lookups return the owner's record and any available approval, payment or reconciliation history. Supplier readers see the authorized review history and settlement state. Detailed supplier payment references require Purchasing write access. Claim history and bookkeeping follow the claimant and reviewer scopes. Open the document detail to obtain authorized file IDs. For an emailed receipt, use `expense:<receipt-id>`. Downloads save to a new file and keep the short-lived storage URL out of output.
+
+Supporting uploads accept PDF, PNG and JPEG files up to 2 MiB. A supplier bill or ordinary expense must already exist in the selected workspace. The account needs document management and the corresponding owner write permissions. Confirm the upload with `--yes`. If an upload times out, rerun it with the original `--upload-key` to recover its receipt.
+
+```bash
+corely finance documents upload supplier:<bill-id> statement.pdf --workspace accounting --yes --upload-key statement-2026-04
+corely finance register export <bill-id> --workspace accounting --output accounting.zip --yes --idempotency-key export-2026-04
+```
+
+The export uses Purchasing's existing accounting package, accepts up to five supplier bills and reports why any rows were skipped. Use the same key and bill list to retry a batch. Exporting records the filing action through Purchasing.
+
+## Finance payment batches
+
+Each Finance batch command requires `--workspace <id-or-slug>` and supports `--json`.
+Use `list --cursor <cursor>` to continue from a returned `nextCursor`. `get` reports the
+stored batch version, current outstanding balances, and separate review, delivery and
+payment states. `UNAVAILABLE` means the server did not supply that review or delivery
+state. The returned Backoffice link opens the authorized batch for review and handoff.
+
+```sh
+corely finance batches list --workspace demo-finance --json
+corely finance batches get 2ebbd21d-6055-49c7-bebd-ecbd42d1cd7a --workspace demo-finance
+corely finance batches preview --workspace demo-finance --sources 'BILL:sample-lease,CLAIM:sample-travel'
+```
+
+Preview reads current eligibility and holds. It does not reserve anything. Review the
+eligible and excluded items and check the totals for each currency. Create only with the
+reviewed sources and revisions, using `--yes` and a request key you can reuse if needed.
+
+```sh
+corely finance batches create --workspace demo-finance \
+  --selection 'BILL:sample-lease@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' \
+  --idempotency-key dec-finance-draft-1 --yes
+```
+
+To record a payment already confirmed outside Corely, supply the batch version and each
+line's current reconciliation revision from `get`. Use the source's currency and integer
+minor units at its displayed scale. References are passed to Corely's payment owner and
+are omitted from CLI output. Use `--data @file` or `--data -` to keep references out of
+shell history. For example, a synthetic `payment-proof.json` could contain:
+
+```json
+{
+  "version": 1,
+  "actions": [
+    {
+      "action": "CONFIRM",
+      "source": { "kind": "BILL", "id": "sample-lease" },
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "date": "2026-12-10",
+      "reference": "SYNTHETIC-EXTERNAL-PROOF",
+      "amountMinor": 2500,
+      "currency": "EUR"
+    }
+  ]
+}
+```
+
+```sh
+corely finance batches settlement preview 2ebbd21d-6055-49c7-bebd-ecbd42d1cd7a \
+  --workspace demo-finance --data '@payment-proof.json' --json
+corely finance batches settlement record 2ebbd21d-6055-49c7-bebd-ecbd42d1cd7a \
+  --workspace demo-finance --data '@payment-proof.json' \
+  --idempotency-key confirmed-proof-1 --yes --json
+```
+
+Settlement preview checks current revisions and balances without issuing a write. The
+owner rechecks permission, payment evidence, holds, and balance at confirmation. Recording
+reports accepted, unresolved and stale results separately. When Corely returns a result,
+review current owner facts and retry only unresolved or stale items with fresh evidence as
+needed. If the command reports `OUTCOME_UNKNOWN`, inspect the batch and resend the same
+input under the original key to recover the result. The CLI sends each write once. A
+confirmation command cannot approve requests, send mail, record initiation, change bank
+instructions, or transfer funds.
+
+Finance batch exits are `0` for a completed result, `1` for access, server or unknown
+outcomes, `2` for usage errors, and `3` for settlement previews or confirmations that need item review. The draft preview returns `0` when it reports a completed result with exclusions.
+With `--json`, stdout contains one structured result. Any partial-result diagnostic on
+stderr contains no payment references.
+
+Enable the API and ingress routes before providing these commands to operators. Only list,
+read, draft preview, draft create, and completed-evidence confirmation are forwarded under
+`/sso/cli/finance/cli/payment-batches`. Existing clients keep using their supported routes.
+For rollback, remove the new package release or these ingress routes. Drafts and payment
+evidence remain accessible to authorized users in Corely.
+
 ## Agent grants
 
 Enable `CORELY_CLI_AGENT_GRANTS_ENABLED=true` together with CLI sign-in to
@@ -589,3 +688,87 @@ scope, expiry and revocation. For `ACCESS_DENIED`, check the delegator’s curre
 workspace and support access and the requested operation. A disabled feature or
 unavailable server route returns `NOT_FOUND`. Use `--json` for machine-readable
 errors and avoid logging customer data or credential values.
+
+## Finance document routing
+
+Use an explicit `--workspace <id-or-slug>` and the current Corely sign-in.
+
+```bash
+corely purchasing bills upload ./synthetic-invoice.pdf --workspace demo-team
+corely purchasing bills recover <upload-key> --workspace demo-team
+corely finance documents preview VENDOR_BILL:<id> --workspace demo-team --json
+corely finance documents route VENDOR_BILL:<id> --workspace demo-team --revision <revision> --data @payer.json --yes
+corely finance documents submit VENDOR_BILL:<id> --workspace demo-team --revision <new-revision> --yes
+```
+
+Use `RECEIPT_DRAFT:<id>` for a source from `corely expenses receipts list`. Replace the
+placeholders with IDs and revisions returned by the CLI. The revision is checked
+again on the server when confirming a payer or submitting an active draft.
+Supply `--data @file` or `--data -` for JSON from stdin. An example decision on a personally paid meal is:
+
+```json
+{
+  "payer": "PERSONAL_PAID",
+  "fields": {
+    "merchant": "Synthetic canteen",
+    "expenseDate": "2026-03-20",
+    "amountCents": 6800,
+    "currency": "EUR",
+    "category": "MEALS_CLIENT_ENTERTAINMENT"
+  },
+  "details": {
+    "businessPurpose": "Synthetic client working lunch"
+  }
+}
+```
+
+Omitted facts keep the preview suggestions. Use `null` to clear a fact. Amounts
+are in the currency's minor units. Payer choices are
+`SUPPLIER_UNPAID`, `PERSONAL_PAID`, `COMPANY_PAID`, `UNKNOWN`, `DISPUTED`,
+and `MIXED`. The latter three place the original on hold. Supplier references
+use `fields.supplierPartyId` and are checked by Purchasing. An optional
+`details.claimantUserId` must identify the signed-in employee when routing a
+personal claim. Authorized reviewers can first assign a receipt in Backoffice.
+The `details.meal` object accepts `participants` and `occasion` for company-paid
+client meals. For personal meals the claim stores category and business purpose.
+
+Supplier CLI upload accepts XML, PDF, PNG, and JPEG up to 3 MiB to fit within the Backoffice multipart request limit. Existing expense receipt upload and list use their current
+2 MiB limit and retry keys. A supplier upload key identifies the file contents
+within the selected workspace. The CLI writes generated keys to stderr and
+makes one attempt per write. Query `purchasing bills recover <upload-key>` after
+an uncertain response. If the upload is still pending, check again or repeat
+with that key and the same file. After uncertain routing, inspect a fresh
+preview and retry unchanged revisions with the original input and key. To
+recover an uncertain submission, use its original revision and idempotency key.
+If the retry conflicts, check the linked owner record for the outcome before
+making a new decision.
+
+The supplier-unpaid, personal-paid and company-paid routes hand the restricted
+original to an owner draft. `UNKNOWN`, `DISPUTED` and `MIXED` put the original
+on hold without creating a draft. `CORRECTION_REQUIRED` directs you to the owning
+app to correct a locked source or draft.
+Run a new preview before `finance documents submit`. The owner applies its
+normal review policy, required fields and permissions. In Purchasing, submit
+requires a configured review flow. The CLI does not offer approval, settlement,
+or fallback to a direct approval path. Company-paid records use the existing
+expense review and reconciliation path.
+
+With `--json`, stdout contains one result and stderr carries retry keys.
+Exit code 0 indicates success, 2 indicates invalid command usage, and 1 indicates
+a request, access, or state error. Enable the compatible API and CLI ingress before
+distributing the updated client. Older servers return an unsupported command or
+unavailable record error for new paths. Rollback can leave the original receipt
+commands and native owner forms available.
+
+## Finance inbox
+
+The CLI finance inbox is a read-only view over the same workspace authorization and owner summaries as the Backoffice inbox. Select the workspace explicitly with `--workspace <id-or-slug>`.
+
+```sh
+corely finance inbox list --workspace synthetic-purchasing --source vendor-bill --action record-payment --from-date 2026-03-01 --to-date 2026-03-31 --json
+corely finance inbox get vendor-bill:synthetic-01 --workspace synthetic-purchasing --json
+```
+
+List responses report source availability, partial failure, amount and scale, and an opaque continuation cursor. Keep the workspace and filters when using `--cursor`. Exact lookup applies the source and record ID in the owning scoped query. Returned summaries include the owner revision and current next action. Receipt originals and other private evidence remain in their owning Backoffice flows.
+
+Finance inbox summaries use `GET /sso/cli/finance-inbox`, mapped to the authorized workspace API. Release the compatible API and narrow ingress before distributing the upgraded package. Older clients keep using their existing routes. A finance command on an older server reports its unsupported interface.

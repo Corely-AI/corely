@@ -14,11 +14,14 @@ import {
   type AuditPort,
   type ClockPort,
   type IdGeneratorPort,
+  type OutboxPort,
   type TransactionContext,
   type UseCaseContext,
 } from "@corely/kernel";
 import type { AccountingApplication, AccountingLedgerQueries } from "../../accounting/public";
+import type { SpendSafetyService } from "../../spend-safety/public";
 import type { IdempotencyStoragePort } from "../../../shared/ports/idempotency-storage.port";
+import { publishFinanceRuleOwnerEvent } from "../../../shared/finance-inbox/finance-rule-owner";
 import type { BillPayment } from "../domain/purchasing.types";
 import type { VendorBillAggregate } from "../domain/vendor-bill.aggregate";
 import { toVendorBillDto } from "./mappers/purchasing-dto.mapper";
@@ -55,9 +58,11 @@ type Dependencies = VietnameseSupplierLedgerDependencies & {
   >;
   ledger: Pick<AccountingLedgerQueries, "findAccountByCode">;
   audit: AuditPort;
+  outbox?: OutboxPort;
   clock: ClockPort;
   ids: IdGeneratorPort;
   idempotency: IdempotencyStoragePort;
+  safety?: Pick<SpendSafetyService, "assertClear">;
 };
 
 export class VietnameseVendorBillPosting {
@@ -90,6 +95,7 @@ export class VietnameseVendorBillPosting {
       ) {
         throw new ValidationError("Posting requires an approved Vietnamese supplier bill.");
       }
+      await this.deps.safety?.assertClear({ kind: "BILL", id: bill.id }, scope, tx);
       const { review, stale } = await this.deps.reviews.get(bill.id, ctx, tx);
       if (
         !review ||
@@ -224,6 +230,7 @@ export class VietnameseVendorBillPosting {
           "The Vietnamese pilot supports bank transfer and cash supplier payments."
         );
       }
+      await this.deps.safety?.assertClear({ kind: "BILL", id: bill.id }, scope, tx);
       const paymentAccount = await this.account(input.method === "CASH" ? "Cash" : "Bank", ctx);
       if (input.bankAccountId && input.bankAccountId !== paymentAccount) {
         throw new ValidationError("Select the approved Vietnamese bank or cash account.");
@@ -264,6 +271,21 @@ export class VietnameseVendorBillPosting {
       bill.addPayment(payment, now);
       await this.deps.payments.create(tenantId, payment, tx);
       await this.deps.bills.save(tenantId, bill, tx);
+      if (tx && this.deps.outbox && bill.totals.dueCents === 0) {
+        await publishFinanceRuleOwnerEvent(
+          this.deps.outbox,
+          tenantId,
+          {
+            workspaceId,
+            actorUserId: userId,
+            source: { kind: "BILL", id: bill.id },
+            revision: bill.updatedAt.toISOString(),
+            occurredAt: now.toISOString(),
+            event: "SETTLEMENT_RECORDED",
+          },
+          tx
+        );
+      }
       await this.deps.audit.log(
         {
           tenantId,

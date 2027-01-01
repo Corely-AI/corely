@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ConflictError } from "@corely/kernel";
 import {
   ExpenseClaimCurrencyLockedCode,
   ExpenseClaimExportEmptyCode,
@@ -8,7 +9,9 @@ import {
   type ExpenseClaimDraft,
   type ExpenseClaimExport,
 } from "@corely/contracts";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mock } from "vitest-mock-extended";
+import type { SpendSafetyService } from "../../../spend-safety/public";
 import { claimDatabase, createClaimFixture, type ClaimFixture } from "./claim-fixture";
 
 const code = (value: string) => ({ response: { code: value } });
@@ -16,8 +19,11 @@ const status = (value: number) => ({ status: value });
 
 describe.skipIf(!claimDatabase)("expense claim bookkeeping on PostgreSQL", () => {
   let f: ClaimFixture;
+  const assertClear = vi.fn(async () => {});
+  const reviewSafety = mock<SpendSafetyService>();
   beforeEach(async () => {
-    f = await createClaimFixture();
+    assertClear.mockReset();
+    f = await createClaimFixture({ assertClear }, reviewSafety);
   });
   afterEach(() => f.close());
 
@@ -56,6 +62,129 @@ describe.skipIf(!claimDatabase)("expense claim bookkeeping on PostgreSQL", () =>
   };
   const sum = (batches: ExpenseClaimExport[], kind: "claimsCents" | "reimbursementsCents") =>
     batches.flatMap(({ totals }) => totals).reduce((total, item) => total + item[kind], 0);
+
+  it("carries a customer meal receipt through approval and full reimbursement on the same claim", async () => {
+    const customerPartyId = randomUUID();
+    const amountCents = 9250;
+    const mealDetails = { participants: "Synthetic attendee", customerPartyId };
+    f.customerReferences.add(customerPartyId);
+    f.apps.add("parties");
+    f.grants.set("anna", ["expenses.claims.submit", "party.customers.read"]);
+    await f.configure({ requireMealParticipants: true });
+
+    const draft = await f.createDraft("anna", {
+      merchant: "Synthetic dinner venue",
+      category: "MEALS_CLIENT_ENTERTAINMENT",
+      purpose: "Discuss the customer's upcoming work",
+      amountCents,
+      mealDetails,
+    });
+    const attached = await f.attach(draft.id, draft.version);
+    const submitted = await f.claims.submit(
+      draft.id,
+      { version: attached.version },
+      randomUUID(),
+      f.ctx("anna")
+    );
+    const receipt = attached.receipts[0];
+    expect(submitted).toMatchObject({ id: draft.id, status: "SUBMITTED" });
+    const reviewerView = await f.claims.detail(draft.id, f.ctx("rita"));
+    expect(reviewerView.submissions[0]).toMatchObject({
+      facts: { amountCents, currency: "EUR", mealDetails },
+      receipts: [{ id: receipt.id, sha256: receipt.sha256 }],
+    });
+
+    const approvedClaim = await f.approve(submitted);
+    expect(approvedClaim).toMatchObject({ id: draft.id, status: "APPROVED" });
+    const ready = await asBea(approvedClaim);
+    expect(ready.bookkeeping).toMatchObject({
+      reimbursementState: "OPEN",
+      outstandingCents: amountCents,
+    });
+    expect(ready.submissions[0].facts.mealDetails).toBeUndefined();
+    expect(ready.receipts).toMatchObject([{ id: receipt.id, sha256: receipt.sha256 }]);
+
+    const evidence = {
+      version: ready.version,
+      amountCents,
+      paidOn: "2026-12-10",
+      reference: "SYNTHETIC-DINNER-TRANSFER",
+    };
+    const key = randomUUID();
+    const record = () => f.payments.record(draft.id, evidence, key, f.ctx("bea"));
+    const paid = await record();
+    expect(await record()).toEqual(paid);
+    expect(paid).toMatchObject({
+      id: draft.id,
+      status: "APPROVED",
+      bookkeeping: {
+        reimbursementState: "PAID",
+        outstandingCents: 0,
+        reimbursements: [{ amountCents, reference: evidence.reference }],
+      },
+    });
+    expect(paid.bookkeeping?.reimbursements).toHaveLength(1);
+    const employeeView = await f.claims.detail(draft.id, f.ctx("anna"));
+    expect(employeeView.bookkeeping?.reimbursementState).toBe("PAID");
+    expect(employeeView.receipts).toMatchObject([{ id: receipt.id, sha256: receipt.sha256 }]);
+    await expect(
+      f.claims.detail(draft.id, f.ctx("anna", `${f.workspaceId}-alternative`))
+    ).rejects.toMatchObject(status(404));
+    const events = await f.events(draft.id);
+    expect(events).toEqual(
+      expect.arrayContaining(["expenses.claim.submitted", "expenses.claim.approved"])
+    );
+    expect(
+      events.filter((event) => event === "expenses.claim.reimbursement-recorded")
+    ).toHaveLength(1);
+  });
+
+  it("rechecks an approved claim at direct reimbursement and preserves its balance on hold", async () => {
+    const claim = await approved({ amountCents: 500 });
+    const key = randomUUID();
+    assertClear.mockRejectedValueOnce(
+      new ConflictError("Resolve the spend hold before proceeding.")
+    );
+    await expect(pay(claim, 500, "TRANSFER-HOLD", key)).rejects.toMatchObject(status(409));
+    expect((await asBea(claim)).bookkeeping?.outstandingCents).toBe(500);
+    expect(assertClear).toHaveBeenCalledWith(
+      { kind: "CLAIM", id: claim.id },
+      expect.objectContaining({ workspaceId: f.ctx("bea").workspaceId }),
+      expect.any(Object)
+    );
+    await expect(pay(claim, 500, "TRANSFER-HOLD", key)).resolves.toMatchObject({
+      bookkeeping: { outstandingCents: 0 },
+    });
+  });
+
+  it("shows a cleared claim's reasons to bookkeeping while reserving the clearance for its reviewer", async () => {
+    const claim = await approved();
+    const clearance = {
+      actorId: "rita",
+      reason: "Synthetic confidential explanation",
+      at: "2026-12-10T09:00:00.000Z",
+    };
+    reviewSafety.inspect
+      .mockResolvedValueOnce({
+        revision: "a".repeat(64),
+        status: "CLEARED",
+        reasons: ["POSSIBLE_DUPLICATE"],
+        canClear: false,
+        clearance,
+      })
+      .mockResolvedValueOnce({
+        revision: "a".repeat(64),
+        status: "CLEARED",
+        reasons: ["POSSIBLE_DUPLICATE"],
+        canClear: false,
+        clearance,
+      });
+    await expect(f.reviews.safety(claim.id, f.ctx("bea"))).resolves.toMatchObject({
+      reasons: ["POSSIBLE_DUPLICATE"],
+      clearance: null,
+    });
+    await expect(f.reviews.safety(claim.id, f.ctx("rita"))).resolves.toMatchObject({ clearance });
+  });
 
   it("keeps approved, exported, partly paid and paid apart", async () => {
     const claim = await approved({ amountCents: 10_000 });

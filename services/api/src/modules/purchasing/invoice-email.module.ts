@@ -19,6 +19,7 @@ import { WorkspacesModule } from "../workspaces";
 import { TenantEntitlementService } from "../platform/public";
 import { PromptModule } from "../../shared/prompts/prompt.module";
 import { WORKSPACE_REPOSITORY_PORT, type WorkspaceRepositoryPort } from "../workspaces/public";
+import { CliBillUploadController } from "./adapters/http/cli-bill-upload.controller";
 import { InvoiceEmailController } from "./adapters/http/invoice-email.controller";
 import { InvoiceEmailWebhookController } from "./adapters/http/invoice-email-webhook.controller";
 import { InvoiceEmailIntake } from "./application/invoice-email-intake";
@@ -39,7 +40,7 @@ import { ResendAttachmentAdapter } from "../../shared/inbound-email/resend-attac
     WorkspacesModule,
     PromptModule,
   ],
-  controllers: [InvoiceEmailController, InvoiceEmailWebhookController],
+  controllers: [InvoiceEmailController, InvoiceEmailWebhookController, CliBillUploadController],
   providers: [
     PrismaVendorBillRepository,
     PrismaPurchaseOrderRepository,

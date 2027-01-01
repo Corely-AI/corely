@@ -3,6 +3,7 @@ import {
   type IdGeneratorPort,
   type LoggerPort,
   type AuditPort,
+  type OutboxPort,
   type UnitOfWorkPort,
 } from "@corely/kernel";
 import type { VendorBillRepositoryPort } from "../ports/vendor-bill-repository.port";
@@ -15,6 +16,7 @@ import type { VendorBillLineItem } from "../../domain/purchasing.types";
 import type { VietnameseVendorBillPosting } from "../vietnamese-vendor-bill-posting";
 import type { WorkspaceRepositoryPort } from "../../../workspaces/public";
 import type { VendorBillReviewService } from "../vendor-bill-review";
+import type { SpendSafetyService } from "../../../spend-safety/public";
 
 export type VendorBillDeps = {
   logger: LoggerPort;
@@ -28,9 +30,14 @@ export type VendorBillDeps = {
   accounting: AccountingApplication;
   ledger: Pick<AccountingLedgerQueries, "findSourceEntry">;
   audit: AuditPort;
+  outbox?: OutboxPort;
   vietnamesePosting?: VietnameseVendorBillPosting;
   unitOfWork?: UnitOfWorkPort;
-  review?: Pick<VendorBillReviewService, "assertDirectApprovalAllowed" | "getRoute">;
+  review?: Pick<
+    VendorBillReviewService,
+    "assertDirectApprovalAllowed" | "getRoute" | "reserveApprovedBillNumber"
+  >;
+  safety?: Pick<SpendSafetyService, "assertClear">;
   workspaces?: Pick<WorkspaceRepositoryPort, "getWorkspaceByIdWithLegalEntity">;
 };
 

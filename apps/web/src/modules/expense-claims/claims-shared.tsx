@@ -279,6 +279,14 @@ export function ClaimFacts({
       <Fact wide label={copy.purpose}>
         {facts.purpose || "—"}
       </Fact>
+      {facts.mealDetails?.customerPartyId && (
+        <Fact label={copy.customerReference}>{copy.customerLinked}</Fact>
+      )}
+      {facts.mealDetails?.participants && (
+        <Fact wide label={copy.mealParticipants}>
+          {facts.mealDetails.participants}
+        </Fact>
+      )}
       {exceptions.map((exception) => (
         <Fact wide key={exception.code} label={exceptionLabel(exception, facts, copy, locale)}>
           {exception.reason}
