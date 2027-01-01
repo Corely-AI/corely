@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 
@@ -54,6 +54,7 @@ const staticPages = [
   })),
 ];
 const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+const baseSitemap = readFileSync(new URL("../assets/sitemap.xml", import.meta.url), "utf8");
 const officeAlternates = Object.entries({ ...officeRoutes, "x-default": officeRoutes.en })
   .map(([locale, path]) => [locale, origin + path])
   .sort();
@@ -196,8 +197,8 @@ function checkStaticPage(html, page) {
   }
 }
 
-test("built sitemap contains only the approved canonical landing URLs", () => {
-  checkSitemap(readBuild("sitemap.xml"));
+test("base sitemap contains only the approved canonical landing URLs", () => {
+  checkSitemap(baseSitemap);
 });
 
 test("built robots.txt leaves landing pages and assets crawlable and advertises the canonical sitemap", () => {
@@ -254,17 +255,24 @@ test("Vercel serves each known page from a built file and leaves other paths to 
   }
 });
 
+test("no built file hides a route that Vercel renders on request", () => {
+  readBuild("index.html");
+  const rendered = vercel.rewrites.filter(({ destination }) => destination.startsWith("/api/"));
+  assert.ok(rendered.some(({ source }) => source === "/sitemap.xml"));
+  for (const { source } of rendered) {
+    // Vercel serves files from dist before it applies rewrites.
+    assert.ok(!existsSync(new URL("../dist" + source, import.meta.url)), `dist${source}`);
+  }
+});
+
 test("rejects a duplicate canonical URL", () => {
-  const sitemap = readBuild("sitemap.xml").replace(
-    "</urlset>",
-    `<url><loc>${origin}/</loc></url></urlset>`
-  );
+  const sitemap = baseSitemap.replace("</urlset>", `<url><loc>${origin}/</loc></url></urlset>`);
   assert.throws(() => checkSitemap(sitemap), /corely\.one\/.*duplicate/);
 });
 
 for (const path of ["/privacy", "/terms"]) {
   test(`rejects ${path} appearing in the sitemap`, () => {
-    const sitemap = readBuild("sitemap.xml").replace(
+    const sitemap = baseSitemap.replace(
       "</urlset>",
       `<url><loc>${origin}${path}</loc></url></urlset>`
     );

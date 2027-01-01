@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { renderBlog, renderSitemap } from "../server-dist/blog-runtime.js";
 
 const blogEntry = new URL("../dist/blog.html", import.meta.url);
-const sitemapEntry = new URL("../dist/sitemap.xml", import.meta.url);
+// Kept out of dist, because Vercel would serve a built /sitemap.xml instead of this function.
+const sitemapEntry = new URL("../assets/sitemap.xml", import.meta.url);
 
 export default async function blog(request, response) {
   if (request.method !== "GET" && request.method !== "HEAD") {
