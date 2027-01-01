@@ -150,6 +150,21 @@ export const CompleteCoachingSessionOutputSchema = z.object({
 export type CompleteCoachingSessionInput = z.infer<typeof CompleteCoachingSessionInputSchema>;
 export type CompleteCoachingSessionOutput = z.infer<typeof CompleteCoachingSessionOutputSchema>;
 
+export const ScheduleCoachingProgrammeSessionInputSchema = z.object({
+  engagementId: z.string().min(1),
+  sequenceNo: z.number().int().min(1).max(52),
+  startAt: z.string().datetime(),
+});
+export const ScheduleCoachingProgrammeSessionOutputSchema = z.object({
+  session: CoachingSessionDtoSchema,
+});
+export type ScheduleCoachingProgrammeSessionInput = z.infer<
+  typeof ScheduleCoachingProgrammeSessionInputSchema
+>;
+export type ScheduleCoachingProgrammeSessionOutput = z.infer<
+  typeof ScheduleCoachingProgrammeSessionOutputSchema
+>;
+
 export const GenerateCoachingExportBundleInputSchema = z.object({
   engagementId: z.string().min(1),
   idempotencyKey: z.string().optional(),

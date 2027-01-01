@@ -144,12 +144,10 @@ export class CoachingBookingHolds {
       return [];
     }
     const { tenantId, moduleId, scope: namespace } = this.key({ ...scope, holdId: "" });
-    const markers = await this.storage.list({
-      tenantId,
-      moduleId,
-      scope: namespace,
-      keys: scope.holdIds,
-    });
+    const markers = await this.storage.list(
+      { tenantId, moduleId, scope: namespace, keys: scope.holdIds },
+      tx
+    );
     if (!markers.length) {
       return [];
     }

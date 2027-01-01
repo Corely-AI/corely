@@ -55,7 +55,7 @@ export interface KvEntry {
 export interface ExtKvPort {
   get(input: KvGetInput, tx?: TransactionContext): Promise<KvEntry | null>;
   set(input: KvSetInput, tx?: TransactionContext): Promise<KvEntry>;
-  delete(input: KvDeleteInput): Promise<void>;
+  delete(input: KvDeleteInput, tx?: TransactionContext): Promise<void>;
   list(input: KvListInput, tx?: TransactionContext): Promise<KvEntry[]>;
 }
 

@@ -35,6 +35,9 @@ const SupplierInvoiceRequestPage = React.lazy(
 const PaidCoachingBookingPage = React.lazy(
   () => import("../../modules/coaching-engagements/screens/PaidCoachingBookingPage")
 );
+const CommunityTranslationsPage = React.lazy(
+  () => import("../../modules/coaching-engagements/screens/community-translations-page")
+);
 const ClientCoachingDocumentsPage = React.lazy(
   () => import("../../modules/coaching-engagements/screens/ClientCoachingDocumentsPage")
 );
@@ -90,6 +93,14 @@ export const Router = () => (
         }
       />
       <Route path="/openbuk/*" element={<OpenBukEntry />} />
+      <Route
+        path="/w/:workspaceSlug/coaching-translations/:locale"
+        element={
+          <React.Suspense fallback={<PageLoadingSkeleton />}>
+            <CommunityTranslationsPage />
+          </React.Suspense>
+        }
+      />
       <Route
         path="/w/:workspaceSlug/coaching-documents/:engagementId"
         element={

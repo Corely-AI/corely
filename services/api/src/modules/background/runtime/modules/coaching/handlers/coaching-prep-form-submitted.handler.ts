@@ -66,11 +66,14 @@ export class CoachingPrepFormSubmittedHandler implements EventHandler {
       return;
     }
 
-    const access = await this.prepAccess.resolve({
-      tenantId: event.tenantId,
-      workspaceId: payload.workspaceId,
-      engagementId: session.engagementId,
-    });
+    const access = await this.prepAccess.resolve(
+      {
+        tenantId: event.tenantId,
+        workspaceId: payload.workspaceId,
+        engagementId: session.engagementId,
+      },
+      session
+    );
     if (access.kind === "unavailable") {
       return;
     }
@@ -97,9 +100,11 @@ export class CoachingPrepFormSubmittedHandler implements EventHandler {
           payload.sessionId,
           tx
         );
-        const authorization = await this.prepAccess.resolve(scope, tx);
+        if (!current) {
+          return null;
+        }
+        const authorization = await this.prepAccess.resolve(scope, current, tx);
         if (
-          !current ||
           current.status !== "scheduled" ||
           !current.prepSubmittedAt ||
           current.prepDocumentId !== payload.documentId ||

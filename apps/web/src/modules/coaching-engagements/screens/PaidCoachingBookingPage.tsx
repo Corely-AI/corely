@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { Button, Input, Label } from "@corely/ui";
 import {
   PaidCoachingAvailabilityOutputSchema,
@@ -8,10 +9,12 @@ import {
   PaidCoachingReceiptOutputSchema,
   PaidCoachingCheckoutOutputSchema,
   PaidCoachingVerificationOutputSchema,
+  type PaidCoachingReceipt,
 } from "@corely/contracts";
 import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
 import { GuestMeetingCard } from "@corely/web-features/modules/meetings/guest-meeting-card";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
+import { useWorkspacePageTranslations } from "../translations/use-coaching-translations";
 
 const tomorrow = () => new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
 const formatTime = (instant: Date) =>
@@ -64,9 +67,50 @@ async function request<T>(
   return schema.parse(await result.json());
 }
 
+function useBookingCopy() {
+  const { t } = useTranslation();
+  return (key: string, values?: Record<string, string | number>) =>
+    t(`ui.coaching-booking.${key}`, values);
+}
+
+function ProgrammeSchedule({
+  programme,
+}: {
+  programme: NonNullable<PaidCoachingReceipt["programme"]>;
+}) {
+  const copy = useBookingCopy();
+  const { sessionCount, sessions } = programme;
+  return (
+    <section className="space-y-3 pt-4">
+      <h2 className="text-xl font-semibold">{copy("programme-sessions")}</h2>
+      <ol className="divide-y rounded-md border">
+        {sessions.map(({ sequenceNo, startAt, endAt, status }) => (
+          <li
+            key={sequenceNo}
+            className="flex flex-wrap justify-between gap-x-4 gap-y-1 p-3 text-sm"
+          >
+            <span className="font-medium">{copy("session-number", { number: sequenceNo })}</span>
+            <span className="text-muted-foreground">
+              {formatAppointment(startAt, endAt)}
+              {status === "completed" && ` · ${copy("session-completed")}`}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {sessions.length < sessionCount && (
+        <p className="text-sm">
+          {copy("programme-pending", { number: sessionCount - sessions.length })}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function PaidCoachingBookingPage() {
   const meetingCopy = useUiCopy("ui.appointment-meeting");
+  const copy = useBookingCopy();
   const { workspaceSlug = "", serviceId = "" } = useParams();
+  useWorkspacePageTranslations(workspaceSlug);
   const [params] = useSearchParams();
   const receipt = params.get("receipt");
   const scope = "coaching-checkout:" + workspaceSlug + ":" + serviceId;
@@ -158,7 +202,7 @@ export default function PaidCoachingBookingPage() {
     <main className="mx-auto min-h-screen max-w-2xl space-y-6 p-5 sm:p-10">
       {receipt ? (
         <section className="space-y-3">
-          <h1 className="text-3xl font-semibold">Coaching booking status</h1>
+          <h1 className="text-3xl font-semibold">{copy("status-title")}</h1>
           <Link
             className="inline-block text-sm underline"
             to={
@@ -168,7 +212,7 @@ export default function PaidCoachingBookingPage() {
               encodeURIComponent(receipt)
             }
           >
-            View session documents
+            {copy("view-documents")}
           </Link>
           {(!token || current.isError) && (
             <form
@@ -178,8 +222,8 @@ export default function PaidCoachingBookingPage() {
                 verifyReceipt.mutate();
               }}
             >
-              <p>Request a new link using the email address from your booking.</p>
-              <Label htmlFor="receipt-email">Email address</Label>
+              <p>{copy("receipt-help")}</p>
+              <Label htmlFor="receipt-email">{copy("email-address")}</Label>
               <Input
                 id="receipt-email"
                 type="email"
@@ -189,47 +233,41 @@ export default function PaidCoachingBookingPage() {
                 onChange={(event) => setEmail(event.target.value)}
               />
               <Button type="submit" disabled={verifyReceipt.isPending}>
-                Send a new link
+                {copy("send-new-link")}
               </Button>
-              {verifyReceipt.isSuccess && (
-                <p role="status">
-                  If this email matches the booking, a fresh link will arrive shortly.
-                </p>
-              )}
-              {verifyReceipt.isError && (
-                <p role="alert">Could not request a new link. Try again shortly.</p>
-              )}
+              {verifyReceipt.isSuccess && <p role="status">{copy("new-link-sent")}</p>}
+              {verifyReceipt.isError && <p role="alert">{copy("new-link-error")}</p>}
             </form>
           )}
-          {current.isLoading && <p role="status">Checking your payment…</p>}
-          {current.isError && <p role="alert">This booking could not be loaded.</p>}
+          {current.isLoading && <p role="status">{copy("checking-payment")}</p>}
+          {current.isError && <p role="alert">{copy("booking-load-error")}</p>}
           {current.data && (
             <p role="status">
               {current.data.bookingStatus === "CONFIRMED"
                 ? current.data.refundStatus === "completed"
-                  ? "Your booking is confirmed. Your payment has been refunded."
+                  ? copy("confirmed-refunded")
                   : current.data.appointment?.status === "CANCELLED"
                     ? meetingCopy("booking-cancelled")
-                    : "Your booking is confirmed."
+                    : copy("confirmed")
                 : current.data.paymentStatus === "captured"
                   ? current.data.bookingStatus === "ACTIVE"
                     ? Date.parse(current.data.signatureDeadline) <= Date.now()
-                      ? "We’re checking whether your agreement was signed before the deadline."
-                      : "Payment received. Sign your agreement by " +
-                        formatTime(new Date(current.data.signatureDeadline)) +
-                        "."
+                      ? copy("checking-signature")
+                      : copy("sign-by-deadline", {
+                          time: formatTime(new Date(current.data.signatureDeadline)),
+                        })
                     : current.data.refundStatus === "completed"
-                      ? "Your slot was released and your payment was refunded."
+                      ? copy("released-refunded")
                       : current.data.refundStatus === "needs_attention"
-                        ? "Your slot was released. Contact your coach for an update on the refund."
-                        : "Your slot was released. We’re processing your full refund."
+                        ? copy("released-contact-coach")
+                        : copy("released-refund-pending")
                   : current.data.paymentStatus === "pending"
                     ? current.data.bookingStatus === "ACTIVE"
-                      ? "Waiting for payment confirmation."
-                      : "Your reservation has expired. We’ll show any payment update here."
+                      ? copy("waiting-payment")
+                      : copy("reservation-expired")
                     : current.data.paymentStatus === "refunded"
-                      ? "Your hold has been released and your payment has been refunded."
-                      : "Payment status: " + current.data.paymentStatus + "."}
+                      ? copy("hold-released-refunded")
+                      : copy("payment-status", { status: current.data.paymentStatus })}
             </p>
           )}
           {token && current.isSuccess && current.data.appointment && (
@@ -240,28 +278,44 @@ export default function PaidCoachingBookingPage() {
           {token && current.isSuccess && current.data.meeting && (
             <GuestMeetingCard meeting={current.data.meeting} />
           )}
+          {token && current.isSuccess && current.data.programme && (
+            <ProgrammeSchedule programme={current.data.programme} />
+          )}
         </section>
       ) : (
         <>
-          <h1 className="text-3xl font-semibold">
-            {service.data?.name ?? "Book a coaching session"}
-          </h1>
+          <h1 className="text-3xl font-semibold">{service.data?.name ?? copy("book-title")}</h1>
           {service.data && (
             <p className="text-sm text-muted-foreground">{meetingCopy("booking-online")}</p>
           )}
-          {service.isLoading && <p role="status">Loading the coaching service…</p>}
-          {service.isError && <p role="alert">This coaching service is unavailable.</p>}
+          {service.isLoading && <p role="status">{copy("loading-service")}</p>}
+          {service.isError && <p role="alert">{copy("service-unavailable")}</p>}
           {service.data && (
             <div className="space-y-5">
               <p>
-                {new Intl.NumberFormat(undefined, {
-                  style: "currency",
-                  currency: service.data.currency,
-                }).format(service.data.priceCents / 100)}{" "}
-                · {service.data.durationMinutes} minutes
+                {copy(service.data.programme ? "programme-price" : "price-duration", {
+                  price: new Intl.NumberFormat(undefined, {
+                    style: "currency",
+                    currency: service.data.currency,
+                  }).format(service.data.priceCents / 100),
+                  minutes: service.data.durationMinutes,
+                })}
               </p>
+              {service.data.programme && (
+                <div className="space-y-1 rounded-md border p-4">
+                  <p className="font-medium">
+                    {copy("programme-offer", {
+                      sessions: service.data.programme.sessionCount,
+                      weeks: service.data.programme.intervalWeeks,
+                    })}
+                  </p>
+                  <p className="text-sm text-muted-foreground">{copy("programme-help")}</p>
+                </div>
+              )}
               <div className="space-y-2">
-                <Label htmlFor="coaching-date">Session date (UTC)</Label>
+                <Label htmlFor="coaching-date">
+                  {copy(service.data.programme ? "first-session-date" : "session-date")}
+                </Label>
                 <Input
                   id="coaching-date"
                   type="date"
@@ -273,12 +327,10 @@ export default function PaidCoachingBookingPage() {
                   }}
                 />
               </div>
-              {availability.isLoading && <p role="status">Finding available times…</p>}
-              {availability.isError && <p role="alert">Available times could not be loaded.</p>}
-              {availability.data?.timeSlots.length === 0 && (
-                <p>No times are available. Choose another date.</p>
-              )}
-              <div className="flex flex-wrap gap-2" aria-label="Available times">
+              {availability.isLoading && <p role="status">{copy("loading-times")}</p>}
+              {availability.isError && <p role="alert">{copy("times-error")}</p>}
+              {availability.data?.timeSlots.length === 0 && <p>{copy("no-times")}</p>}
+              <div className="flex flex-wrap gap-2" aria-label={copy("available-times")}>
                 {availability.data?.timeSlots.map((time) => (
                   <Button
                     key={time.startAt}
@@ -295,25 +347,25 @@ export default function PaidCoachingBookingPage() {
               </div>
               {slot && (
                 <p>
-                  Sign by{" "}
-                  {formatTime(
-                    new Date(
-                      Date.parse(slot.startAt) -
-                        service.data.signatureDeadlineMinutesBeforeStart * 60_000
-                    )
-                  )}
-                  . An unsigned booking is released and refunded in full.
+                  {copy("sign-by", {
+                    time: formatTime(
+                      new Date(
+                        Date.parse(slot.startAt) -
+                          service.data.signatureDeadlineMinutesBeforeStart * 60_000
+                      )
+                    ),
+                  })}
                 </p>
               )}
               {verificationExpired && !verify.isSuccess && (
-                <p role="status">Request a fresh verification link to continue.</p>
+                <p role="status">{copy("verification-expired")}</p>
               )}
               {token ? (
                 <Button disabled={!slot || checkout.isPending} onClick={() => checkout.mutate()}>
-                  Continue to Stripe
+                  {copy("continue-to-stripe")}
                 </Button>
               ) : verify.isSuccess ? (
-                <p role="status">Check your email to verify your address and continue.</p>
+                <p role="status">{copy("check-email")}</p>
               ) : (
                 <form
                   className="space-y-3"
@@ -322,7 +374,7 @@ export default function PaidCoachingBookingPage() {
                     verify.mutate();
                   }}
                 >
-                  <Label htmlFor="coaching-name">Name</Label>
+                  <Label htmlFor="coaching-name">{copy("name")}</Label>
                   <Input
                     id="coaching-name"
                     autoComplete="name"
@@ -331,7 +383,7 @@ export default function PaidCoachingBookingPage() {
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                   />
-                  <Label htmlFor="coaching-email">Email</Label>
+                  <Label htmlFor="coaching-email">{copy("email-address")}</Label>
                   <Input
                     id="coaching-email"
                     autoComplete="email"
@@ -342,14 +394,12 @@ export default function PaidCoachingBookingPage() {
                     onChange={(event) => setEmail(event.target.value)}
                   />
                   <Button type="submit" disabled={verify.isPending}>
-                    Verify email
+                    {copy("verify-email")}
                   </Button>
                 </form>
               )}
               {(verify.isError || (token && checkout.isError)) && (
-                <p role="alert">
-                  We couldn’t continue. Check the email link and choose an available time.
-                </p>
+                <p role="alert">{copy("continue-error")}</p>
               )}
             </div>
           )}

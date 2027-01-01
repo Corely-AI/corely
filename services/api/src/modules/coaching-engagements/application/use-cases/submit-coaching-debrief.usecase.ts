@@ -20,6 +20,11 @@ import {
   type SubmitCoachingDebriefOutput,
   COACHING_EVENTS,
 } from "@corely/contracts";
+import type { ExtKvPort } from "@corely/data";
+import { statusAfterDebrief } from "../../domain/coaching-programme";
+import { readableAnswers } from "../../domain/readable-answers";
+import type { CoachingBookingCheckoutStore } from "../../infrastructure/persist/coaching-booking-checkout.store";
+import { coachingSessionStorage } from "../coaching-session-private-storage";
 import { buildSimplePdf } from "../../domain/simple-pdf";
 import { hashCoachingAccessToken } from "../../domain/coaching-tokens";
 import { validCoachingAnswers } from "../../domain/coaching-questionnaire-validation";
@@ -37,6 +42,8 @@ export class SubmitCoachingDebriefUseCase extends BaseUseCase<
       repo: CoachingEngagementRepositoryPort & {
         lockSession(tenantId: string, sessionId: string, tx: TransactionContext): Promise<void>;
       };
+      checkouts: Pick<CoachingBookingCheckoutStore, "getByEngagement">;
+      privateStorage: Pick<ExtKvPort, "set">;
       artifactService: CoachingArtifactService;
       idGenerator: IdGeneratorPort;
       clock: ClockPort;
@@ -120,6 +127,8 @@ export class SubmitCoachingDebriefUseCase extends BaseUseCase<
       },
       (document) =>
         this.deps.uow.withinTransaction(async (tx) => {
+          const scope = { tenantId, workspaceId, engagementId: candidate.engagement.id };
+          await this.deps.repo.lockInvoiceIssuance(scope, tx);
           await this.deps.repo.lockSession(tenantId, input.sessionId, tx);
           const current = await readSubmission(tx);
           if (isErr(current)) {
@@ -130,12 +139,28 @@ export class SubmitCoachingDebriefUseCase extends BaseUseCase<
             return snapshot(session);
           }
           await document.persist(tx);
+          await this.deps.privateStorage.set(
+            {
+              ...coachingSessionStorage(tenantId, workspaceId, session.id, "debrief-answers"),
+              value: readableAnswers(
+                session.engagement.offer.debriefTemplate?.questions ?? [],
+                input.answers
+              ),
+            },
+            tx
+          );
 
           const previousStatus = session.engagement.status;
           session.debriefSubmittedAt = now;
           session.debriefDocumentId = document.documentId;
           session.updatedAt = now;
-          session.engagement.status = "completed";
+          const programme = (await this.deps.checkouts.getByEngagement(scope, tx))?.programme;
+          session.engagement.status = statusAfterDebrief(
+            previousStatus,
+            programme,
+            programme ? await this.deps.repo.listEngagementSessions(scope, tx) : [],
+            session.id
+          );
           session.engagement.updatedAt = now;
 
           await this.deps.repo.updateSession(session, tx);

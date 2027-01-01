@@ -20,7 +20,7 @@ import {
 } from "../../sign/public";
 import type { CoachingEngagementRecord, CoachingPaymentRecord } from "../domain/coaching.types";
 import { coachingPrepDueAt } from "./coaching-session-times";
-import { enqueuePaidCoachingPrep } from "./paid-coaching-deadline";
+import { enqueuePaidCoachingPrep, requestProgrammeSchedule } from "./paid-coaching-deadline";
 import { resolvePaidBooking } from "../domain/paid-booking-resolution";
 import { CoachingBookingCheckoutStore } from "../infrastructure/persist/coaching-booking-checkout.store";
 import { PrismaCoachingEngagementRepositoryAdapter } from "../infrastructure/persist/prisma-coaching-engagement-repository.adapter";
@@ -294,6 +294,7 @@ export class PaidCoachingBookingResolution {
           },
           tx
         );
+        await requestProgrammeSchedule(this.outbox, scope, checkout, tx);
         await this.outbox.enqueue(
           {
             tenantId,

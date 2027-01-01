@@ -1,4 +1,5 @@
 import { copilotPrompts } from "./copilot";
+import { coachingPrompts } from "./coaching";
 import { inventoryPrompts } from "./inventory";
 import { purchasingPrompts } from "./purchasing";
 import { crmPrompts } from "./crm";
@@ -13,6 +14,7 @@ import { expensePrompts } from "./expenses";
 
 export const promptDefinitions = [
   ...copilotPrompts,
+  ...coachingPrompts,
   ...inventoryPrompts,
   ...purchasingPrompts,
   ...crmPrompts,

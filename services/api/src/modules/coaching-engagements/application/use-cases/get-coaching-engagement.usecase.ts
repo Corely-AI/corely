@@ -17,6 +17,7 @@ import {
 import { type DocumentsApplication } from "../../../documents/application/documents.application";
 import { canManageEngagement } from "../../domain/coaching-state.machine";
 import { toCoachingArtifactDto, toCoachingDetailDto } from "../mappers/coaching-dto.mapper";
+import { type CoachingProgrammes } from "../coaching-programmes";
 import { type PaidCoachingMeetings } from "../paid-coaching-meetings";
 import { type CoachingEngagementRepositoryPort } from "../ports/coaching-engagement-repository.port";
 import { type GetCoachingArtifactSummaryUseCase } from "./get-coaching-artifact-summary.usecase";
@@ -32,6 +33,7 @@ export class GetCoachingEngagementUseCase extends BaseUseCase<
       documents: DocumentsApplication;
       summary: GetCoachingArtifactSummaryUseCase;
       meetings: PaidCoachingMeetings;
+      programmes: Pick<CoachingProgrammes, "describe">;
     }
   ) {
     super({ logger: deps.logger });
@@ -61,7 +63,7 @@ export class GetCoachingEngagementUseCase extends BaseUseCase<
       ctx.tenantId,
       ctx.workspaceId,
       { engagementId: engagement.id },
-      { page: 1, pageSize: 50 }
+      { page: 1, pageSize: 100 }
     );
     const contractRequest = await this.deps.repo.findLatestContractRequestByEngagement(
       ctx.tenantId,
@@ -121,6 +123,11 @@ export class GetCoachingEngagementUseCase extends BaseUseCase<
           ...sessionDocuments.flat(),
         ],
         aiSummary: summary.value.summary,
+        programme: await this.deps.programmes.describe({
+          tenantId: ctx.tenantId,
+          workspaceId: ctx.workspaceId,
+          engagementId: engagement.id,
+        }),
         exportedBundleDocumentId: bundle?.documentId ?? null,
       })
     );

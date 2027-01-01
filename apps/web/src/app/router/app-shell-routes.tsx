@@ -91,6 +91,7 @@ import { bookingRoutes } from "./booking-routes";
 import { NotificationsPage } from "../../modules/notifications/screens/notifications-page";
 import { SendNotificationPage } from "../../modules/notifications/screens/send-notification-page";
 import { CoachingEngagementsPage } from "../../modules/coaching-engagements/screens/CoachingEngagementsPage";
+import { CoachingTranslationsPage } from "../../modules/coaching-engagements/screens/coaching-translations-page";
 import { CoachingSessionsPage } from "../../modules/coaching-engagements/screens/CoachingSessionsPage";
 import { CoachingEngagementDetailPage } from "../../modules/coaching-engagements/screens/CoachingEngagementDetailPage";
 import { CoachingOffersPage } from "../../modules/coaching-engagements/screens/CoachingOffersPage";
@@ -522,6 +523,14 @@ export const appShellRoutes = (
         element={
           <RequirePermission permission="coaching.engagements.read">
             <CoachingSessionsPage />
+          </RequirePermission>
+        }
+      />
+      <Route
+        path="/coaching/translations"
+        element={
+          <RequirePermission permission="coaching.engagements.read">
+            <CoachingTranslationsPage />
           </RequirePermission>
         }
       />

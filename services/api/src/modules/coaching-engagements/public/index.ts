@@ -16,6 +16,7 @@ export type { CoachingEngagementRecord, CoachingSessionRecord } from "../domain/
 
 export {
   PAID_BOOKING_RECHECK,
+  PROGRAMME_SCHEDULE_REQUESTED,
   paidBookingRecheckSchema,
   enqueuePaidCoachingPrep,
 } from "../application/paid-coaching-deadline";

@@ -101,6 +101,7 @@ function fixture() {
       authorizedByUserId: "approver",
       signatureDeadline: deadline.toISOString(),
       checkoutExpiresAt: new Date("2030-07-14T08:00:00Z").toISOString(),
+      programme: undefined,
     })
   );
   holds.get.mockResolvedValue(hold);

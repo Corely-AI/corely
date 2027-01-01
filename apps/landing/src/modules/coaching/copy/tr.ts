@@ -13,7 +13,8 @@ const copy: CoachingCopy = {
     lead: "Danışanınız rezervasyon yapıp öder, sözleşmeyi imzalar ve hazırlığı tamamlar. Siz bağlamı bilerek gelirsiniz. Değerlendirme kendiliğinden gönderilir ve her belge danışanın kaydında kalır.",
     primaryCta: "Erken erişim isteyin",
     secondaryCta: "Akışı görün",
-    audience: "Danışanlarıyla seans seans çalışan koçlar, danışmanlar ve uzmanlar için.",
+    audience:
+      "Danışanlarıyla tek seanslarda veya uzun programlarda çalışan koçlar, danışmanlar ve uzmanlar için.",
   },
   preview: {
     label: "Örnek koçluk süreci, gerçek bir ürün ekran görüntüsü değildir",
@@ -94,30 +95,29 @@ const copy: CoachingCopy = {
       {
         title: "Kayda dayanan yapay zekâ.",
         description:
-          "Bir danışanın neyi konuştuğunun veya neye söz verdiğinin özetini isteyin. Yapay zekâ yalnızca o sürece bağlı belgeleri ve yalnızca yetkili bir koç için okur.",
+          "Bir danışanın neyi konuştuğunun veya neye söz verdiğinin özetini isteyin. Özet yalnızca o sürece bağlı belgeleri ve yalnızca yetkili bir koç için okur.",
       },
     ],
   },
-  next: {
+  requested: {
     eyebrow: "Koçlarla birlikte şekilleniyor",
-    title: "Sırada üzerinde çalıştıklarımız.",
-    body: "Bu fikirler, onları isteyen koçlardan geliyor. Henüz kullanılamıyorlar. Hangisinin sizin için en önemli olduğunu bize söyleyin.",
-    badge: "Henüz kullanılamıyor",
+    title: "Tek bir seansın ötesinde.",
+    body: "Bu üç özelliği koçlar istedi. Aynı koçluk akışı üzerine kuruludur ve hangilerini kullanacağınızı siz seçersiniz.",
     items: [
       {
         title: "Çok seanslı programlar",
         description:
-          "Uzun bir program için tek sözleşme, örneğin on iki ay süren haftalık bir kurs, tekrarlanan hazırlık ve değerlendirmelerle.",
+          "Tek ödeme ve tek sözleşme, 52 seansa kadar bir programı kapsar. İmzadan sonra seanslar, bir ila dört haftada bir aynı saate ayarlanır. Hazırlık ve değerlendirme her seans için tekrarlanır.",
       },
       {
         title: "Danışanlarınız için yapay zekâ",
         description:
-          "Bugün yapay zekâ, yetkili koçun bir danışanın bağlı belgelerini özetlemesine yardım ediyor. Danışanların kendi geçmişleriyle ilgili sorularını yanıtlayan bir asistan araştırılıyor.",
+          "Danışanlar kendi koçluk geçmişleri hakkında soru sorabilir. Yanıtlar yalnızca seans tarihlerini ve kendi form yanıtlarını kullanır ve hangi seanslardan geldiğini belirtir. Özel notlarınız hiçbir zaman dahil edilmez.",
       },
       {
         title: "Topluluk çevirileri",
         description:
-          "Koçların ve topluluklarının uygulamanın ve danışan sayfalarının çevirilerini tamamlayıp gözden geçirebileceği bir yol.",
+          "Bir bağlantı paylaşın; topluluğunuz koçluk ekranları ve danışan sayfaları için çeviri önersin. Siz onaylayana kadar çalışma alanınızda hiçbir şey görünmez.",
       },
     ],
   },
@@ -130,7 +130,7 @@ const copy: CoachingCopy = {
       ],
       [
         "Hangi diller destekleniyor?",
-        "Bu sayfa ve Corely uygulamasının arayüzü on dilde sunuluyor; koçluk ekranlarının çevirisi genişlemeye devam ediyor. Teklif adları ve form metinleri her dil için ayrı yazılabilir. Çeviriye yardım etmek isterseniz, erişim isterken bize bildirin.",
+        "Bu sayfa ve Corely uygulamasının arayüzü on dilde sunuluyor. Bazı koçluk ekranları henüz tam olarak çevrilmedi; bunları topluluğunuzla birlikte kendi çalışma alanınız için tamamlayabilirsiniz. Teklif adları ve form metinleri her dil için ayrı yazılabilir.",
       ],
       [
         "Bir danışanın belgelerini kim görebilir?",

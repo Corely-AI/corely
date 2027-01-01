@@ -13,7 +13,8 @@ const copy: CoachingCopy = {
     lead: "Khách hàng đặt lịch và thanh toán, ký thỏa thuận và hoàn thành phần chuẩn bị. Bạn bước vào buổi gặp với đầy đủ bối cảnh. Phần tổng kết được gửi tự động, và mọi tài liệu đều nằm trong hồ sơ của khách hàng.",
     primaryCta: "Đăng ký dùng sớm",
     secondaryCta: "Xem quy trình",
-    audience: "Dành cho coach, nhà tư vấn và chuyên gia làm việc với khách hàng theo từng buổi.",
+    audience:
+      "Dành cho coach, nhà tư vấn và chuyên gia làm việc với khách hàng theo từng buổi hoặc theo chương trình dài.",
   },
   preview: {
     label: "Ví dụ minh họa một hợp đồng coaching, không phải ảnh chụp sản phẩm thực",
@@ -94,30 +95,29 @@ const copy: CoachingCopy = {
       {
         title: "AI dựa trên hồ sơ.",
         description:
-          "Yêu cầu tóm tắt những gì khách hàng đã trao đổi hoặc cam kết. AI chỉ đọc các tài liệu gắn với hợp đồng đó và chỉ cho coach được cấp quyền.",
+          "Yêu cầu tóm tắt những gì khách hàng đã trao đổi hoặc cam kết. Bản tóm tắt chỉ đọc các tài liệu gắn với hợp đồng đó và chỉ dành cho coach được cấp quyền.",
       },
     ],
   },
-  next: {
+  requested: {
     eyebrow: "Cùng các coach định hình",
-    title: "Những gì chúng tôi đang phát triển tiếp.",
-    body: "Những ý tưởng này đến từ các coach đã đề xuất. Chúng chưa có sẵn. Hãy cho chúng tôi biết điều nào quan trọng nhất với công việc của bạn.",
-    badge: "Chưa có sẵn",
+    title: "Hơn cả một buổi riêng lẻ.",
+    body: "Ba tính năng này do các coach đề xuất. Chúng dựa trên cùng một quy trình coaching, và bạn chọn tính năng mình muốn dùng.",
     items: [
       {
         title: "Chương trình nhiều buổi",
         description:
-          "Một thỏa thuận cho chương trình dài, ví dụ khóa học hằng tuần trong mười hai tháng, với phần chuẩn bị và tổng kết lặp lại.",
+          "Một lần thanh toán và một thỏa thuận cho chương trình tối đa 52 buổi. Sau khi ký, các buổi được đặt cùng giờ trong ngày, cách nhau một đến bốn tuần. Phần chuẩn bị và tổng kết lặp lại cho mỗi buổi.",
       },
       {
         title: "AI cho khách hàng của bạn",
         description:
-          "Hiện nay AI giúp coach được cấp quyền tóm tắt các tài liệu liên kết của khách hàng. Một trợ lý cho khách hàng, trả lời câu hỏi về lịch sử của chính họ, đang được nghiên cứu.",
+          "Khách hàng có thể hỏi về lịch sử coaching của chính họ. Câu trả lời chỉ dùng ngày các buổi và câu trả lời bảng hỏi của họ, đồng thời nêu rõ buổi được dùng. Ghi chú riêng của bạn không bao giờ được đưa vào.",
       },
       {
         title: "Bản dịch từ cộng đồng",
         description:
-          "Cách để các coach và cộng đồng của họ bổ sung và kiểm tra bản dịch của ứng dụng và các trang dành cho khách hàng.",
+          "Chia sẻ liên kết để cộng đồng của bạn đề xuất bản dịch cho các màn hình coaching và trang dành cho khách hàng. Không có gì xuất hiện trong không gian làm việc cho đến khi bạn duyệt.",
       },
     ],
   },
@@ -130,7 +130,7 @@ const copy: CoachingCopy = {
       ],
       [
         "Hỗ trợ những ngôn ngữ nào?",
-        "Trang này và giao diện ứng dụng Corely có mười ngôn ngữ; bản dịch cho các màn hình coaching vẫn đang được bổ sung. Tên gói dịch vụ và nội dung bảng hỏi có thể viết riêng cho từng ngôn ngữ. Nếu bạn muốn giúp dịch, hãy cho chúng tôi biết khi đăng ký.",
+        "Trang này và giao diện ứng dụng Corely có mười ngôn ngữ. Một số màn hình coaching chưa được dịch đầy đủ, và bạn có thể cùng cộng đồng hoàn thiện cho không gian làm việc của mình. Tên gói dịch vụ và nội dung bảng hỏi có thể viết riêng cho từng ngôn ngữ.",
       ],
       [
         "Ai xem được tài liệu của khách hàng?",
