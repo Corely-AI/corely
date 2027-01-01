@@ -280,8 +280,8 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
 ## Backoffice pages
 
 `packages/web-features/src/modules/team-meetings` holds the pages, routed by
-`apps/web` at `/team-meetings` (list), `/team-meetings/new` and
-`/team-meetings/:meetingId`. The copy is in English, German and Vietnamese.
+`apps/web` at `/team-meetings` (list), `/team-meetings/new`,
+`/team-meetings/decisions` (search) and `/team-meetings/:meetingId`. The copy is in English, German and Vietnamese.
 
 - The list separates upcoming, past and all meetings and searches by title.
 - The detail page edits the meeting, its participants and the agenda, and
@@ -295,6 +295,18 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
 - Decisions are recorded under their agenda item. A correction is shown with
   the entry it corrects. A closed meeting is read-only.
 - Follow-up tasks are listed with the state Tasks reports, and link to Tasks.
+- The search page lists decisions with their agenda item and meeting. Its
+  dates are days in the reader's own time zone, the last day included.
+- A copied meeting shows the previous meeting's open follow-up.
+- The draft buttons appear only while assistance is on. Drafted entries sit
+  in a separate panel, marked as unconfirmed with their source. An agenda item
+  or decision is added by its own button; a task opens the ordinary form with
+  the title filled in, and the person chooses the assignee.
+- Minutes: the text is composed in the reader's language from the accepted
+  agenda items, the decisions (a corrected wording is marked as no longer
+  valid) and the follow-up the sender can see. The sender edits it, sees who
+  will and who will not be notified, and confirms. Sent minutes are listed
+  for every reader of the meeting.
 
 ## Tests
 
@@ -319,7 +331,11 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
   earlier task source kinds and stored task contexts still parse.
 - `meeting-list.spec.tsx`, `meeting-detail.spec.tsx` and
   `team-meetings-client.spec.ts` in the web module cover the list, create and
-  detail pages with a mocked client.
+  detail pages with a mocked client. `decision-search.spec.tsx`,
+  `meeting-previous-actions.spec.tsx`, `meeting-drafts.spec.tsx`,
+  `meeting-minutes.spec.tsx` and `minutes-text.spec.ts` cover search, drafts
+  (nothing is sent before a confirmation) and minutes, including the composed
+  text in the three languages.
 - `apps/e2e/tests/team-meetings/meeting-record.e2e.spec.ts` and
   `meeting-decisions.e2e.spec.ts` drive the pages in a browser against a
   running API and database (`playwright.team-meetings.config.ts`). They are
@@ -336,7 +352,9 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
 - The meeting list searches titles; the decision search scans in memory.
 - Drafts were tested against a fake model only. Their quality with a real
   provider is not evaluated.
-- Minutes are an in-app notification. There is no email and no export.
+- Minutes are an in-app notification. There is no email and no export. The
+  notification's title is English for every recipient.
+- The participant filter of the search offers active staff only.
 - A closed meeting cannot be reopened.
 - Times on the meeting pages, including a task's due time, are shown in the
   reader's own time zone. Daily Work uses the workspace's time zone.
