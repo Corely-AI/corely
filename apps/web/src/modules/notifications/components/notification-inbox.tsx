@@ -1,7 +1,10 @@
 import { BellOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button, LoadingSkeleton, Skeleton } from "@corely/ui";
-import { useMarkNotificationRead } from "../hooks/use-notifications-mutations";
+import {
+  useIsChangingReadState,
+  useMarkNotificationRead,
+} from "../hooks/use-notifications-mutations";
 import { useNotificationInbox } from "../hooks/use-notifications-queries";
 import { NotificationItem } from "./notification-item";
 
@@ -16,6 +19,8 @@ export function NotificationInbox({
   const { t } = useTranslation();
   const inbox = useNotificationInbox(status);
   const markRead = useMarkNotificationRead();
+  // A manual fetch ignores the pause of the query, so its buttons wait as well.
+  const isChangingReadState = useIsChangingReadState();
 
   if (inbox.isPending) {
     return (
@@ -39,7 +44,12 @@ export function NotificationInbox({
       <div role="alert" className="flex flex-col items-center gap-2 px-6 py-12 text-center">
         <p className="font-semibold text-foreground">{t("notifications.errorTitle")}</p>
         <p className="text-sm text-muted-foreground">{t("notifications.errorBody")}</p>
-        <Button variant="outline" size="sm" onClick={() => void inbox.refetch()}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={isChangingReadState}
+          onClick={() => void inbox.refetch()}
+        >
           {t("common.retry")}
         </Button>
       </div>
@@ -77,7 +87,7 @@ export function NotificationInbox({
           <Button
             variant="ghost"
             size="sm"
-            disabled={inbox.isFetchingNextPage}
+            disabled={inbox.isFetchingNextPage || isChangingReadState}
             onClick={() => void inbox.fetchNextPage()}
           >
             {t(inbox.isFetchingNextPage ? "common.loading" : "common.loadMore")}

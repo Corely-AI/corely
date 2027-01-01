@@ -159,6 +159,25 @@ describe("Notification inbox", () => {
     expect(api.listNotifications).toHaveBeenCalled();
   });
 
+  it.each([
+    ["common.loadMore", () => Promise.resolve(page([item("a")], true))],
+    ["common.retry", () => Promise.reject(new Error("offline"))],
+  ])("does not fetch through %s while mark-all is pending", async (name, load) => {
+    let finish: () => void = () => undefined;
+    api.listNotifications.mockImplementation(load);
+    api.markAllRead.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)));
+    show(<NotificationsPage />);
+    const button = () => screen.getByRole<HTMLButtonElement>("button", { name });
+    await screen.findByRole("button", { name });
+    fireEvent.click(await screen.findByRole("button", { name: "notifications.markAllRead" }));
+    await waitFor(() => expect(button().disabled).toBe(true));
+    api.listNotifications.mockClear();
+    fireEvent.click(button());
+    expect(api.listNotifications).not.toHaveBeenCalled();
+    finish();
+    await waitFor(() => expect(button().disabled).toBe(false));
+  });
+
   it("keeps the keyboard position after marking rows read", async () => {
     let unread = [item("a"), item("b")];
     api.listNotifications.mockImplementation(async () => page(unread));
