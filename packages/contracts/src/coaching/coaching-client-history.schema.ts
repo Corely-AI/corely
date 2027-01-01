@@ -10,6 +10,13 @@ export const CoachingClientAppointmentSchema = z.object({
   sessionId: z.string(),
   engagementId: z.string(),
   title: z.string(),
+  /** Present when the appointment belongs to a programme. */
+  programme: z
+    .object({
+      sequenceNo: z.number().int().positive(),
+      sessionCount: z.number().int().positive(),
+    })
+    .optional(),
   startAt: utcInstantSchema,
   endAt: utcInstantSchema,
   status: z.enum([

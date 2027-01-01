@@ -65,11 +65,14 @@ export class PrepFormDispatchService {
     }
 
     const { engagement } = session;
-    const access = await this.prepAccess.resolve({
-      tenantId: params.tenantId,
-      workspaceId: params.workspaceId,
-      engagementId: engagement.id,
-    });
+    const access = await this.prepAccess.resolve(
+      {
+        tenantId: params.tenantId,
+        workspaceId: params.workspaceId,
+        engagementId: engagement.id,
+      },
+      session
+    );
     if (access.kind === "unavailable") {
       return "skipped";
     }

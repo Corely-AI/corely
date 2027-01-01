@@ -1,6 +1,7 @@
 import { NotFoundException } from "@nestjs/common";
 import type { PaidCoachingPreparation } from "@corely/contracts";
 import type { TransactionContext, UseCaseContext } from "@corely/kernel";
+import { coachingSessionHoldId } from "./coaching-session-times";
 import type { CoachingEngagementRepositoryPort } from "./ports/coaching-engagement-repository.port";
 
 type EngagementScope = { tenantId: string; workspaceId: string; engagementId: string };
@@ -80,7 +81,11 @@ export class PaidCoachingPrepAccess {
     return this.repo.lockInvoiceIssuance(scope, tx);
   }
 
-  async resolve(scope: EngagementScope, tx?: TransactionContext) {
+  async resolve(
+    scope: EngagementScope,
+    session: { bookingHoldId?: string | null },
+    tx?: TransactionContext
+  ) {
     const checkout = await this.checkouts.getByEngagement(scope, tx);
     if (!checkout) {
       return { kind: "legacy" } as const;
@@ -91,7 +96,7 @@ export class PaidCoachingPrepAccess {
     const holdScope = {
       tenantId: scope.tenantId,
       workspaceId: scope.workspaceId,
-      holdId: checkout.bookingHoldId,
+      holdId: coachingSessionHoldId(session, checkout),
     };
     const appointment = tx
       ? await this.bookings.lockConfirmedAppointment(holdScope, tx)

@@ -127,11 +127,8 @@ export class ClientDocumentBundle {
     return { bytes: document.bytes, filename: clientPdfNames[document.kind] };
   }
 
-  private async available(
-    scope: ClientDocumentScope,
-    token: string,
-    kinds: readonly ClientPdfKind[] = allKinds
-  ) {
+  /** Resolves the engagement behind a current client link, or refuses it. */
+  async authorize(scope: ClientDocumentScope, token: string) {
     const [entry, checkout, engagement] = await Promise.all([
       this.grants.get(scope),
       this.checkout.getByEngagement(scope),
@@ -149,17 +146,34 @@ export class ClientDocumentBundle {
     ) {
       throw new NotFoundException("This document link is unavailable. Request a fresh link.");
     }
+    return { checkout, engagement, partyId: grant.partyId };
+  }
 
-    const session =
+  private async available(
+    scope: ClientDocumentScope,
+    token: string,
+    kinds: readonly ClientPdfKind[] = allKinds
+  ) {
+    const { checkout, engagement, partyId } = await this.authorize(scope, token);
+    const sessions =
       kinds.includes("preparation") || kinds.includes("debrief")
-        ? this.findBookedSession(scope)
-        : Promise.resolve(undefined);
-    const partyId = grant.partyId;
+        ? this.findBookedSessions(scope, Boolean(checkout.programme))
+        : Promise.resolve([]);
     const read = {
       invoice: () => this.readInvoice(scope, engagement.invoiceId, partyId),
       agreement: () => this.agreement.read(scope),
-      preparation: async () => this.readSubmission(scope, (await session)?.prepDocumentId),
-      debrief: async () => this.readSubmission(scope, (await session)?.debriefDocumentId),
+      preparation: async () =>
+        this.readSubmissions(
+          scope,
+          "preparation",
+          (await sessions).map((session) => session.prepDocumentId)
+        ),
+      debrief: async () =>
+        this.readSubmissions(
+          scope,
+          "debrief",
+          (await sessions).map((session) => session.debriefDocumentId)
+        ),
     };
     const candidates = await Promise.allSettled(
       kinds.map(async (kind) => ({ kind, bytes: await read[kind]() }))
@@ -172,14 +186,9 @@ export class ClientDocumentBundle {
     });
   }
 
-  private async findBookedSession(scope: ClientDocumentScope) {
-    const sessions = await this.coaching.listSessions(
-      scope.tenantId,
-      scope.workspaceId,
-      { engagementId: scope.engagementId },
-      { page: 1, pageSize: 1 }
-    );
-    return sessions.total === 1 ? sessions.items[0] : undefined;
+  private async findBookedSessions(scope: ClientDocumentScope, programme: boolean) {
+    const sessions = await this.coaching.listEngagementSessions(scope);
+    return programme || sessions.length === 1 ? sessions : [];
   }
 
   private async readInvoice(scope: ClientDocumentScope, invoiceId: string | null, partyId: string) {
@@ -205,10 +214,23 @@ export class ClientDocumentBundle {
     }
   }
 
-  private async readSubmission(scope: ClientDocumentScope, documentId?: string | null) {
-    if (!documentId) {
+  /** Joins the answers of a programme in session order. An unreadable file hides the kind. */
+  private async readSubmissions(
+    scope: ClientDocumentScope,
+    kind: ClientPdfKind,
+    documentIds: (string | null)[]
+  ) {
+    const files = await Promise.all(
+      documentIds.flatMap((id) => (id ? [this.readSubmission(scope, id)] : []))
+    );
+    const readable = files.flatMap((bytes) => (bytes ? [{ kind, bytes }] : []));
+    if (!files.length || readable.length !== files.length) {
       return null;
     }
+    return readable.length === 1 ? readable[0].bytes : combineCoachingPdfs(readable);
+  }
+
+  private async readSubmission(scope: ClientDocumentScope, documentId: string) {
     const result = await this.documents.proxyDownload.execute({ documentId }, scope);
     if (isErr(result) || result.value.contentType !== "application/pdf") {
       return null;

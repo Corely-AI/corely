@@ -27,6 +27,7 @@ import {
   CoachingBookingHolds,
   GetPaidCoachingServiceUseCase,
   LegacyPublicBookingAvailabilityUseCase,
+  OpenBukTimezone,
 } from "../../../booking/public";
 import {
   CoachingBookingCheckoutStore,
@@ -62,7 +63,8 @@ export class StartPaidBookingCheckoutUseCase {
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
     private readonly meetings: PaidCoachingMeetings,
-    private readonly env: EnvService
+    private readonly env: EnvService,
+    private readonly timezones: OpenBukTimezone
   ) {}
 
   async execute(params: {
@@ -209,6 +211,16 @@ export class StartPaidBookingCheckoutUseCase {
               ? { ...service.prep, meetingUrl: undefined }
               : service.prep,
           debrief: service.debrief,
+          programme: service.programme && {
+            sessionCount: service.programme.sessionCount,
+            intervalWeeks: service.programme.intervalWeeks,
+            timezone: (await this.timezones.forWorkspace(scope)) ?? "UTC",
+            firstStartAt: sessionStart.toISOString(),
+            durationMinutes: service.durationMinutes,
+            bufferBeforeMinutes: service.bufferBeforeMinutes,
+            bufferAfterMinutes: service.bufferAfterMinutes,
+            resourceId: service.resourceId,
+          },
         };
         await this.store.save({ ...scope, engagementId }, snapshot, tx);
         const paymentId = this.ids.newId();

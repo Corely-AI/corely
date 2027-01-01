@@ -196,7 +196,7 @@ export function CrmIdentityDetail({ kind }: { kind: PartyKind }) {
           disabled={!!identity.archivedAt || !!identity.mergedIntoPartyId}
         />
       )}
-      {kind === "INDIVIDUAL" && <CrmCoachingHistory key={id} clientPartyId={id} />}
+      {kind === "INDIVIDUAL" && <CrmCoachingHistory key={`coaching-${id}`} clientPartyId={id} />}
       <CrmSalesHistory id={id} active={!identity.archivedAt && !identity.mergedIntoPartyId} />
       <CrmPartyTimeline partyId={id} />
       {kind === "INDIVIDUAL" && (

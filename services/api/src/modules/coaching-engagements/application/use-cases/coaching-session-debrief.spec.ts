@@ -49,6 +49,8 @@ function setup() {
     },
   } as unknown as CoachingSessionRecord;
   const repo = {
+    lockInvoiceIssuance: vi.fn(),
+    listEngagementSessions: vi.fn().mockResolvedValue([session]),
     lockSession: vi.fn(),
     findSessionById: vi.fn().mockResolvedValue(session),
     findSessionByDebriefTokenHash: vi.fn().mockResolvedValue(session),
@@ -221,6 +223,54 @@ describe("coaching session and debrief", () => {
       expect.objectContaining({ ...times, status: "completed" }),
       tx
     );
+  });
+
+  it("keeps a programme open until its last session and last debrief", async () => {
+    const { session, deps, privateStorage, withStagedPdfArtifact } = setup();
+    const programme = { sessionCount: 2 };
+    deps.checkouts.getByEngagement.mockResolvedValue({ bookingHoldId: "hold", programme });
+    deps.bookings.lockConfirmedAppointment.mockResolvedValue({ hold: session, booking: session });
+    const other = { id: "other", status: "scheduled", debriefSubmittedAt: null as Date | null };
+    deps.repo.listEngagementSessions.mockResolvedValue([session, other]);
+    const complete = new CompleteCoachingSessionUseCase(
+      deps as unknown as ConstructorParameters<typeof CompleteCoachingSessionUseCase>[0]
+    );
+    const submit = new SubmitCoachingDebriefUseCase({
+      ...deps,
+      artifactService: { withStagedPdfArtifact },
+    } as unknown as ConstructorParameters<typeof SubmitCoachingDebriefUseCase>[0]);
+    const lastStatus = () => deps.repo.updateEngagement.mock.lastCall?.[0].status;
+
+    session.bookingHoldId = "own-hold";
+    expect((await complete.execute({ sessionId: session.id }, ctx)).ok).toBe(true);
+    expect(deps.bookings.lockConfirmedAppointment.mock.lastCall?.[0]).toMatchObject({
+      holdId: "own-hold",
+    });
+    expect(lastStatus()).toBe("confirmed");
+
+    session.status = "completed";
+    const input = {
+      sessionId: session.id,
+      token: "token",
+      answers: { reflection: "Übung macht…" },
+    };
+    deps.uow.withinTransaction.mockClear();
+    expect((await submit.execute(input, ctx)).ok).toBe(true);
+    expect(lastStatus()).toBe("confirmed");
+    expect(privateStorage.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: "debrief-answers",
+        value: [{ question: "Reflection", answer: "Übung macht…" }],
+      }),
+      tx
+    );
+
+    session.debriefSubmittedAt = null;
+    other.status = "completed";
+    other.debriefSubmittedAt = now;
+    deps.uow.withinTransaction.mockClear();
+    expect((await submit.execute(input, ctx)).ok).toBe(true);
+    expect(lastStatus()).toBe("completed");
   });
 
   it("validates the questionnaire and accepts one final submission", async () => {

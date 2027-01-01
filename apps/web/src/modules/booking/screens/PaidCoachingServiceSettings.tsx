@@ -46,6 +46,11 @@ import {
   toDebriefSettings,
   toDebriefSettingsDraft,
 } from "./paid-coaching-debrief-fields";
+import {
+  PaidCoachingProgrammeFields,
+  toProgrammeSettings,
+  toProgrammeSettingsDraft,
+} from "./paid-coaching-programme-fields";
 import { PaidCoachingPreparationFields, prepDefaults } from "./paid-coaching-preparation-fields";
 
 const defaults: PaidCoachingPolicy = {
@@ -68,6 +73,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
   const [copied, setCopied] = useState(false);
   const [prepDraft, setPrepDraft] = useState(prepDefaults);
   const [debrief, setDebrief] = useState(toDebriefSettingsDraft);
+  const [programme, setProgramme] = useState(toProgrammeSettingsDraft);
   const [debriefInvalid, setDebriefInvalid] = useState(false);
   const endpoint = "/booking/services/" + encodeURIComponent(service.id) + "/paid-coaching";
   const queryKey = ["booking", service.workspaceId, service.id, "paid-coaching"];
@@ -141,6 +147,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
           : prepDefaults
       );
       setDebrief(toDebriefSettingsDraft(saved.debrief));
+      setProgramme(toProgrammeSettingsDraft(saved));
       form.reset({
         resourceId: saved.resourceId,
         signTemplateId: saved.signTemplateId,
@@ -225,7 +232,11 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
     if (!parsedDebrief.success) {
       return;
     }
-    const proposed = { ...values, debrief: parsedDebrief.data };
+    const proposed = {
+      ...values,
+      ...toProgrammeSettings(programme),
+      debrief: parsedDebrief.data,
+    };
     if (!prepDraft.enabled) {
       save.mutate({ ...proposed, prep: undefined });
       return;
@@ -449,6 +460,7 @@ export function PaidCoachingServiceSettings({ service }: { service: ServiceOffer
                 {uiCopy("auto-send")}
               </label>
               <p className="text-sm text-muted-foreground">{uiCopy("full-refund")}</p>
+              <PaidCoachingProgrammeFields draft={programme} onChange={setProgramme} />
               <PaidCoachingPreparationFields
                 prepDraft={prepDraft}
                 setPrepDraft={setPrepDraft}

@@ -27,6 +27,8 @@ void i18n
     lng: language,
     load: "currentOnly",
     fallbackLng: "en",
+    // Approved workspace translations arrive after the first render.
+    react: { bindI18nStore: "added" },
     interpolation: {
       escapeValue: false,
     },

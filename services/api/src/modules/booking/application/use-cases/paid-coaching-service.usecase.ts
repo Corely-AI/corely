@@ -84,6 +84,12 @@ export class GetPaidCoachingServiceUseCase {
     return this.execute(tenantId, workspaceId, serviceId, tx);
   }
 
+  /** Read live, so switching the assistant off also applies to existing clients. */
+  async offersClientAssistant(tenantId: string, workspaceId: string, serviceId: string) {
+    const policy = await this.policies.get(tenantId, workspaceId, serviceId);
+    return policy?.clientAssistant === true;
+  }
+
   async execute(
     tenantId: string,
     workspaceId: string,

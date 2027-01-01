@@ -1,3 +1,6 @@
+import type { ExtKvPort } from "@corely/data";
+import { coachingSessionStorage } from "../coaching-session-private-storage";
+import { readableAnswers } from "../../domain/readable-answers";
 import { coachingSessionTimes } from "../coaching-session-times";
 import type { PaidCoachingPrepAccess } from "../paid-coaching-prep-access";
 import { areCoachingAnswersValid } from "../../domain/prep-answers";
@@ -41,6 +44,7 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
         lockSession(tenantId: string, sessionId: string, tx: TransactionContext): Promise<void>;
       };
       prepAccess: PaidCoachingPrepAccess;
+      privateStorage: Pick<ExtKvPort, "set">;
       artifactService: CoachingArtifactService;
       idGenerator: IdGeneratorPort;
       clock: ClockPort;
@@ -74,6 +78,7 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
       }
       const access = await this.deps.prepAccess.resolve(
         { tenantId, workspaceId, engagementId: session.engagementId },
+        session,
         tx
       );
       if (
@@ -94,7 +99,11 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
       ) {
         return err(new ValidationError("Check the answers and submit before the session starts."));
       }
-      return ok({ session, now });
+      const template =
+        access.kind === "confirmed"
+          ? access.config.template
+          : session.engagement.offer.prepFormTemplate;
+      return ok({ session, now, questions: template?.questions ?? [] });
     };
     const initial = await readSubmission();
     if (isErr(initial)) {
@@ -135,11 +144,18 @@ export class SubmitCoachingPrepFormUseCase extends BaseUseCase<
           if (isErr(current)) {
             return current;
           }
-          const { session, now } = current.value;
+          const { session, now, questions } = current.value;
           if (session.prepSubmittedAt && session.prepDocumentId) {
             return ok({ submitted: true as const, session: toCoachingSessionDto(session) });
           }
           await document.persist(tx);
+          await this.deps.privateStorage.set(
+            {
+              ...coachingSessionStorage(tenantId, workspaceId, session.id, "preparation-answers"),
+              value: readableAnswers(questions, input.answers),
+            },
+            tx
+          );
 
           const previousStatus = session.engagement.status;
           session.prepSubmittedAt = now;

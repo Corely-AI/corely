@@ -771,7 +771,8 @@
     },
     "coaching": {
       "engagements": "Koçluk görevleri",
-      "sessions": "Koçluk oturumları"
+      "sessions": "Koçluk oturumları",
+      "translations": "Çeviriler"
     },
     "programs": "Programlar",
     "teacherDashboard": "Öğretmen Kontrol Paneli",
@@ -831,6 +832,19 @@
     "empty": {
       "engagements": "Koçluk anlaşması bulunamadı.",
       "sessions": "Koçluk seansı bulunamadı."
+    },
+    "programme": {
+      "title": "Program",
+      "progress": "Tamamlanan seanslar: {{completed}} / {{total}}",
+      "rhythm": "Seanslar arasındaki hafta sayısı: {{weeks}}. Saat dilimi: {{timezone}}.",
+      "toSchedule": "Planlanacak seanslar",
+      "toScheduleHelp": "Bu seansların randevusu yok; çünkü olağan saat doluydu veya rezervasyon iptal edildi. Danışanınızla bir saat kararlaştırıp burada planlayın. Saatler kendi saat diliminizde gösterilir.",
+      "session": "Seans {{number}}",
+      "sessionStart": "{{number}}. seansın başlangıcı",
+      "schedule": "Planla",
+      "scheduled": "{{number}}. seans planlandı.",
+      "slotTaken": "Bu saat uygun değil. Başka bir saat seçin.",
+      "scheduleError": "Seans planlanamadı. Saati kontrol edip yeniden deneyin."
     }
   },
   "featureFlags": {
@@ -3753,6 +3767,9 @@
         "session_mismatch": "Oturum açmayı başlattığınız aynı tarayıcı sekmesinde, aynı hesapla ve aynı çalışma alanında tamamlayın. Buradan yeniden başlayın.",
         "failed": "{{provider}} bağlanamadı. Yeniden deneyin."
       }
+    },
+    "coaching": {
+      "programmeSession": "Seans {{number}} / {{total}}"
     }
   },
   "classes": {
@@ -8831,6 +8848,111 @@
       "this-invoice-is-view": "Bu fatura kesinleştikten sonra salt görüntülenebilir.",
       "this-invoice-is-finalized": "Bu fatura kesinleşmiş olup yalnızca görüntülenebilmektedir.",
       "view-only": "Yalnızca görüntüle"
+    },
+    "booking-paid-coaching-settings": {
+      "programme-title": "Program",
+      "programme-enabled": "Birden çok seanslık program satın",
+      "programme-sessions": "Seans sayısı",
+      "programme-interval": "Seanslar arasındaki hafta sayısı",
+      "programme-help": "Fiyat, tek ödeme ve tek sözleşmeyle programın tamamını kapsar. Danışan ilk seansı seçer, diğerleri imzadan sonra aynı saate ayarlanır. Bir saat doluysa o seansı siz planlarsınız. Hazırlık ve değerlendirme her seans için tekrarlanır.",
+      "assistant-title": "Danışanlar için yapay zekâ",
+      "assistant-enabled": "Danışanların kendi geçmişleri hakkında soru sormasına izin verin",
+      "assistant-help": "Danışanlar belge sayfalarından soru sorar. Yanıtlar, seans tarihlerini ve kendi hazırlık ve değerlendirme yanıtlarını kullanır; bunlar bir yapay zekâ hizmetine gönderilir. Özel notlarınız hiçbir zaman kullanılmaz. Kapattığınızda mevcut danışanlar için de durur. Ayrıca bu çalışma alanında AI Copilot uygulaması gerekir."
+    },
+    "coaching-booking": {
+      "status-title": "Koçluk rezervasyonunun durumu",
+      "view-documents": "Seans belgelerini görüntüle",
+      "receipt-help": "Rezervasyonunuzdaki e-posta adresiyle yeni bir bağlantı isteyin.",
+      "email-address": "E-posta adresi",
+      "send-new-link": "Yeni bağlantı gönder",
+      "new-link-sent": "Bu e-posta rezervasyonla eşleşiyorsa kısa süre içinde yeni bir bağlantı gelir.",
+      "new-link-error": "Yeni bağlantı istenemedi. Kısa süre sonra yeniden deneyin.",
+      "checking-payment": "Ödemeniz kontrol ediliyor…",
+      "booking-load-error": "Bu rezervasyon yüklenemedi.",
+      "confirmed": "Rezervasyonunuz onaylandı.",
+      "confirmed-refunded": "Rezervasyonunuz onaylandı. Ödemeniz iade edildi.",
+      "checking-signature": "Sözleşmenizin son tarihten önce imzalanıp imzalanmadığını kontrol ediyoruz.",
+      "released-refunded": "Ayrılan saatiniz serbest bırakıldı ve ödemeniz iade edildi.",
+      "released-contact-coach": "Ayrılan saatiniz serbest bırakıldı. İadenin durumu için koçunuzla iletişime geçin.",
+      "released-refund-pending": "Ayrılan saatiniz serbest bırakıldı. Tam iadeniz işleniyor.",
+      "waiting-payment": "Ödeme onayı bekleniyor.",
+      "reservation-expired": "Geçici rezervasyonunuzun süresi doldu. Ödemeyle ilgili güncellemeler burada görünür.",
+      "hold-released-refunded": "Geçici rezervasyonunuz kaldırıldı ve ödemeniz iade edildi.",
+      "sign-by-deadline": "Ödeme alındı. Sözleşmenizi şu zamana kadar imzalayın: {{time}}.",
+      "payment-status": "Ödeme durumu: {{status}}.",
+      "book-title": "Koçluk seansı rezervasyonu",
+      "loading-service": "Koçluk hizmeti yükleniyor…",
+      "service-unavailable": "Bu koçluk hizmeti kullanılamıyor.",
+      "price-duration": "{{price}} · {{minutes}} dakika",
+      "programme-price": "Programın tamamı {{price}} · seans başına {{minutes}} dakika",
+      "programme-offer": "{{sessions}} seanslık program. Seanslar arasındaki hafta sayısı: {{weeks}}.",
+      "programme-help": "İlk seansı seçin. İmzanızdan sonra diğer seanslar aynı saate ayarlanır ve bir e-postada listelenir. Bir saat doluysa koçunuz sizinle kararlaştırır.",
+      "session-date": "Seans tarihi (UTC)",
+      "first-session-date": "İlk seansın tarihi (UTC)",
+      "loading-times": "Uygun saatler aranıyor…",
+      "times-error": "Uygun saatler yüklenemedi.",
+      "no-times": "Uygun saat yok. Başka bir tarih seçin.",
+      "available-times": "Uygun saatler",
+      "sign-by": "Şu zamana kadar imzalayın: {{time}}. İmzalanmayan rezervasyon iptal edilir ve tamamı iade edilir.",
+      "verification-expired": "Devam etmek için yeni bir doğrulama bağlantısı isteyin.",
+      "continue-to-stripe": "Stripe ile devam et",
+      "check-email": "Adresinizi doğrulayıp devam etmek için e-postanızı kontrol edin.",
+      "name": "Ad",
+      "verify-email": "E-postayı doğrula",
+      "continue-error": "Devam edilemedi. E-postadaki bağlantıyı kontrol edip uygun bir saat seçin.",
+      "programme-sessions": "Seanslarınız",
+      "session-number": "Seans {{number}}",
+      "session-completed": "tamamlandı",
+      "programme-pending": "Henüz saati olmayan seanslar: {{number}}. Koçunuz bunları sizinle kararlaştıracak."
+    },
+    "coaching-translations": {
+      "title": "Koçluk çevirileri",
+      "subtitle": "Koçluk ekranlarını ve danışan sayfalarını çalışma alanınızın dillerinde tamamlayıp gözden geçirin.",
+      "language": "Dil",
+      "load-error": "Çeviriler yüklenemedi.",
+      "texts-title": "Metinler",
+      "show": "Göster",
+      "filter-client": "Danışan sayfaları",
+      "filter-app": "Koç ekranları",
+      "filter-open": "Eksik veya güncel değil",
+      "search": "Metinlerde ara",
+      "result-count": "Bulunan metin: {{number}}",
+      "show-more": "Daha fazla göster",
+      "no-translation": "Henüz çeviri yok",
+      "state-approved": "Bu çalışma alanında onaylandı",
+      "state-outdated": "İngilizce metin değişti",
+      "suggest": "Çeviri öner",
+      "withdraw": "Onayı kaldır",
+      "suggested": "Öneri incelemeye gönderildi.",
+      "save-error": "Değişiklik kaydedilmedi. Yeniden deneyin.",
+      "your-translation": "Çeviriniz",
+      "placeholder-error": "Süslü parantez içindeki her bölümü İngilizcedeki gibi aynen koruyun.",
+      "send-suggestion": "İncelemeye gönder",
+      "cancel": "İptal",
+      "waiting-title": "İnceleme bekleyenler",
+      "waiting-empty": "Bekleyen öneri yok.",
+      "by-member": "bir çalışma alanı üyesi",
+      "by-guest": "bir topluluk üyesi",
+      "suggested-by": "Öneren: {{name}}",
+      "text-removed": "Bu metin artık kullanılmıyor. Öneriyi reddedebilirsiniz.",
+      "already-reviewed": "Bu öneri zaten incelendi. Sayfayı yenileyin.",
+      "approve": "Onayla",
+      "reject": "Reddet",
+      "link-title": "Topluluğunuzu davet edin",
+      "link-help": "Bağlantıya sahip herkes bu dilde hesap açmadan çeviri önerebilir. Yalnızca arayüz metinlerini görür, danışan verilerini asla görmez. Siz onaylayana kadar hiçbir şey değişmez.",
+      "link-label": "Katkı bağlantısı",
+      "link-copy": "Bağlantıyı kopyala",
+      "link-copied": "Kopyalandı",
+      "link-once": "Şimdi kopyalayın. Güvenlik nedeniyle yeniden gösterilemez.",
+      "link-active": "Bu dil için etkin bir katkı bağlantısı var.",
+      "link-inactive": "Bu dil için katkı bağlantısı yok.",
+      "link-create": "Bağlantı oluştur",
+      "link-replace": "Bağlantıyı değiştir",
+      "link-revoke": "Bağlantıyı kapat",
+      "community-title": "Bu koçluk alanının çevirisine yardım edin",
+      "community-unavailable": "Bu bağlantı kullanılamıyor. Gönderen koçtan yenisini isteyin.",
+      "community-help": "Daha anlaşılır veya eksik çevirileri önerin. Koç, kullanılmadan önce her birini inceler. Lütfen kişisel bilgi girmeyin.",
+      "contributor-name": "Adınız (isteğe bağlı, koça gösterilir)"
     }
   },
   "workingTime": {
@@ -9113,6 +9235,25 @@
       "MISSING_EVIDENCE": "Zorunlu asıl belge eksik veya kullanılamıyor.",
       "DISPUTED": "Bu kayda itiraz edildi veya kayıt reddedildi.",
       "VERIFY_BENEFICIARY": "Tedarikçinin ödeme talimatlarını bağımsız ve güvenilir bir kanal üzerinden doğrulayın."
+    }
+  },
+  "coachingDocuments": {
+    "assistant": {
+      "title": "Koçluk geçmişiniz hakkında soru sorun",
+      "notice": "Bir yapay zekâ hizmeti, seans tarihlerinize ve kendi hazırlık ve değerlendirme yanıtlarınıza dayanarak yanıt verir. Sorunuz ve bu kayıtlar hizmete gönderilir. Koçunuzun özel notları hiçbir zaman dahil edilmez.",
+      "question": "Sorunuz",
+      "ask": "Sor",
+      "asking": "Kayıtlarınız inceleniyor…",
+      "insufficient": "Kayıtlarınız bu soruyu yanıtlamıyor. Yazdığınız bir şeyi sorun veya koçunuza danışın.",
+      "unavailable": "Şu anda yanıt verilemiyor. Daha sonra yeniden deneyin. Yukarıdaki belgeleriniz kullanılabilir.",
+      "basedOn": "Dayanak",
+      "truncated": "Geçmişiniz uzun olduğu için bazı eski kayıtlar bu yanıtta okunmadı.",
+      "check": "Yapay zekâ hata yapabilir. Yanıtı belgelerinizle karşılaştırın.",
+      "sources": {
+        "session": "Seans {{number}}, {{date}}",
+        "preparation": "Seans {{number}} için hazırlığınız, {{date}}",
+        "debrief": "Seans {{number}} sonrası değerlendirmeniz, {{date}}"
+      }
     }
   }
 }

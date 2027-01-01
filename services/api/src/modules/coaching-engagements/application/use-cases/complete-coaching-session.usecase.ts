@@ -20,10 +20,11 @@ import {
   type CompleteCoachingSessionOutput,
   COACHING_EVENTS,
 } from "@corely/contracts";
+import { hasRemainingProgrammeSessions } from "../../domain/coaching-programme";
 import { resolvePostSessionStatus } from "../../domain/coaching-state.machine";
 import type { ExtKvPort } from "@corely/data";
 import type { CoachingBookingHolds } from "../../../booking/public";
-import { coachingSessionTimes } from "../coaching-session-times";
+import { coachingSessionHoldId, coachingSessionTimes } from "../coaching-session-times";
 import type { CoachingBookingCheckoutStore } from "../../infrastructure/persist/coaching-booking-checkout.store";
 import { coachingSessionStorage } from "../coaching-session-private-storage";
 import { toCoachingEngagementDto, toCoachingSessionDto } from "../mappers/coaching-dto.mapper";
@@ -61,7 +62,15 @@ export class CompleteCoachingSessionUseCase extends BaseUseCase<
       return err(new ForbiddenError("A signed-in coach and workspace are required"));
     }
 
+    const target = await this.deps.repo.findSessionById(tenantId, workspaceId, input.sessionId);
+    if (!target || target.engagement.coachUserId !== userId) {
+      return err(new ForbiddenError("Not authorized to complete this session"));
+    }
+    const engagementScope = { tenantId, workspaceId, engagementId: target.engagement.id };
+
     return this.deps.uow.withinTransaction(async (tx) => {
+      // Sessions of one programme share the engagement status.
+      await this.deps.repo.lockInvoiceIssuance(engagementScope, tx);
       await this.deps.repo.lockSession(tenantId, input.sessionId, tx);
       const session = await this.deps.repo.findSessionById(
         tenantId,
@@ -85,14 +94,11 @@ export class CompleteCoachingSessionUseCase extends BaseUseCase<
         return err(new ConflictError("Only confirmed scheduled sessions can be completed"));
       }
 
-      const checkout = await this.deps.checkouts.getByEngagement(
-        { tenantId, workspaceId, engagementId: session.engagement.id },
-        tx
-      );
+      const checkout = await this.deps.checkouts.getByEngagement(engagementScope, tx);
       let times = { startAt: session.startAt, endAt: session.endAt };
       if (checkout) {
         const appointment = await this.deps.bookings.lockConfirmedAppointment(
-          { tenantId, workspaceId, holdId: checkout.bookingHoldId },
+          { tenantId, workspaceId, holdId: coachingSessionHoldId(session, checkout) },
           tx
         );
         if (!appointment) {
@@ -110,7 +116,16 @@ export class CompleteCoachingSessionUseCase extends BaseUseCase<
       session.status = "completed";
       session.completedAt = now;
       session.updatedAt = now;
-      session.engagement.status = resolvePostSessionStatus(session.engagement.offer);
+      const programmeContinues = checkout?.programme
+        ? hasRemainingProgrammeSessions(
+            checkout.programme,
+            await this.deps.repo.listEngagementSessions(engagementScope, tx),
+            session.id
+          )
+        : false;
+      session.engagement.status = programmeContinues
+        ? "confirmed"
+        : resolvePostSessionStatus(session.engagement.offer);
       session.engagement.updatedAt = now;
 
       if (input.notes) {

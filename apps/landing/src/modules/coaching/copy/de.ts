@@ -13,7 +13,8 @@ const copy: CoachingCopy = {
     lead: "Ihr Klient bucht und bezahlt, unterschreibt die Vereinbarung und füllt die Vorbereitung aus. Sie starten mit Kontext. Die Nachbereitung folgt automatisch, und jedes Dokument bleibt in der Akte des Klienten.",
     primaryCta: "Frühen Zugang anfragen",
     secondaryCta: "Ablauf ansehen",
-    audience: "Für Coaches, Beraterinnen und Experten, die Klienten Termin für Termin begleiten.",
+    audience:
+      "Für Coaches, Beraterinnen und Experten, die Klienten in einzelnen Terminen oder langen Programmen begleiten.",
   },
   preview: {
     label: "Illustratives Coaching-Mandat, kein Live-Produkt-Screenshot",
@@ -95,30 +96,29 @@ const copy: CoachingCopy = {
       {
         title: "KI, die sich auf die Akte stützt.",
         description:
-          "Lassen Sie sich zusammenfassen, worüber ein Klient gesprochen oder was er zugesagt hat. Die KI liest nur die mit diesem Mandat verknüpften Dokumente und nur für einen berechtigten Coach.",
+          "Lassen Sie sich zusammenfassen, worüber ein Klient gesprochen oder was er zugesagt hat. Die Zusammenfassung liest nur die mit diesem Mandat verknüpften Dokumente und nur für einen berechtigten Coach.",
       },
     ],
   },
-  next: {
+  requested: {
     eyebrow: "Von Coaches mitgestaltet",
-    title: "Woran wir als Nächstes arbeiten.",
-    body: "Diese Ideen stammen von Coaches, die danach gefragt haben. Sie sind noch nicht verfügbar. Sagen Sie uns, welche für Ihre Praxis am wichtigsten ist.",
-    badge: "Noch nicht verfügbar",
+    title: "Mehr als eine einzelne Sitzung.",
+    body: "Diese drei Funktionen haben sich Coaches gewünscht. Sie bauen auf demselben Coaching-Ablauf auf, und Sie entscheiden, welche Sie nutzen.",
     items: [
       {
         title: "Programme über viele Sitzungen",
         description:
-          "Eine Vereinbarung für ein langes Programm, etwa einen wöchentlichen Kurs über zwölf Monate, mit wiederkehrender Vor- und Nachbereitung.",
+          "Eine Zahlung und eine Vereinbarung gelten für ein Programm mit bis zu 52 Sitzungen. Nach der Unterschrift werden die Sitzungen zur gleichen Uhrzeit gebucht, alle ein bis vier Wochen. Vor- und Nachbereitung wiederholen sich für jede Sitzung.",
       },
       {
         title: "KI für Ihre Klienten",
         description:
-          "Heute hilft die KI dem berechtigten Coach, die verknüpften Dokumente eines Klienten zusammenzufassen. Ein Assistent für Klienten, der Fragen zu ihrem eigenen Verlauf beantwortet, wird geprüft.",
+          "Klienten können Fragen zu ihrem eigenen Coaching-Verlauf stellen. Die Antworten nutzen nur ihre Termine und ihre eigenen Fragebogen-Antworten und nennen die Sitzungen, aus denen sie stammen. Ihre privaten Notizen sind nie enthalten.",
       },
       {
         title: "Übersetzungen aus der Community",
         description:
-          "Eine Möglichkeit für Coaches und ihre Communitys, Übersetzungen der App und der Seiten für Klienten zu ergänzen und zu prüfen.",
+          "Teilen Sie einen Link, über den Ihre Community Übersetzungen der Coaching-Ansichten und Klientenseiten vorschlägt. In Ihrem Arbeitsbereich erscheint nichts, bevor Sie es freigeben.",
       },
     ],
   },
@@ -131,7 +131,7 @@ const copy: CoachingCopy = {
       ],
       [
         "Welche Sprachen werden unterstützt?",
-        "Diese Seite und die Oberfläche der Corely-App gibt es in zehn Sprachen; die Übersetzung der Coaching-Ansichten wird laufend ergänzt. Angebotsnamen und Fragebogen-Texte lassen sich pro Sprache hinterlegen. Wenn Sie bei einer Übersetzung helfen möchten, sagen Sie es uns bei Ihrer Anfrage.",
+        "Diese Seite und die Oberfläche der Corely-App gibt es in zehn Sprachen. Einige Coaching-Ansichten sind noch nicht vollständig übersetzt; Sie können sie gemeinsam mit Ihrer Community für Ihren Arbeitsbereich ergänzen. Angebotsnamen und Fragebogen-Texte lassen sich pro Sprache hinterlegen.",
       ],
       [
         "Wer kann die Dokumente eines Klienten sehen?",

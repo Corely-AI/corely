@@ -61,5 +61,16 @@ export const coachingEngagementsAppManifest: AppManifest = {
       order: 46,
       requiresPermissions: ["coaching.engagements.read"],
     },
+    {
+      id: "coaching-translations",
+      scope: "web",
+      section: "crm",
+      labelKey: "nav.coaching.translations",
+      defaultLabel: "Coaching translations",
+      route: "/coaching/translations",
+      icon: "Languages",
+      order: 47,
+      requiresPermissions: ["coaching.engagements.read"],
+    },
   ],
 };

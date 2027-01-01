@@ -14,7 +14,7 @@ const copy: CoachingCopy = {
     primaryCta: "Richiedi l'accesso anticipato",
     secondaryCta: "Scopri il flusso",
     audience:
-      "Per coach, consulenti ed esperti che lavorano con i clienti una sessione alla volta.",
+      "Per coach, consulenti ed esperti che lavorano con i clienti in singole sessioni o lunghi programmi.",
   },
   preview: {
     label: "Percorso di coaching illustrativo, non uno screenshot reale del prodotto",
@@ -95,30 +95,29 @@ const copy: CoachingCopy = {
       {
         title: "Un'IA che si basa sulla scheda.",
         description:
-          "Chiedete un riepilogo di ciò di cui un cliente ha parlato o che ha promesso. L'IA legge solo i documenti collegati a quel percorso e solo per un coach autorizzato.",
+          "Chiedete un riepilogo di ciò di cui un cliente ha parlato o che ha promesso. Il riepilogo legge solo i documenti collegati a quel percorso e solo per un coach autorizzato.",
       },
     ],
   },
-  next: {
+  requested: {
     eyebrow: "Costruito con i coach",
-    title: "A cosa lavoriamo dopo.",
-    body: "Queste idee vengono da coach che le hanno richieste. Non sono ancora disponibili. Diteci quale conta di più per la vostra attività.",
-    badge: "Non ancora disponibile",
+    title: "Oltre la singola sessione.",
+    body: "Queste tre funzioni sono state richieste dai coach. Si basano sullo stesso flusso di coaching e scegliete voi quali usare.",
     items: [
       {
         title: "Programmi su più sessioni",
         description:
-          "Un solo accordo per un programma lungo, come un corso settimanale di dodici mesi, con preparazioni e debriefing ripetuti.",
+          "Un pagamento e un accordo coprono un programma fino a 52 sessioni. Dopo la firma, le sessioni vengono prenotate alla stessa ora, ogni una-quattro settimane. Preparazione e debriefing si ripetono per ciascuna.",
       },
       {
         title: "IA per i vostri clienti",
         description:
-          "Oggi l'IA aiuta il coach autorizzato a riassumere i documenti collegati di un cliente. Stiamo valutando un assistente per i clienti che risponda a domande sul proprio storico.",
+          "I clienti possono fare domande sul proprio storico di coaching. Le risposte usano solo le date delle sessioni e le loro risposte ai questionari, e indicano da quali sessioni provengono. Le vostre note private non sono mai incluse.",
       },
       {
         title: "Traduzioni dalla community",
         description:
-          "Un modo per coach e community di completare e rivedere le traduzioni dell'app e delle pagine per i clienti.",
+          "Condividete un link e lasciate che la vostra community suggerisca traduzioni delle schermate di coaching e delle pagine per i clienti. Nulla appare nel vostro spazio di lavoro finché non lo approvate.",
       },
     ],
   },
@@ -131,7 +130,7 @@ const copy: CoachingCopy = {
       ],
       [
         "Quali lingue sono supportate?",
-        "Questa pagina e l'interfaccia dell'app Corely sono disponibili in dieci lingue; la traduzione delle schermate di coaching è in continua crescita. Nomi delle offerte e testi dei questionari possono essere scritti per ogni lingua. Se volete aiutare con una traduzione, ditecelo nella richiesta.",
+        "Questa pagina e l'interfaccia dell'app Corely sono disponibili in dieci lingue. Alcune schermate di coaching non sono ancora tradotte del tutto e potete completarle per il vostro spazio di lavoro insieme alla community. Nomi delle offerte e testi dei questionari possono essere scritti per ogni lingua.",
       ],
       [
         "Chi può vedere i documenti di un cliente?",

@@ -2,7 +2,7 @@ export function coachingSessionStorage(
   tenantId: string,
   workspaceId: string,
   sessionId: string,
-  key: "notes" | "debrief-delivery"
+  key: "notes" | "debrief-delivery" | "preparation-answers" | "debrief-answers"
 ) {
   return {
     tenantId,

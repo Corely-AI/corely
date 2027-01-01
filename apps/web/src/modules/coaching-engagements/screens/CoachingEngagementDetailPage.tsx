@@ -15,6 +15,8 @@ import {
 } from "@corely/ui";
 import { useWorkspaceConfig } from "@/shared/workspaces/workspace-config-provider";
 import { coachingApi } from "@/lib/coaching-api";
+import { PageLayout } from "@/shared/crud";
+import { ProgrammeCard } from "../components/programme-card";
 import { coachingKeys } from "../queries";
 
 export const CoachingEngagementDetailPage = () => {
@@ -70,10 +72,13 @@ export const CoachingEngagementDetailPage = () => {
     );
   }
 
-  const { engagement, sessions, artifacts, timeline, aiSummary } = data;
+  const { engagement, artifacts, timeline, aiSummary, programme } = data;
+  const sessions = programme
+    ? [...data.sessions].sort((left, right) => (left.sequenceNo ?? 0) - (right.sequenceNo ?? 0))
+    : data.sessions;
 
   return (
-    <div className="space-y-6">
+    <PageLayout>
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="text-sm text-muted-foreground">
@@ -107,6 +112,7 @@ export const CoachingEngagementDetailPage = () => {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
+        {programme && <ProgrammeCard engagementId={engagementId} programme={programme} />}
         <Card>
           <CardHeader>
             <CardTitle>{t("coaching.detail.sections.overview")}</CardTitle>
@@ -167,9 +173,14 @@ export const CoachingEngagementDetailPage = () => {
           <CardHeader>
             <CardTitle>{t("coaching.detail.sections.sessions")}</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3 text-sm">
+          <CardContent className="max-h-[32rem] space-y-3 overflow-y-auto text-sm">
             {sessions.map((session) => (
               <div key={session.id} className="rounded border p-3">
+                {programme && session.sequenceNo && (
+                  <div className="font-medium">
+                    {t("coaching.programme.session", { number: session.sequenceNo })}
+                  </div>
+                )}
                 <div>{new Date(session.startAt).toLocaleString()}</div>
                 <div>{session.status}</div>
                 <div className="space-y-1">
@@ -236,6 +247,6 @@ export const CoachingEngagementDetailPage = () => {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </PageLayout>
   );
 };

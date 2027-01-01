@@ -12,7 +12,8 @@ export const coachingEn: CoachingCopy = {
     lead: "Your client books and pays, signs the agreement and completes the preparation. You arrive with context. The debrief follows on its own, and every document stays with the client's record.",
     primaryCta: "Request early access",
     secondaryCta: "See the workflow",
-    audience: "For coaches, consultants and experts who work with clients one session at a time.",
+    audience:
+      "For coaches, consultants and experts who work with clients in single sessions or long programmes.",
   },
   preview: {
     label: "Illustrative coaching engagement, not a live product screenshot",
@@ -93,30 +94,29 @@ export const coachingEn: CoachingCopy = {
       {
         title: "AI that cites the record.",
         description:
-          "Ask for a summary of what a client discussed or committed to. AI reads only the documents linked to that engagement and only for an authorized coach.",
+          "Ask for a summary of what a client discussed or committed to. The summary reads only the documents linked to that engagement, and only for an authorized coach.",
       },
     ],
   },
-  next: {
+  requested: {
     eyebrow: "Shaped by coaches",
-    title: "What we are working on next.",
-    body: "These ideas come from coaches who asked for them. They are not available yet. Tell us which one matters most to your practice.",
-    badge: "Not available yet",
+    title: "Beyond a single session.",
+    body: "Coaches asked for these three. They build on the same coaching flow, and you choose which ones to use.",
     items: [
       {
         title: "Programmes over many sessions",
         description:
-          "One agreement for a long programme, such as a weekly course over twelve months, with repeated preparation and debriefs.",
+          "One payment and one agreement cover a programme of up to 52 sessions. After signing, sessions are booked at the same time of day, every one to four weeks. Preparation and debriefs repeat for each one.",
       },
       {
         title: "AI for your clients",
         description:
-          "Today AI helps the authorized coach summarize a client's linked documents. A client-side assistant that answers questions about their own history is being explored.",
+          "Clients can ask about their own coaching history. Answers use only their session dates and their own questionnaire answers, and name the sessions they came from. Your private notes are never included.",
       },
       {
         title: "Community translations",
         description:
-          "A way for coaches and their communities to complete and review translations of the app and client-facing pages.",
+          "Share a link and let your community suggest translations of the coaching screens and client pages. Nothing appears in your workspace until you approve it.",
       },
     ],
   },
@@ -129,7 +129,7 @@ export const coachingEn: CoachingCopy = {
       ],
       [
         "Which languages are supported?",
-        "This page and Corely's app interface are available in ten languages, and translation coverage for the coaching screens is still growing. Offer names and questionnaire labels can be written for each language. If you would like to help with a translation, tell us when you request access.",
+        "This page and Corely's app interface are available in ten languages. Some coaching screens are not fully translated yet, and you can complete them for your workspace together with your community. Offer names and questionnaire labels can be written for each language.",
       ],
       [
         "Who can see a client's documents?",

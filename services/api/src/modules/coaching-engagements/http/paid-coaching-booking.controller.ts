@@ -62,6 +62,7 @@ export class PaidCoachingBookingController {
       durationMinutes: service.durationMinutes,
       signatureDeadlineMinutesBeforeStart: service.signatureDeadlineMinutesBeforeStart,
       refundPolicy: service.refundPolicy,
+      programme: service.programme,
     });
   }
 

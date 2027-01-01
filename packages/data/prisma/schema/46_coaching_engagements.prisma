@@ -182,6 +182,8 @@ model CoachingSession {
   engagementId           String
   status                 CoachingSessionStatus @default(scheduled)
   sequenceNo             Int                   @default(1)
+  /// Booking hold of a follow-up programme session. Null for the session reserved at checkout.
+  bookingHoldId          String?
   startAt                DateTime              @db.Timestamptz(6)
   endAt                  DateTime              @db.Timestamptz(6)
   meetingProvider        String?
@@ -204,6 +206,7 @@ model CoachingSession {
 
   @@index([tenantId, workspaceId, startAt])
   @@index([tenantId, engagementId, sequenceNo])
+  @@index([tenantId, bookingHoldId])
   @@index([tenantId, prepAccessTokenHash])
   @@index([tenantId, debriefAccessTokenHash])
   @@schema("crm")

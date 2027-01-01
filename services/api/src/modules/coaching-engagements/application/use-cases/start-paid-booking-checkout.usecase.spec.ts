@@ -121,7 +121,8 @@ describe("paid coaching checkout deadline", () => {
       outbox,
       mock(),
       mock(),
-      mock<Deps[16]>({ COACHING_APPOINTMENT_PREP_ENABLED: appointmentPrep })
+      mock<Deps[16]>({ COACHING_APPOINTMENT_PREP_ENABLED: appointmentPrep }),
+      mock<Deps[17]>()
     );
     const request = {
       scope,

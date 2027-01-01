@@ -70,6 +70,16 @@ export class LegacyPublicBookingAvailabilityUseCase {
     return this.calculate(parsed, scope, timezone, service);
   }
 
+  /** Blocked periods still apply when the coach schedules outside the public weekly slots. */
+  async hasBlackout(tenantId: string, resourceId: string, startAt: Date, endAt: Date) {
+    const rule = await this.availabilityRuleRepo.findByResourceId(resourceId, tenantId);
+    return Boolean(
+      rule?.blackouts.some(
+        (interval) => new Date(interval.startAt) < endAt && new Date(interval.endAt) > startAt
+      )
+    );
+  }
+
   async forPaidService(
     parsed: PublicBookingAvailabilityInput,
     scope: StudioScope,

@@ -260,6 +260,7 @@ export const CoachingSessionDtoSchema = z.object({
   workspaceId: z.string().nullable().optional(),
   engagementId: z.string(),
   bookingId: z.string().optional(),
+  sequenceNo: z.number().int().positive().optional(),
   status: CoachingSessionStatusSchema,
   startAt: utcInstantSchema,
   endAt: utcInstantSchema,
@@ -321,6 +322,18 @@ export const CoachingContractRequestDtoSchema = z.object({
 });
 export type CoachingContractRequestDto = z.infer<typeof CoachingContractRequestDtoSchema>;
 
+export const CoachingProgrammeDtoSchema = z.object({
+  sessionCount: z.number().int().positive(),
+  intervalWeeks: z.number().int().positive(),
+  timezone: z.string(),
+  completedCount: z.number().int().nonnegative(),
+  /** Sessions without an active appointment. The coach chooses their time. */
+  toSchedule: z.array(
+    z.object({ sequenceNo: z.number().int().positive(), suggestedStartAt: utcInstantSchema })
+  ),
+});
+export type CoachingProgrammeDto = z.infer<typeof CoachingProgrammeDtoSchema>;
+
 export const CoachingEngagementDetailDtoSchema = z.object({
   engagement: CoachingEngagementDtoSchema,
   contractRequest: CoachingContractRequestDtoSchema.nullable(),
@@ -329,6 +342,7 @@ export const CoachingEngagementDetailDtoSchema = z.object({
   artifacts: z.array(CoachingArtifactDtoSchema),
   timeline: z.array(CoachingTimelineEntryDtoSchema),
   aiSummary: z.string().nullable(),
+  programme: CoachingProgrammeDtoSchema.nullable().optional(),
 });
 export type CoachingEngagementDetailDto = z.infer<typeof CoachingEngagementDetailDtoSchema>;
 

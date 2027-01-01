@@ -135,6 +135,7 @@ import {
   PaidCoachingDeadlineHandler,
   PaidCoachingReleasedHandler,
 } from "../coaching/handlers/paid-coaching-booking.handler";
+import { CoachingProgrammeScheduleHandler } from "../coaching/handlers/coaching-programme.handler";
 import { CoachingPaymentCapturedHandler } from "../coaching/handlers/coaching-payment-captured.handler";
 import { CoachingContractSignedHandler } from "../coaching/handlers/coaching-contract-signed.handler";
 import {
@@ -210,6 +211,7 @@ import {
     IssueClientUpdateHandler,
     AppointmentDeliveryHandler,
     CoachingMeetingReadyHandler,
+    CoachingProgrammeScheduleHandler,
     OpenBukBookingCreatedHandler,
     SsoEmailCodeRequestedHandler,
     SignVerifiedHandler,
@@ -344,7 +346,8 @@ import {
         bookingMeetings: BookingMeetings,
         coachingMeetingReady: CoachingMeetingReadyHandler,
         paymentHandoffDelivered: PaymentBatchHandoffDeliveredHandler,
-        financeWorkspaceRule: FinanceWorkspaceRuleHandler
+        financeWorkspaceRule: FinanceWorkspaceRuleHandler,
+        coachingProgrammeSchedule: CoachingProgrammeScheduleHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -416,6 +419,7 @@ import {
           paidCoachingPreparationRescheduledHandler,
           coachingPrepFormSubmittedHandler,
           coachingMeetingReady,
+          coachingProgrammeSchedule,
           paymentHandoffDelivered,
           financeWorkspaceRule,
           acknowledgeFinanceDraftCreation,
@@ -498,6 +502,7 @@ import {
         CoachingMeetingReadyHandler,
         PaymentBatchHandoffDeliveredHandler,
         FinanceWorkspaceRuleHandler,
+        CoachingProgrammeScheduleHandler,
       ],
     },
   ],

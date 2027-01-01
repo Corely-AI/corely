@@ -8,6 +8,8 @@ import {
 } from "@corely/contracts";
 import { Button, Input, Label, Skeleton } from "@corely/ui";
 import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
+import { ClientHistoryAssistant } from "../components/client-history-assistant";
+import { useWorkspacePageTranslations } from "../translations/use-coaching-translations";
 
 const filenames = {
   invoice: "invoice.pdf",
@@ -49,6 +51,7 @@ export default function ClientCoachingDocumentsPage() {
     return /^[a-f0-9]{64}$/.test(fragment) ? fragment : "";
   });
   const [email, setEmail] = useState("");
+  useWorkspacePageTranslations(workspaceSlug);
 
   const documents = useQuery({
     queryKey: ["coaching-document-list", workspaceSlug, engagementId],
@@ -130,6 +133,13 @@ export default function ClientCoachingDocumentsPage() {
             {t("coachingDocuments.requestNewLink")}
           </Button>
         </section>
+      )}
+      {token && documents.data?.assistant && (
+        <ClientHistoryAssistant
+          ask={async (question) =>
+            (await post(endpoint + "/ask", { token, question })).json() as Promise<unknown>
+          }
+        />
       )}
       {(!token || documents.isError) && (
         <form className="mt-6 space-y-4" onSubmit={requestLink}>

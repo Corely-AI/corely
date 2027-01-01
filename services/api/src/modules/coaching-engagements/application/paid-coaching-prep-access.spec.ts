@@ -53,7 +53,7 @@ function fixture() {
 describe("paid coaching preparation access", () => {
   it("uses the workspace and canonical confirmed booking before exposing preparation configuration", async () => {
     const { service, getByEngagement, getConfirmedBooking } = fixture();
-    expect(await service.resolve(scope)).toMatchObject({ kind: "confirmed", config });
+    expect(await service.resolve(scope, {})).toMatchObject({ kind: "confirmed", config });
     expect(getByEngagement).toHaveBeenCalledWith(scope, undefined);
     expect(getConfirmedBooking).toHaveBeenCalledWith({
       tenantId: scope.tenantId,
@@ -61,7 +61,7 @@ describe("paid coaching preparation access", () => {
       holdId: "hold",
     });
     getConfirmedBooking.mockResolvedValue(null);
-    expect(await service.resolve(scope)).toEqual({ kind: "unavailable" });
+    expect(await service.resolve(scope, {})).toEqual({ kind: "unavailable" });
   });
 
   it("keeps serving the originally booked questionnaire when the offer template is cleared", async () => {

@@ -56,7 +56,7 @@ export class GetCoachingArtifactSummaryUseCase extends BaseUseCase<
       ctx.tenantId,
       ctx.workspaceId,
       { engagementId: engagement.id },
-      { page: 1, pageSize: 50 }
+      { page: 1, pageSize: 100 }
     );
 
     const engagementDocs = await this.deps.documents.listLinkedDocuments.execute(

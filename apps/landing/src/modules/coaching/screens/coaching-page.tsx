@@ -44,7 +44,7 @@ const stepIcons: LucideIcon[] = [
   FolderLock,
 ];
 const privacyIcons: LucideIcon[] = [FolderLock, Sparkles];
-const nextIcons: LucideIcon[] = [CalendarCheck, Users, Languages];
+const requestedIcons: LucideIcon[] = [CalendarCheck, Users, Languages];
 
 function initialLocale(): CorelyLocale {
   if (typeof window === "undefined") {
@@ -208,7 +208,7 @@ function TimelinePreview({ copy }: { copy: CoachingCopy["preview"] }) {
 
 export function CoachingPage() {
   const { locale, copy, changeLocale, canonicalPath } = useCoachingCopy();
-  const { hero, workflow, privacy, next, faq, closing } = copy;
+  const { hero, workflow, privacy, requested, faq, closing } = copy;
 
   return (
     <>
@@ -349,31 +349,28 @@ export function CoachingPage() {
 
       <section
         className="border-y border-border bg-panel/70 py-14 md:py-20"
-        aria-labelledby="next-title"
+        aria-labelledby="requested-title"
       >
         <Container>
           <div className="mb-10 grid gap-6 lg:grid-cols-2 lg:gap-20">
             <div>
               <p className="mb-4 text-sm font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                {next.eyebrow}
+                {requested.eyebrow}
               </p>
-              <h2 id="next-title" className="text-h2">
-                {next.title}
+              <h2 id="requested-title" className="text-h2">
+                {requested.title}
               </h2>
             </div>
             <p className="text-base leading-relaxed text-muted-foreground lg:self-end">
-              {next.body}
+              {requested.body}
             </p>
           </div>
           <div className="grid gap-10 md:grid-cols-3">
-            {next.items.map(({ title, description }, index) => {
-              const Icon = nextIcons[index];
+            {requested.items.map(({ title, description }, index) => {
+              const Icon = requestedIcons[index];
               return (
-                <article key={title} className="border-t border-dashed border-border pt-6">
-                  <p className="mb-3 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                    {next.badge}
-                  </p>
+                <article key={title} className="border-t border-border pt-6">
+                  <Icon className="mb-5 h-6 w-6 text-accent" aria-hidden="true" />
                   <h3 className="mb-3 text-xl font-semibold">{title}</h3>
                   <p className="text-base leading-relaxed text-muted-foreground">{description}</p>
                 </article>

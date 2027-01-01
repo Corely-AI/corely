@@ -147,6 +147,10 @@ export interface CoachingEngagementRepositoryPort {
     filters: { engagementId?: string; status?: string },
     pagination: { page: number; pageSize: number }
   ): Promise<CoachingListResult<CoachingSessionRecord>>;
+  listEngagementSessions(
+    scope: { tenantId: string; workspaceId: string; engagementId: string },
+    tx?: TransactionContext
+  ): Promise<CoachingSessionRecord[]>;
   hasCoachSessionConflict(
     tenantId: string,
     coachUserId: string,

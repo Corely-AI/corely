@@ -156,6 +156,7 @@ export type CoachingSessionRecord = {
   engagementId: string;
   status: CoachingSessionStatus;
   sequenceNo: number;
+  bookingHoldId?: string | null;
   startAt: Date;
   endAt: Date;
   meetingProvider: string | null;

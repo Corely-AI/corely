@@ -109,6 +109,7 @@ const mapSession = (row: any): CoachingSessionRecord => ({
   engagementId: row.engagementId,
   status: row.status,
   sequenceNo: row.sequenceNo,
+  bookingHoldId: row.bookingHoldId,
   startAt: row.startAt,
   endAt: row.endAt,
   meetingProvider: row.meetingProvider,
@@ -711,6 +712,7 @@ export class PrismaCoachingEngagementRepositoryAdapter implements CoachingEngage
         sequenceNo: session.sequenceNo,
         startAt: session.startAt,
         endAt: session.endAt,
+        bookingHoldId: session.bookingHoldId,
         meetingProvider: session.meetingProvider,
         meetingLink: session.meetingLink,
         meetingIssuedAt: session.meetingIssuedAt,
@@ -871,6 +873,18 @@ export class PrismaCoachingEngagementRepositoryAdapter implements CoachingEngage
     return { items: items.map(mapSession), total };
   }
 
+  /** Every session of one engagement in programme order. */
+  async listEngagementSessions(
+    scope: { tenantId: string; workspaceId: string; engagementId: string },
+    tx?: TransactionContext
+  ): Promise<CoachingSessionRecord[]> {
+    const rows = await getPrismaClient(this.prisma, tx).coachingSession.findMany({
+      where: scope,
+      orderBy: [{ sequenceNo: "asc" }, { createdAt: "asc" }],
+    });
+    return rows.map(mapSession);
+  }
+
   async hasCoachSessionConflict(
     tenantId: string,
     coachUserId: string,
@@ -886,7 +900,8 @@ export class PrismaCoachingEngagementRepositoryAdapter implements CoachingEngage
       Array<{ workspaceId: string; holdId: string | null }>
     >`
       SELECT s."workspaceId",
-        CASE WHEN s.status = 'completed' THEN NULL ELSE checkout.value ->> 'bookingHoldId' END AS "holdId"
+        CASE WHEN s.status = 'completed' THEN NULL
+          ELSE COALESCE(s."bookingHoldId", checkout.value ->> 'bookingHoldId') END AS "holdId"
       FROM crm."CoachingSession" s
       JOIN crm."CoachingEngagement" e
         ON e.id = s."engagementId" AND e."tenantId" = s."tenantId" AND e."workspaceId" = s."workspaceId"

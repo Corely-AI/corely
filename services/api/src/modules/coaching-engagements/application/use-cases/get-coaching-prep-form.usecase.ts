@@ -44,11 +44,14 @@ export class GetCoachingPrepFormUseCase extends BaseUseCase<
       return err(new ValidationError("Prep form not available"));
     }
 
-    const access = await this.deps.prepAccess.resolve({
-      tenantId: session.tenantId,
-      workspaceId: session.workspaceId,
-      engagementId: session.engagementId,
-    });
+    const access = await this.deps.prepAccess.resolve(
+      {
+        tenantId: session.tenantId,
+        workspaceId: session.workspaceId,
+        engagementId: session.engagementId,
+      },
+      session
+    );
     const template =
       access.kind === "confirmed"
         ? access.config.template

@@ -21,6 +21,7 @@ describe("private coaching appointment meeting", () => {
       clientEmail: "guest@example.test",
       serviceOfferingId: "service",
       prep: undefined,
+      programme: undefined,
     });
     checkouts.preparationForBooking.mockResolvedValue(null);
     checkouts.getByHold.mockResolvedValue({ engagementId: "engagement", checkout });
@@ -76,6 +77,7 @@ describe("private coaching appointment meeting", () => {
     const session = mock<CoachingSessionRecord>({
       engagementId: "engagement",
       sequenceNo: 1,
+      bookingHoldId: null,
       meetingLink: legacy,
       startAt: now,
       endAt: now,
@@ -105,6 +107,69 @@ describe("private coaching appointment meeting", () => {
     expect(meetings.linkForGuest).not.toHaveBeenCalled();
   });
 
+  it("shows the next programme session at the same time as the session list", async () => {
+    const checkouts = mock<Deps[0]>();
+    const repo = mock<Deps[1]>();
+    const holds = mock<Deps[2]>();
+    const now = new Date("2030-02-05T09:00:00Z");
+    const service = new PaidCoachingMeetings(checkouts, repo, holds, mock<Deps[3]>(), {
+      now: () => now,
+    });
+    const scope = { tenantId: "tenant", workspaceId: "workspace" };
+    const checkout = mock<CoachingBookingCheckout>({
+      bookingHoldId: "hold-1",
+      clientPartyId: "client",
+      prep: mock(),
+      programme: mock({ sessionCount: 3 }),
+    });
+    repo.listEngagementSessions.mockResolvedValue([
+      mock<CoachingSessionRecord>({
+        sequenceNo: 1,
+        bookingHoldId: null,
+        status: "completed",
+        startAt: new Date("2030-02-03T09:00:00Z"),
+        endAt: new Date("2030-02-03T10:00:00Z"),
+      }),
+      mock<CoachingSessionRecord>({
+        sequenceNo: 2,
+        bookingHoldId: "hold-2",
+        status: "scheduled",
+        startAt: new Date("2030-02-10T09:00:00Z"),
+        endAt: new Date("2030-02-10T10:00:00Z"),
+      }),
+    ]);
+    // The booking includes a 15-minute buffer after the session.
+    const reserved = {
+      startAt: new Date("2030-02-10T09:00:00Z"),
+      endAt: new Date("2030-02-10T10:15:00Z"),
+    };
+    holds.listAppointments.mockResolvedValue([
+      mock({
+        id: "hold-2",
+        status: "CONFIRMED",
+        ...reserved,
+        booking: { id: "booking-2", status: "CONFIRMED", ...reserved },
+      }),
+    ]);
+    checkouts.preparationForBooking.mockResolvedValue(null);
+    const receipt = await service.forReceipt(
+      scope,
+      checkout,
+      mock<CoachingEngagementRecord>({
+        id: "engagement",
+        paymentStatus: "captured",
+        contractStatus: "signed",
+        archivedAt: null,
+      })
+    );
+    const time = { startAt: "2030-02-10T09:00:00.000Z", endAt: "2030-02-10T10:00:00.000Z" };
+    expect(receipt.appointment).toEqual({ status: "CONFIRMED", ...time });
+    expect(receipt.programme?.sessions).toEqual([
+      expect.objectContaining({ sequenceNo: 1, status: "completed" }),
+      { sequenceNo: 2, status: "scheduled", ...time },
+    ]);
+  });
+
   it("releases a link only after confirmation and preparation, in either setup order", async () => {
     const checkouts = mock<Deps[0]>();
     const repo = mock<Deps[1]>();
@@ -116,6 +181,7 @@ describe("private coaching appointment meeting", () => {
     const checkout = mock<CoachingBookingCheckout>({
       bookingHoldId: "hold",
       prep: mock({ meetingUrl: undefined }),
+      programme: undefined,
     });
     const engagement = mock<CoachingEngagementRecord>({
       id: "engagement",

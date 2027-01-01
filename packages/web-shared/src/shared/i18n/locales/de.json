@@ -793,7 +793,8 @@
     "suppliers": "Lieferanten",
     "coaching": {
       "engagements": "Coaching-Faelle",
-      "sessions": "Coaching-Sitzungen"
+      "sessions": "Coaching-Sitzungen",
+      "translations": "Übersetzungen"
     },
     "automation": "Automatisierung",
     "documents": "Dokumente",
@@ -875,6 +876,19 @@
     "empty": {
       "engagements": "Keine Coaching-Faelle gefunden.",
       "sessions": "Keine Coaching-Sitzungen gefunden."
+    },
+    "programme": {
+      "title": "Programm",
+      "progress": "Abgeschlossene Sitzungen: {{completed}} von {{total}}",
+      "rhythm": "Wochen zwischen den Sitzungen: {{weeks}}. Zeitzone: {{timezone}}.",
+      "toSchedule": "Noch zu planende Sitzungen",
+      "toScheduleHelp": "Für diese Sitzungen gibt es keinen Termin, weil die übliche Zeit belegt war oder die Buchung storniert wurde. Stimme eine Zeit mit deinem Klienten ab und plane sie hier. Die Zeiten werden in deiner eigenen Zeitzone angezeigt.",
+      "session": "Sitzung {{number}}",
+      "sessionStart": "Beginn von Sitzung {{number}}",
+      "schedule": "Planen",
+      "scheduled": "Sitzung {{number}} ist geplant.",
+      "slotTaken": "Diese Zeit ist nicht verfügbar. Wähle eine andere.",
+      "scheduleError": "Die Sitzung konnte nicht geplant werden. Prüfe die Zeit und versuche es erneut."
     }
   },
   "featureFlags": {
@@ -3702,6 +3716,23 @@
       "agreement": "Unterzeichnete Vereinbarung",
       "preparation": "Antworten zur Vorbereitung",
       "debrief": "Antworten zur Nachbereitung"
+    },
+    "assistant": {
+      "title": "Fragen zu deinem Coaching-Verlauf",
+      "notice": "Ein KI-Dienst antwortet anhand deiner Termine und deiner eigenen Antworten zur Vor- und Nachbereitung. Deine Frage und diese Angaben werden an ihn gesendet. Private Notizen deines Coaches sind nie enthalten.",
+      "question": "Deine Frage",
+      "ask": "Fragen",
+      "asking": "Deine Angaben werden durchsucht…",
+      "insufficient": "Deine Angaben beantworten diese Frage nicht. Frage nach etwas, das du geschrieben hast, oder wende dich an deinen Coach.",
+      "unavailable": "Gerade ist keine Antwort möglich. Versuche es später erneut. Deine Dokumente oben sind weiterhin verfügbar.",
+      "basedOn": "Grundlage",
+      "truncated": "Dein Verlauf ist lang, daher wurden einige ältere Angaben für diese Antwort nicht gelesen.",
+      "check": "KI kann Fehler machen. Vergleiche die Antwort mit deinen Dokumenten.",
+      "sources": {
+        "session": "Sitzung {{number}}, {{date}}",
+        "preparation": "Deine Vorbereitung für Sitzung {{number}}, {{date}}",
+        "debrief": "Deine Nachbereitung zu Sitzung {{number}}, {{date}}"
+      }
     }
   },
   "crm": {
@@ -3964,7 +3995,8 @@
         "confirmed": "Bestätigt",
         "released": "Freigegeben",
         "completed": "Abgeschlossen"
-      }
+      },
+      "programmeSession": "Sitzung {{number}} von {{total}}"
     },
     "fields": {
       "types": {
@@ -6534,7 +6566,15 @@
       "invalid": "Prüfen Sie Ressource, Vorlagenversion, Frist und Einwilligungstext.",
       "save-error": "Coaching-Einstellungen konnten nicht gespeichert werden.",
       "saved": "Coaching-Einstellungen gespeichert.",
-      "save": "Coaching-Einstellungen speichern"
+      "save": "Coaching-Einstellungen speichern",
+      "programme-title": "Programm",
+      "programme-enabled": "Ein Programm mit mehreren Sitzungen verkaufen",
+      "programme-sessions": "Anzahl der Sitzungen",
+      "programme-interval": "Wochen zwischen den Sitzungen",
+      "programme-help": "Der Preis gilt für das ganze Programm, mit einer Zahlung und einer Vereinbarung. Der Klient wählt die erste Sitzung, die übrigen werden nach der Unterschrift zur gleichen Uhrzeit gebucht. Ist eine Zeit belegt, planst du diese Sitzung selbst. Vor- und Nachbereitung wiederholen sich für jede Sitzung.",
+      "assistant-title": "KI für Klienten",
+      "assistant-enabled": "Klienten Fragen zu ihrem eigenen Coaching-Verlauf stellen lassen",
+      "assistant-help": "Klienten fragen auf ihrer Dokumentenseite. Antworten nutzen ihre Termine und ihre eigenen Antworten zur Vor- und Nachbereitung, die an einen KI-Dienst gesendet werden. Deine privaten Notizen werden nie verwendet. Beim Ausschalten endet die Funktion auch für bestehende Klienten. Dafür muss auch die App KI-Copilot in diesem Arbeitsbereich aktiv sein."
     },
     "booking-serviceeditorpage": {
       "service-deleted": "Dienst gelöscht",
@@ -10485,6 +10525,101 @@
       "this-invoice-is-view": "Diese Rechnung ist nach der Fertigstellung nur noch sichtbar.",
       "this-invoice-is-finalized": "Diese Rechnung ist abgeschlossen und kann nur noch eingesehen werden.",
       "view-only": "Nur ansehen"
+    },
+    "coaching-booking": {
+      "status-title": "Status deiner Coaching-Buchung",
+      "view-documents": "Dokumente zur Sitzung ansehen",
+      "receipt-help": "Fordere mit der E-Mail-Adresse deiner Buchung einen neuen Link an.",
+      "email-address": "E-Mail-Adresse",
+      "send-new-link": "Neuen Link senden",
+      "new-link-sent": "Wenn diese E-Mail-Adresse zur Buchung passt, kommt gleich ein neuer Link.",
+      "new-link-error": "Es konnte kein neuer Link angefordert werden. Versuche es gleich noch einmal.",
+      "checking-payment": "Deine Zahlung wird geprüft…",
+      "booking-load-error": "Diese Buchung konnte nicht geladen werden.",
+      "confirmed": "Deine Buchung ist bestätigt.",
+      "confirmed-refunded": "Deine Buchung ist bestätigt. Deine Zahlung wurde erstattet.",
+      "checking-signature": "Wir prüfen, ob deine Vereinbarung rechtzeitig unterschrieben wurde.",
+      "released-refunded": "Dein Termin wurde freigegeben und deine Zahlung erstattet.",
+      "released-contact-coach": "Dein Termin wurde freigegeben. Frage deinen Coach nach dem Stand der Erstattung.",
+      "released-refund-pending": "Dein Termin wurde freigegeben. Die vollständige Erstattung wird bearbeitet.",
+      "waiting-payment": "Warten auf die Zahlungsbestätigung.",
+      "reservation-expired": "Deine Reservierung ist abgelaufen. Neuigkeiten zur Zahlung erscheinen hier.",
+      "hold-released-refunded": "Deine Reservierung wurde aufgehoben und deine Zahlung erstattet.",
+      "sign-by-deadline": "Zahlung erhalten. Unterschreibe deine Vereinbarung bis {{time}}.",
+      "payment-status": "Zahlungsstatus: {{status}}.",
+      "book-title": "Coaching-Sitzung buchen",
+      "loading-service": "Coaching-Angebot wird geladen…",
+      "service-unavailable": "Dieses Coaching-Angebot ist nicht verfügbar.",
+      "price-duration": "{{price}} · {{minutes}} Minuten",
+      "programme-price": "{{price}} für das ganze Programm · {{minutes}} Minuten pro Sitzung",
+      "programme-offer": "Programm mit {{sessions}} Sitzungen. Wochen zwischen den Sitzungen: {{weeks}}.",
+      "programme-help": "Wähle die erste Sitzung. Nach deiner Unterschrift werden die übrigen Sitzungen zur gleichen Uhrzeit gebucht und per E-Mail aufgelistet. Ist eine Zeit belegt, stimmt sie dein Coach mit dir ab.",
+      "session-date": "Datum der Sitzung (UTC)",
+      "first-session-date": "Datum der ersten Sitzung (UTC)",
+      "loading-times": "Freie Zeiten werden gesucht…",
+      "times-error": "Freie Zeiten konnten nicht geladen werden.",
+      "no-times": "Keine Zeiten verfügbar. Wähle ein anderes Datum.",
+      "available-times": "Freie Zeiten",
+      "sign-by": "Unterschreibe bis {{time}}. Ohne Unterschrift wird die Buchung freigegeben und vollständig erstattet.",
+      "verification-expired": "Fordere einen neuen Bestätigungslink an, um fortzufahren.",
+      "continue-to-stripe": "Weiter zu Stripe",
+      "check-email": "Bestätige deine Adresse über den Link in deiner E-Mail, um fortzufahren.",
+      "name": "Name",
+      "verify-email": "E-Mail bestätigen",
+      "continue-error": "Es ging nicht weiter. Prüfe den Link in der E-Mail und wähle eine freie Zeit.",
+      "programme-sessions": "Deine Sitzungen",
+      "session-number": "Sitzung {{number}}",
+      "session-completed": "abgeschlossen",
+      "programme-pending": "Sitzungen noch ohne Termin: {{number}}. Dein Coach stimmt sie mit dir ab."
+    },
+    "coaching-translations": {
+      "title": "Coaching-Übersetzungen",
+      "subtitle": "Ergänze und prüfe die Coaching-Ansichten und Klientenseiten in den Sprachen deines Arbeitsbereichs.",
+      "language": "Sprache",
+      "load-error": "Die Übersetzungen konnten nicht geladen werden.",
+      "texts-title": "Texte",
+      "show": "Anzeigen",
+      "filter-client": "Klientenseiten",
+      "filter-app": "Ansichten für Coaches",
+      "filter-open": "Fehlend oder veraltet",
+      "search": "Texte durchsuchen",
+      "result-count": "Gefundene Texte: {{number}}",
+      "show-more": "Mehr anzeigen",
+      "no-translation": "Noch keine Übersetzung",
+      "state-approved": "In diesem Arbeitsbereich freigegeben",
+      "state-outdated": "Englischer Text geändert",
+      "suggest": "Übersetzung vorschlagen",
+      "withdraw": "Freigabe entfernen",
+      "suggested": "Vorschlag zur Prüfung gesendet.",
+      "save-error": "Die Änderung wurde nicht gespeichert. Versuche es erneut.",
+      "your-translation": "Deine Übersetzung",
+      "placeholder-error": "Übernimm jeden Teil in geschweiften Klammern genau wie im Englischen.",
+      "send-suggestion": "Zur Prüfung senden",
+      "cancel": "Abbrechen",
+      "waiting-title": "Zur Prüfung",
+      "waiting-empty": "Es warten keine Vorschläge.",
+      "by-member": "einem Mitglied des Arbeitsbereichs",
+      "by-guest": "einem Community-Mitglied",
+      "suggested-by": "Vorgeschlagen von: {{name}}",
+      "text-removed": "Dieser Text wird nicht mehr verwendet. Du kannst den Vorschlag ablehnen.",
+      "already-reviewed": "Dieser Vorschlag wurde bereits geprüft. Lade die Seite neu.",
+      "approve": "Freigeben",
+      "reject": "Ablehnen",
+      "link-title": "Lade deine Community ein",
+      "link-help": "Wer den Link hat, kann ohne Konto Übersetzungen in dieser Sprache vorschlagen. Sichtbar sind nur Oberflächentexte, nie Klientendaten. Erst deine Freigabe ändert etwas.",
+      "link-label": "Link zum Mitmachen",
+      "link-copy": "Link kopieren",
+      "link-copied": "Kopiert",
+      "link-once": "Kopiere ihn jetzt. Aus Sicherheitsgründen wird er nicht noch einmal angezeigt.",
+      "link-active": "Für diese Sprache ist ein Link aktiv.",
+      "link-inactive": "Für diese Sprache gibt es keinen Link.",
+      "link-create": "Link erstellen",
+      "link-replace": "Link ersetzen",
+      "link-revoke": "Link deaktivieren",
+      "community-title": "Hilf beim Übersetzen dieses Coaching-Bereichs",
+      "community-unavailable": "Dieser Link ist nicht verfügbar. Bitte den Coach, der ihn geschickt hat, um einen neuen.",
+      "community-help": "Schlage verständlichere oder fehlende Übersetzungen vor. Der Coach prüft jede, bevor sie verwendet wird. Gib bitte keine persönlichen Informationen ein.",
+      "contributor-name": "Dein Name (optional, für den Coach sichtbar)"
     }
   },
   "workingTime": {
