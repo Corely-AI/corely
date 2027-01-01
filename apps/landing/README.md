@@ -144,7 +144,7 @@ vercel deploy --prod --skip-domain --archive=tgz --yes --scope soloroute \
   --meta "corelyReleaseCommit=$(git rev-parse HEAD)" --meta corelySurface=landing
 ```
 
-Verify the Ready deployment's SHA and that production still serves the recorded deployment. On the staged URL, open and refresh `/`, `/crm`, `/privacy`, the three Office URLs, `/vi/so-tay`, `/blog` and a published article. Check page content as well as the status. Confirm that `/this-page-does-not-exist` and `/llms.txt` return 404 and that `/crm/` and `/crm.html` redirect to `/crm`. Follow the handbook feed to a Vietnamese post and back. Check the Office and handbook redirects and the temporary freelancer guide redirect.
+Verify the Ready deployment's SHA and that production still serves the recorded deployment. On the staged URL, open and refresh `/`, `/crm`, `/privacy`, the three Office URLs, `/vi/so-tay`, `/blog`, a published article and `/sitemap.xml`, which should list that article. Check page content as well as the status. Confirm that `/this-page-does-not-exist` and `/llms.txt` return 404 and that `/crm/` and `/crm.html` redirect to `/crm`. Follow the handbook feed to a Vietnamese post and back. Check the Office and handbook redirects and the temporary freelancer guide redirect.
 
 After verification, run `vercel promote <verified-deployment-url> --scope soloroute`. Recheck both domains, the path-preserving www redirect, the routes and the automatic domain assignment setting. For rollback, restore the recorded working deployment using Vercel's [Instant Rollback](https://vercel.com/docs/instant-rollback). A deployment rollback leaves CMS settings and published posts unchanged.
 
@@ -164,7 +164,7 @@ When editing homepage copy, update the corresponding entries in `src/modules/hom
 - Edit the homepage metadata and FAQ in `index.html`. Vite inserts the homepage sections from `src/modules/home/sections/` in both development and production. Homepage styles and interactions are in `src/modules/home/`.
 - The Fieldnotes guides include their own metadata and are marked `noindex` while they are editorial drafts.
 - For React routes, edit `src/shared/seo/pages.ts`. Set `VITE_SITE_URL` to override their default canonical origin from `src/shared/lib/site.ts`.
-- Maintain the approved canonical URLs in `assets/public/sitemap.xml`. Keep legal pages, editorial drafts, aliases and routes awaiting public content out of the list. The crawler policy and canonical sitemap URL live in `assets/public/robots.txt`.
+- Maintain the approved canonical URLs in `assets/sitemap.xml`. Keep legal pages, editorial drafts, aliases and routes awaiting public content out of the list. The crawler policy and canonical sitemap URL live in `assets/public/robots.txt`.
 
 ### Blog and sitemap
 
@@ -177,7 +177,11 @@ during the build.
 
 Successful HTML and XML responses can stay in the shared cache for up to 60 seconds.
 Unpublished or unknown articles return 404. CMS outages return 503 with no shared cache.
-The sitemap merges the built route list with the published CMS entries and their update times.
+The sitemap merges the route list in `assets/sitemap.xml` with the published CMS entries and
+their update times. Keep that file out of `assets/public`. Vercel serves built files before
+rewrites, so a `dist/sitemap.xml` would replace the merged version.
+The API can take about 20 seconds to start after an idle period. The function waits up to 25
+seconds for the CMS, and `maxDuration` in `vercel.json` allows it 30.
 German and Vietnamese coaching are indexed at `/de/coaching` and `/vi/coaching`. The homepage
 and other coaching translations continue to use their existing browser language controls.
 
