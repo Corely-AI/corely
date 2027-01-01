@@ -17,7 +17,7 @@ export default defineConfig({
     baseURL,
     viewport: { width: 1280, height: 900 },
     timezoneId: "Europe/Berlin",
-    reducedMotion: "reduce",
+    contextOptions: { reducedMotion: "reduce" },
     channel: process.env.PLAYWRIGHT_CHANNEL,
     screenshot: "only-on-failure",
   },
