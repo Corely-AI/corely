@@ -100,6 +100,16 @@ execution and model-step limit. Daily Work remains available when the assistant 
 unavailable. This slice exposes only Tasks reads and completion. Other operational integrations
 use their own issues, owning use cases, and approval policies.
 
+### Meeting drafts
+
+Team meetings can draft agenda items, decisions and follow-up tasks from a meeting's own
+records. A draft is returned to the person and never stored. Each entry is marked as unconfirmed
+and names its source, which the server verifies; a drafted decision must quote its note word for
+word. The person adds what they keep through the requests for manual entry, which check
+permission and state again. Notes are sent as data under registered prompts, without participant
+names. With assistance off or unavailable the manual flow is complete. See
+[Team meetings](../backend/team-meetings.md#drafts-from-assistance).
+
 ### Morning operations briefing
 
 The Backoffice Today page can generate a morning briefing from the viewer's authorized Today

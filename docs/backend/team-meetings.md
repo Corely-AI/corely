@@ -1,4 +1,4 @@
-# Team meetings: records, agenda, decisions and follow-up
+# Team meetings: records, decisions, follow-up, search and minutes
 
 [MEET-01 / #1059](https://github.com/Corely-AI/corely/issues/1059) under
 [EP-MEETINGS / #1058](https://github.com/Corely-AI/corely/issues/1058) adds the
@@ -7,6 +7,9 @@
 what will be discussed.
 [MEET-02 / #1060](https://github.com/Corely-AI/corely/issues/1060) adds
 decisions, closing a meeting, and follow-up tasks that live in Tasks.
+[MEET-03 / #1061](https://github.com/Corely-AI/corely/issues/1061) adds a search
+over past decisions, drafts from assistance that a person confirms, and minutes
+sent to the participants.
 Implementation proceeds under the bounded maintainer
 exception recorded in the [Meetings decision](../products/corely/meetings.md);
 demand is **not validated** and the app ships `defaultEnabled: false`.
@@ -157,32 +160,118 @@ meeting: `{ taskId, agendaItemId | decisionId }`.
 Lock order in one command: the Meetings workspace lock, then the Tasks lock,
 then the People lock.
 
+## Finding past decisions
+
+`GET /team-meetings/decisions` searches decision entries by text, by the start
+of the meeting (`from` inclusive, `to` exclusive) and by participant.
+
+- The readable meetings are chosen first, with the rule for opening a meeting.
+  A decision of a meeting the person may not open is neither returned nor
+  counted, and naming another person in the participant filter does not widen
+  the result.
+- Every word of the query must occur in the decision text, its agenda item or
+  the meeting title. The search is a case-insensitive scan over the workspace's
+  meetings in memory; there is no index.
+- A correction and the entry it corrects are separate results that name each
+  other, so nobody relies on outdated text.
+
+`GET /team-meetings/:meetingId/previous-actions` shows, on a meeting that was
+copied from an earlier one, the follow-up of the earlier meeting whose task is
+still open in Tasks. Nothing is copied: the list is read from the earlier
+meeting and from Tasks each time. Someone who did not attend the earlier
+meeting gets an empty answer.
+
+## Drafts from assistance
+
+Assistance drafts; a person decides. Two requests exist, both for readers of
+an open meeting:
+
+- **Agenda draft** from the previous meeting's unfinished agenda items and the
+  follow-up tasks that are still open, as far as the person can see them.
+- **Minutes draft**: decisions and follow-up tasks from the notes written on
+  this meeting's agenda items.
+
+Rules that hold for both:
+
+- **A draft is never stored.** It is returned and forgotten. Neither request
+  writes to a meeting or to Tasks.
+- **Unconfirmed and sourced.** Every drafted entry carries `unconfirmed: true`
+  and the record it came from. The server checks the source: an agenda draft
+  must name a record that was sent, and a drafted decision or task must quote
+  its note word for word. An entry whose source cannot be verified is dropped.
+- **Confirming is manual entry.** The person adds what they keep through the
+  requests for adding an agenda item, recording a decision or creating a task.
+  Those apply their own permission, state and concurrency checks again. A
+  drafted task has no assignee and no due date; the person chooses them.
+- **Notes are data.** Notes and titles travel in the user message as JSON.
+  The instructions are registered prompts (`team-meetings.draft-agenda`,
+  `team-meetings.draft-minutes`) that tell the model to treat the records as
+  untrusted. No participant name is sent.
+- **Off means off.** Assistance follows the tenant's `ai-copilot` app. While it
+  is off, not configured, over its limit of 30 drafts per person and hour, or
+  returns nothing usable, the answer is `{ "status": "unavailable" }`. With
+  nothing to draft from it is `{ "status": "insufficient" }`. Recording a
+  meeting, its decisions and its follow-up never depends on assistance.
+- The request is audited before anything leaves Corely, without the notes.
+
+## Minutes
+
+The organizer or a manager sends minutes of a **closed** meeting.
+
+- The Backoffice composes a text from the record. The person reads and edits
+  it, and sends exactly that text with the version of the meeting they saw.
+- The request has no field for recipients. The server notifies the
+  participants of that meeting who have an active staff profile with a linked
+  account that may still use meeting notes, and nobody else. The sender is
+  left out. `GET /:meetingId/minutes` shows both lists beforehand, with the
+  reason for each participant who cannot be reached.
+- The text is kept with the meeting, together with who sent it, when and to
+  whom. Only readers of the meeting can read it. A meeting keeps at most ten
+  sent versions of up to 8,000 characters.
+- Delivery is one in-app notification request through the outbox
+  (`notifications.intent`, type `team-meetings.minutes`), written in the same
+  transaction. The notification says that minutes are ready and links to the
+  meeting; it does not contain the text. A retried request sends nothing again.
+- No email is sent.
+
+## What is not recorded
+
+No attendance score, speaking time or ranking of people is stored, computed or
+shown, and the draft instructions forbid describing how anyone behaved or
+contributed.
+
 ## HTTP API
 
 All routes are under `/team-meetings` and return private, non-cacheable
 responses. Wire types are in `@corely/contracts` (`team-meetings/`).
 
-| Method and path                                      | Purpose                               |
-| ---------------------------------------------------- | ------------------------------------- |
-| `GET /`                                              | List readable meetings (`q`, `when`)  |
-| `POST /`                                             | Create a meeting                      |
-| `GET /staff-options`                                 | Active staff for the pickers          |
-| `GET /:meetingId`                                    | Meeting with participants and agenda  |
-| `PATCH /:meetingId`                                  | Change details and participants       |
-| `POST /:meetingId/copy`                              | Start the next meeting                |
-| `POST /:meetingId/agenda`                            | Add or suggest an item                |
-| `PUT /:meetingId/agenda/order`                       | Reorder the agenda                    |
-| `PATCH /:meetingId/agenda/:itemId`                   | Change an item, mark it finished      |
-| `POST /:meetingId/agenda/:itemId/accept`             | Accept a suggestion                   |
-| `DELETE /:meetingId/agenda/:itemId`                  | Remove an item                        |
-| `POST /:meetingId/decisions`                         | Record a decision on an agenda item   |
-| `PATCH /:meetingId/decisions/:decisionId`            | Change a decision while open          |
-| `POST /:meetingId/decisions/:decisionId/corrections` | Add a correction after closing        |
-| `POST /:meetingId/close`                             | Close the meeting                     |
-| `GET /:meetingId/actions`                            | Follow-up tasks as Tasks reports them |
-| `POST /:meetingId/actions`                           | Create a follow-up task in Tasks      |
-| `POST /:meetingId/actions/link`                      | Attach an existing task               |
-| `DELETE /:meetingId`                                 | Delete the meeting, keep its tasks    |
+| Method and path                                      | Purpose                                   |
+| ---------------------------------------------------- | ----------------------------------------- |
+| `GET /`                                              | List readable meetings (`q`, `when`)      |
+| `POST /`                                             | Create a meeting                          |
+| `GET /staff-options`                                 | Active staff for the pickers              |
+| `GET /:meetingId`                                    | Meeting with participants and agenda      |
+| `PATCH /:meetingId`                                  | Change details and participants           |
+| `POST /:meetingId/copy`                              | Start the next meeting                    |
+| `POST /:meetingId/agenda`                            | Add or suggest an item                    |
+| `PUT /:meetingId/agenda/order`                       | Reorder the agenda                        |
+| `PATCH /:meetingId/agenda/:itemId`                   | Change an item, mark it finished          |
+| `POST /:meetingId/agenda/:itemId/accept`             | Accept a suggestion                       |
+| `DELETE /:meetingId/agenda/:itemId`                  | Remove an item                            |
+| `POST /:meetingId/decisions`                         | Record a decision on an agenda item       |
+| `PATCH /:meetingId/decisions/:decisionId`            | Change a decision while open              |
+| `POST /:meetingId/decisions/:decisionId/corrections` | Add a correction after closing            |
+| `POST /:meetingId/close`                             | Close the meeting                         |
+| `GET /:meetingId/actions`                            | Follow-up tasks as Tasks reports them     |
+| `POST /:meetingId/actions`                           | Create a follow-up task in Tasks          |
+| `POST /:meetingId/actions/link`                      | Attach an existing task                   |
+| `DELETE /:meetingId`                                 | Delete the meeting, keep its tasks        |
+| `GET /decisions`                                     | Search decisions of readable meetings     |
+| `GET /:meetingId/previous-actions`                   | Open follow-up of the earlier meeting     |
+| `POST /:meetingId/assist/agenda-draft`               | Draft agenda items; writes nothing        |
+| `POST /:meetingId/assist/minutes-draft`              | Draft decisions and tasks; writes nothing |
+| `GET /:meetingId/minutes`                            | Recipients and sent minutes               |
+| `POST /:meetingId/minutes`                           | Send minutes to the participants          |
 
 ## Backoffice pages
 
@@ -215,6 +304,13 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
   the domain. `decisions-actions.int.test.ts` runs them with the real Tasks use
   cases: one task per retried request, assignee checks, live status with no
   stored copy, readers without Tasks access, and deletion that keeps the tasks.
+- `decision-search.spec.ts` and `assist-drafts.spec.ts` cover the search, the
+  source checks on drafts and the minutes rules in the domain.
+- `history.int.test.ts` covers search permissions and the open follow-up of
+  the previous meeting. `assist-minutes.int.test.ts` covers that a draft
+  writes nothing until confirmed, that confirming is re-checked, the complete
+  manual flow with assistance off, and that minutes reach participants only.
+  The model is a fake that returns queued replies.
 - `packages/contracts/src/__tests__/task-source-kind.spec.ts` checks that the
   earlier task source kinds and stored task contexts still parse.
 - `meeting-list.spec.tsx`, `meeting-detail.spec.tsx` and
@@ -227,7 +323,10 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
 - Documents are linked by identifier. There is no document picker, and the
   Documents read rule is tenant-wide.
 - A meeting has no calendar entry, invitation or reminder.
-- Text search covers meeting titles only.
+- The meeting list searches titles; the decision search scans in memory.
+- Drafts were tested against a fake model only. Their quality with a real
+  provider is not evaluated.
+- Minutes are an in-app notification. There is no email and no export.
 - A closed meeting cannot be reopened.
 - A follow-up task has one link per meeting: the same task cannot be attached
   to two items of one meeting.
