@@ -3,6 +3,7 @@ import { getPrismaClient, PrismaService } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import type {
   SupplierQueryPort,
+  SupplierNameQuery,
   ListSuppliersResult,
 } from "../../application/ports/supplier-query.port";
 import type { PartyDto, PartyRoleType } from "@corely/contracts";
@@ -38,7 +39,7 @@ const toPartyDto = (row: any): PartyDto => {
 };
 
 @Injectable()
-export class PrismaSupplierQueryAdapter implements SupplierQueryPort {
+export class PrismaSupplierQueryAdapter implements SupplierQueryPort, SupplierNameQuery {
   constructor(private readonly prisma: PrismaService) {}
 
   async getSupplierById(
@@ -55,6 +56,17 @@ export class PrismaSupplierQueryAdapter implements SupplierQueryPort {
       include: { roles: true, contactPoints: true, addresses: true },
     });
     return data ? toPartyDto(data) : null;
+  }
+
+  async getSupplierNames(tenantId: string, ids: string[]) {
+    if (!ids.length) {
+      return new Map<string, string>();
+    }
+    const suppliers = await this.prisma.party.findMany({
+      where: { tenantId, id: { in: ids }, roles: { some: { role: "SUPPLIER" } } },
+      select: { id: true, displayName: true },
+    });
+    return new Map(suppliers.map(({ id, displayName }) => [id, displayName]));
   }
 
   async listSuppliers(

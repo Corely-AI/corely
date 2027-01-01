@@ -26,7 +26,13 @@ import {
 } from "../crm/crm-mail-batch.handlers";
 import { CrmImportBatchHandler, CrmImportExpirationHandler } from "../crm/crm-import.handlers";
 import { createCrmImportRecordedHandlers } from "../crm/crm-import-recorded.handlers";
-import { SupplierInvoiceRequestModule } from "../../../../purchasing";
+import { PaymentBatchModule } from "../../../../payment-batches/public";
+import { PaymentBatchHandoffHandler } from "./payment-batch-handoff.handler";
+import { RecurringPurchaseOrderHandler } from "./recurring-purchase-order.handler";
+import {
+  RecurringPurchaseOrdersModule,
+  SupplierInvoiceRequestModule,
+} from "../../../../purchasing";
 import { SupplierInvoiceRequestedHandler } from "./supplier-invoice-requested.handler";
 import { IssuesModule, SupportEmailModule } from "../../../../issues";
 import { IssueClientUpdateHandler } from "../issues/issue-client-update.handler";
@@ -58,6 +64,10 @@ import {
   PrismaInvoiceEmailDeliveryAdapter,
 } from "@corely/data";
 import { EnvService } from "@corely/config";
+import {
+  InvoicePdfStorage,
+  InvoicePdfStorageModule,
+} from "@/shared/infrastructure/invoice-pdf-storage.module";
 import { KernelModule } from "../../../../../shared/kernel/kernel.module";
 import { InvoiceEmailRequestedHandler } from "../invoices/invoice-email-requested.handler";
 import { InvoicePdfRenderRequestedHandler } from "../invoices/handlers/invoice-pdf-render-requested.handler";
@@ -65,10 +75,8 @@ import { PrismaInvoiceEmailRepository } from "../invoices/infrastructure/prisma-
 import {
   EMAIL_SENDER_PORT,
   ID_GENERATOR_TOKEN,
-  OBJECT_STORAGE_PORT,
   type EmailSenderPort,
   type IdGeneratorPort,
-  type ObjectStoragePort,
 } from "@corely/kernel";
 import { NotificationsModule } from "../notifications/notifications.module";
 import { NotificationsModule as NotificationApplicationModule } from "../../../../notifications/public/appointment-delivery";
@@ -81,6 +89,7 @@ import { BookingMeetings } from "../../../../booking/public";
 import { OpenBukBookingCreatedHandler } from "../booking/openbuk-booking-created.handler";
 import { OperationalRequestsModule } from "../../../../requests/requests.module";
 import { OperationalRequestReminderHandler } from "./operational-request-reminder.handler";
+import { FinanceFollowUpHandler } from "./finance-follow-up.handler";
 import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
 import { EquipmentReminderHandler } from "./equipment-reminder.handler";
 import { CustomerSupportResponseDueHandler } from "../issues/customer-support-response-due.handler";
@@ -139,6 +148,15 @@ import { CoachingDebriefRequestedHandler } from "../coaching/handlers/coaching-d
 import { CoachingExportBundleRequestedHandler } from "../coaching/handlers/coaching-export-bundle-requested.handler";
 import { CoachingWorkerModule } from "../coaching/coaching-worker.module";
 import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
+import {
+  PaymentBatchHandoffDeliveredHandler,
+  PaymentReconciliationStore,
+} from "../../../../payment-batches/public/handoff-delivered";
+import { FinanceInboxModule } from "../../../../finance-inbox/public";
+import {
+  FinanceWorkspaceRuleHandler,
+  acknowledgeFinanceDraftCreation,
+} from "./finance-workspace-rule.handler";
 
 // ... imports
 
@@ -153,6 +171,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     IssuesModule,
     SupportEmailModule,
     InvoicesWorkerModule,
+    InvoicePdfStorageModule,
     TaxWorkerModule,
     FormsWorkerModule,
     ClassesWorkerModule,
@@ -160,6 +179,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     NotificationsModule,
     NotificationApplicationModule,
     OperationalRequestsModule,
+    FinanceInboxModule,
     CoachingEngagementsModule,
     BookingModule,
     PartyModule,
@@ -170,16 +190,22 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     WorkspacesModule,
     SignModule,
     SupplierInvoiceRequestModule,
+    PaymentBatchModule,
+    RecurringPurchaseOrdersModule,
     ShiftsModule,
     AssetsFollowUpModule,
   ],
   providers: [
+    PaymentReconciliationStore,
+    PaymentBatchHandoffDeliveredHandler,
+    FinanceWorkspaceRuleHandler,
     CrmImportBatchHandler,
     CrmImportExpirationHandler,
     CrmExportRequestedHandler,
     CrmExportExpirationHandler,
     CrmExportCleanupHandler,
     OperationalRequestReminderHandler,
+    FinanceFollowUpHandler,
     EquipmentReminderHandler,
     IssueClientUpdateHandler,
     AppointmentDeliveryHandler,
@@ -190,6 +216,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
     SignCollectedHandler,
     SignInvitationHandler,
     SupplierInvoiceRequestedHandler,
+    PaymentBatchHandoffHandler,
+    RecurringPurchaseOrderHandler,
     ShiftsRosterPublishedHandler,
     SupportResponseDueHandler,
     CustomerSupportResponseDueHandler,
@@ -227,7 +255,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         deliveryRepo: PrismaInvoiceEmailDeliveryAdapter,
         documentRepo: PrismaDocumentRepoAdapter,
         fileRepo: PrismaFileRepoAdapter,
-        objectStorage: ObjectStoragePort,
+        pdfStorage: InvoicePdfStorage,
         checkouts: CoachingBookingCheckoutStore,
         env: EnvService
       ) =>
@@ -237,7 +265,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           deliveryRepo,
           documentRepo,
           fileRepo,
-          objectStorage,
+          pdfStorage,
           checkouts,
           env
         ),
@@ -247,7 +275,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         PrismaInvoiceEmailDeliveryAdapter,
         PrismaDocumentRepoAdapter,
         PrismaFileRepoAdapter,
-        OBJECT_STORAGE_PORT,
+        InvoicePdfStorage,
         CoachingBookingCheckoutStore,
         EnvService,
       ],
@@ -271,6 +299,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         directoryLeadCreatedHandler: DirectoryLeadCreatedHandler,
         notificationIntentHandler: NotificationIntentHandler,
         requestReminderHandler: OperationalRequestReminderHandler,
+        financeFollowUpHandler: FinanceFollowUpHandler,
         equipmentReminderHandler: EquipmentReminderHandler,
         coachingBookingRequestedHandler: CoachingBookingRequestedHandler,
         coachingPaymentCapturedHandler: CoachingPaymentCapturedHandler,
@@ -293,6 +322,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         appointmentDeliveryHandler: AppointmentDeliveryHandler,
         openBukBookingCreatedHandler: OpenBukBookingCreatedHandler,
         supplierInvoiceRequestedHandler: SupplierInvoiceRequestedHandler,
+        paymentBatchHandoffHandler: PaymentBatchHandoffHandler,
+        recurringPurchaseOrderHandler: RecurringPurchaseOrderHandler,
         crmImportBatch: CrmImportBatchHandler,
         crmImportExpiration: CrmImportExpirationHandler,
         crmExportRequested: CrmExportRequestedHandler,
@@ -311,7 +342,9 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         publishNotification: PublishNotificationUseCase,
         crmMailboxSync: SyncCrmMailboxUseCase,
         bookingMeetings: BookingMeetings,
-        coachingMeetingReady: CoachingMeetingReadyHandler
+        coachingMeetingReady: CoachingMeetingReadyHandler,
+        paymentHandoffDelivered: PaymentBatchHandoffDeliveredHandler,
+        financeWorkspaceRule: FinanceWorkspaceRuleHandler
       ) => {
         return new OutboxPollerService(repo, env, [
           ssoEmailHandler,
@@ -319,6 +352,10 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           appointmentDeliveryHandler,
           openBukBookingCreatedHandler,
           supplierInvoiceRequestedHandler,
+          paymentBatchHandoffHandler,
+          recurringPurchaseOrderHandler,
+          recurringPurchaseOrderHandler.reminderHandler(),
+          recurringPurchaseOrderHandler.invitationHandler(),
           supplierInvoiceRequestedHandler.composedHandler(),
           supplierInvoiceRequestedHandler.uploadCleanupHandler(),
           supplierInvoiceRequestedHandler.receiptHandler(),
@@ -366,6 +403,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           directoryLeadCreatedHandler,
           notificationIntentHandler,
           requestReminderHandler,
+          financeFollowUpHandler,
           equipmentReminderHandler,
           coachingBookingRequestedHandler,
           coachingPaymentCapturedHandler,
@@ -378,6 +416,9 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
           paidCoachingPreparationRescheduledHandler,
           coachingPrepFormSubmittedHandler,
           coachingMeetingReady,
+          paymentHandoffDelivered,
+          financeWorkspaceRule,
+          acknowledgeFinanceDraftCreation,
           ...createBookingMeetingScheduleHandlers(bookingMeetings),
           coachingSessionCompletedHandler,
           coachingDebriefRequestedHandler,
@@ -411,6 +452,7 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         DirectoryLeadCreatedHandler,
         NotificationIntentHandler,
         OperationalRequestReminderHandler,
+        FinanceFollowUpHandler,
         EquipmentReminderHandler,
         CoachingBookingRequestedHandler,
         CoachingPaymentCapturedHandler,
@@ -433,6 +475,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         AppointmentDeliveryHandler,
         OpenBukBookingCreatedHandler,
         SupplierInvoiceRequestedHandler,
+        PaymentBatchHandoffHandler,
+        RecurringPurchaseOrderHandler,
         CrmImportBatchHandler,
         CrmImportExpirationHandler,
         CrmExportRequestedHandler,
@@ -452,6 +496,8 @@ import { WorkspacesModule } from "../../../../workspaces/workspaces.module";
         SyncCrmMailboxUseCase,
         BookingMeetings,
         CoachingMeetingReadyHandler,
+        PaymentBatchHandoffDeliveredHandler,
+        FinanceWorkspaceRuleHandler,
       ],
     },
   ],

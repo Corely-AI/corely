@@ -1,4 +1,198 @@
 {
+  "notifications": {
+    "title": "Bildirimler",
+    "bellUnread": "Bildirimler, {{count}} okunmamış",
+    "all": "Tümü",
+    "unread": "Okunmamış",
+    "severity": {
+      "warning": "Uyarı",
+      "critical": "Acil"
+    },
+    "markAllRead": "Tümünü okundu olarak işaretle",
+    "viewAll": "Tüm bildirimleri görüntüle",
+    "emptyTitle": "Bildirim yok",
+    "emptyAll": "Yeni bildirimler burada görünür.",
+    "emptyUnread": "Tüm bildirimleri okudunuz.",
+    "errorTitle": "Bildirimler yüklenemedi",
+    "errorBody": "Bağlantınızı kontrol edip tekrar deneyin.",
+    "send": {
+      "title": "Bildirim gönder",
+      "subtitle": "Bu çalışma alanındaki kişilere mesaj gönderin. Mesaj, Corely bildirimlerinde görünür.",
+      "titleLabel": "Başlık",
+      "bodyLabel": "Mesaj",
+      "destination": "Açıldığında",
+      "destinations": {
+        "NONE": "Yalnızca mesajı göster",
+        "HOME": "Kontrol panelini aç",
+        "APPS": "Uygulamaları aç",
+        "ACCOUNT": "Hesap ayarlarını aç"
+      },
+      "audience": "Alıcı",
+      "audiences": {
+        "ALL": "Bu çalışma alanındaki herkes",
+        "SELECTED": "Seçilen kişiler"
+      },
+      "people": "Kişiler",
+      "selectedCount": "{{count}} / {{max}} seçildi",
+      "searchPeople": "Ada veya e-postaya göre ara",
+      "noMatch": "Aramanızla eşleşen kişi yok.",
+      "membersError": "Bu çalışma alanındaki kişiler yüklenemedi.",
+      "remove": "{{name}} kişisini kaldır",
+      "preview": "Önizleme",
+      "missing": {
+        "title": "Bir başlık girin.",
+        "body": "Bir mesaj girin.",
+        "people": "En az bir kişi seçin."
+      },
+      "review": "Alıcıları gözden geçir",
+      "reviewing": "Alıcılar kontrol ediliyor…",
+      "reviewFailed": "Alıcılar kontrol edilemedi. Tekrar deneyin.",
+      "peopleChanged": "Seçtiğiniz bir kişi artık bu çalışma alanında etkin değil. Seçimi güncelleyin.",
+      "expired": "Bu incelemenin süresi doldu. Alıcıları yeniden gözden geçirin.",
+      "recipientCount": "Alıcı sayısı: {{count}}",
+      "confirmBody": "Mesaj hemen gönderilir ve geri alınamaz.",
+      "confirm": "Şimdi gönder",
+      "sending": "Gönderiliyor…",
+      "edit": "Düzenlemeye devam et",
+      "sent": "Bildirim gönderildi",
+      "failed": "Bildirim gönderilemedi. Tekrar deneyin.",
+      "denied": "Bildirim gönderme izniniz yok.",
+      "accessError": "Bildirim gönderme izniniz kontrol edilemedi.",
+      "inactivePerson": "Artık etkin değil"
+    },
+    "history": {
+      "title": "Son gönderilenler",
+      "empty": "Henüz bir şey gönderilmedi.",
+      "error": "Son gönderilenler yüklenemedi.",
+      "message": "Mesaj",
+      "audience": "Hedef kitle",
+      "status": "Durum",
+      "delivered": "Teslim edilen",
+      "sentAt": "Gönderim zamanı",
+      "statuses": {
+        "SENDING": "Gönderiliyor",
+        "DELIVERED": "Teslim edildi"
+      }
+    }
+  },
+  "financeRegister": {
+    "title": "Finans kayıtları",
+    "claimExports": "Masraf iadelerinin muhasebe aktarımları",
+    "paymentStatus": "Ödeme durumu",
+    "allStatuses": "Tüm durumlar",
+    "dateField": "Tarih aralığı alanı",
+    "received": "Alınma tarihi",
+    "invoiceDate": "Belge tarihi",
+    "due": "Vade tarihi",
+    "order": "Alınma tarihine göre sıralama",
+    "newest": "Önce en yeni",
+    "oldest": "Önce en eski",
+    "empty": "Bu sayfada kayıt yok",
+    "record": "Kayıt",
+    "amount": "Tutar",
+    "outstanding": "Kalan borç",
+    "details": "Ayrıntılar",
+    "category": "Kategori",
+    "description": "Açıklama",
+    "reference": "Belge referansı",
+    "review": "Onay",
+    "paymentMethod": "Ödeme yöntemi",
+    "paymentDate": "Ödeme tarihi",
+    "paymentReference": "Ödeme referansı",
+    "submittedBy": "Gönderen",
+    "reviewer": "Atanan inceleyici",
+    "nextAction": "Sonraki işlem",
+    "documents": "Kaynak belgeleri görüntüle",
+    "paymentHistory": "Ödeme geçmişini görüntüle",
+    "pageTotals": "Para birimine göre sayfa toplamları",
+    "restart": "İlk sayfaya dön",
+    "status": {
+      "OPEN": "Ödenmemiş",
+      "SETTLED": "Ödenmiş",
+      "NOT_DUE": "Vadesi gelmemiş",
+      "EXCEPTION": "İstisna"
+    },
+    "method": {
+      "BANK_TRANSFER": "Banka havalesi",
+      "CARD": "Kart",
+      "CASH": "Nakit",
+      "OTHER": "Diğer"
+    }
+  },
+  "financeInbox": {
+    "title": "Finans gelen kutusu",
+    "back": "Finans gelen kutusuna dön",
+    "search": "Kayıtlarda ara",
+    "filterSource": "Kaynak",
+    "allSources": "Tüm kaynaklar",
+    "actionHeading": "Sonraki işlem",
+    "allActions": "Tüm işlemler",
+    "fromDate": "Başlangıç tarihi",
+    "toDate": "Bitiş tarihi",
+    "apply": "Filtreleri uygula",
+    "unavailable": "Bu çalışma alanında veya bu rol için kullanılamayan kaynaklar: {{sources}}",
+    "loading": "Finans gelen kutusu yükleniyor",
+    "denied": "Bu çalışma alanında finans gelen kutusu kaynaklarına erişiminiz yok.",
+    "partial": "Şu kaynaklar yüklenemedi: {{sources}}. Diğer kayıtlar aşağıda gösteriliyor.",
+    "error": "Finans gelen kutusu yüklenemedi.",
+    "retry": "Yeniden dene",
+    "invalid": "Tarih aralığını ve filtreleri kontrol edin.",
+    "clear": "Filtreleri temizle",
+    "open": "Aç",
+    "openRecord": "{{record}} kaydını aç",
+    "record": "Kayıt",
+    "date": "Tarih",
+    "amount": "Tutar",
+    "status": "Durum",
+    "overdue": "Gecikmiş",
+    "selectWorkspace": "Finans gelen kutusunu açmak için bir çalışma alanı seçin.",
+    "pageEmpty": "Bu sayfada eşleşme yok. Daha fazla kayıt var.",
+    "sourceUnavailable": "Bu kaynak kullanılamıyor.",
+    "empty": "Bu filtrelerle eşleşen bekleyen kayıt yok.",
+    "pages": "Finans gelen kutusu sayfaları",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "source": {
+      "VENDOR_BILL": "Tedarikçi faturası",
+      "RECEIPT_DRAFT": "Fiş taslağı",
+      "EXPENSE": "Gider",
+      "CLAIM": "Masraf iadesi talebi"
+    },
+    "action": {
+      "COMPLETE_DRAFT": "Taslağı tamamla",
+      "REVIEW": "İncele",
+      "CORRECT": "Düzelt",
+      "POST_BILL": "Faturayı muhasebeleştir",
+      "RECORD_PAYMENT": "Ödemeyi kaydet",
+      "RECONCILE": "Mutabakat yap",
+      "EXPORT": "Dışa aktar"
+    },
+    "role": {
+      "OPERATOR": "Operatör",
+      "REVIEWER": "İnceleyen",
+      "SUBMITTER": "Talep sahibi",
+      "FINANCE": "Finans"
+    },
+    "indicator": {
+      "review": "İnceleme",
+      "payment": "Ödeme",
+      "filing": "Muhasebe dışa aktarımı"
+    },
+    "indicatorValue": {
+      "DRAFT": "Taslak",
+      "PENDING": "Bekliyor",
+      "CORRECTION_REQUIRED": "Düzeltme gerekli",
+      "APPROVED": "Onaylandı",
+      "NOT_DUE": "Vadesi gelmedi",
+      "OUTSTANDING": "Ödenecek",
+      "PARTIAL": "Kısmen ödendi",
+      "SETTLED": "Ödendi",
+      "EXCEPTION": "Doğrulama gerekli",
+      "NOT_EXPORTED": "Dışa aktarılmadı",
+      "EXPORTED": "Dışa aktarıldı",
+      "CHANGED": "Dışa aktarımdan sonra değişti"
+    }
+  },
   "customerWorkspace": {
     "description": "Müşteri bilgilerini iş uygulamalarınızda düzenleyin.",
     "allTypes": "Tüm türler",
@@ -2084,7 +2278,76 @@
     "noStructuredOutput": "Yapılandırılmış veri yok",
     "allowTool": "Asistan '{{toolName}}'yi kullanmak istiyor. Buna izin vermek istiyor musun?"
   },
+  "financeDocuments": {
+    "title": "Finans belgeleri",
+    "source": "Kayıt türü",
+    "search": "Referans ve ad ara",
+    "category": "Kategori",
+    "supplier": "Tedarikçi",
+    "allSuppliers": "Tüm tedarikçiler",
+    "audience": "Masraf talepleri görünümü",
+    "from": "Başlangıç tarihi",
+    "to": "Bitiş tarihi",
+    "apply": "Filtreleri uygula",
+    "clear": "Filtreleri temizle",
+    "document": "Belge",
+    "date": "Tarih",
+    "view": "Belgeleri görüntüle",
+    "loadError": "Finans belgeleri yüklenemedi.",
+    "noAccess": "Bu çalışma alanındaki finans belgelerine erişiminiz yok.",
+    "empty": "Bu sayfada filtrelerle eşleşen belge yok.",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "openRecord": "Kaynak kaydı aç",
+    "fileError": "Bu belge açılamadı.",
+    "noFiles": "Bu kayıt için saklanmış belge yok.",
+    "revision": "Sürüm {{revision}}",
+    "earlier": "Önceki sürüm",
+    "preview": "Önizle",
+    "download": "İndir",
+    "reversed": "Ters kayıt yapıldı",
+    "paymentPdf": "Ödeme PDF’si oluştur",
+    "sources": {
+      "supplier": "Tedarikçi faturaları",
+      "expense": "Masraf fişleri",
+      "claim": "Masraf talepleri",
+      "invoice": "Oluşturulan faturalar"
+    },
+    "audiences": {
+      "mine": "Taleplerim",
+      "review": "Atanan incelemeler",
+      "bookkeeping": "Muhasebe"
+    },
+    "fileKinds": {
+      "original": "Orijinal",
+      "generated": "Oluşturulan PDF",
+      "evidence": "Destekleyici belge"
+    }
+  },
   "expenses": {
+    "capture": {
+      "title": "Makbuz kaydet",
+      "companyOnly": "Şirket kartı veya otomatik borçlandırmayla yapılan ödemeler içindir. Geri ödeme talebi oluşturmadan şirket giderini kaydeder.",
+      "personalLink": "Kendi paramla ödedim · Geri ödeme talebi oluştur",
+      "camera": "Fotoğraf çek",
+      "chooseFile": "Dosya seç",
+      "replace": "Başka bir dosya seç",
+      "upload": "Makbuzu yükle",
+      "invalidFile": "En fazla 2 MB boyutunda bir JPEG, PNG veya PDF dosyası seçin.",
+      "uploadFailed": "Yükleme tamamlanmadı. Aynı dosyayı yeniden yüklemeyi deneyin.",
+      "payer": "Kim ödedi?",
+      "choosePayer": "Şirketin nasıl ödeme yaptığını seçin",
+      "COMPANY_CARD": "Şirket kartı",
+      "MEALS_CLIENT_ENTERTAINMENT": "Müşteri yemeği",
+      "MEALS_TEAM_EMPLOYEE": "Ekip yemeği",
+      "AUTOMATIC_DEBIT": "Otomatik borçlandırma",
+      "purpose": "İş amacı",
+      "participants": "Yemek katılımcıları",
+      "customer": "Müşteri bağlantısı (isteğe bağlı)",
+      "customerSelected": "Müşteri bağlandı",
+      "removeCustomer": "Müşteri bağlantısını kaldır",
+      "customerUnavailable": "Müşteri araması kullanılamıyor. Katılımcı adlarını elle girin."
+    },
     "title": "Giderler",
     "addExpense": "Gider ekle",
     "noExpenses": "Henüz masraf yok",
@@ -5973,7 +6236,6 @@
       "issue-created": "Sorun oluşturuldu"
     },
     "notifications-notification-item": {
-      "view-details": "Ayrıntıları görüntüle",
       "mark-as-read": "Okundu olarak işaretle"
     },
     "platform-appsmanagementpage": {
@@ -8831,6 +9093,26 @@
         "notReady": "Seçilen bir dönem artık hazır değil: değişti veya zaten dışa aktarıldı. Yenileyip tekrar dene.",
         "mixedTimeZones": "Seçilen dönemler farklı saat dilimlerinde onaylandı. Bunları ayrı toplu işlerde dışa aktarın."
       }
+    }
+  },
+  "spendSafety": {
+    "requestReview": "Kaydedilen taslak için inceleme iste",
+    "reviewRequested": "İnceleme istendi",
+    "held": "Harcama bloke edildi",
+    "cleared": "Bloke kaldırıldı",
+    "reason": "Doğrulama nedeni",
+    "clear": "Blokeyi kaldır",
+    "unavailable": "Harcama denetimi kullanılamıyor.",
+    "retry": "Yeniden dene",
+    "clearError": "Bloke kaldırılamadı. İncelemeyi yenileyip tekrar deneyin.",
+    "reasons": {
+      "SAME_DOCUMENT": "Bu asıl belge daha önce onaylanmış bir fatura veya masraf iadesi talebi ya da gönderilmiş bir fiş için kullanıldı.",
+      "POSSIBLE_DUPLICATE": "Bu harcama daha önce kaydedilmiş bir giderle aynı olabilir.",
+      "TOTAL_MISMATCH": "Tedarikçinin bildirdiği toplam, fatura toplamından farklı.",
+      "CURRENCY_MISMATCH": "Tedarikçinin bildirdiği para birimi, fatura para biriminden farklı.",
+      "MISSING_EVIDENCE": "Zorunlu asıl belge eksik veya kullanılamıyor.",
+      "DISPUTED": "Bu kayda itiraz edildi veya kayıt reddedildi.",
+      "VERIFY_BENEFICIARY": "Tedarikçinin ödeme talimatlarını bağımsız ve güvenilir bir kanal üzerinden doğrulayın."
     }
   }
 }

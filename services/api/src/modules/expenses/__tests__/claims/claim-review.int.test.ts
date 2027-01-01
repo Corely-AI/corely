@@ -1,14 +1,19 @@
 import { randomUUID } from "node:crypto";
 import {
   ExpenseClaimExceptionsCode,
+  ExpenseMealParticipantsRequiredCode,
+  ExpenseMealCustomerUnavailableCode,
   ExpenseClaimOverLimitCode,
   ExpenseClaimReviewerCode,
   ExpenseClaimRoutingMissingCode,
+  FinanceRuleOwnerEventSchema,
+  FinanceRuleOwnerEventType,
   type DecideExpenseClaim,
 } from "@corely/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   claimDatabase,
+  claimDraft,
   claimReviewSettings,
   createClaimFixture,
   type ClaimFixture,
@@ -23,6 +28,75 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     f = await createClaimFixture();
   });
   afterEach(() => f.close());
+
+  const expectDecisionEvents = async (
+    claimId: string,
+    claimEvents: string[],
+    approvedVersion: number | null
+  ) => {
+    const rows = await f.prisma.outboxEvent.findMany({
+      where: { tenantId: f.tenantId, payloadJson: { contains: claimId } },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(
+      rows
+        .filter(({ eventType }) => eventType !== FinanceRuleOwnerEventType)
+        .map(({ eventType }) => eventType)
+    ).toEqual(claimEvents);
+    const ruleEvents = rows
+      .filter(({ eventType }) => eventType === FinanceRuleOwnerEventType)
+      .map(({ payloadJson }) => FinanceRuleOwnerEventSchema.parse(JSON.parse(payloadJson)));
+    if (approvedVersion === null) {
+      expect(ruleEvents).toEqual([]);
+    } else {
+      expect(ruleEvents).toMatchObject([
+        {
+          event: "APPROVED",
+          workspaceId: f.workspaceId,
+          actorUserId: "rita",
+          source: { kind: "CLAIM", id: claimId },
+          revision: String(approvedVersion),
+        },
+      ]);
+    }
+  };
+
+  it("rechecks customer access on draft creation, update, and submission", async () => {
+    const customerPartyId = randomUUID();
+    f.customerReferences.add(customerPartyId);
+    f.apps.add("parties");
+    const meals = {
+      category: "MEALS_CLIENT_ENTERTAINMENT" as const,
+      missingReceiptReason: "No paper copy",
+    };
+    const mealDetails = { participants: "Synthetic attendee", customerPartyId };
+    const forbidden = code(ExpenseMealCustomerUnavailableCode);
+    await expect(f.createDraft("anna", { ...meals, mealDetails })).rejects.toMatchObject(forbidden);
+
+    f.grants.set("anna", ["expenses.claims.submit", "party.customers.read"]);
+    const draft = await f.createDraft("anna", meals);
+    const update = (customer: string) =>
+      f.claims.update(
+        draft.id,
+        {
+          version: draft.version,
+          draft: { ...draft.draft, mealDetails: { ...mealDetails, customerPartyId: customer } },
+        },
+        randomUUID(),
+        f.ctx("anna")
+      );
+    await expect(update(randomUUID())).rejects.toMatchObject(forbidden);
+    const edited = await update(customerPartyId);
+    f.grants.set("anna", ["expenses.claims.submit"]);
+    await expect(
+      f.claims.submit(edited.id, { version: edited.version }, randomUUID(), f.ctx("anna"))
+    ).rejects.toMatchObject(forbidden);
+    expect(await f.claims.detail(edited.id, f.ctx("anna"))).toMatchObject({
+      status: "DRAFT",
+      version: edited.version,
+      submissions: [],
+    });
+  });
 
   const decide = (
     claim: { id: string; version: number },
@@ -57,6 +131,15 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     const queue = async (userId: string) =>
       (await f.claims.list({ view: "review" }, f.ctx(userId))).items.map(({ id }) => id).sort();
     expect(await queue("rita")).toEqual([below.id, otherCurrency.id].sort());
+    const first = await f.claims.list({ view: "review", pageSize: 1 }, f.ctx("rita"));
+    const second = await f.claims.list({ view: "review", page: 2, pageSize: 1 }, f.ctx("rita"));
+    expect(first).toMatchObject({ pageSize: 1, total: 2 });
+    expect(second).toMatchObject({ pageSize: 1, total: 2 });
+    expect(first.items).toHaveLength(1);
+    expect(second.items).toHaveLength(1);
+    expect([first.items[0]?.id, second.items[0]?.id].sort()).toEqual(
+      [below.id, otherCurrency.id].sort()
+    );
     expect(await queue("max")).toEqual([exact.id]);
     expect(await queue("vera")).toEqual([high.id]);
     expect(exact.reviewer).toEqual({ name: "max Example", available: true });
@@ -97,6 +180,72 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
       reviewer: { name: "max Example", available: true },
     });
     await expect(decide(routed, "APPROVE", "max")).resolves.toMatchObject({ status: "APPROVED" });
+  });
+
+  it("applies the workspace meal rule and only shows the immutable details to the owner and reviewer", async () => {
+    await f.configure({ requireMealParticipants: true });
+    const draft = await f.createDraft("rita", {
+      category: "MEALS_CLIENT_ENTERTAINMENT",
+      missingReceiptReason: "Restaurant could not reissue the receipt",
+    });
+    const submit = (version: number, key = randomUUID()) =>
+      f.claims.submit(draft.id, { version }, key, f.ctx("rita"));
+    await expect(submit(draft.version)).rejects.toMatchObject(
+      code(ExpenseMealParticipantsRequiredCode)
+    );
+    const edited = await f.claims.update(
+      draft.id,
+      {
+        version: draft.version,
+        draft: { ...draft.draft, mealDetails: { participants: "Synthetic attendee" } },
+      },
+      randomUUID(),
+      f.ctx("rita")
+    );
+    const key = randomUUID();
+    const submitted = await submit(edited.version, key);
+    expect(await submit(edited.version, key)).toEqual(submitted);
+    expect(submitted.reviewer?.name).toBe("max Example");
+    await expect(decide(submitted, "APPROVE", "rita")).rejects.toMatchObject(status(404));
+    const owner = await f.claims.detail(draft.id, f.ctx("rita"));
+    expect(owner.submissions[0].facts.mealDetails?.participants).toBe("Synthetic attendee");
+    const review = await f.claims.detail(draft.id, f.ctx("max"));
+    expect(review.submissions[0].facts.mealDetails?.participants).toBe("Synthetic attendee");
+    const approved = await decide(submitted, "APPROVE", "max", {
+      acceptedExceptions: ["MISSING_RECEIPT"],
+    });
+    expect(approved.status).toBe("APPROVED");
+    const shared = await f.claims.detail(draft.id, f.ctx("bea"));
+    expect(shared.submissions[0].facts.mealDetails).toBeUndefined();
+    await expect(f.claims.detail(draft.id, f.ctx("ben"))).rejects.toMatchObject(status(404));
+
+    const otherWorkspace = `${f.workspaceId}-alternative`;
+    const otherContext = f.ctx("anna", otherWorkspace);
+    await f.settings.save(
+      claimReviewSettings({ requireMealParticipants: false }),
+      randomUUID(),
+      f.ctx("root", otherWorkspace)
+    );
+    const optionalDraft = await f.claims.create(
+      {
+        draft: claimDraft({
+          category: "MEALS_TEAM_EMPLOYEE",
+          missingReceiptReason: "No paper copy",
+        }),
+      },
+      randomUUID(),
+      otherContext
+    );
+    const optional = await f.claims.submit(
+      optionalDraft.id,
+      { version: optionalDraft.version },
+      randomUUID(),
+      otherContext
+    );
+    expect(optional.submissions[0].facts.mealDetails).toBeUndefined();
+    await expect(f.claims.detail(draft.id, f.ctx("rita", otherWorkspace))).rejects.toMatchObject(
+      status(404)
+    );
   });
 
   it("never routes a claim to its claimant", async () => {
@@ -179,12 +328,16 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
       ["APPROVE", "Thank you"],
     ]);
     expect(approved.history.at(-1)?.actorName).toBe("rita Example");
-    expect(await f.events(first.id)).toEqual([
-      "expenses.claim.submitted",
-      "expenses.claim.returned",
-      "expenses.claim.submitted",
-      "expenses.claim.approved",
-    ]);
+    await expectDecisionEvents(
+      first.id,
+      [
+        "expenses.claim.submitted",
+        "expenses.claim.returned",
+        "expenses.claim.submitted",
+        "expenses.claim.approved",
+      ],
+      approved.version
+    );
   });
 
   it("makes missing receipts and limits visible and accepted on purpose", async () => {
@@ -233,16 +386,26 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     expect(results.find((result) => result.status === "rejected")).toMatchObject({
       reason: status(409),
     });
-    expect(await f.events(claim.id)).toHaveLength(2);
+    const winner = results.find((result) => result.status === "fulfilled");
+    const approved = winner?.value.status === "APPROVED";
+    await expectDecisionEvents(
+      claim.id,
+      [
+        "expenses.claim.submitted",
+        approved ? "expenses.claim.approved" : "expenses.claim.rejected",
+      ],
+      approved ? winner.value.version : null
+    );
 
     const other = await f.submitted();
     const first = await decide(other, "APPROVE", "rita", {}, key + "b");
     expect(await decide(other, "APPROVE", "rita", {}, key + "b")).toEqual(first);
     await expect(decide(other, "REJECT", "rita", {}, key + "b")).rejects.toMatchObject(status(409));
-    expect(await f.events(other.id)).toEqual([
-      "expenses.claim.submitted",
-      "expenses.claim.approved",
-    ]);
+    await expectDecisionEvents(
+      other.id,
+      ["expenses.claim.submitted", "expenses.claim.approved"],
+      first.version
+    );
     expect(await f.audits(other.id)).toContain("expenses.claim.approved");
   });
 
@@ -265,6 +428,7 @@ describe.skipIf(!claimDatabase)("expense claim review on PostgreSQL", () => {
     await expect(decide(claim, "APPROVE")).rejects.toThrow("Synthetic outbox failure");
     expect((await f.claims.detail(claim.id, f.ctx("rita"))).status).toBe("SUBMITTED");
     expect(await f.audits(claim.id)).not.toContain("expenses.claim.approved");
+    await expectDecisionEvents(claim.id, ["expenses.claim.submitted"], null);
   });
 
   it("records a claim decision only", async () => {

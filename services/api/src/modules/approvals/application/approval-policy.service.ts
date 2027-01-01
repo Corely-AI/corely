@@ -3,8 +3,10 @@ import { randomUUID } from "node:crypto";
 import {
   type ApprovalPolicyInput,
   ApprovalPolicyInputSchema,
+  ApprovalPolicyStepSchema,
   type ApprovalRules,
   ExpenseClaimApprovalKeyPrefix,
+  PaymentBatchApprovalKeyPrefix,
   isReviewerRoutingPolicyKey,
   OperationalRequestApprovalKeyPrefix,
   type OperationalRequestKind,
@@ -75,6 +77,49 @@ export class ApprovalPolicyService {
       createdBy,
       tx
     );
+  }
+
+  createPaymentBatchReviewPolicy(
+    tenantId: string,
+    workspaceId: string,
+    reviewerId: string,
+    alternateId: string | null,
+    createdBy: string,
+    tx: TransactionContext
+  ) {
+    return this.persistPolicy(
+      tenantId,
+      {
+        key: `${PaymentBatchApprovalKeyPrefix}${workspaceId}`,
+        name: "Departmental payment batch review",
+        steps: [
+          { name: "Primary reviewer", assigneeUserId: reviewerId },
+          ...(alternateId ? [{ name: "Alternate reviewer", assigneeUserId: alternateId }] : []),
+        ],
+      },
+      createdBy,
+      tx
+    );
+  }
+
+  async paymentBatchReviewers(
+    tenantId: string,
+    workspaceId: string,
+    policyId: string,
+    tx?: TransactionContext
+  ) {
+    const definition = await this.findActiveRoute(
+      tenantId,
+      policyId,
+      PaymentBatchApprovalKeyPrefix,
+      tx
+    );
+    if (!definition || definition.key !== `${PaymentBatchApprovalKeyPrefix}${workspaceId}`)
+      return [];
+    const steps = ApprovalPolicyStepSchema.array().parse(
+      JSON.parse(definition.spec).meta?.policy?.steps
+    );
+    return steps.flatMap(({ assigneeUserId }) => (assigneeUserId ? [assigneeUserId] : []));
   }
 
   private async persistPolicy(

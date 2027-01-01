@@ -27,6 +27,7 @@ export type ExportedClaimLine = {
 };
 
 export interface ExpenseClaimRecord {
+  routedDocument?: boolean;
   id: string;
   claimantUserId: string;
   staffId: string;
@@ -227,6 +228,7 @@ export function submitClaim(
           currency,
           category,
           purpose,
+          ...(draft.mealDetails ? { mealDetails: draft.mealDetails } : {}),
           allocation,
           missingReceiptReason,
         },

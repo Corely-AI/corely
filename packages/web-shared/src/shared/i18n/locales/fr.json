@@ -1,4 +1,198 @@
 {
+  "notifications": {
+    "title": "Notifications",
+    "bellUnread": "Notifications, {{count}} non lues",
+    "all": "Toutes",
+    "unread": "Non lues",
+    "severity": {
+      "warning": "Avertissement",
+      "critical": "Urgent"
+    },
+    "markAllRead": "Tout marquer comme lu",
+    "viewAll": "Voir toutes les notifications",
+    "emptyTitle": "Aucune notification",
+    "emptyAll": "Les nouvelles notifications s'afficheront ici.",
+    "emptyUnread": "Vous êtes à jour.",
+    "errorTitle": "Impossible de charger les notifications",
+    "errorBody": "Vérifiez votre connexion et réessayez.",
+    "send": {
+      "title": "Envoyer une notification",
+      "subtitle": "Envoyez un message aux personnes de cet espace de travail. Il apparaît dans leurs notifications Corely.",
+      "titleLabel": "Titre",
+      "bodyLabel": "Message",
+      "destination": "À l'ouverture",
+      "destinations": {
+        "NONE": "Afficher seulement le message",
+        "HOME": "Ouvrir le tableau de bord",
+        "APPS": "Ouvrir Applications",
+        "ACCOUNT": "Ouvrir les paramètres du compte"
+      },
+      "audience": "Envoyer à",
+      "audiences": {
+        "ALL": "Tout le monde dans cet espace de travail",
+        "SELECTED": "Personnes sélectionnées"
+      },
+      "people": "Personnes",
+      "selectedCount": "{{count}} sur {{max}} sélectionnées",
+      "searchPeople": "Rechercher par nom ou e-mail",
+      "noMatch": "Aucune personne ne correspond à votre recherche.",
+      "membersError": "Impossible de charger les personnes de cet espace de travail.",
+      "remove": "Retirer {{name}}",
+      "preview": "Aperçu",
+      "missing": {
+        "title": "Saisissez un titre.",
+        "body": "Saisissez un message.",
+        "people": "Sélectionnez au moins une personne."
+      },
+      "review": "Vérifier les destinataires",
+      "reviewing": "Vérification des destinataires…",
+      "reviewFailed": "Impossible de vérifier les destinataires. Réessayez.",
+      "peopleChanged": "Une personne sélectionnée n'est plus active dans cet espace de travail. Modifiez la sélection.",
+      "expired": "Cette vérification a expiré. Vérifiez à nouveau les destinataires.",
+      "recipientCount": "Destinataires : {{count}}",
+      "confirmBody": "Le message est envoyé immédiatement et ne peut pas être rappelé.",
+      "confirm": "Envoyer maintenant",
+      "sending": "Envoi…",
+      "edit": "Continuer la modification",
+      "sent": "Notification envoyée",
+      "failed": "Impossible d'envoyer la notification. Réessayez.",
+      "denied": "Vous n'avez pas l'autorisation d'envoyer des notifications.",
+      "accessError": "Impossible de vérifier si vous pouvez envoyer des notifications.",
+      "inactivePerson": "N'est plus actif"
+    },
+    "history": {
+      "title": "Envois récents",
+      "empty": "Aucun envoi pour le moment.",
+      "error": "Impossible de charger les envois récents.",
+      "message": "Message",
+      "audience": "Audience",
+      "status": "Statut",
+      "delivered": "Distribuées",
+      "sentAt": "Envoyée",
+      "statuses": {
+        "SENDING": "Envoi en cours",
+        "DELIVERED": "Distribuée"
+      }
+    }
+  },
+  "financeRegister": {
+    "title": "Registre financier",
+    "claimExports": "Exports comptables des remboursements",
+    "paymentStatus": "État du paiement",
+    "allStatuses": "Tous les états",
+    "dateField": "Champ de la période",
+    "received": "Reçu",
+    "invoiceDate": "Date du document",
+    "due": "Date d’échéance",
+    "order": "Ordre de réception",
+    "newest": "Les plus récents d’abord",
+    "oldest": "Les plus anciens d’abord",
+    "empty": "Aucun élément sur cette page",
+    "record": "Élément",
+    "amount": "Montant",
+    "outstanding": "Reste à payer",
+    "details": "Détails",
+    "category": "Catégorie",
+    "description": "Description",
+    "reference": "Référence du document",
+    "review": "Approbation",
+    "paymentMethod": "Mode de paiement",
+    "paymentDate": "Date de paiement",
+    "paymentReference": "Référence du paiement",
+    "submittedBy": "Soumis par",
+    "reviewer": "Responsable de la validation",
+    "nextAction": "Action suivante",
+    "documents": "Voir les documents source",
+    "paymentHistory": "Voir l’historique des paiements",
+    "pageTotals": "Totaux de la page par devise",
+    "restart": "Revenir à la première page",
+    "status": {
+      "OPEN": "À payer",
+      "SETTLED": "Réglé",
+      "NOT_DUE": "Non exigible",
+      "EXCEPTION": "Exception"
+    },
+    "method": {
+      "BANK_TRANSFER": "Virement bancaire",
+      "CARD": "Carte",
+      "CASH": "Espèces",
+      "OTHER": "Autre"
+    }
+  },
+  "financeInbox": {
+    "title": "Boîte de réception financière",
+    "back": "Retour à la boîte de réception financière",
+    "search": "Rechercher des dossiers",
+    "filterSource": "Source",
+    "allSources": "Toutes les sources",
+    "actionHeading": "Prochaine action",
+    "allActions": "Toutes les actions",
+    "fromDate": "Date de début",
+    "toDate": "Date de fin",
+    "apply": "Appliquer les filtres",
+    "unavailable": "Sources indisponibles pour cet espace ou ce rôle : {{sources}}",
+    "loading": "Chargement de la boîte de réception financière",
+    "denied": "Vous n’avez accès à aucune source financière dans cet espace.",
+    "partial": "Impossible de charger ces sources : {{sources}}. Les autres dossiers sont affichés ci-dessous.",
+    "error": "Impossible de charger la boîte de réception financière.",
+    "retry": "Réessayer",
+    "invalid": "Vérifiez les dates et les filtres.",
+    "clear": "Effacer les filtres",
+    "open": "Ouvrir",
+    "openRecord": "Ouvrir {{record}}",
+    "record": "Dossier",
+    "date": "Date",
+    "amount": "Montant",
+    "status": "Statut",
+    "overdue": "En retard",
+    "selectWorkspace": "Choisissez un espace de travail pour ouvrir la boîte de réception financière.",
+    "pageEmpty": "Aucun résultat sur cette page. D’autres dossiers sont disponibles.",
+    "sourceUnavailable": "Cette source est indisponible.",
+    "empty": "Aucun dossier en attente ne correspond à ces filtres.",
+    "pages": "Pages de la boîte de réception financière",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "source": {
+      "VENDOR_BILL": "Facture fournisseur",
+      "RECEIPT_DRAFT": "Brouillon de justificatif",
+      "EXPENSE": "Dépense",
+      "CLAIM": "Demande de remboursement"
+    },
+    "action": {
+      "COMPLETE_DRAFT": "Compléter le brouillon",
+      "REVIEW": "Examiner",
+      "CORRECT": "Corriger",
+      "POST_BILL": "Comptabiliser la facture",
+      "RECORD_PAYMENT": "Enregistrer le paiement",
+      "RECONCILE": "Rapprocher",
+      "EXPORT": "Exporter"
+    },
+    "role": {
+      "OPERATOR": "Gestionnaire",
+      "REVIEWER": "Responsable de la validation",
+      "SUBMITTER": "Demandeur",
+      "FINANCE": "Finance"
+    },
+    "indicator": {
+      "review": "Examen",
+      "payment": "Paiement",
+      "filing": "Export comptable"
+    },
+    "indicatorValue": {
+      "DRAFT": "Brouillon",
+      "PENDING": "En attente",
+      "CORRECTION_REQUIRED": "À corriger",
+      "APPROVED": "Approuvé",
+      "NOT_DUE": "Non échu",
+      "OUTSTANDING": "À payer",
+      "PARTIAL": "Partiellement réglé",
+      "SETTLED": "Réglé",
+      "EXCEPTION": "À vérifier",
+      "NOT_EXPORTED": "Non exporté",
+      "EXPORTED": "Exporté",
+      "CHANGED": "Modifié depuis l’export"
+    }
+  },
   "customerWorkspace": {
     "description": "Organisez les informations clients dans vos applications professionnelles.",
     "allTypes": "Tous les types",
@@ -2084,7 +2278,76 @@
     "noStructuredOutput": "Aucune donnée structurée disponible",
     "allowTool": "L'assistant souhaite utiliser '{{toolName}}'. Voulez-vous autoriser cela ?"
   },
+  "financeDocuments": {
+    "title": "Documents financiers",
+    "source": "Type de dossier",
+    "search": "Rechercher par référence ou par nom",
+    "category": "Catégorie",
+    "supplier": "Fournisseur",
+    "allSuppliers": "Tous les fournisseurs",
+    "audience": "Vue des notes de frais",
+    "from": "Date de début",
+    "to": "Date de fin",
+    "apply": "Appliquer les filtres",
+    "clear": "Effacer les filtres",
+    "document": "Document",
+    "date": "Date",
+    "view": "Voir les documents",
+    "loadError": "Impossible de charger les documents financiers.",
+    "noAccess": "Vous n’avez pas accès aux documents financiers de cet espace de travail.",
+    "empty": "Aucun document de cette page ne correspond aux filtres.",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "openRecord": "Ouvrir le dossier d’origine",
+    "fileError": "Impossible d’ouvrir ce document.",
+    "noFiles": "Aucun document n’est enregistré pour ce dossier.",
+    "revision": "Version {{revision}}",
+    "earlier": "Version précédente",
+    "preview": "Aperçu",
+    "download": "Télécharger",
+    "reversed": "Annulé",
+    "paymentPdf": "Générer le PDF du paiement",
+    "sources": {
+      "supplier": "Factures fournisseurs",
+      "expense": "Justificatifs de dépenses",
+      "claim": "Notes de frais",
+      "invoice": "Factures générées"
+    },
+    "audiences": {
+      "mine": "Mes notes de frais",
+      "review": "Vérifications assignées",
+      "bookkeeping": "Comptabilité"
+    },
+    "fileKinds": {
+      "original": "Original",
+      "generated": "PDF généré",
+      "evidence": "Pièce justificative"
+    }
+  },
   "expenses": {
+    "capture": {
+      "title": "Capturer un justificatif",
+      "companyOnly": "Pour un paiement par carte d’entreprise ou par prélèvement. La dépense est enregistrée sans demande de remboursement.",
+      "personalLink": "J’ai payé personnellement · Créer une note de frais",
+      "camera": "Prendre une photo",
+      "chooseFile": "Choisir un fichier",
+      "replace": "Choisir un autre fichier",
+      "upload": "Téléverser le justificatif",
+      "invalidFile": "Choisissez un fichier JPEG, PNG ou PDF de 2 Mo maximum.",
+      "uploadFailed": "Le téléversement a été interrompu. Réessayez avec le même fichier.",
+      "payer": "Qui a payé ?",
+      "choosePayer": "Sélectionnez le moyen de paiement de l’entreprise",
+      "COMPANY_CARD": "Carte d’entreprise",
+      "MEALS_CLIENT_ENTERTAINMENT": "Repas avec un client",
+      "MEALS_TEAM_EMPLOYEE": "Repas d’équipe",
+      "AUTOMATIC_DEBIT": "Prélèvement automatique",
+      "purpose": "Motif professionnel",
+      "participants": "Participants au repas",
+      "customer": "Référence client (facultative)",
+      "customerSelected": "Client associé",
+      "removeCustomer": "Retirer le client",
+      "customerUnavailable": "La recherche de clients est indisponible. Saisissez les noms des participants manuellement."
+    },
     "title": "Dépenses",
     "addExpense": "Ajouter une dépense",
     "noExpenses": "Pas encore de dépenses",
@@ -5978,7 +6241,6 @@
       "issue-created": "Problème créé"
     },
     "notifications-notification-item": {
-      "view-details": "Afficher les détails",
       "mark-as-read": "Marquer comme lu"
     },
     "platform-appsmanagementpage": {
@@ -8836,6 +9098,26 @@
         "notReady": "Une période sélectionnée n'est plus prête : elle a changé ou a déjà été exportée. Rechargez et réessayez.",
         "mixedTimeZones": "Les périodes sélectionnées ont été approuvées dans des fuseaux horaires différents. Exportez-les dans des lots séparés."
       }
+    }
+  },
+  "spendSafety": {
+    "requestReview": "Demander la vérification du brouillon enregistré",
+    "reviewRequested": "Vérification demandée",
+    "held": "Dépense bloquée",
+    "cleared": "Blocage levé",
+    "reason": "Motif de la vérification",
+    "clear": "Lever le blocage",
+    "unavailable": "Le contrôle des dépenses est indisponible.",
+    "retry": "Réessayer",
+    "clearError": "Impossible de lever le blocage. Actualisez le contrôle et réessayez.",
+    "reasons": {
+      "SAME_DOCUMENT": "Cette pièce a déjà servi pour une facture ou une demande de remboursement approuvée, ou pour un reçu transmis.",
+      "POSSIBLE_DUPLICATE": "Cette dépense pourrait correspondre à un coût déjà enregistré.",
+      "TOTAL_MISMATCH": "Le total déclaré par le fournisseur diffère du total de la facture.",
+      "CURRENCY_MISMATCH": "La devise déclarée par le fournisseur diffère de celle de la facture.",
+      "MISSING_EVIDENCE": "La pièce justificative originale requise manque ou est indisponible.",
+      "DISPUTED": "Cet élément a été contesté ou rejeté.",
+      "VERIFY_BENEFICIARY": "Vérifiez les instructions de paiement du fournisseur par un moyen indépendant et fiable."
     }
   }
 }

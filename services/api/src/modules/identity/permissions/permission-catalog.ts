@@ -17,6 +17,7 @@ import { classesPermissions } from "../../classes/policies/classes.permissions";
 import { catalogPermissions } from "../../catalog/catalog.permissions";
 import { timePermissions } from "../../time/time.permissions";
 import { expenseClaimPermissions } from "../../expenses/expenses.permissions";
+import { notificationsPermissions } from "../../notifications/notifications.permissions";
 import { AppRegistry } from "../../platform/infrastructure/registries/app-registry";
 
 const PERMISSION_KEY_REGEX = /^[a-z][a-z0-9]*(?:[.:][a-z0-9]+)*$/;
@@ -38,6 +39,7 @@ export const buildPermissionCatalog = (): PermissionGroup[] => {
     ...catalogPermissions,
     ...timePermissions,
     ...expenseClaimPermissions,
+    ...notificationsPermissions,
   ];
 
   return mergeManifestPermissions(base, buildManifestPermissionGroups());

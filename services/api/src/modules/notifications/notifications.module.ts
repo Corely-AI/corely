@@ -6,6 +6,10 @@ import { IdentityModule } from "../identity";
 import { PlatformModule } from "../platform";
 import { WorkspacesModule } from "../workspaces/workspaces.module";
 import { NotificationsController } from "./http/notifications.controller";
+import { NotificationBroadcastsController } from "./http/notification-broadcasts.controller";
+import { NotificationBroadcastUseCase } from "./application/use-cases/notification-broadcast.usecase";
+import { NOTIFICATION_BROADCAST_REPOSITORY } from "./application/ports/notification-broadcast.repository.port";
+import { PrismaNotificationBroadcastRepository } from "./infrastructure/prisma-notification-broadcast.repository";
 import { ListNotificationsUseCase } from "./application/use-cases/list-notifications.usecase";
 import { GetUnreadCountUseCase } from "./application/use-cases/get-unread-count.usecase";
 import { MarkReadUseCase } from "./application/use-cases/mark-read.usecase";
@@ -26,9 +30,14 @@ import { PrismaAppointmentDeliveryStore } from "./infrastructure/prisma-appointm
     WorkspacesModule,
     BookingModule,
   ],
-  controllers: [NotificationsController],
+  controllers: [NotificationBroadcastsController, NotificationsController],
   providers: [
     PublishNotificationUseCase,
+    NotificationBroadcastUseCase,
+    {
+      provide: NOTIFICATION_BROADCAST_REPOSITORY,
+      useClass: PrismaNotificationBroadcastRepository,
+    },
     ListNotificationsUseCase,
     GetUnreadCountUseCase,
     MarkReadUseCase,

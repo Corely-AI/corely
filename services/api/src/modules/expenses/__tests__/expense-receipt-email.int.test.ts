@@ -161,6 +161,13 @@ describe.skipIf(!database)("emailed expenses in disposable PostgreSQL", () => {
     expect((await receipts.list(reviewer)).items.map(({ filename }) => filename).sort()).toEqual(
       [pdf.filename, png.filename].sort()
     );
+    const firstPage = await receipts.list(reviewer, undefined, 1);
+    expect(firstPage.items).toHaveLength(1);
+    expect(firstPage.nextCursor).toBeTruthy();
+    const secondPage = await receipts.list(reviewer, firstPage.nextCursor ?? undefined, 1);
+    expect(secondPage.items).toHaveLength(1);
+    expect(secondPage.items[0]?.id).not.toBe(firstPage.items[0]?.id);
+    expect(secondPage.nextCursor).toBeNull();
     expect((await receipts.list(claimant)).items).toEqual([]);
     expect((await receipts.list(otherWorkspace)).items).toEqual([]);
     expect(storage.objects.size).toBe(2);

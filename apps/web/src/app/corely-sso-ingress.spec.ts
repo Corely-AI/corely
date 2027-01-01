@@ -78,6 +78,54 @@ describe("Corely production CLI sign-in ingress", () => {
     }
   });
 
+  it("forwards only the opted-in finance register, document, and accounting export methods", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const fetchUpstream = vi.fn(async (_url: URL, _options: RequestInit) => new Response(null));
+    vi.stubGlobal("fetch", fetchUpstream);
+    const positive = [
+      ["GET", "/finance-inbox/register?overdueOnly=true"],
+      ["GET", "/finance/documents/expense/manual:expense-a/files/file-a"],
+      ["GET", "/finance/documents/claim/claim-a/history"],
+      ["POST", "/finance/documents/expense/manual:expense-a/supporting-files"],
+      ["POST", "/purchasing/vendor-bill-exports"],
+      ["POST", `/purchasing/vendor-bill-exports/${"a".repeat(64)}/archive`],
+    ] as const;
+    for (const [method, suffix] of positive) {
+      await middleware(
+        new Request(`${origin}/sso/cli${suffix}`, {
+          method,
+          headers: {
+            authorization: "Bearer cli-fixture",
+            "x-tenant-id": "tenant-a",
+            "x-workspace-id": "workspace-a",
+            "x-idempotency-key": "repeat-finance",
+          },
+        })
+      );
+      const call = fetchUpstream.mock.calls.at(-1)!;
+      expect(call[0].toString()).toBe(`https://api.corely.one${suffix}`);
+      expect(call[1].method).toBe(method);
+      expect(new Headers(call[1].headers).get("x-workspace-id")).toBe("workspace-a");
+    }
+
+    for (const [method, suffix] of [
+      ["POST", "/finance-inbox/register"],
+      ["POST", "/finance/documents/claim/claim-a/supporting-files"],
+      ["POST", "/finance/documents/expense/expense-a/payments/payment-a/pdf"],
+      ["GET", "/purchasing/vendor-bill-exports"],
+      ["GET", "/finance/documents/expense/expense-a/files/encoded%2Fsegment"],
+    ]) {
+      const response = await middleware(
+        new Request(`${origin}/sso/cli${suffix}`, {
+          method,
+          headers: { authorization: "Bearer cli-fixture" },
+        })
+      );
+      expect(response?.status).toBe(404);
+    }
+    expect(fetchUpstream).toHaveBeenCalledTimes(positive.length);
+  });
+
   it("forwards the CLI start request and sets trusted ingress headers server-side", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
     const fetchUpstream = vi.fn(async (url: URL, options: RequestInit) => {
@@ -348,6 +396,92 @@ describe("Corely production CLI sign-in ingress", () => {
     expect(upload.headers.get("origin")).toBeNull();
   });
 
+  it("forwards only the exact Finance CLI batch operations and strips browser credentials", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const fetch = vi.fn(async (_url: URL, _options: RequestInit) => Response.json({}));
+    vi.stubGlobal("fetch", fetch);
+    const finance = "/finance/cli/payment-batches";
+    const batch = "2ebbd21d-6055-49c7-bebd-ecbd42d1cd7a";
+    const headers = {
+      authorization: "Bearer synthetic-handle",
+      "x-workspace-id": "synthetic-workspace",
+      "x-tenant-id": "synthetic-tenant",
+      "x-idempotency-key": "fixture-key",
+      cookie: "test-cookie=browser-session",
+    };
+    const allowed = [
+      ["GET", finance],
+      ["POST", finance],
+      ["GET", `${finance}/${batch}`],
+      ["POST", `${finance}/preview`],
+      ["POST", `${finance}/${batch}/reconciliation/confirm`],
+    ];
+    for (const [method, path] of allowed) {
+      expect(
+        (await middleware(new Request(`${origin}/sso/cli${path}`, { method, headers })))?.status
+      ).toBe(200);
+    }
+    for (const [method, path] of [
+      ["GET", `${finance}/preview`],
+      ["POST", `${finance}/${batch}`],
+      ["PATCH", `${finance}/${batch}`],
+      ["POST", `${finance}/${batch}/cancel`],
+      ["POST", `${finance}/${batch}/reconciliation`],
+      ["GET", `${finance}/${batch}/reconciliation/confirm`],
+      ["POST", `${finance}/${batch}/reconciliation/reverse`],
+      ["POST", `/finance/payment-batches/${batch}/reconciliation`],
+      ["POST", `/finance/payment-batch-handoff/${batch}/send`],
+      ["GET", `${finance}/not-an-id`],
+      ["GET", `${finance}/${batch}%2freconciliation`],
+    ]) {
+      expect(
+        (await middleware(new Request(`${origin}/sso/cli${path}`, { method, headers })))?.status
+      ).toBe(404);
+    }
+    expect(fetch.mock.calls.map(([url, options]) => [options.method, url.pathname])).toEqual(
+      allowed
+    );
+    const [, options] = fetch.mock.calls.at(-1) ?? [];
+    const forwarded = new Headers(options?.headers);
+    expect(forwarded.get("x-idempotency-key")).toBe("fixture-key");
+    expect(forwarded.get("x-workspace-id")).toBe("synthetic-workspace");
+    expect(forwarded.get("cookie")).toBeNull();
+  });
+
+  it("only maps the exact finance inbox GET collection for scoped CLI requests", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const upstream = vi.fn(async (_url: URL, _options: RequestInit) => Response.json({}));
+    vi.stubGlobal("fetch", upstream);
+    const headers = {
+      authorization: "Bearer cli-fixture",
+      "x-tenant-id": "synthetic-tenant",
+      "x-workspace-id": "synthetic-workspace",
+      cookie: "browser-session=not-forwarded",
+    };
+    await middleware(
+      new Request(`${origin}/sso/cli/finance-inbox?source=VENDOR_BILL&recordId=synthetic`, {
+        headers,
+      })
+    );
+    const [target, forwarded] = upstream.mock.calls[0];
+    expect(target.href).toBe(
+      "https://api.corely.one/finance-inbox?source=VENDOR_BILL&recordId=synthetic"
+    );
+    expect(new Headers(forwarded.headers).get("x-workspace-id")).toBe("synthetic-workspace");
+    expect(new Headers(forwarded.headers).get("cookie")).toBeNull();
+
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "HEAD"]) {
+      const denied = await middleware(
+        new Request(`${origin}/sso/cli/finance-inbox`, { method, headers })
+      );
+      expect(denied?.status).toBe(405);
+      expect(denied?.headers.get("allow")).toBe("GET");
+    }
+    expect(upstream).toHaveBeenCalledTimes(1);
+    await middleware(new Request(`${origin}/sso/cli/finance-inbox/private`, { headers }));
+    expect(upstream.mock.calls[1][0].pathname).toBe("/sso/cli/finance-inbox/private");
+  });
+
   it("never rewrites CLI paths that could leave the CRM routes", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
     const targets: string[] = [];
@@ -397,5 +531,74 @@ describe("Corely production CLI sign-in ingress", () => {
     const response = await middleware(new Request(`${origin}/sso/context`));
     expect(response?.status).toBe(503);
     expect(fetchUpstream).not.toHaveBeenCalled();
+  });
+});
+
+describe("finance document CLI ingress", () => {
+  it("forwards the exact methods for finance commands and strips browser cookies", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", "synthetic-finance-proxy-key-only-used-for-tests");
+    const upstream = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", upstream);
+    const origin = CORELY_APP_ORIGIN;
+    const upload = "/purchasing/vendor-bills/cli-upload";
+    const receipt = "/finance-inbox/documents/cli/RECEIPT_DRAFT/receipt-1";
+    const bill = "/finance-inbox/documents/cli/VENDOR_BILL/bill-1";
+    const keyed = upload + "/" + "f".repeat(64);
+    const allowed = [
+      ["POST", upload],
+      ["GET", keyed],
+      ["GET", receipt + "/routing"],
+      ["POST", receipt + "/routing"],
+      ["POST", receipt + "/submit"],
+      ["GET", bill + "/routing"],
+      ["POST", bill + "/routing"],
+      ["POST", bill + "/submit"],
+    ];
+    const headers = {
+      authorization: "Bearer " + "a".repeat(43),
+      "x-workspace-id": "workspace-1",
+      "x-tenant-id": "tenant-1",
+      "x-idempotency-key": "test-key",
+      cookie: "browser-private=value",
+    };
+    const original = "%PDF-1.7\nSynthetic invoice";
+    const form = new FormData();
+    form.set("file", new Blob([original], { type: "application/pdf" }), "invoice.pdf");
+    for (const [method, path] of allowed) {
+      const body = path === upload ? form : undefined;
+      expect(
+        (await middleware(new Request(origin + "/sso/cli" + path, { method, headers, body })))
+          ?.status
+      ).toBe(200);
+    }
+    const calls = upstream.mock.calls as unknown as Array<[URL, RequestInit]>;
+    expect(calls.map(([url, options]) => [options.method, url.pathname])).toEqual(allowed);
+    for (const [, options] of calls) {
+      const sent = new Headers(options.headers);
+      expect(sent.get("cookie")).toBeNull();
+      expect(sent.get("authorization")).toBe(headers.authorization);
+      expect(sent.get("x-workspace-id")).toBe("workspace-1");
+      expect(sent.get("x-tenant-id")).toBe("tenant-1");
+      expect(sent.get("x-idempotency-key")).toBe("test-key");
+    }
+    const uploadOptions = calls.find(([url]) => url.pathname === upload)?.[1];
+    const uploadResponse = new Response(uploadOptions?.body, { headers: uploadOptions?.headers });
+    const forwarded = (await uploadResponse.formData()).get("file") as File;
+    expect(forwarded.name).toBe("invoice.pdf");
+    expect(forwarded.type).toBe("application/pdf");
+    expect(await forwarded.text()).toBe(original);
+    const denied = [
+      ["GET", upload],
+      ["POST", keyed],
+      ["DELETE", receipt + "/routing"],
+      ["GET", receipt + "/submit"],
+      ["GET", receipt + "/original"],
+    ];
+    for (const [method, path] of denied) {
+      expect(
+        (await middleware(new Request(origin + "/sso/cli" + path, { method, headers })))?.status
+      ).toBe(404);
+    }
+    expect(upstream).toHaveBeenCalledTimes(allowed.length);
   });
 });

@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
-import { SubmittedSupplierInvoiceSchema } from "./supplier-invoice-details.schema";
+import { PaymentEvidenceMethodSchema } from "../shared/payment-evidence-method.schema";
+import {
+  SubmittedSupplierInvoiceSchema,
+  SupplierInvoiceScheduleExceptionsSchema,
+} from "./supplier-invoice-details.schema";
 
 export const VendorBillStatusSchema = z.enum([
   "DRAFT",
@@ -15,7 +19,7 @@ export type VendorBillStatus = z.infer<typeof VendorBillStatusSchema>;
 export const VendorBillMoneyBasisSchema = z.object({ wholeDongForVnd: z.boolean() });
 export type VendorBillMoneyBasis = z.infer<typeof VendorBillMoneyBasisSchema>;
 
-export const BillPaymentMethodSchema = z.enum(["BANK_TRANSFER", "CASH", "CARD", "OTHER"]);
+export const BillPaymentMethodSchema = PaymentEvidenceMethodSchema;
 export type BillPaymentMethod = z.infer<typeof BillPaymentMethodSchema>;
 
 export const VendorBillLineItemSchema = z.object({
@@ -59,6 +63,7 @@ export const BillPaymentSchema = z.object({
 export type BillPaymentDto = z.infer<typeof BillPaymentSchema>;
 
 export const VendorBillDtoSchema = z.object({
+  workspaceId: z.string().nullable().optional(),
   id: z.string(),
   tenantId: z.string(),
   billNumber: z.string().nullable(),
@@ -67,6 +72,7 @@ export const VendorBillDtoSchema = z.object({
   sourceFilename: z.string().optional(),
   supplierLocked: z.boolean().optional(),
   supplierInvoiceDetails: SubmittedSupplierInvoiceSchema.optional(),
+  scheduleExceptions: SupplierInvoiceScheduleExceptionsSchema.optional(),
   supplierPartyId: z.string().nullable(),
   supplierName: z.string().optional(),
   supplierContactPartyId: z.string().nullable().optional(),

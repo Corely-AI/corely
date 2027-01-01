@@ -27,6 +27,16 @@ export const MenuContributionSchema = z.object({
   requiresApps: z.array(z.string()).optional().describe("Required app IDs"),
   requiresCapabilities: z.array(z.string()).optional().describe("Required capability strings"),
   requiresPermissions: z.array(z.string()).optional().describe("Required RBAC permission keys"),
+  accessAnyOf: z
+    .array(
+      z.object({
+        permission: z.string().min(1),
+        app: z.string().min(1).optional(),
+      })
+    )
+    .min(1)
+    .optional()
+    .describe("At least one permission and its optional app requirement"),
   tags: z.array(z.string()).optional().describe("Search tags"),
   exact: z.boolean().optional().describe("Match route exactly"),
 });

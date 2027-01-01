@@ -1,4 +1,198 @@
 {
+  "notifications": {
+    "title": "Powiadomienia",
+    "bellUnread": "Powiadomienia, nieprzeczytane: {{count}}",
+    "all": "Wszystkie",
+    "unread": "Nieprzeczytane",
+    "severity": {
+      "warning": "Ostrzeżenie",
+      "critical": "Pilne"
+    },
+    "markAllRead": "Oznacz wszystkie jako przeczytane",
+    "viewAll": "Zobacz wszystkie powiadomienia",
+    "emptyTitle": "Brak powiadomień",
+    "emptyAll": "Nowe powiadomienia pojawią się tutaj.",
+    "emptyUnread": "Nie masz nieprzeczytanych powiadomień.",
+    "errorTitle": "Nie udało się załadować powiadomień",
+    "errorBody": "Sprawdź połączenie i spróbuj ponownie.",
+    "send": {
+      "title": "Wyślij powiadomienie",
+      "subtitle": "Wyślij wiadomość do osób w tym obszarze roboczym. Pojawi się w ich powiadomieniach Corely.",
+      "titleLabel": "Tytuł",
+      "bodyLabel": "Wiadomość",
+      "destination": "Po otwarciu",
+      "destinations": {
+        "NONE": "Tylko pokaż wiadomość",
+        "HOME": "Otwórz pulpit",
+        "APPS": "Otwórz aplikacje",
+        "ACCOUNT": "Otwórz ustawienia konta"
+      },
+      "audience": "Wyślij do",
+      "audiences": {
+        "ALL": "Wszyscy w tym obszarze roboczym",
+        "SELECTED": "Wybrane osoby"
+      },
+      "people": "Osoby",
+      "selectedCount": "Wybrano {{count}} z {{max}}",
+      "searchPeople": "Szukaj według nazwy lub adresu e-mail",
+      "noMatch": "Brak osób pasujących do wyszukiwania.",
+      "membersError": "Nie udało się załadować osób z tego obszaru roboczego.",
+      "remove": "Usuń: {{name}}",
+      "preview": "Podgląd",
+      "missing": {
+        "title": "Wpisz tytuł.",
+        "body": "Wpisz wiadomość.",
+        "people": "Wybierz co najmniej jedną osobę."
+      },
+      "review": "Sprawdź odbiorców",
+      "reviewing": "Sprawdzanie odbiorców…",
+      "reviewFailed": "Nie udało się sprawdzić odbiorców. Spróbuj ponownie.",
+      "peopleChanged": "Wybrana osoba nie jest już aktywna w tym obszarze roboczym. Zaktualizuj wybór.",
+      "expired": "To sprawdzenie wygasło. Sprawdź odbiorców ponownie.",
+      "recipientCount": "Liczba odbiorców: {{count}}",
+      "confirmBody": "Wiadomość zostanie wysłana od razu i nie można jej cofnąć.",
+      "confirm": "Wyślij teraz",
+      "sending": "Wysyłanie…",
+      "edit": "Kontynuuj edycję",
+      "sent": "Powiadomienie wysłane",
+      "failed": "Nie udało się wysłać powiadomienia. Spróbuj ponownie.",
+      "denied": "Nie masz uprawnień do wysyłania powiadomień.",
+      "accessError": "Nie udało się sprawdzić uprawnień do wysyłania powiadomień.",
+      "inactivePerson": "Osoba już nieaktywna"
+    },
+    "history": {
+      "title": "Ostatnio wysłane",
+      "empty": "Nic jeszcze nie wysłano.",
+      "error": "Nie udało się załadować ostatnio wysłanych.",
+      "message": "Wiadomość",
+      "audience": "Odbiorcy",
+      "status": "Status",
+      "delivered": "Dostarczono",
+      "sentAt": "Wysłano",
+      "statuses": {
+        "SENDING": "Wysyłanie",
+        "DELIVERED": "Dostarczono"
+      }
+    }
+  },
+  "financeRegister": {
+    "title": "Rejestr finansowy",
+    "claimExports": "Eksport księgowy zwrotów",
+    "paymentStatus": "Stan płatności",
+    "allStatuses": "Wszystkie stany",
+    "dateField": "Pole zakresu dat",
+    "received": "Otrzymano",
+    "invoiceDate": "Data dokumentu",
+    "due": "Termin płatności",
+    "order": "Kolejność według daty otrzymania",
+    "newest": "Od najnowszych",
+    "oldest": "Od najstarszych",
+    "empty": "Brak pozycji na tej stronie",
+    "record": "Pozycja",
+    "amount": "Kwota",
+    "outstanding": "Pozostało do zapłaty",
+    "details": "Szczegóły",
+    "category": "Kategoria",
+    "description": "Opis",
+    "reference": "Numer referencyjny dokumentu",
+    "review": "Zatwierdzenie",
+    "paymentMethod": "Metoda płatności",
+    "paymentDate": "Data płatności",
+    "paymentReference": "Numer referencyjny płatności",
+    "submittedBy": "Przesłane przez",
+    "reviewer": "Przypisana osoba sprawdzająca",
+    "nextAction": "Następne działanie",
+    "documents": "Wyświetl dokumenty źródłowe",
+    "paymentHistory": "Wyświetl historię płatności",
+    "pageTotals": "Sumy na stronie według walut",
+    "restart": "Wróć do pierwszej strony",
+    "status": {
+      "OPEN": "Do zapłaty",
+      "SETTLED": "Rozliczone",
+      "NOT_DUE": "Niewymagalne",
+      "EXCEPTION": "Wyjątek"
+    },
+    "method": {
+      "BANK_TRANSFER": "Przelew bankowy",
+      "CARD": "Karta",
+      "CASH": "Gotówka",
+      "OTHER": "Inna"
+    }
+  },
+  "financeInbox": {
+    "title": "Skrzynka finansowa",
+    "back": "Wróć do skrzynki finansowej",
+    "search": "Szukaj pozycji",
+    "filterSource": "Źródło",
+    "allSources": "Wszystkie źródła",
+    "actionHeading": "Następne działanie",
+    "allActions": "Wszystkie działania",
+    "fromDate": "Data od",
+    "toDate": "Data do",
+    "apply": "Zastosuj filtry",
+    "unavailable": "Źródła niedostępne w tym obszarze lub dla tej roli: {{sources}}",
+    "loading": "Wczytywanie skrzynki finansowej",
+    "denied": "Nie masz dostępu do źródeł skrzynki finansowej w tym obszarze roboczym.",
+    "partial": "Nie udało się wczytać źródeł: {{sources}}. Pozostałe pozycje są widoczne poniżej.",
+    "error": "Nie udało się wczytać skrzynki finansowej.",
+    "retry": "Spróbuj ponownie",
+    "invalid": "Sprawdź zakres dat i ustawienia filtrów.",
+    "clear": "Wyczyść filtry",
+    "open": "Otwórz",
+    "openRecord": "Otwórz {{record}}",
+    "record": "Pozycja",
+    "date": "Data",
+    "amount": "Kwota",
+    "status": "Stan",
+    "overdue": "Po terminie",
+    "selectWorkspace": "Wybierz obszar roboczy, aby otworzyć skrzynkę finansową.",
+    "pageEmpty": "Brak wyników na tej stronie. Dostępne są dalsze pozycje.",
+    "sourceUnavailable": "To źródło jest niedostępne.",
+    "empty": "Żadne oczekujące pozycje nie pasują do filtrów.",
+    "pages": "Strony skrzynki finansowej",
+    "previous": "Wstecz",
+    "next": "Dalej",
+    "source": {
+      "VENDOR_BILL": "Faktura od dostawcy",
+      "RECEIPT_DRAFT": "Szkic paragonu",
+      "EXPENSE": "Wydatek",
+      "CLAIM": "Wniosek o zwrot kosztów"
+    },
+    "action": {
+      "COMPLETE_DRAFT": "Uzupełnij szkic",
+      "REVIEW": "Sprawdź",
+      "CORRECT": "Popraw",
+      "POST_BILL": "Zaksięguj fakturę",
+      "RECORD_PAYMENT": "Zarejestruj płatność",
+      "RECONCILE": "Uzgodnij",
+      "EXPORT": "Eksportuj"
+    },
+    "role": {
+      "OPERATOR": "Operator",
+      "REVIEWER": "Weryfikujący",
+      "SUBMITTER": "Wnioskodawca",
+      "FINANCE": "Finanse"
+    },
+    "indicator": {
+      "review": "Weryfikacja",
+      "payment": "Płatność",
+      "filing": "Eksport księgowy"
+    },
+    "indicatorValue": {
+      "DRAFT": "Szkic",
+      "PENDING": "Oczekujące",
+      "CORRECTION_REQUIRED": "Do poprawy",
+      "APPROVED": "Zatwierdzone",
+      "NOT_DUE": "Przed terminem",
+      "OUTSTANDING": "Do zapłaty",
+      "PARTIAL": "Zapłacono częściowo",
+      "SETTLED": "Rozliczone",
+      "EXCEPTION": "Do weryfikacji",
+      "NOT_EXPORTED": "Bez eksportu",
+      "EXPORTED": "Wyeksportowane",
+      "CHANGED": "Zmienione po eksporcie"
+    }
+  },
   "customerWorkspace": {
     "description": "Porządkuj dane klientów we wszystkich aplikacjach biznesowych.",
     "allTypes": "Wszystkie typy",
@@ -2084,7 +2278,76 @@
     "noStructuredOutput": "Brak dostępnych danych strukturalnych",
     "allowTool": "Asystent chce użyć „{{toolName}}”. Czy chcesz na to pozwolić?"
   },
+  "financeDocuments": {
+    "title": "Dokumenty finansowe",
+    "source": "Typ rekordu",
+    "search": "Szukaj według numeru lub nazwy",
+    "category": "Kategoria",
+    "supplier": "Dostawca",
+    "allSuppliers": "Wszyscy dostawcy",
+    "audience": "Widok wniosków o zwrot kosztów",
+    "from": "Data od",
+    "to": "Data do",
+    "apply": "Zastosuj filtry",
+    "clear": "Wyczyść filtry",
+    "document": "Dokument",
+    "date": "Data",
+    "view": "Wyświetl dokumenty",
+    "loadError": "Nie udało się załadować dokumentów finansowych.",
+    "noAccess": "Nie masz dostępu do dokumentów finansowych w tym obszarze roboczym.",
+    "empty": "Żaden dokument na tej stronie nie pasuje do filtrów.",
+    "previous": "Poprzednia",
+    "next": "Następna",
+    "openRecord": "Otwórz rekord źródłowy",
+    "fileError": "Nie udało się otworzyć tego dokumentu.",
+    "noFiles": "Brak zapisanych dokumentów dla tego rekordu.",
+    "revision": "Wersja {{revision}}",
+    "earlier": "Wcześniejsza wersja",
+    "preview": "Podgląd",
+    "download": "Pobierz",
+    "reversed": "Wystornowano",
+    "paymentPdf": "Wygeneruj PDF płatności",
+    "sources": {
+      "supplier": "Faktury od dostawców",
+      "expense": "Dowody wydatków",
+      "claim": "Wnioski o zwrot kosztów",
+      "invoice": "Wygenerowane faktury"
+    },
+    "audiences": {
+      "mine": "Moje wnioski",
+      "review": "Przypisane weryfikacje",
+      "bookkeeping": "Księgowość"
+    },
+    "fileKinds": {
+      "original": "Oryginał",
+      "generated": "Wygenerowany PDF",
+      "evidence": "Dokument potwierdzający"
+    }
+  },
   "expenses": {
+    "capture": {
+      "title": "Zarejestruj paragon",
+      "companyOnly": "Dotyczy płatności kartą firmową lub poleceniem zapłaty. Rejestruje wydatek firmowy bez wniosku o zwrot.",
+      "personalLink": "Płatność ze środków własnych · Utwórz wniosek o zwrot",
+      "camera": "Zrób zdjęcie",
+      "chooseFile": "Wybierz plik",
+      "replace": "Wybierz inny plik",
+      "upload": "Prześlij paragon",
+      "invalidFile": "Wybierz plik JPEG, PNG lub PDF o rozmiarze do 2 MB.",
+      "uploadFailed": "Przesyłanie nie zostało zakończone. Spróbuj ponownie przesłać ten sam plik.",
+      "payer": "Kto zapłacił?",
+      "choosePayer": "Wybierz sposób płatności firmy",
+      "COMPANY_CARD": "Karta firmowa",
+      "MEALS_CLIENT_ENTERTAINMENT": "Posiłek z klientem",
+      "MEALS_TEAM_EMPLOYEE": "Posiłek zespołu",
+      "AUTOMATIC_DEBIT": "Polecenie zapłaty",
+      "purpose": "Cel służbowy",
+      "participants": "Uczestnicy posiłku",
+      "customer": "Powiązanie z klientem (opcjonalne)",
+      "customerSelected": "Powiązano klienta",
+      "removeCustomer": "Usuń powiązanie z klientem",
+      "customerUnavailable": "Wyszukiwanie klientów jest niedostępne. Wpisz imiona i nazwiska uczestników ręcznie."
+    },
     "title": "Wydatki",
     "addExpense": "Dodaj wydatek",
     "noExpenses": "Nie ma jeszcze żadnych wydatków",
@@ -5983,7 +6246,6 @@
       "issue-created": "Problem został utworzony"
     },
     "notifications-notification-item": {
-      "view-details": "Zobacz szczegóły",
       "mark-as-read": "Oznacz jako przeczytane"
     },
     "platform-appsmanagementpage": {
@@ -8841,6 +9103,26 @@
         "notReady": "Wybrany okres nie jest już gotowy: zmienił się lub został już wyeksportowany. Odśwież i spróbuj ponownie.",
         "mixedTimeZones": "Wybrane okresy zatwierdzono w różnych strefach czasowych. Wyeksportuj je w osobnych partiach."
       }
+    }
+  },
+  "spendSafety": {
+    "requestReview": "Poproś o weryfikację zapisanego szkicu",
+    "reviewRequested": "Poproszono o weryfikację",
+    "held": "Wydatek wstrzymany",
+    "cleared": "Wstrzymanie zniesione",
+    "reason": "Powód weryfikacji",
+    "clear": "Znieś wstrzymanie",
+    "unavailable": "Sprawdzanie wydatków jest niedostępne.",
+    "retry": "Spróbuj ponownie",
+    "clearError": "Nie udało się znieść wstrzymania. Odśwież weryfikację i spróbuj ponownie.",
+    "reasons": {
+      "SAME_DOCUMENT": "Tego oryginału użyto już do zatwierdzonej faktury, zatwierdzonego wniosku o zwrot lub przesłanego paragonu.",
+      "POSSIBLE_DUPLICATE": "Ten koszt może być już zarejestrowany.",
+      "TOTAL_MISMATCH": "Kwota podana przez dostawcę różni się od sumy faktury.",
+      "CURRENCY_MISMATCH": "Waluta podana przez dostawcę różni się od waluty faktury.",
+      "MISSING_EVIDENCE": "Brakuje wymaganego oryginału lub jest on niedostępny.",
+      "DISPUTED": "Pozycja została zakwestionowana lub odrzucona.",
+      "VERIFY_BENEFICIARY": "Zweryfikuj instrukcje płatnicze dostawcy za pośrednictwem niezależnego, zaufanego kanału."
     }
   }
 }

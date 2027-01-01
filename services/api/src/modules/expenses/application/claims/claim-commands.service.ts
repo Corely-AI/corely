@@ -11,6 +11,7 @@ import {
 } from "@corely/kernel";
 import { StaffOperationsLookup } from "../../../people/public";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "../../../../shared/ports/clock.port";
+import { publishFinanceRuleOwnerEvent } from "../../../../shared/finance-inbox/finance-rule-owner";
 import type { ExpenseClaimRecord } from "../../domain/claims/expense-claim";
 import { ClaimAccessService, type ClaimAuthorization } from "./claim-access.service";
 import { requireClaimIdempotencyKey, toHttpError } from "./claim-errors";
@@ -72,10 +73,10 @@ export class ClaimCommandsService {
     ) => Promise<ExpenseClaimRecord>
   ): Promise<ExpenseClaim> {
     const { action, permission, id, input, key, ctx } = command;
-    const { scope, userId } = await this.access.require(ctx, permission);
+    const { scope, userId } = await this.access.require(ctx, permission, ctx.transaction);
     const identity = commandIdentity(userId, key, [action, id, input]);
     try {
-      return await this.repo.transaction(scope, async (tx) => {
+      const execute = async (tx: TransactionContext) => {
         const auth = await this.access.require(ctx, permission, tx);
         const replay = await this.repo.replay(scope, identity.key, tx);
         if (replay) {
@@ -94,7 +95,12 @@ export class ClaimCommandsService {
         );
         await this.recordChange(action, record, auth, ctx, tx);
         return this.present(record, auth, tx);
-      });
+      };
+      if (ctx.transaction) {
+        await this.repo.lock(scope, ctx.transaction);
+        return await execute(ctx.transaction);
+      }
+      return await this.repo.transaction(scope, execute);
     } catch (error) {
       throw toHttpError(error);
     }
@@ -115,7 +121,7 @@ export class ClaimCommandsService {
     return projectClaim(claim, auth, { name: profile?.displayName ?? null, available });
   }
 
-  private async recordChange(
+  async recordChange(
     action: ClaimAction,
     { id, version, status, approval }: ExpenseClaimRecord,
     auth: ClaimAuthorization,
@@ -143,6 +149,21 @@ export class ClaimCommandsService {
           eventType: event.data,
           payload: { claimId: id, workspaceId, version },
           correlationId: ctx.correlationId,
+        },
+        tx
+      );
+    }
+    if (action === "approved" || action === "reimbursement-recorded") {
+      await publishFinanceRuleOwnerEvent(
+        this.outbox,
+        tenantId,
+        {
+          workspaceId,
+          actorUserId: auth.userId,
+          source: { kind: "CLAIM", id },
+          revision: String(version),
+          occurredAt: this.clock.now().toISOString(),
+          event: action === "approved" ? "APPROVED" : "SETTLEMENT_RECORDED",
         },
         tx
       );

@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { ExpenseMealDetailsSchema, isExpenseMealCategory } from "./deductibility.types";
 import { EntityDimensionAssignmentSchema } from "../common/customization/custom-attributes";
 import { CurrencyCodeSchema } from "../money/currency.schema";
 import { localDateSchema, utcInstantSchema } from "../shared/local-date.schema";
+import { PaymentEvidenceMethodSchema } from "../shared/payment-evidence-method.schema";
 
 /**
  * Employee expense claims (#342). A claim asks the company to pay back money an employee spent.
@@ -12,6 +14,7 @@ export const EXPENSE_CLAIM_CATEGORIES = [
   "travel",
   "meals",
   "MEALS_CLIENT_ENTERTAINMENT",
+  "MEALS_TEAM_EMPLOYEE",
   "GIFTS_BUSINESS_PARTNER",
   "office_supplies",
   "software",
@@ -41,6 +44,7 @@ export const ExpenseClaimDraftSchema = z
     currency: ExpenseClaimCurrencySchema,
     category: ExpenseClaimCategorySchema.nullable(),
     purpose: z.string().trim().max(500),
+    mealDetails: ExpenseMealDetailsSchema.optional(),
     allocation: z.array(EntityDimensionAssignmentSchema).max(20).default([]),
     /** The employee paid with their own money. Supplier bills belong in Purchasing. */
     paidPersonally: z.boolean(),
@@ -48,7 +52,15 @@ export const ExpenseClaimDraftSchema = z
     /** Why the claim should be accepted although it is above the workspace limit. */
     overLimitReason: z.string().trim().max(500).nullable().default(null),
   })
-  .strict();
+  .strict()
+  .superRefine(({ category, mealDetails }, ctx) => {
+    if (
+      (mealDetails && !isExpenseMealCategory(category)) ||
+      (mealDetails?.customerPartyId && category !== "MEALS_CLIENT_ENTERTAINMENT")
+    ) {
+      ctx.addIssue({ code: "custom", path: ["mealDetails"], message: "Invalid meal details" });
+    }
+  });
 
 /** Deterministic completeness check applied before a draft can be submitted. */
 export const SubmitExpenseClaimDraftSchema = ExpenseClaimDraftSchema.superRefine((draft, ctx) => {
@@ -111,6 +123,7 @@ export const ExpenseClaimOptionsSchema = z.object({
   limits: z.array(ExpenseClaimLimitSchema),
   /** Whether receipts can be read automatically. Manual entry never depends on it. */
   receiptReading: z.boolean(),
+  requireMealParticipants: z.boolean().optional(),
 });
 
 export const ExpenseClaimExceptionCodeSchema = z.enum(["MISSING_RECEIPT", "OVER_LIMIT"]);
@@ -134,6 +147,7 @@ export const ExpenseClaimSubmissionSchema = z.object({
     currency: z.string(),
     category: ExpenseClaimCategorySchema,
     purpose: z.string(),
+    mealDetails: ExpenseMealDetailsSchema.optional(),
     allocation: z.array(EntityDimensionAssignmentSchema),
     missingReceiptReason: z.string().nullable(),
   }),
@@ -161,9 +175,11 @@ export const ExpenseClaimReimbursementSchema = z.object({
   currency: z.string(),
   paidOn: localDateSchema,
   reference: z.string(),
+  method: PaymentEvidenceMethodSchema.optional(),
   note: z.string().nullable(),
   recordedAt: utcInstantSchema,
   recordedByName: z.string().nullable(),
+  recordedByUserId: z.string().optional(),
   voided: z
     .object({ at: utcInstantSchema, reason: z.string(), byName: z.string().nullable() })
     .nullable(),
@@ -251,6 +267,7 @@ export const ExpenseClaimListQuerySchema = z.object({
   open: z.enum(["reimbursement", "export"]).optional(),
   status: ExpenseClaimStatusSchema.optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(25).optional(),
 });
 
 export const CreateExpenseClaimSchema = z.object({ draft: ExpenseClaimDraftSchema }).strict();
@@ -290,6 +307,7 @@ export const RecordExpenseClaimReimbursementSchema = ExpenseClaimVersionSchema.e
   paidOn: localDateSchema,
   /** For example the bank transfer or payroll run. */
   reference: z.string().trim().min(1).max(160),
+  method: PaymentEvidenceMethodSchema.optional(),
   note: z.string().trim().max(500).nullable().default(null),
 });
 export const ExpenseClaimReasonSchema = ExpenseClaimVersionSchema.extend({

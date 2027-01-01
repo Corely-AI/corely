@@ -78,7 +78,12 @@ function bookkeepingView(
   return {
     ...balance,
     reimbursementState: state,
-    reimbursements: claim.reimbursements,
+    reimbursements:
+      bookkept && claim.claimantUserId !== auth.userId
+        ? claim.reimbursements
+        : claim.reimbursements.map(
+            ({ recordedByUserId: _recordedByUserId, ...payment }) => payment
+          ),
     exportState: bookkept ? exportState(claim) : null,
     exports: bookkept ? [...batches.values()] : [],
   };
@@ -104,7 +109,15 @@ export function projectClaim(
     updatedAt: claim.updatedAt,
     draft: isOwn ? claim.draft : null,
     receipts: isOwn ? claim.receipts : (lastSubmission(claim)?.receipts ?? []),
-    submissions: claim.submissions,
+    submissions:
+      isOwn || isReviewable(claim, auth)
+        ? claim.submissions
+        : claim.submissions.map(
+            ({ facts: { mealDetails: _privateMeal, ...facts }, ...submission }) => ({
+              ...submission,
+              facts,
+            })
+          ),
     history: claim.history,
     reviewer,
     bookkeeping,

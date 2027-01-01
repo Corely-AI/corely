@@ -42,6 +42,8 @@ export interface AppShellProps {
   includeWorkspaceQuickActions?: boolean;
   renderSidebar?: (props: SidebarRenderProps) => React.ReactNode;
   topContent?: React.ReactNode;
+  /** Trailing controls in the header shown below the desktop breakpoint. */
+  mobileHeaderActions?: React.ReactNode;
 }
 
 const normalizeLabel = (value: string) =>
@@ -128,6 +130,7 @@ export function AppShell({
   includeWorkspaceQuickActions = true,
   renderSidebar,
   topContent,
+  mobileHeaderActions,
 }: AppShellProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -374,6 +377,7 @@ export function AppShell({
             ) : (
               <div className="flex-1" />
             )}
+            {mobileHeaderActions}
           </header>
 
           <div

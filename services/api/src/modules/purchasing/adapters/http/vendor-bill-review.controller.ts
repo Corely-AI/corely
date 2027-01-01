@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import {
+  ClearSpendHoldSchema,
   ExternalBillScheduleCommandSchema,
   VendorBillReviewCommandSchema,
   VendorBillReviewRouteSchema,
@@ -61,6 +62,25 @@ export class VendorBillReviewController {
   async view(@Req() req: ContextAwareRequest, @Param("id") id: string) {
     const scope = await this.authorize(req);
     return this.call(() => this.service.view(scope, id));
+  }
+
+  @Get("vendor-bills/:id/spend-safety")
+  @RequirePermission("purchasing.read")
+  @Header("Cache-Control", "no-store")
+  async safety(@Req() req: ContextAwareRequest, @Param("id") id: string) {
+    const scope = await this.authorize(req);
+    return this.call(() => this.service.safety(scope, id));
+  }
+
+  @Post("vendor-bills/:id/spend-safety/clear")
+  @RequirePermission("purchasing.read", "purchasing.write")
+  async clearSafety(
+    @Req() req: ContextAwareRequest,
+    @Param("id") id: string,
+    @Body() body: unknown
+  ) {
+    const scope = await this.authorize(req);
+    return this.call(() => this.service.clearSafety(scope, id, ClearSpendHoldSchema.parse(body)));
   }
 
   @Post("vendor-bills/:id/review")

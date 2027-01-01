@@ -18,4 +18,8 @@ export interface SupplierQueryPort {
   ): Promise<ListSuppliersResult>;
 }
 
+export interface SupplierNameQuery {
+  getSupplierNames(tenantId: string, ids: string[]): Promise<Map<string, string>>;
+}
+
 export const SUPPLIER_QUERY_PORT = "purchasing/supplier-query";

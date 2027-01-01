@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ListQuerySchema, PageInfoSchema } from "../common/list.contract";
 export * from "./appointment-delivery.schema";
+export * from "./notification-broadcast.schema";
 
 // --- Domain Models ---
 

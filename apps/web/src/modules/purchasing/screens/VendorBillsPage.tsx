@@ -22,15 +22,18 @@ import { hasPermission, useEffectivePermissions } from "@corely/web-shared/share
 import { canRecordVendorBillPayment, formatVendorBillMoney } from "../vendor-bill-money";
 import { CrudListPageLayout } from "@/shared/crud";
 import { VendorBillImportDialog } from "../components/vendor-bill-import-dialog";
+import { usePaymentBatchCopy } from "@/modules/payment-batches";
 import { VendorBillExportDialog } from "../components/vendor-bill-export-dialog";
 
 export default function VendorBillsPage() {
   const { t, i18n } = useTranslation();
+  const { copy: batches } = usePaymentBatchCopy();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { activeWorkspaceId } = useWorkspace();
   const permissions = useEffectivePermissions().data?.permissions;
   const canWrite = hasPermission(permissions, "purchasing.write");
+  const canRead = hasPermission(permissions, "purchasing.read");
   const [payable, setPayable] = useState<ListVendorBillsInput["payable"]>();
   const [pagination, setPagination] = useState<{
     workspaceId: string | null | undefined;
@@ -73,6 +76,11 @@ export default function VendorBillsPage() {
       primaryAction={
         canWrite && (
           <div className="flex flex-wrap gap-2">
+            {activeWorkspaceId && canRead && (
+              <Button variant="outline" asChild>
+                <Link to="/finance/payment-batches?source=BILL">{batches.title}</Link>
+              </Button>
+            )}
             <Button variant="accent" onClick={() => navigate("/purchasing/vendor-bills/new")}>
               <Plus className="h-4 w-4" />
               {t("purchasing.vendorBills.new")}
@@ -94,11 +102,16 @@ export default function VendorBillsPage() {
         )
       }
       afterHeading={
-        actionError && (
-          <p className="text-sm text-destructive" role="alert">
-            {actionError.message}
-          </p>
-        )
+        <div className="space-y-2">
+          <Button variant="outline" asChild>
+            <Link to="/finance/documents?source=supplier">{t("financeDocuments.title")}</Link>
+          </Button>
+          {actionError && (
+            <p className="text-sm text-destructive" role="alert">
+              {actionError.message}
+            </p>
+          )}
+        </div>
       }
       filters={
         <label className="flex flex-wrap items-center gap-2 text-sm">

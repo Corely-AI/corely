@@ -1,6 +1,13 @@
 import { PurchasingApplication } from "./application/purchasing.application";
 import { NestLoggerAdapter } from "../../shared/adapters/logger/nest-logger.adapter";
-import { AUDIT_PORT, UNIT_OF_WORK, type AuditPort, type UnitOfWorkPort } from "@corely/kernel";
+import {
+  AUDIT_PORT,
+  OUTBOX_PORT,
+  UNIT_OF_WORK,
+  type AuditPort,
+  type OutboxPort,
+  type UnitOfWorkPort,
+} from "@corely/kernel";
 import {
   type IdempotencyStoragePort,
   IDEMPOTENCY_STORAGE_PORT_TOKEN,
@@ -9,6 +16,7 @@ import { ID_GENERATOR_TOKEN } from "../../shared/ports/id-generator.port";
 import { CLOCK_PORT_TOKEN } from "../../shared/ports/clock.port";
 import { AccountingApplication, AccountingLedgerQueries } from "../accounting/public";
 import { TenantEntitlementService } from "../platform/public";
+import { SpendSafetyService } from "../spend-safety/public";
 import { type PrismaVendorBillRepository } from "./infrastructure/adapters/prisma-vendor-bill-repository.adapter";
 import { type PrismaBillPaymentRepository } from "./infrastructure/adapters/prisma-bill-payment-repository.adapter";
 import { type PrismaPurchasingSettingsRepository } from "./infrastructure/adapters/prisma-settings-repository.adapter";
@@ -73,7 +81,9 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       vietnamesePosting: VietnameseVendorBillPosting,
       workspaces: WorkspaceRepositoryPort,
       unitOfWork: UnitOfWorkPort,
-      review: VendorBillReviewService
+      review: VendorBillReviewService,
+      safety: SpendSafetyService,
+      outbox: OutboxPort
     ) =>
       new UseCase({
         workspaces,
@@ -89,7 +99,9 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
         accounting,
         ledger,
         audit,
+        outbox,
         review,
+        safety,
         vietnamesePosting,
       }),
     inject: [
@@ -107,6 +119,8 @@ function vendorBillProvider(UseCase: new (deps: VendorBillDeps) => object): Prov
       WORKSPACE_REPOSITORY_PORT,
       UNIT_OF_WORK,
       VendorBillReviewService,
+      SpendSafetyService,
+      OUTBOX_PORT,
     ],
   };
 }
@@ -126,7 +140,9 @@ export const purchasingBillProviders: Provider[] = [
       audit: AuditPort,
       clock: ClockPort,
       ids: IdGeneratorPort,
-      idempotency: IdempotencyStoragePort
+      idempotency: IdempotencyStoragePort,
+      safety: SpendSafetyService,
+      outbox: OutboxPort
     ) =>
       new VietnameseVendorBillPosting({
         workspaces,
@@ -141,6 +157,8 @@ export const purchasingBillProviders: Provider[] = [
         clock,
         ids,
         idempotency,
+        safety,
+        outbox,
       }),
     inject: [
       WORKSPACE_REPOSITORY_PORT,
@@ -155,6 +173,8 @@ export const purchasingBillProviders: Provider[] = [
       CLOCK_PORT_TOKEN,
       ID_GENERATOR_TOKEN,
       IDEMPOTENCY_STORAGE_PORT_TOKEN,
+      SpendSafetyService,
+      OUTBOX_PORT,
     ],
   },
   vendorBillProvider(CreateVendorBillUseCase),
@@ -177,11 +197,15 @@ export const purchasingBillProviders: Provider[] = [
       audit: AuditPort,
       vietnamesePosting: VietnameseVendorBillPosting,
       workspaces: WorkspaceRepositoryPort,
-      unitOfWork: UnitOfWorkPort
+      unitOfWork: UnitOfWorkPort,
+      safety: SpendSafetyService,
+      outbox: OutboxPort
     ) =>
       new RecordBillPaymentUseCase({
         workspaces,
         unitOfWork,
+        safety,
+        outbox,
         logger: new NestLoggerAdapter(),
         billRepo,
         paymentRepo,
@@ -205,6 +229,8 @@ export const purchasingBillProviders: Provider[] = [
       VietnameseVendorBillPosting,
       WORKSPACE_REPOSITORY_PORT,
       UNIT_OF_WORK,
+      SpendSafetyService,
+      OUTBOX_PORT,
     ],
   },
   {

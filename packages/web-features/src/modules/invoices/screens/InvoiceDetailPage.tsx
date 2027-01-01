@@ -390,6 +390,19 @@ export default function InvoiceDetailPage() {
           onAction={handleAction}
         />
 
+        {!runtime && invoice.issuedAt && (
+          <Button
+            variant="outline"
+            onClick={() =>
+              navigate(
+                `/finance/documents?source=invoice&recordId=${encodeURIComponent(invoice.id)}`
+              )
+            }
+          >
+            {t("financeDocuments.title")}
+          </Button>
+        )}
+
         {originalInvoiceId && (
           <Button
             variant="link"

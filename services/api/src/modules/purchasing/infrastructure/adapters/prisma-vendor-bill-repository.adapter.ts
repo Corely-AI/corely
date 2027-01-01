@@ -1,16 +1,28 @@
+import { ExpiredFinanceInboxCursor } from "../../../../shared/finance-inbox/finance-inbox-source";
+import { readFinanceInboxStoragePage } from "../../../../shared/infrastructure/read-finance-inbox-storage-page";
 import {
   moneyAmountFromStorage,
   SubmittedSupplierInvoiceSchema,
+  SupplierInvoiceScheduleExceptionsSchema,
+  type FinanceInboxItem,
+  type SupplierInvoiceScheduleExceptions,
   type SubmittedSupplierInvoice,
 } from "@corely/contracts";
 import { Injectable } from "@nestjs/common";
+import {
+  inboxPosition,
+  registerDetails,
+  type FinanceInboxCandidate,
+  type FinanceInboxSourcePage,
+} from "../../../../shared/finance-inbox/finance-inbox-source";
 import {
   expandedMoneyColumns,
   getPrismaClient,
   moneyStorageColumns,
   PrismaService,
+  PrismaExtKvAdapter,
 } from "@corely/data";
-import type { Prisma, VendorBill } from "@prisma/client";
+import { Prisma, type VendorBill } from "@prisma/client";
 import type {
   VendorBillRepositoryPort,
   ListVendorBillsResult,
@@ -22,7 +34,12 @@ import type {
   VendorBillTotals,
   BillPayment,
 } from "../../domain/purchasing.types";
-import { ConflictError, type LocalDate, type TransactionContext } from "@corely/kernel";
+import {
+  ConflictError,
+  ValidationError,
+  type LocalDate,
+  type TransactionContext,
+} from "@corely/kernel";
 
 const toPrismaDate = (localDate: LocalDate | null): Date | null =>
   localDate ? new Date(`${localDate}T00:00:00.000Z`) : null;
@@ -76,7 +93,20 @@ function storedUnitCost(amount: number, storedExpanded?: Prisma.Decimal | null) 
 
 @Injectable()
 export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly extensions: PrismaExtKvAdapter;
+
+  constructor(private readonly prisma: PrismaService) {
+    this.extensions = new PrismaExtKvAdapter(prisma);
+  }
+
+  private scheduleKey(tenantId: string, workspaceId: string, billId: string) {
+    return {
+      tenantId,
+      moduleId: "purchasing",
+      scope: `workspace:${workspaceId}:supplier-invoice-deviations`,
+      key: billId,
+    };
+  }
 
   async create(tenantId: string, vendorBill: VendorBillAggregate): Promise<void> {
     await this.prisma.$transaction((client) => this.persist(tenantId, vendorBill, client, true));
@@ -227,8 +257,24 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
   async createSupplierInvoiceDraft(
     bill: VendorBillAggregate,
     tx: TransactionContext,
-    details?: SubmittedSupplierInvoice
+    details?: SubmittedSupplierInvoice,
+    scheduleExceptions?: SupplierInvoiceScheduleExceptions
   ): Promise<boolean> {
+    let totals: ReturnType<typeof storedTotals>;
+    try {
+      totals = storedTotals(bill.totals);
+    } catch (error) {
+      if (error instanceof ValidationError) {
+        const message =
+          "The buyer's system cannot save an invoice of this size yet. Contact the buyer.";
+        throw new ValidationError(
+          message,
+          [{ message, members: ["lineItems"] }],
+          "wideMoneyUnavailable"
+        );
+      }
+      throw error;
+    }
     const client = getPrismaClient(this.prisma, tx);
     const { count } = await client.vendorBill.createMany({
       data: {
@@ -246,7 +292,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         amountScale: bill.amountScale,
         notes: bill.notes,
         status: "DRAFT",
-        ...storedTotals(bill.totals),
+        ...totals,
         createdAt: bill.createdAt,
         updatedAt: bill.updatedAt,
       },
@@ -265,7 +311,26 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
         sortOrder: line.sortOrder,
       })),
     });
+    if (bill.workspaceId && scheduleExceptions?.length && !details) {
+      await this.extensions.set(
+        {
+          ...this.scheduleKey(bill.tenantId, bill.workspaceId, bill.id),
+          value: scheduleExceptions,
+        },
+        tx
+      );
+    }
     return true;
+  }
+
+  async findSupplierInvoiceScheduleExceptions(
+    tenantId: string,
+    workspaceId: string,
+    billId: string,
+    tx?: TransactionContext
+  ) {
+    const entry = await this.extensions.get(this.scheduleKey(tenantId, workspaceId, billId), tx);
+    return entry ? SupplierInvoiceScheduleExceptionsSchema.parse(entry.value) : undefined;
   }
 
   async findSupplierInvoiceDetails(
@@ -280,6 +345,45 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     });
     const result = SubmittedSupplierInvoiceSchema.safeParse(bill?.supplierInvoiceDetails);
     return result.success ? result.data : undefined;
+  }
+
+  async findLatestSupplierInvoiceSubmission({
+    tenantId,
+    workspaceId,
+    supplierPartyId,
+    recipient,
+    submittedBefore,
+    currency,
+  }: {
+    tenantId: string;
+    workspaceId: string;
+    supplierPartyId: string;
+    recipient: string;
+    submittedBefore: Date;
+    currency?: string;
+  }): Promise<SubmittedSupplierInvoice | null> {
+    const bill = await this.prisma.vendorBill.findFirst({
+      where: {
+        tenantId,
+        workspaceId,
+        supplierPartyId,
+        createdAt: { lt: submittedBefore },
+        status: { not: "VOID" },
+        supplierInvoiceDetails:
+          currency === undefined
+            ? { not: Prisma.AnyNull }
+            : { path: ["currency"], equals: currency },
+        supplierInvoiceRequest: { is: { tenantId, workspaceId, supplierPartyId, recipient } },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { supplierInvoiceDetails: true },
+    });
+    const parsed = SubmittedSupplierInvoiceSchema.safeParse(bill?.supplierInvoiceDetails);
+    return parsed.success &&
+      parsed.data.supplierPartyId === supplierPartyId &&
+      (currency === undefined || parsed.data.currency === currency)
+      ? parsed.data
+      : null;
   }
 
   async findByIdForUpdate(
@@ -376,8 +480,187 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
     });
   }
 
+  async listFinanceInboxBills(
+    tenantId: string,
+    workspaceId: string,
+    today: string,
+    { after, snapshotAt, take, recordId, register }: FinanceInboxSourcePage
+  ): Promise<
+    Array<
+      FinanceInboxCandidate & {
+        supplierPartyId: string | null;
+        exportableRevision: string | null;
+        reviewRevision?: string;
+      }
+    >
+  > {
+    const bills = await readFinanceInboxStoragePage(this.prisma, after, async (client) => {
+      const anchor = after
+        ? await client.vendorBill.findFirst({
+            where: { id: after.id, tenantId, workspaceId },
+            select: { id: true },
+          })
+        : null;
+      if (after && !anchor) {
+        throw new ExpiredFinanceInboxCursor();
+      }
+      return client.vendorBill.findMany({
+        where: {
+          tenantId,
+          workspaceId,
+          createdAt: { lte: snapshotAt },
+          id: recordId ?? (anchor ? { not: anchor.id } : undefined),
+          OR: register
+            ? undefined
+            : [
+                { status: "DRAFT" },
+                {
+                  status: { in: ["APPROVED", "POSTED", "PARTIALLY_PAID"] },
+                  OR: [{ dueMinor: { gt: 0 } }, { dueMinor: null, dueCents: { gt: 0 } }],
+                },
+              ],
+        },
+        orderBy: [{ createdAt: register?.order ?? "desc" }, { id: register?.order ?? "desc" }],
+        ...(anchor ? { cursor: anchor } : {}),
+        take,
+        select: {
+          id: true,
+          createdAt: true,
+          updatedAt: true,
+          sourceFilename: true,
+          billNumber: true,
+          internalBillRef: true,
+          supplierPartyId: true,
+          billDate: true,
+          dueDate: true,
+          status: true,
+          currency: true,
+          amountScale: true,
+          totalMinor: true,
+          totalCents: true,
+          paidMinor: true,
+          paidCents: true,
+          dueCents: true,
+          dueMinor: true,
+          createdByUserId: true,
+          payments: register
+            ? {
+                where: { reversedAt: null },
+                orderBy: [{ paymentDate: "desc" }, { recordedAt: "desc" }, { id: "desc" }],
+                take: 1,
+                select: { method: true, paymentDate: true, reference: true },
+              }
+            : false,
+          _count: register ? { select: { payments: true } } : false,
+          lines: register
+            ? {
+                orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+                take: 1,
+                select: { description: true, category: true },
+              }
+            : false,
+        },
+      });
+    });
+    return bills.map((bill) => {
+      const draft = bill.status === "DRAFT";
+      const voided = bill.status === "VOID";
+      const due = moneyAmountFromStorage(bill.dueMinor ?? bill.dueCents);
+      const outstandingMinor = draft || voided || !bill.currency ? null : Math.max(due, 0);
+      const incomplete = !bill.supplierPartyId || !bill.billDate || !bill.dueDate || !bill.currency;
+      const needsPosting = bill.status === "APPROVED" && bill.amountScale === 0;
+      const item: FinanceInboxItem = {
+        source: "VENDOR_BILL",
+        id: bill.id,
+        revision: bill.updatedAt.toISOString(),
+        outstandingMinor,
+        canRouteDocument: Boolean(bill.sourceFilename),
+        label: bill.billNumber ?? bill.internalBillRef ?? bill.sourceFilename,
+        counterparty: null,
+        date: fromPrismaDate(bill.billDate) ?? bill.createdAt.toISOString().slice(0, 10),
+        amountMinor: bill.currency
+          ? moneyAmountFromStorage(bill.totalMinor ?? bill.totalCents)
+          : null,
+        currency: bill.currency,
+        amountScale: bill.amountScale ?? 2,
+        nextAction: draft
+          ? incomplete
+            ? "COMPLETE_DRAFT"
+            : "REVIEW"
+          : needsPosting
+            ? "POST_BILL"
+            : "RECORD_PAYMENT",
+        responsibleRole: draft ? (incomplete ? "OPERATOR" : "REVIEWER") : "FINANCE",
+        overdue: bill.dueDate ? bill.dueDate.toISOString().slice(0, 10) < today : null,
+        reviewStatus: draft ? "DRAFT" : "APPROVED",
+        paymentStatus: draft
+          ? "NOT_DUE"
+          : moneyAmountFromStorage(bill.paidMinor ?? bill.paidCents) > 0
+            ? "PARTIAL"
+            : "OUTSTANDING",
+        filingStatus: null,
+      };
+      if (!register) {
+        return {
+          position: inboxPosition(bill.id, bill.createdAt),
+          supplierPartyId: bill.supplierPartyId,
+          exportableRevision:
+            !draft && bill.supplierPartyId && bill.sourceFilename && bill.currency
+              ? bill.updatedAt.toISOString()
+              : null,
+          item,
+        };
+      }
+      const paid = bill.status === "PAID";
+      const latestPayment = bill.payments?.[0];
+      const firstLine = bill.lines?.[0];
+      return {
+        position: inboxPosition(bill.id, bill.createdAt),
+        supplierPartyId: bill.supplierPartyId,
+        exportableRevision:
+          !draft && bill.supplierPartyId && bill.sourceFilename && bill.currency
+            ? bill.updatedAt.toISOString()
+            : null,
+        reviewRevision: bill.updatedAt.toISOString(),
+        item: null,
+        record: {
+          ...item,
+          nextAction: paid || voided || (!draft && !due && !needsPosting) ? null : item.nextAction,
+          paymentStatus: paid
+            ? "SETTLED"
+            : voided || (!draft && !due)
+              ? "NOT_DUE"
+              : item.paymentStatus,
+          overdue: !paid && !voided && !draft && Boolean(item.overdue),
+          register: registerDetails(bill.createdAt, bill.status, {
+            reference: bill.internalBillRef ?? bill.sourceFilename,
+            invoiceNumber: bill.billNumber,
+            invoiceDate: fromPrismaDate(bill.billDate),
+            dueDate: fromPrismaDate(bill.dueDate),
+            description: firstLine?.description ?? null,
+            category: firstLine?.category ?? null,
+            outstandingMinor,
+            submittedBy: draft ? null : bill.createdByUserId,
+            paymentMethod: latestPayment?.method ?? null,
+            paymentDate: latestPayment ? fromPrismaDate(latestPayment.paymentDate) : null,
+            paymentReference: latestPayment?.reference ?? null,
+            hasDocuments: Boolean(bill.sourceFilename),
+            hasPaymentHistory: Boolean(bill._count?.payments),
+          }),
+        },
+      };
+    });
+  }
+
   async list(tenantId: string, filters: ListVendorBillsFilters): Promise<ListVendorBillsResult> {
-    const conditions = [workspaceScope(filters.workspaceId)];
+    if (filters.ownedWorkspaceOnly && !filters.workspaceId) {
+      return { items: [], nextCursor: null };
+    }
+    const conditions: Prisma.VendorBillWhereInput[] = [
+      filters.ownedWorkspaceOnly
+        ? { workspaceId: filters.workspaceId }
+        : workspaceScope(filters.workspaceId),
+    ];
     const where: Prisma.VendorBillWhereInput = {
       tenantId,
       AND: conditions,
@@ -437,7 +720,7 @@ export class PrismaVendorBillRepository implements VendorBillRepositoryPort {
       take,
       skip: filters.cursor ? 1 : 0,
       ...(filters.cursor ? { cursor: { id: filters.cursor } } : {}),
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       include: { lines: true },
     });
 

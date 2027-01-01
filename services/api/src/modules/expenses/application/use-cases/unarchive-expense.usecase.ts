@@ -1,3 +1,5 @@
+import { ConflictError } from "@corely/kernel";
+import { isFinanceRoutedExpense } from "../../domain/finance-routed-expense";
 import { Injectable } from "@nestjs/common";
 import { ForbiddenError, NotFoundError } from "@corely/domain";
 import type { UseCaseContext } from "@corely/kernel";
@@ -22,12 +24,20 @@ export class UnarchiveExpenseUseCase {
     if (!tenantId) {
       throw new ForbiddenError("Tenant is required");
     }
-    const expense = await this.repo.findById(tenantId, input.expenseId, { includeArchived: true });
+    const routed = isFinanceRoutedExpense(input.expenseId);
+    const expense = await this.repo.findById(
+      routed ? (ctx.workspaceId ?? tenantId) : tenantId,
+      input.expenseId,
+      { includeArchived: true }
+    );
     if (!expense) {
       throw new NotFoundError("Expense not found");
     }
     if (!expense.archivedAt) {
       return;
+    }
+    if (routed) {
+      throw new ConflictError("Reclassify the source document in the Finance Inbox");
     }
     expense.unarchive();
     await this.repo.update(expense);

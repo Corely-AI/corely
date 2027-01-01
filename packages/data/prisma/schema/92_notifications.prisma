@@ -38,3 +38,23 @@ model NotificationRecipient {
   @@index([tenantId, workspaceId, userId, readAt, createdAt(sort: Desc)])
   @@schema("platform")
 }
+
+/// A message an authorized member sends to other workspace members. A row without
+/// sentAt is a reviewed draft. Delivery creates one Notification for the stored recipients.
+model NotificationBroadcast {
+  id               String    @id @default(uuid())
+  tenantId         String
+  workspaceId      String
+  createdByUserId  String
+  title            String
+  body             String
+  destination      String? // NotificationBroadcastDestination
+  audienceKind     String // ALL, SELECTED
+  recipientUserIds String[]
+  createdAt        DateTime  @default(now()) @db.Timestamptz(6)
+  expiresAt        DateTime  @db.Timestamptz(6)
+  sentAt           DateTime? @db.Timestamptz(6)
+
+  @@index([tenantId, workspaceId, sentAt(sort: Desc)])
+  @@schema("platform")
+}
