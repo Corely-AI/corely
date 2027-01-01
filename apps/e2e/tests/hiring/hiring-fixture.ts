@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { HiringCommandSchema, type HiringRegister, type HiringCommand } from "@corely/contracts";
 import { legacyInvoiceTransport } from "../invoice-links/legacy-invoice-fixture";
+import { shellConfig } from "../../../../packages/web-shared/testkit/workspace-config-fixture";
 
 export function register(): HiringRegister {
   return {
@@ -40,13 +41,31 @@ export async function hiring(
   data: HiringRegister,
   language: "en" | "de" | "vi" = "en"
 ) {
-  const requests = await legacyInvoiceTransport(page.context());
+  await legacyInvoiceTransport(page.context());
+  await page.route(
+    (url) => url.pathname.startsWith("/api/") && url.pathname.endsWith("/config"),
+    (route) => {
+      const config = shellConfig("hr");
+      config.workspaceId = "workspace-a";
+      config.navigation.groups[0].items = [
+        {
+          id: "hiring",
+          label: "Hiring",
+          labelKey: "nav.hiring",
+          route: "/hiring",
+          section: "team",
+          icon: "Users",
+          order: 10,
+        },
+      ];
+      return route.fulfill({ json: config });
+    }
+  );
   await page.addInitScript(
     (locale) => localStorage.setItem("Corely One ERP-language", locale),
     language
   );
   const api = {
-    requests,
     status: 200,
     beforeRead: Promise.resolve(),
     commands: [] as HiringCommand[],

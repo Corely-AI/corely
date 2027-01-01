@@ -35,7 +35,10 @@ type Access = HiringScope & {
   members: HiringRegister["members"];
 };
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-function current<T extends HiringOpening | HiringCandidate>(record: T | undefined, version: number) {
+function current<T extends HiringOpening | HiringCandidate>(
+  record: T | undefined,
+  version: number
+) {
   if (!record) throw new NotFoundException();
   if (record.version !== version)
     throw new ConflictException({
