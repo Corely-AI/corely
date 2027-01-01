@@ -2,7 +2,11 @@ import { Inject, Injectable } from "@nestjs/common";
 import { EXT_KV_PORT, PrismaService, getPrismaClient, type ExtKvPort } from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import { z } from "zod";
-import { PaidCoachingDebriefSchema, PaidCoachingPreparationSchema } from "@corely/contracts";
+import {
+  PaidCoachingDebriefSchema,
+  PaidCoachingPreparationSchema,
+  PaidCoachingProgrammeSchema,
+} from "@corely/contracts";
 
 export const coachingBookingCheckoutNamespace = {
   moduleId: "coaching-engagements",
@@ -26,12 +30,23 @@ const checkoutSchema = z.object({
   signatureDeadline: z.string().datetime(),
   prep: PaidCoachingPreparationSchema.optional(),
   debrief: PaidCoachingDebriefSchema.optional(),
+  /** Everything needed to book later sessions, unaffected by later service changes. */
+  programme: PaidCoachingProgrammeSchema.extend({
+    timezone: z.string().min(1),
+    firstStartAt: z.string().datetime(),
+    durationMinutes: z.number().int().positive(),
+    bufferBeforeMinutes: z.number().int().nonnegative(),
+    bufferAfterMinutes: z.number().int().nonnegative(),
+    resourceId: z.string().min(1),
+  }).optional(),
 });
 
 export type CoachingBookingCheckout = Required<
-  Omit<z.infer<typeof checkoutSchema>, "prep" | "debrief">
+  Omit<z.infer<typeof checkoutSchema>, "prep" | "debrief" | "programme">
 > &
-  Pick<z.infer<typeof checkoutSchema>, "prep" | "debrief">;
+  Pick<z.infer<typeof checkoutSchema>, "prep" | "debrief"> & {
+    programme?: Required<NonNullable<z.infer<typeof checkoutSchema>["programme"]>>;
+  };
 
 interface CheckoutScope {
   tenantId: string;

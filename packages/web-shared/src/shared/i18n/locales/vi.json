@@ -793,7 +793,8 @@
     "suppliers": "Nhà cung cấp",
     "coaching": {
       "engagements": "Ho so coaching",
-      "sessions": "Buoi coaching"
+      "sessions": "Buoi coaching",
+      "translations": "Bản dịch"
     },
     "automation": "Tự động hóa",
     "documents": "Tài liệu",
@@ -876,6 +877,19 @@
     "empty": {
       "engagements": "Khong tim thay ho so coaching.",
       "sessions": "Khong tim thay buoi coaching."
+    },
+    "programme": {
+      "title": "Chương trình",
+      "progress": "Số buổi đã hoàn thành: {{completed}} trên {{total}}",
+      "rhythm": "Số tuần giữa các buổi: {{weeks}}. Múi giờ: {{timezone}}.",
+      "toSchedule": "Các buổi cần xếp lịch",
+      "toScheduleHelp": "Các buổi này chưa có lịch hẹn vì khung giờ thường lệ đã kín hoặc lịch đặt đã bị hủy. Hãy thống nhất thời gian với khách hàng rồi xếp lịch tại đây. Thời gian hiển thị theo múi giờ của bạn.",
+      "session": "Buổi {{number}}",
+      "sessionStart": "Giờ bắt đầu buổi {{number}}",
+      "schedule": "Xếp lịch",
+      "scheduled": "Đã xếp lịch buổi {{number}}.",
+      "slotTaken": "Khung giờ này không còn trống. Hãy chọn giờ khác.",
+      "scheduleError": "Không thể xếp lịch buổi này. Hãy kiểm tra thời gian và thử lại."
     }
   },
   "featureFlags": {
@@ -3713,6 +3727,23 @@
       "agreement": "Thỏa thuận đã ký",
       "preparation": "Câu trả lời chuẩn bị",
       "debrief": "Câu trả lời sau buổi coaching"
+    },
+    "assistant": {
+      "title": "Hỏi về lịch sử coaching của bạn",
+      "notice": "Một dịch vụ AI trả lời dựa trên ngày các buổi và câu trả lời chuẩn bị, phản hồi của chính bạn. Câu hỏi của bạn và các dữ liệu đó được gửi tới dịch vụ này. Ghi chú riêng của coach không bao giờ được đưa vào.",
+      "question": "Câu hỏi của bạn",
+      "ask": "Hỏi",
+      "asking": "Đang xem dữ liệu của bạn…",
+      "insufficient": "Dữ liệu của bạn không trả lời được câu hỏi này. Hãy hỏi về điều bạn đã viết hoặc hỏi coach của bạn.",
+      "unavailable": "Hiện chưa thể trả lời. Hãy thử lại sau. Các tài liệu ở trên vẫn dùng được.",
+      "basedOn": "Dựa trên",
+      "truncated": "Lịch sử của bạn khá dài nên một số dữ liệu cũ chưa được đọc cho câu trả lời này.",
+      "check": "AI có thể nhầm lẫn. Hãy đối chiếu câu trả lời với tài liệu của bạn.",
+      "sources": {
+        "session": "Buổi {{number}}, {{date}}",
+        "preparation": "Phần chuẩn bị của bạn cho buổi {{number}}, {{date}}",
+        "debrief": "Phản hồi của bạn sau buổi {{number}}, {{date}}"
+      }
     }
   },
   "crm": {
@@ -3975,7 +4006,8 @@
         "confirmed": "Đã xác nhận",
         "released": "Đã giải phóng",
         "completed": "Đã hoàn thành"
-      }
+      },
+      "programmeSession": "Buổi {{number}} trên {{total}}"
     },
     "fields": {
       "types": {
@@ -6545,7 +6577,15 @@
       "invalid": "Hãy kiểm tra tài nguyên, phiên bản mẫu, hạn ký và nội dung đồng ý.",
       "save-error": "Không thể lưu thiết lập huấn luyện.",
       "saved": "Đã lưu thiết lập huấn luyện có thu phí.",
-      "save": "Lưu thiết lập huấn luyện"
+      "save": "Lưu thiết lập huấn luyện",
+      "programme-title": "Chương trình",
+      "programme-enabled": "Bán chương trình gồm nhiều buổi",
+      "programme-sessions": "Số buổi",
+      "programme-interval": "Số tuần giữa các buổi",
+      "programme-help": "Giá áp dụng cho cả chương trình, với một lần thanh toán và một thỏa thuận. Khách hàng chọn buổi đầu tiên, các buổi còn lại được đặt cùng giờ sau khi ký. Nếu khung giờ đã kín, bạn tự xếp lịch buổi đó. Phần chuẩn bị và phản hồi lặp lại cho mỗi buổi.",
+      "assistant-title": "AI cho khách hàng",
+      "assistant-enabled": "Cho phép khách hàng hỏi về lịch sử coaching của chính họ",
+      "assistant-help": "Khách hàng đặt câu hỏi từ trang tài liệu của họ. Câu trả lời dùng ngày các buổi và câu trả lời chuẩn bị, phản hồi của chính họ, được gửi tới một dịch vụ AI. Ghi chú riêng của bạn không bao giờ được dùng. Khi tắt, tính năng cũng dừng với khách hàng hiện tại. Tính năng này cũng cần ứng dụng AI Copilot trong không gian làm việc."
     },
     "booking-serviceeditorpage": {
       "service-deleted": "Đã xóa dịch vụ",
@@ -10496,6 +10536,101 @@
       "this-invoice-is-view": "Hóa đơn này chỉ được xem sau khi hoàn tất.",
       "this-invoice-is-finalized": "Hóa đơn này đã được hoàn thiện và chỉ có thể được xem.",
       "view-only": "Chỉ xem"
+    },
+    "coaching-booking": {
+      "status-title": "Trạng thái đặt lịch coaching",
+      "view-documents": "Xem tài liệu buổi coaching",
+      "receipt-help": "Yêu cầu liên kết mới bằng địa chỉ email bạn đã dùng khi đặt lịch.",
+      "email-address": "Địa chỉ email",
+      "send-new-link": "Gửi liên kết mới",
+      "new-link-sent": "Nếu email này khớp với lịch đặt, bạn sẽ sớm nhận được liên kết mới.",
+      "new-link-error": "Không thể yêu cầu liên kết mới. Hãy thử lại sau ít phút.",
+      "checking-payment": "Đang kiểm tra thanh toán…",
+      "booking-load-error": "Không thể tải lịch đặt này.",
+      "confirmed": "Lịch đặt của bạn đã được xác nhận.",
+      "confirmed-refunded": "Lịch đặt của bạn đã được xác nhận. Khoản thanh toán đã được hoàn lại.",
+      "checking-signature": "Chúng tôi đang kiểm tra thỏa thuận có được ký trước thời hạn hay không.",
+      "released-refunded": "Khung giờ của bạn đã được hủy giữ và khoản thanh toán đã được hoàn lại.",
+      "released-contact-coach": "Khung giờ của bạn đã được hủy giữ. Hãy liên hệ coach để biết tình trạng hoàn tiền.",
+      "released-refund-pending": "Khung giờ của bạn đã được hủy giữ. Chúng tôi đang xử lý hoàn tiền toàn bộ.",
+      "waiting-payment": "Đang chờ xác nhận thanh toán.",
+      "reservation-expired": "Lượt giữ chỗ của bạn đã hết hạn. Cập nhật thanh toán sẽ hiển thị tại đây.",
+      "hold-released-refunded": "Lượt giữ chỗ đã được hủy và khoản thanh toán đã được hoàn lại.",
+      "sign-by-deadline": "Đã nhận thanh toán. Hãy ký thỏa thuận trước {{time}}.",
+      "payment-status": "Trạng thái thanh toán: {{status}}.",
+      "book-title": "Đặt buổi coaching",
+      "loading-service": "Đang tải dịch vụ coaching…",
+      "service-unavailable": "Dịch vụ coaching này không khả dụng.",
+      "price-duration": "{{price}} · {{minutes}} phút",
+      "programme-price": "{{price}} cho cả chương trình · {{minutes}} phút mỗi buổi",
+      "programme-offer": "Chương trình gồm {{sessions}} buổi. Số tuần giữa các buổi: {{weeks}}.",
+      "programme-help": "Hãy chọn buổi đầu tiên. Sau khi bạn ký, các buổi còn lại được đặt cùng giờ và liệt kê trong email. Nếu khung giờ đã kín, coach sẽ thống nhất với bạn.",
+      "session-date": "Ngày diễn ra buổi coaching (UTC)",
+      "first-session-date": "Ngày của buổi đầu tiên (UTC)",
+      "loading-times": "Đang tìm khung giờ trống…",
+      "times-error": "Không thể tải các khung giờ trống.",
+      "no-times": "Không còn khung giờ trống. Hãy chọn ngày khác.",
+      "available-times": "Khung giờ trống",
+      "sign-by": "Hãy ký trước {{time}}. Lịch đặt chưa ký sẽ bị hủy và được hoàn tiền toàn bộ.",
+      "verification-expired": "Hãy yêu cầu liên kết xác minh mới để tiếp tục.",
+      "continue-to-stripe": "Tiếp tục đến Stripe",
+      "check-email": "Hãy kiểm tra email để xác minh địa chỉ và tiếp tục.",
+      "name": "Họ và tên",
+      "verify-email": "Xác minh email",
+      "continue-error": "Không thể tiếp tục. Hãy kiểm tra liên kết trong email và chọn khung giờ trống.",
+      "programme-sessions": "Các buổi của bạn",
+      "session-number": "Buổi {{number}}",
+      "session-completed": "đã hoàn thành",
+      "programme-pending": "Số buổi chưa có giờ: {{number}}. Coach sẽ thống nhất với bạn."
+    },
+    "coaching-translations": {
+      "title": "Bản dịch coaching",
+      "subtitle": "Hoàn thiện và duyệt bản dịch các màn hình coaching và trang khách hàng trong không gian làm việc của bạn.",
+      "language": "Ngôn ngữ",
+      "load-error": "Không thể tải bản dịch.",
+      "texts-title": "Nội dung",
+      "show": "Hiển thị",
+      "filter-client": "Trang khách hàng",
+      "filter-app": "Màn hình của coach",
+      "filter-open": "Thiếu hoặc đã cũ",
+      "search": "Tìm nội dung",
+      "result-count": "Số nội dung tìm thấy: {{number}}",
+      "show-more": "Xem thêm",
+      "no-translation": "Chưa có bản dịch",
+      "state-approved": "Đã duyệt trong không gian này",
+      "state-outdated": "Bản tiếng Anh đã thay đổi",
+      "suggest": "Đề xuất bản dịch",
+      "withdraw": "Gỡ phê duyệt",
+      "suggested": "Đã gửi đề xuất để duyệt.",
+      "save-error": "Thay đổi chưa được lưu. Hãy thử lại.",
+      "your-translation": "Bản dịch của bạn",
+      "placeholder-error": "Giữ nguyên mọi phần trong dấu ngoặc nhọn như bản tiếng Anh.",
+      "send-suggestion": "Gửi để duyệt",
+      "cancel": "Hủy",
+      "waiting-title": "Đang chờ duyệt",
+      "waiting-empty": "Không có đề xuất nào đang chờ.",
+      "by-member": "thành viên không gian làm việc",
+      "by-guest": "thành viên cộng đồng",
+      "suggested-by": "Người đề xuất: {{name}}",
+      "text-removed": "Nội dung này không còn được dùng. Bạn có thể từ chối đề xuất.",
+      "already-reviewed": "Đề xuất này đã được duyệt. Hãy tải lại trang.",
+      "approve": "Duyệt",
+      "reject": "Từ chối",
+      "link-title": "Mời cộng đồng của bạn",
+      "link-help": "Ai có liên kết đều có thể đề xuất bản dịch cho ngôn ngữ này mà không cần tài khoản. Họ chỉ thấy nội dung giao diện, không thấy dữ liệu khách hàng. Không có gì thay đổi cho đến khi bạn duyệt.",
+      "link-label": "Liên kết đóng góp",
+      "link-copy": "Sao chép liên kết",
+      "link-copied": "Đã sao chép",
+      "link-once": "Hãy sao chép ngay. Vì lý do bảo mật, liên kết sẽ không hiển thị lại.",
+      "link-active": "Ngôn ngữ này đang có một liên kết đóng góp hoạt động.",
+      "link-inactive": "Ngôn ngữ này chưa có liên kết đóng góp.",
+      "link-create": "Tạo liên kết",
+      "link-replace": "Thay liên kết",
+      "link-revoke": "Tắt liên kết",
+      "community-title": "Giúp dịch không gian coaching này",
+      "community-unavailable": "Liên kết này không khả dụng. Hãy xin coach đã gửi liên kết một liên kết mới.",
+      "community-help": "Hãy đề xuất bản dịch rõ hơn hoặc còn thiếu. Coach sẽ duyệt từng bản trước khi sử dụng. Vui lòng không nhập thông tin cá nhân.",
+      "contributor-name": "Tên của bạn (không bắt buộc, coach sẽ thấy)"
     }
   },
   "workingTime": {

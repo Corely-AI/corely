@@ -12,6 +12,7 @@ export default defineConfig({
       "src/shared/components/Chat.spec.tsx",
       "src/layout/**/*.spec.ts",
       "src/layout/**/*.spec.tsx",
+      "src/shared/i18n/**/*.spec.ts",
       "src/shared/custom-attributes/**/*.spec.tsx",
       "src/shared/lib/money-amount.spec.ts",
       "src/shared/lib/public-urls.spec.ts",

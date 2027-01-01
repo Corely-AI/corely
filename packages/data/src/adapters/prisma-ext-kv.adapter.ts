@@ -75,8 +75,8 @@ export class PrismaExtKvAdapter implements ExtKvPort {
     return this.toDomain(record);
   }
 
-  async delete(input: KvDeleteInput): Promise<void> {
-    await this.prisma.extKv.delete({
+  async delete(input: KvDeleteInput, tx?: TransactionContext): Promise<void> {
+    await getPrismaClient(this.prisma, tx).extKv.delete({
       where: {
         tenantId_moduleId_scope_key: {
           tenantId: input.tenantId,

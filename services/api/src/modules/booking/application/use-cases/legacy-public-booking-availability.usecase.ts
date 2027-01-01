@@ -70,6 +70,27 @@ export class LegacyPublicBookingAvailabilityUseCase {
     return this.calculate(parsed, scope, timezone, service);
   }
 
+  /** The zone of the coach's own availability, for workspaces without a booking studio. */
+  async resourceTimezone(tenantId: string, resourceId: string) {
+    const timezone = (await this.availabilityRuleRepo.findByResourceId(resourceId, tenantId))
+      ?.timezone;
+    try {
+      return timezone && new Intl.DateTimeFormat("en", { timeZone: timezone }) ? timezone : null;
+    } catch {
+      return null; // The zone is free text in the resource settings.
+    }
+  }
+
+  /** Blocked periods still apply when the coach schedules outside the public weekly slots. */
+  async hasBlackout(tenantId: string, resourceId: string, startAt: Date, endAt: Date) {
+    const rule = await this.availabilityRuleRepo.findByResourceId(resourceId, tenantId);
+    return Boolean(
+      rule?.blackouts.some(
+        (interval) => new Date(interval.startAt) < endAt && new Date(interval.endAt) > startAt
+      )
+    );
+  }
+
   async forPaidService(
     parsed: PublicBookingAvailabilityInput,
     scope: StudioScope,

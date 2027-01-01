@@ -8,12 +8,14 @@ import {
 } from "@corely/contracts";
 import { Button, Input, LoadingSkeleton, Textarea } from "@corely/ui";
 import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
+import { useSessionPageTranslations } from "../translations/use-coaching-translations";
 
 type Question = CoachingPublicQuestionnaire["questions"][number];
 
 export default function CoachingDebriefPage() {
   const { t } = useTranslation();
   const { sessionId } = useParams();
+  useSessionPageTranslations(sessionId);
   const { hash } = useLocation();
   const token = hash.slice(1);
   const [submitted, setSubmitted] = useState(false);

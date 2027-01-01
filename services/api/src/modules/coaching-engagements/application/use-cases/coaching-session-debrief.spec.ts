@@ -49,6 +49,8 @@ function setup() {
     },
   } as unknown as CoachingSessionRecord;
   const repo = {
+    lockInvoiceIssuance: vi.fn(),
+    listEngagementSessions: vi.fn().mockResolvedValue([session]),
     lockSession: vi.fn(),
     findSessionById: vi.fn().mockResolvedValue(session),
     findSessionByDebriefTokenHash: vi.fn().mockResolvedValue(session),
@@ -221,6 +223,106 @@ describe("coaching session and debrief", () => {
       expect.objectContaining({ ...times, status: "completed" }),
       tx
     );
+  });
+
+  it("keeps a programme open until its last session and last debrief", async () => {
+    const { session, deps, privateStorage, withStagedPdfArtifact } = setup();
+    const programme = { sessionCount: 2 };
+    deps.checkouts.getByEngagement.mockResolvedValue({ bookingHoldId: "hold", programme });
+    deps.bookings.lockConfirmedAppointment.mockResolvedValue({ hold: session, booking: session });
+    const other = { id: "other", status: "scheduled", debriefSubmittedAt: null as Date | null };
+    deps.repo.listEngagementSessions.mockResolvedValue([session, other]);
+    const complete = new CompleteCoachingSessionUseCase(
+      deps as unknown as ConstructorParameters<typeof CompleteCoachingSessionUseCase>[0]
+    );
+    const submit = new SubmitCoachingDebriefUseCase({
+      ...deps,
+      artifactService: { withStagedPdfArtifact },
+    } as unknown as ConstructorParameters<typeof SubmitCoachingDebriefUseCase>[0]);
+    const lastStatus = () => deps.repo.updateEngagement.mock.lastCall?.[0].status;
+
+    session.bookingHoldId = "own-hold";
+    expect((await complete.execute({ sessionId: session.id }, ctx)).ok).toBe(true);
+    expect(deps.bookings.lockConfirmedAppointment.mock.lastCall?.[0]).toMatchObject({
+      holdId: "own-hold",
+    });
+    expect(lastStatus()).toBe("confirmed");
+
+    session.status = "completed";
+    const input = {
+      sessionId: session.id,
+      token: "token",
+      answers: { reflection: "Übung macht…" },
+    };
+    deps.uow.withinTransaction.mockClear();
+    expect((await submit.execute(input, ctx)).ok).toBe(true);
+    expect(lastStatus()).toBe("confirmed");
+    expect(privateStorage.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: "debrief-answers",
+        value: [{ question: "Reflection", answer: "Übung macht…" }],
+      }),
+      tx
+    );
+
+    session.debriefSubmittedAt = null;
+    other.status = "completed";
+    other.debriefSubmittedAt = now;
+    deps.uow.withinTransaction.mockClear();
+    expect((await submit.execute(input, ctx)).ok).toBe(true);
+    expect(lastStatus()).toBe("completed");
+  });
+
+  it("completes a programme whose earlier session is marked last", async () => {
+    const { session, deps, withStagedPdfArtifact } = setup();
+    deps.checkouts.getByEngagement.mockResolvedValue({
+      bookingHoldId: "hold",
+      programme: { sessionCount: 2 },
+    });
+    // The session held last was already marked complete. Its debrief is still open.
+    const last = {
+      id: "last",
+      status: "completed",
+      startAt: new Date("2026-12-06T08:00:00.000Z"),
+      completedAt: new Date("2026-12-06T08:50:00.000Z"),
+      debriefSubmittedAt: null as Date | null,
+    };
+    session.startAt = new Date("2026-11-29T08:00:00.000Z");
+    session.endAt = new Date("2026-11-29T08:45:00.000Z");
+    deps.bookings.lockConfirmedAppointment.mockResolvedValue({
+      hold: { ...session },
+      booking: { ...session },
+    });
+    deps.repo.listEngagementSessions.mockResolvedValue([{ ...session }, last]);
+    const complete = new CompleteCoachingSessionUseCase(
+      deps as unknown as ConstructorParameters<typeof CompleteCoachingSessionUseCase>[0]
+    );
+    const status = () => deps.repo.updateEngagement.mock.lastCall?.[0].status;
+
+    expect((await complete.execute({ sessionId: session.id }, ctx)).ok).toBe(true);
+    expect(status()).toBe("debrief_pending");
+
+    // The client skips the earlier debrief and answers the one of the session held last.
+    const marked = { ...session };
+    deps.repo.listEngagementSessions.mockResolvedValue([marked, last]);
+    deps.repo.findSessionByDebriefTokenHash.mockResolvedValue({ ...session, ...last });
+    const submit = new SubmitCoachingDebriefUseCase({
+      ...deps,
+      artifactService: { withStagedPdfArtifact },
+    } as unknown as ConstructorParameters<typeof SubmitCoachingDebriefUseCase>[0]);
+    deps.uow.withinTransaction.mockClear();
+    const input = { sessionId: last.id, token: "token", answers: { reflection: "Done" } };
+    expect((await submit.execute(input, ctx)).ok).toBe(true);
+    expect(status()).toBe("completed");
+
+    // The same result when that debrief was submitted before the earlier session is marked.
+    session.status = "scheduled";
+    session.engagement.status = "confirmed";
+    last.debriefSubmittedAt = now;
+    deps.repo.findSessionById.mockResolvedValue(session);
+    deps.repo.listEngagementSessions.mockResolvedValue([{ ...session }, last]);
+    expect((await complete.execute({ sessionId: session.id }, ctx)).ok).toBe(true);
+    expect(status()).toBe("completed");
   });
 
   it("validates the questionnaire and accepts one final submission", async () => {

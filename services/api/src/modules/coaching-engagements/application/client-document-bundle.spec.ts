@@ -32,7 +32,7 @@ async function fixture(savedGrant = grant, clock = { now: () => now }) {
     findEngagementById: vi
       .fn()
       .mockResolvedValue({ clientPartyId: "client", invoiceId: "invoice" }),
-    listSessions: vi.fn().mockResolvedValue({ items: [session], total: 1 }),
+    listEngagementSessions: vi.fn().mockResolvedValue([session]),
   };
   let state: unknown = savedGrant;
   const storage = {
@@ -82,7 +82,17 @@ async function fixture(savedGrant = grant, clock = { now: () => now }) {
     clock,
     email
   );
-  return { bundle, documents, invoice, agreement, session, storage, email };
+  return {
+    bundle,
+    checkout,
+    repository,
+    documents,
+    invoice,
+    agreement,
+    session,
+    storage,
+    email,
+  };
 }
 
 describe("client document allowlist", () => {
@@ -104,6 +114,34 @@ describe("client document allowlist", () => {
     await expect(bundle.list(scope, token)).resolves.toEqual(["preparation", "debrief"]);
     const combined = await bundle.download(scope, token, "bundle");
     expect(await PDFDocument.load(combined.bytes).then((pdf) => pdf.getPageCount())).toBe(2);
+  });
+
+  it("joins the answers of every programme session and hides a kind it cannot read in full", async () => {
+    const { bundle, checkout, repository, session, documents } = await fixture();
+    repository.listEngagementSessions.mockResolvedValue([
+      session,
+      { prepDocumentId: null, debriefDocumentId: null },
+      { prepDocumentId: "prep-3", debriefDocumentId: null },
+    ]);
+    // Several sessions without a programme predate per-session appointments and stay hidden.
+    await expect(bundle.list(scope, token)).resolves.toEqual(["agreement"]);
+
+    checkout.getByEngagement.mockResolvedValue({
+      clientPartyId: "client",
+      clientEmail: "client@example.test",
+      programme: { sessionCount: 3 },
+    });
+    const { bytes } = await bundle.download(scope, token, "preparation");
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(2);
+
+    const read = documents.proxyDownload.execute.getMockImplementation();
+    documents.proxyDownload.execute.mockImplementation(async (input) => {
+      if (input.documentId === "prep-3") {
+        throw new Error("Storage is unavailable");
+      }
+      return read?.(input);
+    });
+    await expect(bundle.list(scope, token)).resolves.toEqual(["agreement", "debrief"]);
   });
 
   it("retries failed email with the same grant and leaves the prior link usable until success", async () => {

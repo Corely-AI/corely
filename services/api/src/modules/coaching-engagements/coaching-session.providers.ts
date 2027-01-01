@@ -46,9 +46,11 @@ export const sessionProviders: Provider[] = [
       outbox: OutboxPort,
       uow: UnitOfWorkPort,
       logger: NestLoggerAdapter,
-      prepAccess: PaidCoachingPrepAccess
+      prepAccess: PaidCoachingPrepAccess,
+      privateStorage: ExtKvPort
     ) =>
       new SubmitCoachingPrepFormUseCase({
+        privateStorage,
         prepAccess,
         logger,
         repo,
@@ -69,6 +71,7 @@ export const sessionProviders: Provider[] = [
       UNIT_OF_WORK,
       NestLoggerAdapter,
       PaidCoachingPrepAccess,
+      EXT_KV_PORT,
     ],
   },
   {
@@ -126,9 +129,13 @@ export const sessionProviders: Provider[] = [
       audit: AuditPort,
       outbox: OutboxPort,
       uow: UnitOfWorkPort,
-      logger: NestLoggerAdapter
+      logger: NestLoggerAdapter,
+      checkouts: CoachingBookingCheckoutStore,
+      privateStorage: ExtKvPort
     ) =>
       new SubmitCoachingDebriefUseCase({
+        checkouts,
+        privateStorage,
         logger,
         repo,
         artifactService,
@@ -147,6 +154,8 @@ export const sessionProviders: Provider[] = [
       OUTBOX_PORT,
       UNIT_OF_WORK,
       NestLoggerAdapter,
+      CoachingBookingCheckoutStore,
+      EXT_KV_PORT,
     ],
   },
 ];

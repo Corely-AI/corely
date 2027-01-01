@@ -201,6 +201,14 @@ function Appointment({
     <div className="min-w-0 space-y-2 rounded-md border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium break-words">{appointment.title}</p>
+        {appointment.programme && (
+          <p className="text-sm text-muted-foreground">
+            {t("crm.coaching.programmeSession", {
+              number: appointment.programme.sequenceNo,
+              total: appointment.programme.sessionCount,
+            })}
+          </p>
+        )}
         <Badge variant="outline">{t("crm.coaching.status." + appointment.status)}</Badge>
       </div>
       {appointment.paymentStatus === "refunded" && (

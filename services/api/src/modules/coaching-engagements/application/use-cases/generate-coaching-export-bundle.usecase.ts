@@ -77,10 +77,8 @@ export class GenerateCoachingExportBundleUseCase extends BaseUseCase<
     }
 
     const existing = await this.deps.repo.findLatestArtifactBundle(ctx.tenantId, engagement.id);
-    if (existing?.status === "ready" && existing.documentId) {
-      return ok({ documentId: existing.documentId, status: "ready" });
-    }
 
+    // Every request builds a new file, because appointments and payments change in between.
     const now = this.deps.clock.now();
     const bundle = existing ?? {
       id: this.deps.idGenerator.newId(),

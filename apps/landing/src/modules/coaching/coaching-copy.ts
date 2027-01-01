@@ -48,11 +48,10 @@ export type CoachingCopy = {
     ];
   };
   privacy: { eyebrow: string; title: string; items: [Item, Item] };
-  next: {
+  requested: {
     eyebrow: string;
     title: string;
     body: string;
-    badge: string;
     /** Programmes, client AI, community translations. */
     items: [Item, Item, Item];
   };

@@ -13,7 +13,8 @@ const copy: CoachingCopy = {
     lead: "Klient rezerwuje i płaci, podpisuje umowę i wypełnia przygotowanie. Przychodzisz z pełnym kontekstem. Podsumowanie wysyła się samo, a każdy dokument zostaje w karcie klienta.",
     primaryCta: "Poproś o wczesny dostęp",
     secondaryCta: "Zobacz proces",
-    audience: "Dla coachów, konsultantów i ekspertów, którzy pracują z klientami sesja po sesji.",
+    audience:
+      "Dla coachów, konsultantów i ekspertów, którzy pracują z klientami na pojedynczych sesjach lub w długich programach.",
   },
   preview: {
     label: "Przykładowa współpraca coachingowa, nie jest to zrzut ekranu produktu",
@@ -94,30 +95,29 @@ const copy: CoachingCopy = {
       {
         title: "AI oparta na karcie klienta.",
         description:
-          "Poproś o podsumowanie tego, o czym klient mówił lub co obiecał. AI czyta tylko dokumenty powiązane z tą współpracą i tylko dla uprawnionego coacha.",
+          "Poproś o podsumowanie tego, o czym klient mówił lub co obiecał. Podsumowanie korzysta tylko z dokumentów powiązanych z tą współpracą i tylko dla uprawnionego coacha.",
       },
     ],
   },
-  next: {
+  requested: {
     eyebrow: "Tworzone z coachami",
-    title: "Nad czym pracujemy dalej.",
-    body: "Te pomysły pochodzą od coachów, którzy o nie prosili. Nie są jeszcze dostępne. Powiedz nam, który jest najważniejszy dla Twojej praktyki.",
-    badge: "Jeszcze niedostępne",
+    title: "Więcej niż jedna sesja.",
+    body: "O te trzy funkcje prosili coachowie. Opierają się na tym samym procesie coachingowym, a Ty wybierasz, z których korzystasz.",
     items: [
       {
         title: "Programy z wieloma sesjami",
         description:
-          "Jedna umowa na długi program, na przykład cotygodniowy kurs przez dwanaście miesięcy, z powtarzanym przygotowaniem i podsumowaniem.",
+          "Jedna płatność i jedna umowa obejmują program do 52 sesji. Po podpisaniu sesje są rezerwowane o tej samej porze, co jeden do czterech tygodni. Przygotowanie i podsumowanie powtarzają się przy każdej z nich.",
       },
       {
         title: "AI dla Twoich klientów",
         description:
-          "Dziś AI pomaga uprawnionemu coachowi podsumować powiązane dokumenty klienta. Badamy asystenta dla klientów, który odpowiada na pytania o ich własną historię.",
+          "Klienci mogą pytać o własną historię coachingu. Odpowiedzi korzystają tylko z dat ich sesji i ich własnych odpowiedzi z kwestionariuszy oraz wskazują, z których sesji pochodzą. Twoje prywatne notatki nigdy nie są dołączane.",
       },
       {
         title: "Tłumaczenia od społeczności",
         description:
-          "Sposób, by coachowie i ich społeczności uzupełniali i sprawdzali tłumaczenia aplikacji oraz stron dla klientów.",
+          "Udostępnij link, a Twoja społeczność zaproponuje tłumaczenia ekranów coachingowych i stron dla klientów. Nic nie pojawi się w Twojej przestrzeni roboczej, dopóki tego nie zatwierdzisz.",
       },
     ],
   },
@@ -130,7 +130,7 @@ const copy: CoachingCopy = {
       ],
       [
         "Jakie języki są obsługiwane?",
-        "Ta strona i interfejs aplikacji Corely są dostępne w dziesięciu językach; tłumaczenie ekranów coachingowych wciąż się rozwija. Nazwy ofert i treści kwestionariuszy można napisać osobno dla każdego języka. Jeśli chcesz pomóc w tłumaczeniu, napisz o tym we wniosku.",
+        "Ta strona i interfejs aplikacji Corely są dostępne w dziesięciu językach. Niektóre ekrany coachingowe nie są jeszcze w pełni przetłumaczone, ale możesz uzupełnić je w swojej przestrzeni roboczej razem ze społecznością. Nazwy ofert i treści kwestionariuszy można napisać osobno dla każdego języka.",
       ],
       [
         "Kto widzi dokumenty klienta?",

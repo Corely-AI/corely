@@ -7,6 +7,7 @@ import type {
   CoachingEngagementDto,
   CoachingOfferDto,
   CoachingPaymentDto,
+  CoachingProgrammeDto,
   CoachingSessionDto,
   CoachingTimelineEntryDto,
   DocumentDTO,
@@ -54,6 +55,7 @@ export const toCoachingSessionDto = (session: CoachingSessionRecord): CoachingSe
   tenantId: session.tenantId,
   workspaceId: session.workspaceId,
   engagementId: session.engagementId,
+  sequenceNo: session.sequenceNo,
   status: session.status,
   startAt: session.startAt.toISOString(),
   endAt: session.endAt.toISOString(),
@@ -220,6 +222,7 @@ export const toCoachingDetailDto = (params: {
   timeline: CoachingTimelineEntryRecord[];
   artifacts: CoachingArtifactDto[];
   aiSummary: string | null;
+  programme?: CoachingProgrammeDto | null;
   exportedBundleDocumentId?: string | null;
 }): CoachingEngagementDetailDto => ({
   engagement: toCoachingEngagementDto(
@@ -235,4 +238,5 @@ export const toCoachingDetailDto = (params: {
   artifacts: params.artifacts,
   timeline: params.timeline.map(toCoachingTimelineEntryDto),
   aiSummary: params.aiSummary,
+  programme: params.programme ?? null,
 });

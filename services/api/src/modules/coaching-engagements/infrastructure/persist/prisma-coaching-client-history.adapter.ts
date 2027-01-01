@@ -8,12 +8,17 @@ import type {
   CoachingClientHistoryRepository,
   CoachingClientHistoryScope,
 } from "../../application/use-cases/get-coaching-client-history.usecase";
-import { coachingSessionTimes } from "../../application/coaching-session-times";
+import {
+  coachingSessionHoldId,
+  coachingSessionTimes,
+} from "../../application/coaching-session-times";
 import { coachingSessionStorage } from "../../application/coaching-session-private-storage";
 
 const pageSize = 20;
 const appointmentSelection = {
   id: true,
+  sequenceNo: true,
+  bookingHoldId: true,
   startAt: true,
   endAt: true,
   status: true,
@@ -64,6 +69,7 @@ type BookingRefs = {
   signatureDeadline: string | null;
   prepRequired: boolean;
   hasCheckout: boolean;
+  sessionCount?: number;
 };
 
 function mapAppointment(
@@ -84,7 +90,9 @@ function mapAppointment(
   );
   const payment =
     matchingPayments.find(({ sessionId }) => sessionId === appointment.id) ??
-    matchingPayments.find(({ sessionId }) => sessionId === null);
+    matchingPayments.find(({ sessionId }) => sessionId === null) ??
+    // One payment covers the whole programme and is linked to its first session.
+    (refs.sessionCount ? matchingPayments[0] : undefined);
   const refunded = Boolean(
     payment && payment.amountCents > 0 && payment.refundedAmountCents >= payment.amountCents
   );
@@ -122,6 +130,9 @@ function mapAppointment(
       jsonText(engagement.offer.titleJson, engagement.locale) ??
       jsonText(engagement.offer.titleJson, engagement.offer.localeDefault) ??
       "Coaching",
+    ...(refs.sessionCount && {
+      programme: { sequenceNo: appointment.sequenceNo, sessionCount: refs.sessionCount },
+    }),
     startAt: times.startAt.toISOString(),
     endAt: times.endAt.toISOString(),
     status,
@@ -172,7 +183,14 @@ export class PrismaCoachingClientHistoryAdapter implements CoachingClientHistory
       tenantId,
       workspaceId,
       clientPartyId,
-      holdIds: [...new Set([...checkouts.values()].map(({ bookingHoldId }) => bookingHoldId))],
+      holdIds: [
+        ...new Set(
+          rows.flatMap((row) => {
+            const checkout = checkouts.get(row.engagement.id);
+            return checkout ? [coachingSessionHoldId(row, checkout)] : [];
+          })
+        ),
+      ],
     });
     const byId = new Map(holds.map((hold) => [hold.id, hold]));
     const appointments = rows.map((row) => {
@@ -180,10 +198,11 @@ export class PrismaCoachingClientHistoryAdapter implements CoachingClientHistory
       return mapAppointment(
         row,
         {
-          hold: checkout ? byId.get(checkout.bookingHoldId) : undefined,
+          hold: checkout ? byId.get(coachingSessionHoldId(row, checkout)) : undefined,
           signatureDeadline: checkout?.signatureDeadline ?? null,
           prepRequired: Boolean(checkout?.prep),
           hasCheckout: Boolean(checkout),
+          sessionCount: checkout?.programme?.sessionCount,
         },
         scope,
         now

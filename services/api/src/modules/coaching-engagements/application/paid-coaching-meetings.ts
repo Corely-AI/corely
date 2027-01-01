@@ -8,6 +8,7 @@ import {
   type CoachingBookingCheckout,
 } from "../infrastructure/persist/coaching-booking-checkout.store";
 import { PrismaCoachingEngagementRepositoryAdapter } from "../infrastructure/persist/prisma-coaching-engagement-repository.adapter";
+import { coachingSessionHoldId, programmeAppointments } from "./coaching-session-times";
 import { toCoachingSessionDto } from "./mappers/coaching-dto.mapper";
 
 type Scope = { tenantId: string; workspaceId: string };
@@ -44,21 +45,29 @@ export class PaidCoachingMeetings {
   ) {}
 
   async sessionSummaries(scope: Scope, sessions: CoachingSessionRecord[]) {
-    // Checkout reserves the first session; subsequent sessions may have their own legacy details.
-    const checkoutSessions = sessions.filter(({ sequenceNo }) => sequenceNo === 1);
+    // Checkout reserves the first session and programme sessions have their own hold. Other later
+    // sessions may have their own legacy details.
+    const checkoutSessions = sessions.filter(
+      ({ sequenceNo, bookingHoldId }) => sequenceNo === 1 || bookingHoldId
+    );
     const checkouts = await this.checkouts.getByEngagements(scope, [
       ...new Set(checkoutSessions.map(({ engagementId }) => engagementId)),
     ]);
+    const holdIds = new Map(
+      checkoutSessions.flatMap((session) => {
+        const checkout = checkouts.get(session.engagementId);
+        return checkout ? [[session.id, coachingSessionHoldId(session, checkout)] as const] : [];
+      })
+    );
     const holds = await this.holds.listAppointments({
       ...scope,
-      holdIds: [...new Set([...checkouts.values()].map(({ bookingHoldId }) => bookingHoldId))],
+      holdIds: [...new Set(holdIds.values())],
     });
     const bookingIds = new Map(holds.map(({ id, booking }) => [id, booking?.id]));
 
     return Promise.all(
       sessions.map(async (session) => {
-        const checkout = session.sequenceNo === 1 ? checkouts.get(session.engagementId) : undefined;
-        const bookingId = checkout && bookingIds.get(checkout.bookingHoldId);
+        const bookingId = bookingIds.get(holdIds.get(session.id) ?? "");
         const summary = toCoachingSessionDto(session);
         if (bookingId && summary.meetingLink) {
           const allowsLegacyLink = await this.meetings.allowsLegacyLinkForStaff({
@@ -79,8 +88,60 @@ export class PaidCoachingMeetings {
     checkout: CoachingBookingCheckout,
     engagement: CoachingEngagementRecord
   ) {
-    const { meeting, appointment } = await this.resolve(scope, checkout, engagement);
-    return { meeting, appointment };
+    if (!checkout.programme) {
+      const { meeting, appointment } = await this.resolve(
+        scope,
+        checkout,
+        engagement,
+        checkout.bookingHoldId
+      );
+      return { meeting, appointment };
+    }
+    const sessions = await this.repository.listEngagementSessions({
+      ...scope,
+      engagementId: engagement.id,
+    });
+    const arranged = programmeAppointments(
+      sessions,
+      checkout,
+      await this.holds.listAppointments({
+        ...scope,
+        holdIds: sessions.map((session) => coachingSessionHoldId(session, checkout)),
+        clientPartyId: checkout.clientPartyId,
+      })
+    );
+    const now = this.clock.now();
+    const next = arranged
+      .filter(({ status, endAt }) => status === "scheduled" && endAt > now)
+      .sort((left, right) => left.startAt.getTime() - right.startAt.getTime())[0];
+    const current =
+      sessions.find(({ sequenceNo }) => sequenceNo === next?.sequenceNo) ?? sessions.at(-1);
+    const { meeting, appointment } = await this.resolve(
+      scope,
+      checkout,
+      engagement,
+      coachingSessionHoldId(current ?? {}, checkout)
+    );
+    return {
+      meeting,
+      // Same times as in the session list, without the coach's buffers.
+      appointment:
+        appointment && next
+          ? {
+              ...appointment,
+              startAt: next.startAt.toISOString(),
+              endAt: next.endAt.toISOString(),
+            }
+          : appointment,
+      programme: {
+        sessionCount: checkout.programme.sessionCount,
+        sessions: arranged.map((session) => ({
+          ...session,
+          startAt: session.startAt.toISOString(),
+          endAt: session.endAt.toISOString(),
+        })),
+      },
+    };
   }
 
   async readyNotice(scope: Scope, bookingId: string) {
@@ -88,7 +149,7 @@ export class PaidCoachingMeetings {
     if (!associatedCheckout) {
       return null;
     }
-    const { checkout, engagementId } = associatedCheckout;
+    const { checkout, engagementId, holdId } = associatedCheckout;
     const [engagement, payment] = await Promise.all([
       this.repository.findEngagementById(scope.tenantId, scope.workspaceId, engagementId),
       this.repository.findLatestPaymentByEngagement(scope.tenantId, engagementId),
@@ -103,7 +164,7 @@ export class PaidCoachingMeetings {
     ) {
       return null;
     }
-    const result = await this.resolve(scope, checkout, engagement, bookingId);
+    const result = await this.resolve(scope, checkout, engagement, holdId, bookingId);
     if (result.meeting.status !== "ready" || !result.version) {
       return null;
     }
@@ -122,20 +183,40 @@ export class PaidCoachingMeetings {
         ...scope,
         engagementId: binding.engagementId,
       });
-      return checkout ? { engagementId: binding.engagementId, checkout } : null;
+      if (!checkout) {
+        return null;
+      }
+      const session = checkout.programme
+        ? await this.repository.findSessionById(
+            scope.tenantId,
+            scope.workspaceId,
+            binding.sessionId
+          )
+        : null;
+      return {
+        engagementId: binding.engagementId,
+        checkout,
+        holdId: coachingSessionHoldId(session ?? {}, checkout),
+      };
     }
 
     // Older confirmed checkouts without preparation have no reverse booking binding.
     const hold = await this.holds.getConfirmedHoldForBooking({ ...scope, bookingId });
-    return hold?.bookedByPartyId
-      ? this.checkouts.getByHold({ ...scope, holdId: hold.id, clientPartyId: hold.bookedByPartyId })
+    const match = hold?.bookedByPartyId
+      ? await this.checkouts.getByHold({
+          ...scope,
+          holdId: hold.id,
+          clientPartyId: hold.bookedByPartyId,
+        })
       : null;
+    return match && { ...match, holdId: match.checkout.bookingHoldId };
   }
 
   private async resolve(
     scope: Scope,
     checkout: CoachingBookingCheckout,
     engagement: CoachingEngagementRecord,
+    holdId: string,
     expectedBookingId?: string
   ): Promise<MeetingStatus> {
     if (
@@ -147,7 +228,7 @@ export class PaidCoachingMeetings {
     }
     const [hold] = await this.holds.listAppointments({
       ...scope,
-      holdIds: [checkout.bookingHoldId],
+      holdIds: [holdId],
       clientPartyId: checkout.clientPartyId,
     });
     const booking = hold?.status === "CONFIRMED" ? hold.booking : null;

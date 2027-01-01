@@ -43,6 +43,7 @@ describe("paid coaching checkout deadline", () => {
       signatureDeadlineMinutesBeforeStart: 60,
       bufferBeforeMinutes: 0,
       bufferAfterMinutes: 0,
+      programme: { sessionCount: 12, intervalWeeks: 1 },
       prep: {
         template: {
           title: { en: "Preparation" },
@@ -74,6 +75,8 @@ describe("paid coaching checkout deadline", () => {
         },
       ],
     });
+    // No booking studio, so the coach's own availability decides the zone.
+    availability.resourceTimezone.mockResolvedValue("Europe/Berlin");
     holds.create.mockResolvedValue(mock<Awaited<ReturnType<Deps[1]["create"]>>>({ startAt }));
     type Booked = Extract<
       Awaited<ReturnType<Deps[6]["bookAgainstBookingHold"]>>,
@@ -121,7 +124,8 @@ describe("paid coaching checkout deadline", () => {
       outbox,
       mock(),
       mock(),
-      mock<Deps[16]>({ COACHING_APPOINTMENT_PREP_ENABLED: appointmentPrep })
+      mock<Deps[16]>({ COACHING_APPOINTMENT_PREP_ENABLED: appointmentPrep }),
+      mock<Deps[17]>()
     );
     const request = {
       scope,
@@ -138,6 +142,11 @@ describe("paid coaching checkout deadline", () => {
     expect(checkouts.save.mock.calls[0]?.[1].prep).toEqual({
       ...service.prep,
       meetingUrl: appointmentPrep ? undefined : service.prep.meetingUrl,
+    });
+    expect(checkouts.save.mock.calls[0]?.[1].programme).toMatchObject({
+      sessionCount: 12,
+      timezone: "Europe/Berlin",
+      firstStartAt: startAt.toISOString(),
     });
     expect(outbox.enqueue).toHaveBeenCalledTimes(1);
     expect(outbox.enqueue).toHaveBeenCalledWith(

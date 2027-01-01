@@ -8,6 +8,7 @@ import {
 import { Button, Input, Label, Textarea } from "@corely/ui";
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
+import { useSessionPageTranslations } from "../translations/use-coaching-translations";
 
 type Answer = string | boolean | string[];
 type Question = CoachingPublicQuestionnaire["questions"][number];
@@ -121,6 +122,7 @@ export default function PaidCoachingPreparationPage() {
   const uiCopy = useUiCopy("ui.coaching-preparation");
   const { sessionId = "", legacyToken = "" } = useParams();
   const { hash } = useLocation();
+  useSessionPageTranslations(sessionId);
   const token = hash.slice(1) || legacyToken;
   const available = Boolean(sessionId && token);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});

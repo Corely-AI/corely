@@ -8,6 +8,8 @@ import {
 } from "@corely/contracts";
 import { Button, Input, Label, Skeleton } from "@corely/ui";
 import { defaultApiBaseUrl } from "@corely/web-shared/lib/api-base-url";
+import { ClientHistoryAssistant } from "../components/client-history-assistant";
+import { useWorkspacePageTranslations } from "../translations/use-coaching-translations";
 
 const filenames = {
   invoice: "invoice.pdf",
@@ -16,6 +18,12 @@ const filenames = {
   debrief: "debrief-answers.pdf",
   bundle: "coaching-session-documents.pdf",
 };
+
+class DocumentRequestError extends Error {
+  constructor(readonly status: number) {
+    super("The requested coaching documents are unavailable.");
+  }
+}
 
 async function post(url: string, input: unknown) {
   const response = await fetch(url, {
@@ -26,7 +34,7 @@ async function post(url: string, input: unknown) {
     body: JSON.stringify(input),
   });
   if (!response.ok) {
-    throw new Error("The requested coaching documents are unavailable.");
+    throw new DocumentRequestError(response.status);
   }
   return response;
 }
@@ -49,18 +57,33 @@ export default function ClientCoachingDocumentsPage() {
     return /^[a-f0-9]{64}$/.test(fragment) ? fragment : "";
   });
   const [email, setEmail] = useState("");
+  useWorkspacePageTranslations(workspaceSlug);
 
+  const [refused, setRefused] = useState(false);
+  async function postWithToken(path: string, input: object) {
+    try {
+      return await post(endpoint + path, { token, ...input });
+    } catch (error) {
+      // The link has expired. A later connection problem must not bring the page back.
+      if (error instanceof DocumentRequestError && error.status === 404) {
+        setRefused(true);
+      }
+      throw error;
+    }
+  }
   const documents = useQuery({
     queryKey: ["coaching-document-list", workspaceSlug, engagementId],
     retry: false,
-    enabled: Boolean(token),
+    enabled: Boolean(token) && !refused,
     gcTime: 0,
     meta: { persist: false },
-    queryFn: async () => {
-      const response = await post(endpoint + "/list", { token });
-      return ListCoachingDocumentsOutputSchema.parse(await response.json());
-    },
+    queryFn: async () =>
+      ListCoachingDocumentsOutputSchema.parse(await (await postWithToken("/list", {})).json()),
   });
+  // Without a connection, the loaded page stays usable.
+  const expired = refused || (documents.isError && !documents.data);
+  const ask = async (question: string): Promise<unknown> =>
+    (await postWithToken("/ask", { question })).json();
   const send = useMutation({
     mutationFn: () => post(endpoint + "/request-link", { email }),
   });
@@ -91,12 +114,12 @@ export default function ClientCoachingDocumentsPage() {
           <Skeleton className="h-60 w-full motion-reduce:animate-none" />
         </div>
       )}
-      {token && documents.isError && (
+      {token && expired && (
         <p className="mt-4" role="alert">
           {t("coachingDocuments.expired")}
         </p>
       )}
-      {token && documents.data && (
+      {token && !expired && documents.data && (
         <section className="mt-6 space-y-4" aria-label={t("coachingDocuments.available")}>
           {documents.data.documents.length === 0 ? (
             <p>{t("coachingDocuments.preparing")}</p>
@@ -131,7 +154,8 @@ export default function ClientCoachingDocumentsPage() {
           </Button>
         </section>
       )}
-      {(!token || documents.isError) && (
+      {token && !expired && documents.data?.assistant && <ClientHistoryAssistant ask={ask} />}
+      {(!token || expired) && (
         <form className="mt-6 space-y-4" onSubmit={requestLink}>
           <p>{t("coachingDocuments.emailInstructions")}</p>
           <div className="space-y-2">

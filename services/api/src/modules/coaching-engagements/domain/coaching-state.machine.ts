@@ -6,6 +6,7 @@ import {
 import type {
   CoachingEngagementRecord,
   CoachingOfferRecord,
+  CoachingPaymentRecord,
   CoachingSessionRecord,
 } from "./coaching.types";
 
@@ -42,8 +43,13 @@ export const resolveGatedStatus = (offer: CoachingOfferRecord, gates: GateSnapsh
   return "ready" as const;
 };
 
-export const resolvePostSessionStatus = (offer: CoachingOfferRecord) =>
-  offer.debriefTemplate ? ("debrief_pending" as const) : ("completed" as const);
+/** A partly refunded client still has the sessions they paid for. */
+export const isFullyRefunded = ({
+  status,
+  amountCents,
+  refundedAmountCents,
+}: Pick<CoachingPaymentRecord, "status" | "amountCents" | "refundedAmountCents">) =>
+  status === "refunded" && !(refundedAmountCents > 0 && refundedAmountCents < amountCents);
 
 export const canManageEngagement = (
   engagement: CoachingEngagementRecord,

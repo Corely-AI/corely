@@ -771,7 +771,8 @@
     },
     "coaching": {
       "engagements": "Impegni di coaching",
-      "sessions": "Sessioni di coaching"
+      "sessions": "Sessioni di coaching",
+      "translations": "Traduzioni"
     },
     "programs": "Programmi",
     "teacherDashboard": "Pannello di controllo dell'insegnante",
@@ -831,6 +832,19 @@
     "empty": {
       "engagements": "Nessun impegno di coaching trovato.",
       "sessions": "Nessuna sessione di coaching trovata."
+    },
+    "programme": {
+      "title": "Programma",
+      "progress": "Sessioni completate: {{completed}} di {{total}}",
+      "rhythm": "Settimane tra le sessioni: {{weeks}}. Fuso orario: {{timezone}}.",
+      "toSchedule": "Sessioni da programmare",
+      "toScheduleHelp": "Queste sessioni non hanno un appuntamento perché l'orario abituale era occupato o la prenotazione è stata annullata. Concorda un orario con il cliente e programmalo qui. Gli orari sono mostrati nel tuo fuso orario.",
+      "session": "Sessione {{number}}",
+      "sessionStart": "Inizio della sessione {{number}}",
+      "schedule": "Programma",
+      "scheduled": "La sessione {{number}} è programmata.",
+      "slotTaken": "Questo orario non è disponibile. Scegline un altro.",
+      "scheduleError": "Impossibile programmare la sessione. Controlla l'orario e riprova."
     }
   },
   "featureFlags": {
@@ -3758,6 +3772,9 @@
         "session_mismatch": "Completa l'accesso nella stessa scheda del browser, con lo stesso account e nello stesso workspace in cui è iniziato. Ricomincia da qui.",
         "failed": "Impossibile collegare {{provider}}. Riprova."
       }
+    },
+    "coaching": {
+      "programmeSession": "Sessione {{number}} di {{total}}"
     }
   },
   "classes": {
@@ -8836,6 +8853,111 @@
       "this-invoice-is-view": "Questa fattura è di sola visualizzazione dopo la finalizzazione.",
       "this-invoice-is-finalized": "Questa fattura è finalizzata e può essere solo visualizzata.",
       "view-only": "Visualizza solo"
+    },
+    "booking-paid-coaching-settings": {
+      "programme-title": "Programma",
+      "programme-enabled": "Vendi un programma di più sessioni",
+      "programme-sessions": "Numero di sessioni",
+      "programme-interval": "Settimane tra le sessioni",
+      "programme-help": "Il prezzo copre l'intero programma, con un pagamento e un accordo. Il cliente sceglie la prima sessione e le altre vengono prenotate alla stessa ora dopo la firma. Se un orario è occupato, programmi tu quella sessione. Preparazione e debriefing si ripetono per ogni sessione.",
+      "assistant-title": "IA per i clienti",
+      "assistant-enabled": "Consenti ai clienti di fare domande sul proprio storico",
+      "assistant-help": "I clienti fanno domande dalla loro pagina dei documenti. Le risposte usano le date delle sessioni e le loro risposte di preparazione e debriefing, inviate a un servizio di IA. Le tue note private non vengono mai usate. Disattivandola, si interrompe anche per i clienti esistenti. Richiede anche l'app Copilota AI in questo spazio di lavoro."
+    },
+    "coaching-booking": {
+      "status-title": "Stato della prenotazione di coaching",
+      "view-documents": "Vedi i documenti della sessione",
+      "receipt-help": "Richiedi un nuovo link con l'indirizzo email della prenotazione.",
+      "email-address": "Indirizzo email",
+      "send-new-link": "Invia un nuovo link",
+      "new-link-sent": "Se questa email corrisponde alla prenotazione, a breve arriverà un nuovo link.",
+      "new-link-error": "Impossibile richiedere un nuovo link. Riprova tra poco.",
+      "checking-payment": "Verifica del pagamento…",
+      "booking-load-error": "Impossibile caricare questa prenotazione.",
+      "confirmed": "La tua prenotazione è confermata.",
+      "confirmed-refunded": "La tua prenotazione è confermata. Il pagamento è stato rimborsato.",
+      "checking-signature": "Stiamo verificando se l'accordo è stato firmato entro la scadenza.",
+      "released-refunded": "Il tuo orario è stato liberato e il pagamento rimborsato.",
+      "released-contact-coach": "Il tuo orario è stato liberato. Contatta il coach per informazioni sul rimborso.",
+      "released-refund-pending": "Il tuo orario è stato liberato. Stiamo elaborando il rimborso completo.",
+      "waiting-payment": "In attesa della conferma del pagamento.",
+      "reservation-expired": "La tua prenotazione temporanea è scaduta. Qui vedrai gli aggiornamenti sul pagamento.",
+      "hold-released-refunded": "La prenotazione temporanea è stata annullata e il pagamento rimborsato.",
+      "sign-by-deadline": "Pagamento ricevuto. Firma l'accordo entro: {{time}}.",
+      "payment-status": "Stato del pagamento: {{status}}.",
+      "book-title": "Prenota una sessione di coaching",
+      "loading-service": "Caricamento del servizio di coaching…",
+      "service-unavailable": "Questo servizio di coaching non è disponibile.",
+      "price-duration": "{{price}} · {{minutes}} minuti",
+      "programme-price": "{{price}} per l'intero programma · {{minutes}} minuti a sessione",
+      "programme-offer": "Programma di {{sessions}} sessioni. Settimane tra le sessioni: {{weeks}}.",
+      "programme-help": "Scegli la prima sessione. Dopo la firma, le altre vengono prenotate alla stessa ora ed elencate in un'email. Se un orario è occupato, il coach lo concorda con te.",
+      "session-date": "Data della sessione (UTC)",
+      "first-session-date": "Data della prima sessione (UTC)",
+      "loading-times": "Ricerca degli orari disponibili…",
+      "times-error": "Impossibile caricare gli orari disponibili.",
+      "no-times": "Nessun orario disponibile. Scegli un'altra data.",
+      "available-times": "Orari disponibili",
+      "sign-by": "Firma entro: {{time}}. Una prenotazione non firmata viene liberata e rimborsata per intero.",
+      "verification-expired": "Richiedi un nuovo link di verifica per continuare.",
+      "continue-to-stripe": "Continua su Stripe",
+      "check-email": "Controlla la tua email per verificare l'indirizzo e continuare.",
+      "name": "Nome",
+      "verify-email": "Verifica email",
+      "continue-error": "Impossibile continuare. Controlla il link nell'email e scegli un orario disponibile.",
+      "programme-sessions": "Le tue sessioni",
+      "session-number": "Sessione {{number}}",
+      "session-completed": "completata",
+      "programme-pending": "Sessioni ancora senza orario: {{number}}. Il coach le concorderà con te."
+    },
+    "coaching-translations": {
+      "title": "Traduzioni del coaching",
+      "subtitle": "Completa e rivedi le schermate di coaching e le pagine per i clienti nelle lingue del tuo spazio di lavoro.",
+      "language": "Lingua",
+      "load-error": "Impossibile caricare le traduzioni.",
+      "texts-title": "Testi",
+      "show": "Mostra",
+      "filter-client": "Pagine per i clienti",
+      "filter-app": "Schermate del coach",
+      "filter-open": "Mancanti o non aggiornati",
+      "search": "Cerca testi",
+      "result-count": "Testi trovati: {{number}}",
+      "show-more": "Mostra altri",
+      "no-translation": "Nessuna traduzione",
+      "state-approved": "Approvato in questo spazio",
+      "state-outdated": "Testo inglese modificato",
+      "suggest": "Suggerisci una traduzione",
+      "withdraw": "Rimuovi approvazione",
+      "suggested": "Suggerimento inviato per la revisione.",
+      "save-error": "La modifica non è stata salvata. Riprova.",
+      "your-translation": "La tua traduzione",
+      "placeholder-error": "Mantieni ogni parte tra parentesi graffe esattamente come in inglese.",
+      "send-suggestion": "Invia per la revisione",
+      "cancel": "Annulla",
+      "waiting-title": "In attesa di revisione",
+      "waiting-empty": "Nessun suggerimento in attesa.",
+      "by-member": "un membro dello spazio di lavoro",
+      "by-guest": "un membro della community",
+      "suggested-by": "Suggerito da: {{name}}",
+      "text-removed": "Questo testo non è più in uso. Puoi rifiutare il suggerimento.",
+      "already-reviewed": "Questo suggerimento è già stato esaminato. Ricarica la pagina.",
+      "approve": "Approva",
+      "reject": "Rifiuta",
+      "link-title": "Invita la tua community",
+      "link-help": "Chiunque abbia il link può suggerire traduzioni in questa lingua senza un account. Vede solo i testi dell'interfaccia, mai i dati dei clienti. Nulla cambia finché non approvi.",
+      "link-label": "Link per contribuire",
+      "link-copy": "Copia link",
+      "link-copied": "Copiato",
+      "link-once": "Copialo ora. Per sicurezza non verrà più mostrato.",
+      "link-active": "Per questa lingua è attivo un link.",
+      "link-inactive": "Non c'è alcun link per questa lingua.",
+      "link-create": "Crea link",
+      "link-replace": "Sostituisci link",
+      "link-revoke": "Disattiva link",
+      "community-title": "Aiuta a tradurre questo spazio di coaching",
+      "community-unavailable": "Questo link non è disponibile. Chiedine uno nuovo al coach che te l'ha inviato.",
+      "community-help": "Suggerisci traduzioni più chiare o mancanti. Il coach le rivede una per una prima di usarle. Non inserire informazioni personali.",
+      "contributor-name": "Il tuo nome (facoltativo, visibile al coach)"
     }
   },
   "workingTime": {
@@ -9118,6 +9240,25 @@
       "MISSING_EVIDENCE": "Il documento originale obbligatorio manca o non è disponibile.",
       "DISPUTED": "L’elemento è stato contestato o respinto.",
       "VERIFY_BENEFICIARY": "Verifica le istruzioni di pagamento del fornitore tramite un canale indipendente e affidabile."
+    }
+  },
+  "coachingDocuments": {
+    "assistant": {
+      "title": "Chiedi del tuo storico di coaching",
+      "notice": "Un servizio di IA risponde in base alle date delle tue sessioni e alle tue risposte di preparazione e debriefing. La tua domanda e questi dati gli vengono inviati. Le note private del coach non sono mai incluse.",
+      "question": "La tua domanda",
+      "ask": "Chiedi",
+      "asking": "Consultazione dei tuoi dati…",
+      "insufficient": "I tuoi dati non rispondono a questa domanda. Chiedi di qualcosa che hai scritto o rivolgiti al coach.",
+      "unavailable": "Al momento non è disponibile una risposta. Riprova più tardi. I documenti qui sopra restano accessibili.",
+      "basedOn": "In base a",
+      "truncated": "Il tuo storico è lungo, quindi alcuni dati meno recenti non sono stati letti per questa risposta.",
+      "check": "L'IA può sbagliare. Confronta la risposta con i tuoi documenti.",
+      "sources": {
+        "session": "Sessione {{number}}, {{date}}",
+        "preparation": "La tua preparazione per la sessione {{number}}, {{date}}",
+        "debrief": "Il tuo debriefing dopo la sessione {{number}}, {{date}}"
+      }
     }
   }
 }

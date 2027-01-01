@@ -75,7 +75,7 @@ export class CoachingPrepQueueQuery {
     const { moduleId, scopePrefix, scopeSuffix } = coachingBookingCheckoutNamespace;
     return this.prisma.$queryRaw<Candidate[]>`
       SELECT session."id", session."tenantId", session."workspaceId", session."startAt", session."endAt",
-        checkout.value ->> 'bookingHoldId' AS "holdId",
+        COALESCE(session."bookingHoldId", checkout.value ->> 'bookingHoldId') AS "holdId",
         CASE WHEN jsonb_typeof(checkout.value #> '{prep,hoursBeforeSession}') = 'number'
           THEN (checkout.value #>> '{prep,hoursBeforeSession}')::double precision END AS "prepHours"
       FROM crm."CoachingSession" AS session

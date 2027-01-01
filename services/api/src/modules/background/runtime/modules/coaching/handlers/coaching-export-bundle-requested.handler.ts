@@ -5,6 +5,13 @@ import { PrismaCoachingEngagementRepositoryAdapter } from "../../../../../coachi
 import { CoachingArtifactService } from "../../../../../coaching-engagements/infrastructure/documents/coaching-artifact.service";
 import { COACHING_EVENTS, type CoachingExportBundleRequestedEvent } from "@corely/contracts";
 import { buildSimplePdf } from "../../../../../coaching-engagements/domain/simple-pdf";
+import {
+  coachingSessionHoldId,
+  programmeAppointments,
+} from "../../../../../coaching-engagements/application/coaching-session-times";
+import type { CoachingSessionRecord } from "../../../../../coaching-engagements/domain/coaching.types";
+import { CoachingBookingCheckoutStore } from "../../../../../coaching-engagements/infrastructure/persist/coaching-booking-checkout.store";
+import { CoachingBookingHolds } from "../../../../../booking/public";
 
 @Injectable()
 export class CoachingExportBundleRequestedHandler implements EventHandler {
@@ -13,7 +20,9 @@ export class CoachingExportBundleRequestedHandler implements EventHandler {
   constructor(
     private readonly repo: PrismaCoachingEngagementRepositoryAdapter,
     private readonly documents: DocumentsApplication,
-    private readonly artifactService: CoachingArtifactService
+    private readonly artifactService: CoachingArtifactService,
+    private readonly checkouts: CoachingBookingCheckoutStore,
+    private readonly holds: CoachingBookingHolds
   ) {}
 
   async handle(event: OutboxEvent): Promise<void> {
@@ -27,12 +36,12 @@ export class CoachingExportBundleRequestedHandler implements EventHandler {
       return;
     }
 
-    const sessions = await this.repo.listSessions(
-      event.tenantId,
-      payload.workspaceId,
-      { engagementId: engagement.id },
-      { page: 1, pageSize: 50 }
-    );
+    const scope = {
+      tenantId: event.tenantId,
+      workspaceId: payload.workspaceId,
+      engagementId: engagement.id,
+    };
+    const sessions = await this.repo.listEngagementSessions(scope);
     const timeline = await this.repo.listTimeline(event.tenantId, engagement.id);
     const linked = await this.documents.listLinkedDocuments.execute(
       { entityType: "COACHING_ENGAGEMENT", entityId: engagement.id },
@@ -44,10 +53,8 @@ export class CoachingExportBundleRequestedHandler implements EventHandler {
       `Status: ${engagement.status}`,
       `Payment: ${engagement.paymentStatus}`,
       `Contract: ${engagement.contractStatus}`,
-      `Sessions: ${sessions.items.length}`,
-      ...sessions.items.map(
-        (session) => `${session.id} ${session.status} ${session.startAt.toISOString()}`
-      ),
+      `Sessions: ${sessions.length}`,
+      ...(await this.sessionLines(scope, sessions)),
       ...timeline.map((entry) => `${entry.occurredAt.toISOString()} ${entry.eventType}`),
     ];
 
@@ -75,5 +82,27 @@ export class CoachingExportBundleRequestedHandler implements EventHandler {
     bundle.completedAt = new Date();
     bundle.updatedAt = new Date();
     await this.repo.updateArtifactBundle(bundle);
+  }
+
+  /** Appointments can move or be cancelled in Booking without changing the session itself. */
+  private async sessionLines(
+    scope: { tenantId: string; workspaceId: string; engagementId: string },
+    sessions: CoachingSessionRecord[]
+  ) {
+    const checkout = await this.checkouts.getByEngagement(scope);
+    if (!checkout) {
+      return sessions.map(({ id, status, startAt }) => `${id} ${status} ${startAt.toISOString()}`);
+    }
+    const appointments = await this.holds.listAppointments({
+      tenantId: scope.tenantId,
+      workspaceId: scope.workspaceId,
+      holdIds: sessions.map((session) => coachingSessionHoldId(session, checkout)),
+    });
+    return sessions.map((session) => {
+      const [appointment] = programmeAppointments([session], checkout, appointments);
+      return appointment
+        ? `${session.id} ${appointment.status} ${appointment.startAt.toISOString()}`
+        : `${session.id} no appointment`;
+    });
   }
 }

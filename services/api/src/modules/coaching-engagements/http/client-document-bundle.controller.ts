@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import {
+  AskCoachingHistorySchema,
   CoachingDocumentGrantSchema,
   DownloadCoachingDocumentSchema,
   RequestCoachingDocumentLinkSchema,
@@ -23,6 +24,7 @@ import {
 } from "../../../shared/public";
 import type { ContextAwareRequest } from "../../../shared/request-context";
 import { buildUseCaseContext } from "../../../shared/http/usecase-mappers";
+import { ClientCoachingAssistant } from "../application/client-coaching-assistant";
 import { ClientDocumentBundle } from "../application/client-document-bundle";
 
 const BookingId = z.string().uuid();
@@ -32,6 +34,7 @@ const BookingId = z.string().uuid();
 export class ClientDocumentBundleController {
   constructor(
     private readonly documents: ClientDocumentBundle,
+    private readonly assistant: ClientCoachingAssistant,
     private readonly env: EnvService
   ) {}
 
@@ -64,9 +67,25 @@ export class ClientDocumentBundleController {
     @Req() req: ContextAwareRequest
   ) {
     const { scope } = this.resolve(req, id);
-    return {
-      documents: await this.documents.list(scope, CoachingDocumentGrantSchema.parse(body).token),
-    };
+    const { token } = CoachingDocumentGrantSchema.parse(body);
+    const [documents, assistant] = await Promise.all([
+      this.documents.list(scope, token),
+      this.assistant.available(scope, token),
+    ]);
+    return { documents, assistant };
+  }
+
+  @Post("ask")
+  @Header("Cache-Control", "no-store")
+  @LegacyPublicBookingRateLimit()
+  async ask(
+    @Param("engagementId") id: string,
+    @Body() body: unknown,
+    @Req() req: ContextAwareRequest
+  ) {
+    const { scope } = this.resolve(req, id);
+    const { token, question } = AskCoachingHistorySchema.parse(body);
+    return this.assistant.ask(scope, token, question);
   }
 
   @Post("download")

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   CoachingPaymentStatusSchema,
+  CoachingSessionStatusSchema,
   CoachingQuestionnaireTemplateSchema,
   type CoachingQuestionnaireTemplate,
 } from "../coaching/coaching.types";
@@ -50,6 +51,16 @@ export const PaidCoachingDebriefSchema = z
 
 export type PaidCoachingDebrief = z.infer<typeof PaidCoachingDebriefSchema>;
 
+/** One agreement and one payment for several sessions. The service price covers the programme. */
+export const PaidCoachingProgrammeSchema = z
+  .object({
+    sessionCount: z.number().int().min(2).max(52),
+    intervalWeeks: z.number().int().min(1).max(4),
+  })
+  .strict();
+
+export type PaidCoachingProgramme = z.infer<typeof PaidCoachingProgrammeSchema>;
+
 export const PaidCoachingPolicySchema = z
   .object({
     resourceId: z.string().trim().min(1).max(200),
@@ -61,6 +72,9 @@ export const PaidCoachingPolicySchema = z
     autoSendAfterPayment: z.boolean(),
     prep: PaidCoachingPreparationSchema.optional(),
     debrief: PaidCoachingDebriefSchema.optional(),
+    programme: PaidCoachingProgrammeSchema.optional(),
+    /** Lets clients ask questions about their own sessions and answers. Off unless enabled. */
+    clientAssistant: z.boolean().optional(),
   })
   .strict();
 
@@ -119,6 +133,7 @@ export const PaidCoachingOfferOutputSchema = z.object({
   durationMinutes: z.number().int().positive(),
   signatureDeadlineMinutesBeforeStart: z.number().int().positive(),
   refundPolicy: z.literal("FULL_REFUND"),
+  programme: PaidCoachingProgrammeSchema.optional(),
 });
 
 export const PaidCoachingAvailabilityOutputSchema = PublicBookingAvailabilityOutputSchema.extend({
@@ -154,6 +169,21 @@ export const PaidCoachingReceiptOutputSchema = z.object({
       endAt: z.string().datetime(),
     })
     .optional(),
+  programme: z
+    .object({
+      sessionCount: z.number().int().positive(),
+      sessions: z.array(
+        z.object({
+          sequenceNo: z.number().int().positive(),
+          startAt: z.string().datetime(),
+          endAt: z.string().datetime(),
+          status: CoachingSessionStatusSchema,
+        })
+      ),
+    })
+    .optional(),
 });
 
 export const PaidCoachingVerificationOutputSchema = z.object({ sent: z.boolean() });
+
+export type PaidCoachingReceipt = z.infer<typeof PaidCoachingReceiptOutputSchema>;

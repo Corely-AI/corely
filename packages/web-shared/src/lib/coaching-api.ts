@@ -15,6 +15,15 @@ import type {
   CreateCoachingCheckoutSessionOutput,
   UpdateCoachingOfferInput,
   UpdateCoachingOfferOutput,
+  ApprovedCoachingTranslation,
+  CoachingTranslationWorkspace,
+  ReviewCoachingTranslation,
+  ScheduleCoachingProgrammeSessionOutput,
+} from "@corely/contracts";
+import {
+  ApprovedCoachingTranslationsOutputSchema,
+  CoachingCommunityLinkSchema,
+  CoachingTranslationWorkspaceSchema,
 } from "@corely/contracts";
 import { apiClient } from "./api-client";
 import { buildListQuery } from "./api-query-utils";
@@ -95,6 +104,54 @@ class CoachingApi {
         correlationId: apiClient.generateCorrelationId(),
       }
     );
+  }
+
+  async scheduleProgrammeSession(
+    engagementId: string,
+    input: { sequenceNo: number; startAt: string }
+  ): Promise<ScheduleCoachingProgrammeSessionOutput> {
+    return apiClient.post<ScheduleCoachingProgrammeSessionOutput>(
+      `/coaching-engagements/${engagementId}/programme-sessions`,
+      input,
+      { correlationId: apiClient.generateCorrelationId() }
+    );
+  }
+
+  async getTranslations(locale: string): Promise<CoachingTranslationWorkspace> {
+    return CoachingTranslationWorkspaceSchema.parse(
+      await apiClient.get(`/coaching-translations/${locale}`)
+    );
+  }
+
+  async getApprovedTranslations(locale: string): Promise<ApprovedCoachingTranslation[]> {
+    return ApprovedCoachingTranslationsOutputSchema.parse(
+      await apiClient.get(`/coaching-translations/${locale}/approved`)
+    ).translations;
+  }
+
+  async suggestTranslation(locale: string, input: { key: string; text: string }) {
+    await apiClient.post(`/coaching-translations/${locale}/suggestions`, input);
+  }
+
+  async reviewTranslation(locale: string, id: string, input: ReviewCoachingTranslation) {
+    await apiClient.post(
+      `/coaching-translations/${locale}/suggestions/${encodeURIComponent(id)}/review`,
+      input
+    );
+  }
+
+  async withdrawTranslation(locale: string, key: string) {
+    await apiClient.delete(`/coaching-translations/${locale}/approved/${encodeURIComponent(key)}`);
+  }
+
+  async createTranslationLink(locale: string): Promise<string> {
+    return CoachingCommunityLinkSchema.parse(
+      await apiClient.post(`/coaching-translations/${locale}/link`, {})
+    ).url;
+  }
+
+  async revokeTranslationLink(locale: string) {
+    await apiClient.delete(`/coaching-translations/${locale}/link`);
   }
 
   async requestExportBundle(engagementId: string): Promise<GenerateCoachingExportBundleOutput> {

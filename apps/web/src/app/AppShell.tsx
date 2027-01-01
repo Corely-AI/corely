@@ -5,6 +5,7 @@ import { useSurfaceId } from "@corely/web-shared/shared/surface";
 import { useTaxCapabilitiesQuery } from "@/modules/tax/hooks/useTaxCapabilitiesQuery";
 import { useWorkspaceConfig } from "@/shared/workspaces/workspace-config-provider";
 import { TenantAdminSessionBanner } from "../modules/platform/screens/tenant-management/tenant-admin-session-banner";
+import { CoachingTranslationSync } from "../modules/coaching-engagements/translations/use-coaching-translations";
 import { AppSidebar } from "./AppSidebar";
 import { isCrmNavigationContext, resolveBackofficeNavigation } from "./backoffice-navigation";
 import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
@@ -45,6 +46,9 @@ export function AppShell() {
     ],
     [taxCapabilities?.paymentsEnabled, canWorkCustomerQueue]
   );
+  const showsCoaching = navigationGroups.some((group) =>
+    group.items.some((item) => item.id === "coaching-translations")
+  );
   const showTimer =
     !isCrmNavigationContext(pathname, surfaceId) &&
     pathname !== "/invoices/time" &&
@@ -61,6 +65,7 @@ export function AppShell() {
       topContent={
         <>
           <TenantAdminSessionBanner />
+          {showsCoaching && <CoachingTranslationSync />}
           {showTimer && (
             <div className="flex justify-end px-4 pt-2 sm:px-6">
               <InvoiceTimeShortcut />

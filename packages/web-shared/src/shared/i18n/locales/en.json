@@ -898,7 +898,8 @@
     },
     "coaching": {
       "engagements": "Coaching engagements",
-      "sessions": "Coaching sessions"
+      "sessions": "Coaching sessions",
+      "translations": "Translations"
     },
     "programs": "Programs",
     "teacherDashboard": "Teacher Dashboard",
@@ -958,6 +959,19 @@
     "empty": {
       "engagements": "No coaching engagements found.",
       "sessions": "No coaching sessions found."
+    },
+    "programme": {
+      "title": "Programme",
+      "progress": "Completed sessions: {{completed}} of {{total}}",
+      "rhythm": "Weeks between sessions: {{weeks}}. Time zone: {{timezone}}.",
+      "toSchedule": "Sessions to schedule",
+      "toScheduleHelp": "These sessions have no appointment because the usual time was taken or the booking was cancelled. Agree a time with your client, then schedule it here. Times are shown in your own time zone.",
+      "session": "Session {{number}}",
+      "sessionStart": "Start of session {{number}}",
+      "schedule": "Schedule",
+      "scheduled": "Session {{number}} is scheduled.",
+      "slotTaken": "This time is not available. Choose another one.",
+      "scheduleError": "The session could not be scheduled. Check the time and try again."
     }
   },
   "featureFlags": {
@@ -3808,6 +3822,23 @@
       "agreement": "Original signed agreement",
       "preparation": "Preparation answers",
       "debrief": "Debrief answers"
+    },
+    "assistant": {
+      "title": "Ask about your coaching history",
+      "notice": "An AI service answers from your session dates and your own preparation and debrief answers. Your question and those records are sent to it. Your coach's private notes are never included.",
+      "question": "Your question",
+      "ask": "Ask",
+      "asking": "Looking through your records…",
+      "insufficient": "Your records do not answer this question. Try asking about something you wrote, or ask your coach.",
+      "unavailable": "No answer is available right now. Try again later. Your documents above still work.",
+      "basedOn": "Based on",
+      "truncated": "Your history is long, so some older records were not read for this answer.",
+      "check": "AI can make mistakes. Check the answer against your documents.",
+      "sources": {
+        "session": "Session {{number}}, {{date}}",
+        "preparation": "Your preparation for session {{number}}, {{date}}",
+        "debrief": "Your debrief after session {{number}}, {{date}}"
+      }
     }
   },
   "crm": {
@@ -4070,7 +4101,8 @@
         "confirmed": "Confirmed",
         "released": "Released",
         "completed": "Completed"
-      }
+      },
+      "programmeSession": "Session {{number}} of {{total}}"
     },
     "fields": {
       "types": {
@@ -6657,7 +6689,15 @@
       "invalid": "Check the coach, template revision, deadline and consent text.",
       "save-error": "Could not save coaching settings.",
       "saved": "Paid coaching settings saved.",
-      "save": "Save coaching settings"
+      "save": "Save coaching settings",
+      "programme-title": "Programme",
+      "programme-enabled": "Sell a programme of several sessions",
+      "programme-sessions": "Number of sessions",
+      "programme-interval": "Weeks between sessions",
+      "programme-help": "The price covers the whole programme, with one payment and one agreement. The client picks the first session and the rest are booked at the same time of day after signing. If a time is taken, you schedule that session yourself. Preparation and debrief repeat for every session.",
+      "assistant-title": "AI for clients",
+      "assistant-enabled": "Let clients ask about their own coaching history",
+      "assistant-help": "Clients ask from their documents page. Answers use their session dates and their own preparation and debrief answers, which are sent to an AI service. Your private notes are never used. Turning this off stops it for existing clients too. It also needs the AI Copilot app in this workspace."
     },
     "booking-serviceeditorpage": {
       "service-deleted": "Service deleted",
@@ -10608,6 +10648,101 @@
       "this-invoice-is-view": "This invoice is view-only after finalize.",
       "this-invoice-is-finalized": "This invoice is finalized and can only be viewed.",
       "view-only": "View only"
+    },
+    "coaching-booking": {
+      "status-title": "Coaching booking status",
+      "view-documents": "View session documents",
+      "receipt-help": "Request a new link using the email address from your booking.",
+      "email-address": "Email address",
+      "send-new-link": "Send a new link",
+      "new-link-sent": "If this email matches the booking, a fresh link will arrive shortly.",
+      "new-link-error": "Could not request a new link. Try again shortly.",
+      "checking-payment": "Checking your payment…",
+      "booking-load-error": "This booking could not be loaded.",
+      "confirmed": "Your booking is confirmed.",
+      "confirmed-refunded": "Your booking is confirmed. Your payment has been refunded.",
+      "checking-signature": "We’re checking whether your agreement was signed before the deadline.",
+      "released-refunded": "Your slot was released and your payment was refunded.",
+      "released-contact-coach": "Your slot was released. Contact your coach for an update on the refund.",
+      "released-refund-pending": "Your slot was released. We’re processing your full refund.",
+      "waiting-payment": "Waiting for payment confirmation.",
+      "reservation-expired": "Your reservation has expired. We’ll show any payment update here.",
+      "hold-released-refunded": "Your hold has been released and your payment has been refunded.",
+      "sign-by-deadline": "Payment received. Sign your agreement by {{time}}.",
+      "payment-status": "Payment status: {{status}}.",
+      "book-title": "Book a coaching session",
+      "loading-service": "Loading the coaching service…",
+      "service-unavailable": "This coaching service is unavailable.",
+      "price-duration": "{{price}} · {{minutes}} minutes",
+      "programme-price": "{{price}} for the whole programme · {{minutes}} minutes per session",
+      "programme-offer": "Programme of {{sessions}} sessions. Weeks between sessions: {{weeks}}.",
+      "programme-help": "Choose the first session. After you sign, the other sessions are booked at the same time of day and listed in an email. If a time is taken, your coach arranges it with you.",
+      "session-date": "Session date (UTC)",
+      "first-session-date": "Date of the first session (UTC)",
+      "loading-times": "Finding available times…",
+      "times-error": "Available times could not be loaded.",
+      "no-times": "No times are available. Choose another date.",
+      "available-times": "Available times",
+      "sign-by": "Sign by {{time}}. An unsigned booking is released and refunded in full.",
+      "verification-expired": "Request a fresh verification link to continue.",
+      "continue-to-stripe": "Continue to Stripe",
+      "check-email": "Check your email to verify your address and continue.",
+      "name": "Name",
+      "verify-email": "Verify email",
+      "continue-error": "We couldn’t continue. Check the email link and choose an available time.",
+      "programme-sessions": "Your sessions",
+      "session-number": "Session {{number}}",
+      "session-completed": "completed",
+      "programme-pending": "Sessions without a time yet: {{number}}. Your coach will arrange them with you."
+    },
+    "coaching-translations": {
+      "title": "Coaching translations",
+      "subtitle": "Complete and review the coaching screens and client pages in your workspace's languages.",
+      "language": "Language",
+      "load-error": "The translations could not be loaded.",
+      "texts-title": "Texts",
+      "show": "Show",
+      "filter-client": "Client pages",
+      "filter-app": "Coach screens",
+      "filter-open": "Missing or outdated",
+      "search": "Search texts",
+      "result-count": "Texts found: {{number}}",
+      "show-more": "Show more",
+      "no-translation": "No translation yet",
+      "state-approved": "Approved in this workspace",
+      "state-outdated": "English text changed",
+      "suggest": "Suggest a translation",
+      "withdraw": "Remove approval",
+      "suggested": "Suggestion sent for review.",
+      "save-error": "The change was not saved. Try again.",
+      "your-translation": "Your translation",
+      "placeholder-error": "Keep every part in curly brackets exactly as it is in English.",
+      "send-suggestion": "Send for review",
+      "cancel": "Cancel",
+      "waiting-title": "Waiting for review",
+      "waiting-empty": "No suggestions are waiting.",
+      "by-member": "a workspace member",
+      "by-guest": "a community member",
+      "suggested-by": "Suggested by: {{name}}",
+      "text-removed": "This text is no longer used. You can reject the suggestion.",
+      "already-reviewed": "This suggestion has already been reviewed. Reload the page.",
+      "approve": "Approve",
+      "reject": "Reject",
+      "link-title": "Invite your community",
+      "link-help": "Anyone with the link can suggest translations in this language without an account. They see interface texts only, never client data. Nothing changes until you approve it.",
+      "link-label": "Contribution link",
+      "link-copy": "Copy link",
+      "link-copied": "Copied",
+      "link-once": "Copy it now. For security, it cannot be shown again.",
+      "link-active": "A contribution link is active for this language.",
+      "link-inactive": "There is no contribution link for this language.",
+      "link-create": "Create link",
+      "link-replace": "Replace link",
+      "link-revoke": "Turn off link",
+      "community-title": "Help translate this coaching space",
+      "community-unavailable": "This translation link is unavailable. Ask the coach who sent it for a new one.",
+      "community-help": "Suggest clearer or missing translations. The coach reviews each one before it is used. Please do not enter personal information.",
+      "contributor-name": "Your name (optional, shown to the coach)"
     }
   },
   "workingTime": {

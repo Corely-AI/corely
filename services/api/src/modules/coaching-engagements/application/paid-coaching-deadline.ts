@@ -74,3 +74,29 @@ export async function scheduleCapturedBookingDeadlines(
   }
   await enqueuePaidBookingRecheck(outbox, scope, "signature", signatureDeadline, tx);
 }
+
+export const PROGRAMME_SCHEDULE_REQUESTED = "coaching.programme.schedule-requested.v1";
+
+/** Later sessions are booked in the background so confirmation never waits for them. */
+export async function requestProgrammeSchedule(
+  outbox: Pick<OutboxPort, "enqueue">,
+  {
+    tenantId,
+    workspaceId,
+    engagementId,
+  }: { tenantId: string; workspaceId: string; engagementId: string },
+  checkout: Pick<CoachingBookingCheckout, "programme">,
+  tx: TransactionContext
+) {
+  if (checkout.programme) {
+    await outbox.enqueue(
+      {
+        tenantId,
+        eventType: PROGRAMME_SCHEDULE_REQUESTED,
+        dispatch: "outbox-only",
+        payload: { workspaceId, engagementId },
+      },
+      tx
+    );
+  }
+}
