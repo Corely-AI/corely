@@ -4,6 +4,7 @@ import {
   InitiativesExpectedVersionSchema,
   InitiativesLocalDateSchema,
 } from "./common.schema";
+import { MilestoneSchema } from "./milestone.schema";
 
 /** States an initiative can be edited into. Completion has its own command. */
 export const InitiativeOpenStatusSchema = z.enum(["PLANNED", "ACTIVE", "ON_HOLD"]);
@@ -40,6 +41,11 @@ export const InitiativeSchema = z
     version: z.number().int().positive(),
     ...initiativeFields,
     status: InitiativeStatusSchema,
+    /** Ordered. Absent on records saved before milestones existed. */
+    milestones: z
+      .array(MilestoneSchema)
+      .max(INITIATIVES_LIMITS.milestonesPerInitiative)
+      .default([]),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
     completedAt: z.string().datetime().nullable(),
@@ -145,6 +151,12 @@ export const InitiativeHistoryKindSchema = z.enum([
   "REOPENED",
   "ARCHIVED",
   "RESTORED",
+  "MILESTONE_ADDED",
+  "MILESTONE_CHANGED",
+  "MILESTONE_REACHED",
+  "MILESTONE_REOPENED",
+  "MILESTONE_REMOVED",
+  "MILESTONES_REORDERED",
 ]);
 export const InitiativeHistoryEntrySchema = z
   .object({
@@ -165,6 +177,8 @@ export const InitiativeHistoryEntrySchema = z
     ),
     membersAdded: z.array(staffId),
     membersRemoved: z.array(staffId),
+    /** The milestone as it was saved, or as it was before its removal. */
+    milestone: MilestoneSchema.nullable().default(null),
   })
   .strict();
 /** Newest first, with the staff profiles the entries mention. */

@@ -1,4 +1,4 @@
-import type { Initiative, InitiativeHistoryEntry } from "@corely/contracts";
+import type { Initiative, InitiativeHistoryEntry, MilestoneTaskLink } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 
 /** Trusted tenant/workspace scope resolved from the authenticated request context. */
@@ -35,6 +35,23 @@ export interface InitiativesRepositoryPort {
     initiativeId: string,
     tx?: TransactionContext
   ): Promise<InitiativeHistoryEntry[]>;
+  /** Links of one initiative, oldest first. */
+  listTaskLinks(
+    scope: InitiativesScope,
+    initiativeId: string,
+    tx?: TransactionContext
+  ): Promise<MilestoneTaskLink[]>;
+  /** Insert-only: a task is linked to an initiative at most once. */
+  addTaskLink(
+    scope: InitiativesScope,
+    link: MilestoneTaskLink,
+    tx: TransactionContext
+  ): Promise<void>;
+  removeTaskLinks(
+    scope: InitiativesScope,
+    links: MilestoneTaskLink[],
+    tx: TransactionContext
+  ): Promise<void>;
   getReplay(
     scope: InitiativesScope,
     key: string,

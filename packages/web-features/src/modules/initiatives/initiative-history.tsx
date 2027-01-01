@@ -96,6 +96,13 @@ export function InitiativeHistory({
                   {entry.actorUserId === currentUserId ? t.you : t.anotherUser}
                 </span>
               </p>
+              {entry.milestone && (
+                <p className="break-words">
+                  {entry.milestone.name}
+                  {entry.milestone.targetDate &&
+                    ` · ${formatCivilDate(entry.milestone.targetDate, locale)}`}
+                </p>
+              )}
               {entry.kind === "UPDATED" && (
                 <ul className="mt-1 space-y-1">
                   {entry.changes.map(({ field, from, to }) => (
