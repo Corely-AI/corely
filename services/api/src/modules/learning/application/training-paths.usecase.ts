@@ -1,0 +1,358 @@
+import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import {
+  CreateTrainingPathSchema,
+  LEARNING_LIMITS,
+  ListTrainingPathsQuerySchema,
+  TrainingPathVersionCommandSchema,
+  TrainingProcedureOptionsQuerySchema,
+  UpdateTrainingPathSchema,
+  type TrainingPath,
+  type TrainingPathList,
+  type TrainingPathStepView,
+  type TrainingPathView,
+  type TrainingProcedureOptions,
+} from "@corely/contracts";
+import {
+  AUDIT_PORT,
+  CLOCK_PORT_TOKEN,
+  type AuditPort,
+  type ClockPort,
+  type TransactionContext,
+  type UseCaseContext,
+} from "@corely/kernel";
+import { USER_REPOSITORY_TOKEN, type UserRepositoryPort } from "../../identity/public";
+import {
+  PUBLISHED_PROCEDURE_CATALOG,
+  type PublishedProcedureCatalog,
+} from "../../knowledge/public";
+import { LearningRuleViolation } from "../domain/learning-rule-violation";
+import {
+  archivePath,
+  comparePaths,
+  createPath,
+  matchesPath,
+  pathProcedureIds,
+  publishPath,
+  updatePath,
+  type PathChangeContext,
+  type PathChangedField,
+} from "../domain/training-path";
+import {
+  LearningAccessService,
+  PathPermissionSets,
+  type LearningAuthorization,
+} from "./learning-access.service";
+import { LearningCommandRunner, staleVersion } from "./learning-command-runner";
+import {
+  LEARNING_REPOSITORY,
+  type LearningRepositoryPort,
+  type LearningResultReference,
+} from "./ports/learning-repository.port";
+
+type Committed = { result: TrainingPathView; reference: LearningResultReference };
+
+/**
+ * Training paths: an ordered list of published Knowledge procedures and approved links. The path
+ * holds references only; procedure titles and content are read from Knowledge for each reader.
+ */
+@Injectable()
+export class TrainingPathsUseCase {
+  constructor(
+    @Inject(LEARNING_REPOSITORY) private readonly repo: LearningRepositoryPort,
+    private readonly access: LearningAccessService,
+    private readonly runner: LearningCommandRunner,
+    @Inject(PUBLISHED_PROCEDURE_CATALOG) private readonly procedures: PublishedProcedureCatalog,
+    @Inject(USER_REPOSITORY_TOKEN) private readonly users: Pick<UserRepositoryPort, "findById">,
+    @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
+  ) {}
+
+  /** Readers without the manage permission see published paths only. */
+  async list(query: unknown, ctx: UseCaseContext): Promise<TrainingPathList> {
+    const auth = await this.access.authorize(ctx, PathPermissionSets.read);
+    const {
+      page = 1,
+      pageSize = 25,
+      status = "current",
+      q,
+    } = ListTrainingPathsQuerySchema.parse(query);
+    const filter = { q, status };
+    const matches = (await this.repo.listPaths(auth.scope))
+      .filter((path) => this.visible(path, auth) && matchesPath(path, filter))
+      .sort(comparePaths);
+    const names = await this.ownerNames(matches.map((path) => path.ownerUserId));
+    return {
+      items: matches.slice((page - 1) * pageSize, page * pageSize).map(({ steps, ...path }) => ({
+        ...path,
+        ownerName: names.get(path.ownerUserId) ?? null,
+        stepCount: steps.length,
+      })),
+      page,
+      pageSize,
+      total: matches.length,
+      access: auth.access,
+    };
+  }
+
+  async detail(id: string, ctx: UseCaseContext): Promise<TrainingPathView> {
+    const auth = await this.access.authorize(ctx, PathPermissionSets.read);
+    return this.view(await this.require(auth, id), auth, ctx);
+  }
+
+  /** Published procedures the training owner may add; needs the owner's own Knowledge access. */
+  async procedureOptions(query: unknown, ctx: UseCaseContext): Promise<TrainingProcedureOptions> {
+    await this.access.authorize(ctx, PathPermissionSets.manage);
+    const parsed = TrainingProcedureOptionsQuerySchema.parse(query);
+    try {
+      const found = await this.procedures.searchPublished(parsed, ctx);
+      const items = found.items.slice(0, LEARNING_LIMITS.procedureOptionsMax);
+      return {
+        knowledgeAvailable: true,
+        items: items.map(({ id, title, version }) => ({
+          procedureId: id,
+          title,
+          procedureVersion: version,
+        })),
+        limited: found.limited || found.items.length > items.length,
+      };
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        return { knowledgeAvailable: false, items: [], limited: false };
+      }
+      throw error;
+    }
+  }
+
+  create(body: unknown, key: string | undefined, ctx: UseCaseContext): Promise<TrainingPathView> {
+    const input = CreateTrainingPathSchema.parse(body);
+    return this.runner.execute({
+      ctx,
+      permissions: PathPermissionSets.manage,
+      idempotencyKey: key,
+      fingerprint: ["path.create", input],
+      replay: this.replay(ctx),
+      run: async (auth, tx) => {
+        if ((await this.repo.countPaths(auth.scope, tx)) >= LEARNING_LIMITS.pathsPerWorkspace) {
+          throw new LearningRuleViolation(
+            "PATH_LIMIT_REACHED",
+            `A workspace can hold at most ${LEARNING_LIMITS.pathsPerWorkspace} training paths`
+          );
+        }
+        const change = createPath(input, this.context(auth));
+        await this.assertPublished(change.addedProcedureIds, ctx, tx);
+        return this.commit(
+          auth,
+          ctx,
+          "learning.path.created",
+          change.path,
+          change.changedFields,
+          tx
+        );
+      },
+    });
+  }
+
+  update(
+    id: string,
+    body: unknown,
+    key: string | undefined,
+    ctx: UseCaseContext
+  ): Promise<TrainingPathView> {
+    const { version, ...fields } = UpdateTrainingPathSchema.parse(body);
+    return this.runner.execute({
+      ctx,
+      permissions: PathPermissionSets.manage,
+      idempotencyKey: key,
+      fingerprint: ["path.update", id, version, fields],
+      replay: this.replay(ctx),
+      run: async (auth, tx) => {
+        const current = await this.requireVersion(auth, id, version, tx);
+        const change = updatePath(current, fields, this.context(auth));
+        if (!change) {
+          return {
+            result: await this.view(current, auth, ctx, tx),
+            reference: { kind: "path", id },
+          };
+        }
+        // Steps already in the path stay even if their procedure was archived since.
+        await this.assertPublished(change.addedProcedureIds, ctx, tx);
+        return this.commit(
+          auth,
+          ctx,
+          "learning.path.updated",
+          change.path,
+          change.changedFields,
+          tx
+        );
+      },
+    });
+  }
+
+  /** The training owner's approval: every procedure step must be published and readable now. */
+  publish(id: string, body: unknown, key: string | undefined, ctx: UseCaseContext) {
+    const { version } = TrainingPathVersionCommandSchema.parse(body);
+    return this.runner.execute({
+      ctx,
+      permissions: PathPermissionSets.manage,
+      idempotencyKey: key,
+      fingerprint: ["path.publish", id, version],
+      replay: this.replay(ctx),
+      run: async (auth, tx) => {
+        const current = await this.requireVersion(auth, id, version, tx);
+        const path = publishPath(current, this.context(auth));
+        await this.assertPublished(pathProcedureIds(path.steps), ctx, tx);
+        return this.commit(auth, ctx, "learning.path.published", path, [], tx);
+      },
+    });
+  }
+
+  /** Archival keeps the path and its steps; nothing is deleted. */
+  archive(id: string, body: unknown, key: string | undefined, ctx: UseCaseContext) {
+    const { version } = TrainingPathVersionCommandSchema.parse(body);
+    return this.runner.execute({
+      ctx,
+      permissions: PathPermissionSets.manage,
+      idempotencyKey: key,
+      fingerprint: ["path.archive", id, version],
+      replay: this.replay(ctx),
+      run: async (auth, tx) => {
+        const current = await this.requireVersion(auth, id, version, tx);
+        const path = archivePath(current, this.context(auth));
+        return this.commit(auth, ctx, "learning.path.archived", path, [], tx);
+      },
+    });
+  }
+
+  private context(auth: LearningAuthorization): PathChangeContext {
+    return { now: this.clock.now(), actorUserId: auth.userId, newId: randomUUID };
+  }
+
+  /** A draft or archived procedure, or one the owner may not open, cannot become a step. */
+  private async assertPublished(ids: string[], ctx: UseCaseContext, tx: TransactionContext) {
+    if (ids.length === 0) {
+      return;
+    }
+    const readable = new Set(
+      (await this.procedures.summarizePublished(ids, ctx, tx)).map((summary) => summary.id)
+    );
+    if (!ids.every((id) => readable.has(id))) {
+      throw new LearningRuleViolation(
+        "PROCEDURE_NOT_PUBLISHED",
+        "Only published procedures you can open may be added to a path"
+      );
+    }
+  }
+
+  /** Record and audit row in the caller's transaction. */
+  private async commit(
+    auth: LearningAuthorization,
+    ctx: UseCaseContext,
+    action: string,
+    path: TrainingPath,
+    changedFields: PathChangedField[],
+    tx: TransactionContext
+  ): Promise<Committed> {
+    await this.repo.savePath(auth.scope, path, tx);
+    // Audit rows carry record references and changed field names only, never free-text values.
+    await this.audit.log(
+      {
+        tenantId: auth.scope.tenantId,
+        userId: auth.userId,
+        action,
+        entityType: "TrainingPath",
+        entityId: path.id,
+        metadata: {
+          workspaceId: auth.scope.workspaceId,
+          version: path.version,
+          status: path.status,
+          stepCount: path.steps.length,
+          changedFields,
+        },
+      },
+      tx
+    );
+    return {
+      result: await this.view(path, auth, ctx, tx),
+      reference: { kind: "path", id: path.id },
+    };
+  }
+
+  private visible(path: TrainingPath, auth: LearningAuthorization) {
+    return auth.access.canManage || path.status === "published";
+  }
+
+  private async require(auth: LearningAuthorization, id: string, tx?: TransactionContext) {
+    const path = await this.repo.getPath(auth.scope, id, tx);
+    if (!path || !this.visible(path, auth)) {
+      // Also the answer for another workspace's or tenant's path id, and for an unapproved path.
+      throw new NotFoundException("Training path not found");
+    }
+    return path;
+  }
+
+  private async requireVersion(
+    auth: LearningAuthorization,
+    id: string,
+    version: number,
+    tx: TransactionContext
+  ) {
+    const path = await this.require(auth, id, tx);
+    if (path.version !== version) {
+      throw staleVersion();
+    }
+    return path;
+  }
+
+  private replay(ctx: UseCaseContext) {
+    return async (
+      auth: LearningAuthorization,
+      reference: LearningResultReference,
+      tx: TransactionContext
+    ): Promise<TrainingPathView> =>
+      this.view(await this.require(auth, reference.id, tx), auth, ctx, tx);
+  }
+
+  private async ownerNames(userIds: string[], tx?: TransactionContext) {
+    const names = new Map<string, string | null>();
+    for (const userId of new Set(userIds)) {
+      names.set(userId, (await this.users.findById(userId, tx))?.getName() ?? null);
+    }
+    return names;
+  }
+
+  private async view(
+    path: TrainingPath,
+    auth: LearningAuthorization,
+    ctx: UseCaseContext,
+    tx?: TransactionContext
+  ): Promise<TrainingPathView> {
+    const { steps, ...fields } = path;
+    const ids = pathProcedureIds(steps);
+    const readable = new Map(
+      ids.length
+        ? (await this.procedures.summarizePublished(ids, ctx, tx)).map((summary) => [
+            summary.id,
+            summary,
+          ])
+        : []
+    );
+    return {
+      ...fields,
+      ownerName: (await this.ownerNames([path.ownerUserId], tx)).get(path.ownerUserId) ?? null,
+      steps: steps.map((step): TrainingPathStepView => {
+        if (step.kind === "link") {
+          return step;
+        }
+        const summary = readable.get(step.procedureId);
+        return {
+          ...step,
+          available: Boolean(summary),
+          title: summary?.title ?? null,
+          procedureVersion: summary?.version ?? null,
+        };
+      }),
+      access: auth.access,
+    };
+  }
+}

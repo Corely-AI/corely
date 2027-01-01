@@ -1,0 +1,94 @@
+import { Injectable } from "@nestjs/common";
+import { PrismaExtKvAdapter, PrismaService, getPrismaClient } from "@corely/data";
+import { TrainingPathSchema, type TrainingPath } from "@corely/contracts";
+import type { TransactionContext } from "@corely/kernel";
+import { z } from "zod";
+import type {
+  LearningReplay,
+  LearningRepositoryPort,
+  LearningScope,
+} from "../application/ports/learning-repository.port";
+
+export const LEARNING_MODULE_ID = "learning";
+type LearningKind = "paths" | "replays";
+
+const replaySchema = z
+  .object({
+    fingerprint: z.string(),
+    reference: z.object({ kind: z.literal("path"), id: z.string() }).strict(),
+  })
+  .strict();
+
+const scopeOf = (scope: LearningScope, kind: LearningKind) =>
+  `workspace:${scope.workspaceId}:${kind}`;
+const keyFor = (scope: LearningScope, kind: LearningKind, key: string) => ({
+  tenantId: scope.tenantId,
+  moduleId: LEARNING_MODULE_ID,
+  scope: scopeOf(scope, kind),
+  key,
+});
+
+/** ext.kv persistence (moduleId `learning`); no Learning tables or migrations. */
+@Injectable()
+export class ExtLearningRepositoryAdapter implements LearningRepositoryPort {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly kv: PrismaExtKvAdapter
+  ) {}
+
+  transaction<T>(scope: LearningScope, work: (tx: TransactionContext) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(
+      async (client) => {
+        const tx = client as unknown as TransactionContext;
+        // Serialize every Learning writer of this workspace (versions, limits, replays).
+        await getPrismaClient(this.prisma, tx)
+          .$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["learning", scope.tenantId, scope.workspaceId])}, 0))::text`;
+        return work(tx);
+      },
+      { timeout: 15000 }
+    );
+  }
+
+  private where(scope: LearningScope, kind: LearningKind) {
+    return { tenantId: scope.tenantId, moduleId: LEARNING_MODULE_ID, scope: scopeOf(scope, kind) };
+  }
+
+  async listPaths(scope: LearningScope, tx?: TransactionContext): Promise<TrainingPath[]> {
+    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: this.where(scope, "paths"),
+      select: { value: true },
+      orderBy: { key: "asc" },
+    });
+    return rows.map((row) => TrainingPathSchema.parse(row.value));
+  }
+
+  countPaths(scope: LearningScope, tx?: TransactionContext): Promise<number> {
+    return getPrismaClient(this.prisma, tx).extKv.count({ where: this.where(scope, "paths") });
+  }
+
+  async getPath(scope: LearningScope, id: string, tx?: TransactionContext) {
+    const row = await this.kv.get(keyFor(scope, "paths", id), tx);
+    return row ? TrainingPathSchema.parse(row.value) : null;
+  }
+
+  async savePath(scope: LearningScope, path: TrainingPath, tx: TransactionContext) {
+    await this.kv.set(
+      { ...keyFor(scope, "paths", path.id), value: TrainingPathSchema.parse(path) },
+      tx
+    );
+  }
+
+  async getReplay(scope: LearningScope, key: string, tx: TransactionContext) {
+    const row = await this.kv.get(keyFor(scope, "replays", key), tx);
+    return row ? (replaySchema.parse(row.value) as LearningReplay) : null;
+  }
+
+  async saveReplay(
+    scope: LearningScope,
+    key: string,
+    replay: LearningReplay,
+    tx: TransactionContext
+  ) {
+    await this.kv.set({ ...keyFor(scope, "replays", key), value: replay }, tx);
+  }
+}

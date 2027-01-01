@@ -416,6 +416,7 @@ export * from "./people/staff-absence.schema";
 export * from "./shifts";
 export * from "./time";
 export * from "./assets";
+export * from "./learning";
 
 export * from "./sign/layout.schema";
 export * from "./sign/template.schema";

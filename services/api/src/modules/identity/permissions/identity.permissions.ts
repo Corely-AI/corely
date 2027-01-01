@@ -124,6 +124,23 @@ export const identityPermissions: PermissionGroup[] = [
     ],
   },
   {
+    id: "learning",
+    label: "Training paths",
+    permissions: [
+      {
+        key: "learning.paths.read",
+        group: "learning",
+        label: "See published training paths",
+      },
+      {
+        key: "learning.paths.manage",
+        group: "learning",
+        label: "Build, publish and archive training paths",
+        danger: true,
+      },
+    ],
+  },
+  {
     id: "helpdesk",
     label: "Helpdesk",
     permissions: [
