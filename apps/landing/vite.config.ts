@@ -51,6 +51,8 @@ const pages = [
   "guides/customer-details-to-invoice-draft.html",
 ];
 
+const sitemapFile = path.resolve(__dirname, "assets/sitemap.xml");
+
 /** Renders the React pages to HTML, so they are complete before JavaScript runs. */
 function prerenderReactPages(): Plugin {
   const routes = new Map(
@@ -299,10 +301,7 @@ function vercelRoutes(): Plugin {
             )) as typeof BlogRuntime;
             const url = request.url ?? "/blog";
             if (url.startsWith("/sitemap.xml")) {
-              const sitemap = readFileSync(
-                path.resolve(__dirname, "assets/public/sitemap.xml"),
-                "utf8"
-              );
+              const sitemap = readFileSync(sitemapFile, "utf8");
               response
                 .writeHead(200, { "Content-Type": "application/xml; charset=utf-8" })
                 .end(await runtime.renderSitemap(sitemap));
@@ -332,10 +331,14 @@ function vercelRoutes(): Plugin {
         () => readFileSync(path.join(outDir, "404.html"), "utf8"),
         async (request, response, next) => {
           if (server.config.mode === officePreviewMode) {
-            const search = request.url?.match(/\?.*$/)?.[0] ?? "";
-            if (!request.url?.startsWith("/sitemap.xml")) {
-              request.url = "/blog.html" + search;
+            if (request.url?.startsWith("/sitemap.xml")) {
+              response
+                .writeHead(200, { "Content-Type": "application/xml; charset=utf-8" })
+                .end(readFileSync(sitemapFile));
+              return;
             }
+            const search = request.url?.match(/\?.*$/)?.[0] ?? "";
+            request.url = "/blog.html" + search;
             return next();
           }
           try {

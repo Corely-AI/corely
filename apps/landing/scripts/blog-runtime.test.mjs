@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import test from "node:test";
 import { JSDOM } from "jsdom";
@@ -21,6 +22,7 @@ test("the built blog serves published HTML, crawlable links, and a current sitem
   let published = true;
   let unavailable = false;
   const actualFetch = globalThis.fetch;
+  const timeout = t.mock.method(AbortSignal, "timeout");
   t.mock.method(globalThis, "fetch", async (input) => {
     const url = new URL(input);
     const path = url.pathname.replace(/^\/w\/[^/]+/, "");
@@ -92,6 +94,16 @@ test("the built blog serves published HTML, crawlable links, and a current sitem
   const xml = await sitemap.text();
   assert.match(xml, /\/blog\/fixture-article<\/loc><lastmod>2026-12-02/);
   assert.match(xml, /\/blog\/fixture-older<\/loc>/);
+
+  const { functions } = JSON.parse(
+    readFileSync(new URL("../vercel.json", import.meta.url), "utf8")
+  );
+  const limits = timeout.mock.calls.map((call) => call.arguments[0]);
+  assert.equal(limits.length, 5, "each response has one deadline for all of its CMS requests");
+  for (const limit of limits) {
+    assert.ok(limit > 20_000, "the deadline covers an API cold start");
+    assert.ok(limit < functions["api/blog.mjs"].maxDuration * 1000, "the function outlives it");
+  }
 
   published = false;
   assert.equal((await get("/blog/fixture-article")).status, 404);

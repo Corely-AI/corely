@@ -3,7 +3,10 @@
     "deploymentEnabled": false
   },
   "functions": {
-    "api/blog.mjs": { "includeFiles": "{dist/blog.html,dist/sitemap.xml,server-dist/**}" }
+    "api/blog.mjs": {
+      "includeFiles": "{dist/blog.html,assets/sitemap.xml,server-dist/**}",
+      "maxDuration": 30
+    }
   },
   "redirects": [
     {

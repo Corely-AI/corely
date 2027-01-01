@@ -7,6 +7,9 @@ import { cmsWorkspace, landingCms } from "./modules/blog/landing-cms";
 import { escapeHtml } from "./modules/office/render-office-page";
 import { siteConfig } from "./shared/lib/site";
 
+// The API scales to zero and can take 20 seconds to start. Keep this below maxDuration in vercel.json.
+const cmsTimeoutMs = 25_000;
+
 function cmsNotFound(error: unknown) {
   return typeof error === "object" && error !== null && "status" in error && error.status === 404;
 }
@@ -19,7 +22,7 @@ export async function renderBlog(path: string) {
   let status = 200;
   let blog: BlogResponse;
   try {
-    const signal = AbortSignal.timeout(6000);
+    const signal = AbortSignal.timeout(cmsTimeoutMs);
     if (isList) {
       const data = await listLandingBlogPosts(page, signal);
       if (page > 1 && data.items.length === 0) {
@@ -62,6 +65,7 @@ export async function renderBlog(path: string) {
 
 export async function renderSitemap(staticSitemap: string) {
   const entries = new Map<string, string>();
+  const signal = AbortSignal.timeout(cmsTimeoutMs);
   let page = 1;
   let hasNextPage: boolean;
   do {
@@ -69,7 +73,7 @@ export async function renderSitemap(staticSitemap: string) {
       workspaceSlug: cmsWorkspace(),
       page,
       pageSize: 100,
-      signal: AbortSignal.timeout(6000),
+      signal,
     });
     for (const post of response.items) {
       const location = new URL(blogPostPath(post.slug), siteConfig.siteUrl);
