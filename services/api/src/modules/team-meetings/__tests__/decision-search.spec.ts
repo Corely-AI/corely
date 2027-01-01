@@ -87,6 +87,24 @@ describe("decision search", () => {
     });
   });
 
+  it("keeps the recording order for decisions recorded at the same instant", () => {
+    const sameInstant = meeting(
+      9,
+      "2027-04-06T08:00:00.000Z",
+      [ANNA],
+      [
+        { n: 93, text: "First" },
+        { n: 91, text: "Second" },
+        { n: 92, text: "Third" },
+      ]
+    );
+    expect(searchDecisions([sameInstant], {}).map((hit) => hit.text)).toEqual([
+      "Third",
+      "Second",
+      "First",
+    ]);
+  });
+
   it("matches every word, in the decision, its agenda item or the meeting title", () => {
     expect(ids({ q: "TEMP friday" })).toEqual([id(302), id(301)]);
     expect(ids({ q: "two temps" })).toEqual([id(302)]);

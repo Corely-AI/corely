@@ -33,7 +33,8 @@ export function searchDecisions(
   filter: DecisionFilter
 ): DecisionMatch[] {
   const terms = (filter.q ?? "").toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const matches: DecisionMatch[] = [];
+  // Decisions recorded in the same millisecond keep the order in which they were recorded.
+  const matches: { match: DecisionMatch; position: number }[] = [];
   for (const meeting of meetings) {
     if (
       (filter.from && meeting.startsAt < filter.from) ||
@@ -49,7 +50,7 @@ export function searchDecisions(
         correctedBy.set(decision.correctsDecisionId, decision.id);
       }
     }
-    for (const decision of meeting.decisions) {
+    for (const [position, decision] of meeting.decisions.entries()) {
       const itemTitle =
         meeting.agenda.find((item) => item.id === decision.agendaItemId)?.title ?? "";
       const haystack = `${decision.text}\n${itemTitle}\n${meeting.title}`.toLocaleLowerCase();
@@ -57,26 +58,31 @@ export function searchDecisions(
         continue;
       }
       matches.push({
-        decisionId: decision.id,
-        meetingId: meeting.id,
-        meetingTitle: meeting.title,
-        meetingStartsAt: meeting.startsAt,
-        meetingStatus: meeting.status,
-        agendaItemId: decision.agendaItemId,
-        agendaItemTitle: itemTitle,
-        text: decision.text,
-        recordedByStaffId: decision.recordedByStaffId,
-        recordedAt: decision.recordedAt,
-        correctsDecisionId: decision.correctsDecisionId,
-        correctedByDecisionId: correctedBy.get(decision.id) ?? null,
+        position,
+        match: {
+          decisionId: decision.id,
+          meetingId: meeting.id,
+          meetingTitle: meeting.title,
+          meetingStartsAt: meeting.startsAt,
+          meetingStatus: meeting.status,
+          agendaItemId: decision.agendaItemId,
+          agendaItemTitle: itemTitle,
+          text: decision.text,
+          recordedByStaffId: decision.recordedByStaffId,
+          recordedAt: decision.recordedAt,
+          correctsDecisionId: decision.correctsDecisionId,
+          correctedByDecisionId: correctedBy.get(decision.id) ?? null,
+        },
       });
     }
   }
-  return matches.sort(
-    (left, right) =>
-      right.meetingStartsAt.localeCompare(left.meetingStartsAt) ||
-      right.meetingId.localeCompare(left.meetingId) ||
-      right.recordedAt.localeCompare(left.recordedAt) ||
-      right.decisionId.localeCompare(left.decisionId)
-  );
+  return matches
+    .sort(
+      (left, right) =>
+        right.match.meetingStartsAt.localeCompare(left.match.meetingStartsAt) ||
+        right.match.meetingId.localeCompare(left.match.meetingId) ||
+        right.match.recordedAt.localeCompare(left.match.recordedAt) ||
+        right.position - left.position
+    )
+    .map((entry) => entry.match);
 }
