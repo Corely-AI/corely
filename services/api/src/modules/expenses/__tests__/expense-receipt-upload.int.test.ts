@@ -15,6 +15,7 @@ import { json } from "express";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
+import { InvoicePdfStorage } from "../../../shared/infrastructure/invoice-pdf-storage.module";
 import { HEADER_TENANT_ID, HEADER_WORKSPACE_ID } from "../../../shared/request-context";
 import { FakeObjectStoragePort } from "../../documents/testkit/fakes/fake-object-storage";
 import { SsoHttpSecurity } from "../../identity/adapters/http/sso-http-security";
@@ -105,6 +106,8 @@ describe("Expense receipt upload (PostgreSQL)", () => {
       .useValue(db.client)
       .overrideProvider(GcsObjectStorageAdapter)
       .useValue(storage)
+      .overrideProvider(InvoicePdfStorage)
+      .useValue(new InvoicePdfStorage(storage, undefined, false))
       .compile();
     app = module.createNestApplication({ bodyParser: false });
     app.use(json({ limit: "10mb" }));

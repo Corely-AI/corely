@@ -34,12 +34,16 @@ import { FinanceFollowUpsController } from "../http/finance-follow-ups.controlle
 import { ExtFinanceFollowUpStore } from "../infrastructure/ext-finance-follow-up.store";
 
 vi.mock("../../payment-batches/public", () => ({
+  PaymentBatchHandoffService: class PaymentBatchHandoffService {},
   PaymentBatchService: class PaymentBatchService {},
 }));
 vi.mock("../../payment-batches/public/reconciliation", () => ({
   PaymentReconciliationService: class PaymentReconciliationService {},
 }));
-vi.mock("../../purchasing/public", () => ({ SupplierTopUps: class SupplierTopUps {} }));
+vi.mock("../../purchasing/public", () => ({
+  SUPPLIER_QUERY_PORT: "purchasing/supplier-query",
+  SupplierTopUps: class SupplierTopUps {},
+}));
 vi.mock("../../notifications/public", () => ({
   PublishNotificationUseCase: class PublishNotificationUseCase {},
 }));
