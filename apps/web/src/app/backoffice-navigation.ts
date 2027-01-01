@@ -36,6 +36,7 @@ const appRoutes = {
   invoices: ["/audit", "/invoices/time"],
   issues: ["/issues/*"],
   knowledge: ["/knowledge/*"],
+  learning: ["/learning/*"],
   parties: ["/customers/*", "/suppliers/*"],
   people: ["/people/*"],
   portfolio: ["/portfolio/*"],

@@ -73,6 +73,7 @@ import { RequireAuth } from "./require-auth";
 import { assistantRoutes } from "./app-shell-assistant-routes";
 import { shiftsRoutes } from "./app-shell-shifts-routes";
 import { assetsRoutes } from "./app-shell-assets-routes";
+import { learningRoutes } from "./app-shell-learning-routes";
 import { BudgetsPage } from "../../modules/budgets/budgets-page";
 import { helpdeskRoutes } from "./app-shell-helpdesk-routes";
 import { timeRoutes } from "./app-shell-time-routes";
@@ -268,6 +269,7 @@ export const appShellRoutes = (
       <Route path="/people/staff/:id/edit" element={<StaffProfilePage />} />
       {shiftsRoutes}
       {assetsRoutes}
+      {learningRoutes}
       <Route
         path="/budgets"
         element={

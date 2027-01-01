@@ -14,6 +14,7 @@
     "./modules/people/self-service": "./src/modules/people/self-service.ts",
     "./modules/shifts": "./src/modules/shifts/index.ts",
     "./modules/assets": "./src/modules/assets/index.ts",
+    "./modules/learning": "./src/modules/learning/index.ts",
     "./modules/helpdesk": "./src/modules/helpdesk/index.ts",
     "./modules/meetings/appointment-meeting-card": "./src/modules/meetings/appointment-meeting-card.tsx",
     "./modules/meetings/guest-meeting-card": "./src/modules/meetings/guest-meeting-card.tsx",

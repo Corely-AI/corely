@@ -1,0 +1,28 @@
+import React from "react";
+import { Route } from "react-router-dom";
+import { RequireSurface } from "@corely/web-shared/shared/permissions";
+import { TrainingPathsPage } from "@corely/web-features/modules/learning";
+
+/** Training paths. Backend permissions and app enablement are enforced by the API. */
+export const learningRoutes = (
+  <>
+    {(
+      [
+        ["/learning/paths", "list"],
+        ["/learning/paths/new", "create"],
+        ["/learning/paths/:pathId", "detail"],
+        ["/learning/paths/:pathId/edit", "edit"],
+      ] as const
+    ).map(([path, view]) => (
+      <Route
+        key={path}
+        path={path}
+        element={
+          <RequireSurface surfaces={["platform"]}>
+            <TrainingPathsPage view={view} />
+          </RequireSurface>
+        }
+      />
+    ))}
+  </>
+);
