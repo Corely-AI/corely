@@ -224,6 +224,7 @@ export class HiringUseCase {
     );
     const opening = openings.find((o) => o.id === candidate.openingId);
     if (!opening || opening.status !== "open") throw new ConflictException("Opening closed");
+    if (candidate.documents.length >= 30) throw new ConflictException("Document limit reached");
     const content = Buffer.from(input.base64, "base64");
     if (content.toString("base64") !== input.base64)
       throw new BadRequestException("Invalid content");
