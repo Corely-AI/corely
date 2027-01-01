@@ -116,7 +116,7 @@ The web module is `apps/web/src/modules/notifications`. It uses `notificationsAp
 - Both refresh every 30 seconds and on window focus. The web app does not open an SSE stream.
 - The page keeps the Unread tab in the URL as `?status=unread`.
 - Query keys include the active workspace, so switching workspaces never shows another inbox.
-- Marking as read updates the screen first and reconciles with the API afterwards.
+- Marking as read updates the screen first and reconciles with the API afterwards. The inbox and count do not refresh while a change is pending.
 - Opening a notification follows `resource.url`. Producers must set an internal route or leave it empty.
 
 ---

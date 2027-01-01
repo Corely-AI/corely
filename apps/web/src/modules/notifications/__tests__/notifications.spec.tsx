@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NotificationListItem } from "@corely/contracts";
@@ -69,11 +69,10 @@ const page = (items: unknown[], hasNextPage = false, number = 1) => ({
   pageInfo: { page: number, pageSize: 20, total: items.length, hasNextPage },
 });
 const Search = () => <output data-testid="search">{useLocation().search}</output>;
-const show = (ui: ReactElement, url = "/") =>
+const show = (ui: ReactElement, url = "/") => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[url]}>
         <Search />
         <Routes>
@@ -83,6 +82,8 @@ const show = (ui: ReactElement, url = "/") =>
       </MemoryRouter>
     </QueryClientProvider>
   );
+  return client;
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -127,6 +128,35 @@ describe("Notification inbox", () => {
     fireEvent.click(await screen.findByRole("link", { name: /Title a/ }));
     await screen.findByText("Opened");
     expect(api.markRead.mock.calls).toEqual([["a"]]);
+  });
+
+  it.each([
+    ["fails", false, "12"],
+    ["succeeds", true, "1"],
+  ])("does not refresh while mark-all is pending, then does when it %s", async (_, ok, badge) => {
+    let settle: () => void = () => undefined;
+    api.getUnreadCount.mockResolvedValue({ count: 5 });
+    api.markAllRead.mockReturnValue(
+      new Promise<void>((resolve, reject) => {
+        settle = ok ? resolve : () => reject(new Error("offline"));
+      })
+    );
+    const client = show(<NotificationsPage />);
+    const count = () => screen.getByRole("tab", { name: /notifications.unread/ }).textContent;
+    await waitFor(() => expect(count()).toContain("5"));
+    await screen.findByText("Title a");
+    fireEvent.click(screen.getByRole("button", { name: "notifications.markAllRead" }));
+    await waitFor(() => expect(count()).not.toContain("5"));
+    api.getUnreadCount.mockClear();
+    api.listNotifications.mockClear();
+    // A poll, a window focus or a newly opened inbox would ask for a refresh like this.
+    await act(() => client.invalidateQueries());
+    expect(api.getUnreadCount).not.toHaveBeenCalled();
+    expect(api.listNotifications).not.toHaveBeenCalled();
+    api.getUnreadCount.mockResolvedValue({ count: Number(badge) });
+    settle();
+    await waitFor(() => expect(count()).toContain(badge));
+    expect(api.listNotifications).toHaveBeenCalled();
   });
 
   it("keeps the keyboard position after marking rows read", async () => {

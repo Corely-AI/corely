@@ -1,5 +1,6 @@
 import {
   hashKey,
+  useIsMutating,
   useMutation,
   useQueryClient,
   type InfiniteData,
@@ -11,6 +12,17 @@ import { notificationsApi } from "@/lib/notifications-api";
 import { notificationListKey, notificationUnreadCountKey } from "../api/queries";
 
 const readMutationKey = ["notifications", "read"];
+
+/**
+ * True while a read change waits for its answer. Inbox queries pause meanwhile, because a refresh
+ * would replace the optimistic values that confirming or undoing the change builds on. A change
+ * paused offline does not count: it can outlive the page, and must not block the inbox.
+ */
+export const useIsChangingReadState = () =>
+  useIsMutating({
+    mutationKey: readMutationKey,
+    predicate: ({ state }) => !state.isPaused,
+  }) > 0;
 
 /**
  * One optimistic change. It stays plain data because the offline cache stores the context of a
