@@ -1,4 +1,80 @@
 {
+  "notifications": {
+    "title": "Notificaciones",
+    "bellUnread": "Notificaciones, {{count}} sin leer",
+    "all": "Todas",
+    "unread": "Sin leer",
+    "severity": {
+      "warning": "Advertencia",
+      "critical": "Urgente"
+    },
+    "markAllRead": "Marcar todas como leídas",
+    "viewAll": "Ver todas las notificaciones",
+    "emptyTitle": "No hay notificaciones",
+    "emptyAll": "Las notificaciones nuevas aparecerán aquí.",
+    "emptyUnread": "No tienes notificaciones sin leer.",
+    "errorTitle": "No se pudieron cargar las notificaciones",
+    "errorBody": "Comprueba tu conexión e inténtalo de nuevo.",
+    "send": {
+      "title": "Enviar notificación",
+      "subtitle": "Envía un mensaje a las personas de este espacio de trabajo. Aparece en sus notificaciones de Corely.",
+      "titleLabel": "Título",
+      "bodyLabel": "Mensaje",
+      "destination": "Al abrir",
+      "destinations": {
+        "NONE": "Mostrar solo el mensaje",
+        "HOME": "Abrir el panel",
+        "APPS": "Abrir Aplicaciones",
+        "ACCOUNT": "Abrir la configuración de la cuenta"
+      },
+      "audience": "Enviar a",
+      "audiences": {
+        "ALL": "Todas las personas de este espacio de trabajo",
+        "SELECTED": "Personas seleccionadas"
+      },
+      "people": "Personas",
+      "selectedCount": "{{count}} de {{max}} seleccionadas",
+      "searchPeople": "Buscar por nombre o correo electrónico",
+      "noMatch": "Ninguna persona coincide con la búsqueda.",
+      "membersError": "No se pudieron cargar las personas de este espacio de trabajo.",
+      "remove": "Quitar a {{name}}",
+      "preview": "Vista previa",
+      "missing": {
+        "title": "Introduce un título.",
+        "body": "Introduce un mensaje.",
+        "people": "Selecciona al menos una persona."
+      },
+      "review": "Revisar destinatarios",
+      "reviewing": "Comprobando destinatarios…",
+      "reviewFailed": "No se pudieron comprobar los destinatarios. Inténtalo de nuevo.",
+      "peopleChanged": "Una persona seleccionada ya no está activa en este espacio de trabajo. Actualiza la selección.",
+      "expired": "Esta revisión ha caducado. Revisa de nuevo los destinatarios.",
+      "recipientCount": "Destinatarios: {{count}}",
+      "confirmBody": "El mensaje se envía de inmediato y no se puede retirar.",
+      "confirm": "Enviar ahora",
+      "sending": "Enviando…",
+      "edit": "Seguir editando",
+      "sent": "Notificación enviada",
+      "failed": "No se pudo enviar la notificación. Inténtalo de nuevo.",
+      "denied": "No tienes permiso para enviar notificaciones.",
+      "accessError": "No se pudo comprobar el permiso para enviar notificaciones.",
+      "inactivePerson": "Ya no está activo"
+    },
+    "history": {
+      "title": "Envíos recientes",
+      "empty": "Todavía no se ha enviado nada.",
+      "error": "No se pudieron cargar los envíos recientes.",
+      "message": "Mensaje",
+      "audience": "Destinatarios",
+      "status": "Estado",
+      "delivered": "Entregadas",
+      "sentAt": "Enviada",
+      "statuses": {
+        "SENDING": "Enviando",
+        "DELIVERED": "Entregada"
+      }
+    }
+  },
   "financeRegister": {
     "title": "Registro financiero",
     "claimExports": "Exportaciones contables de reembolsos",
@@ -6165,7 +6241,6 @@
       "issue-created": "Problema creado"
     },
     "notifications-notification-item": {
-      "view-details": "Ver detalles",
       "mark-as-read": "Marcar como leído"
     },
     "platform-appsmanagementpage": {

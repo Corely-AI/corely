@@ -7,6 +7,8 @@ import { useWorkspaceConfig } from "@/shared/workspaces/workspace-config-provide
 import { TenantAdminSessionBanner } from "../modules/platform/screens/tenant-management/tenant-admin-session-banner";
 import { AppSidebar } from "./AppSidebar";
 import { isCrmNavigationContext, resolveBackofficeNavigation } from "./backoffice-navigation";
+import { useWorkspace } from "@corely/web-shared/shared/workspaces/workspace-provider";
+import { NotificationBell } from "@/modules/notifications/components/notification-bell";
 import { InvoiceTimeShortcut } from "@corely/web-features/modules/invoices";
 import { useCustomerSupportAccess } from "@corely/web-features/modules/helpdesk";
 
@@ -17,6 +19,7 @@ const customerSupportItem = "customer-support";
 export function AppShell() {
   const { pathname } = useLocation();
   const surfaceId = useSurfaceId();
+  const { activeWorkspaceId } = useWorkspace();
   const { navigationGroups, isLoading } = useWorkspaceConfig();
   const navigation = React.useMemo(
     () => resolveBackofficeNavigation(pathname, navigationGroups, surfaceId),
@@ -54,6 +57,7 @@ export function AppShell() {
         showPlatformAdminNav: navigation.scope === "workspace",
         hiddenItemIds,
       }}
+      mobileHeaderActions={activeWorkspaceId ? <NotificationBell /> : undefined}
       topContent={
         <>
           <TenantAdminSessionBanner />

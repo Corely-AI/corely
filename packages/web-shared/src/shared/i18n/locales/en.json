@@ -1,4 +1,80 @@
 {
+  "notifications": {
+    "title": "Notifications",
+    "bellUnread": "Notifications, {{count}} unread",
+    "all": "All",
+    "unread": "Unread",
+    "severity": {
+      "warning": "Warning",
+      "critical": "Urgent"
+    },
+    "markAllRead": "Mark all as read",
+    "viewAll": "View all notifications",
+    "emptyTitle": "No notifications",
+    "emptyAll": "New notifications will show up here.",
+    "emptyUnread": "You're all caught up.",
+    "errorTitle": "Couldn't load notifications",
+    "errorBody": "Check your connection and try again.",
+    "send": {
+      "title": "Send notification",
+      "subtitle": "Send a message to people in this workspace. It appears in their Corely notifications.",
+      "titleLabel": "Title",
+      "bodyLabel": "Message",
+      "destination": "When opened",
+      "destinations": {
+        "NONE": "Just show the message",
+        "HOME": "Open the dashboard",
+        "APPS": "Open Apps",
+        "ACCOUNT": "Open account settings"
+      },
+      "audience": "Send to",
+      "audiences": {
+        "ALL": "Everyone in this workspace",
+        "SELECTED": "Selected people"
+      },
+      "people": "People",
+      "selectedCount": "{{count}} of {{max}} selected",
+      "searchPeople": "Search by name or email",
+      "noMatch": "No people match your search.",
+      "membersError": "Couldn't load the people in this workspace.",
+      "remove": "Remove {{name}}",
+      "preview": "Preview",
+      "missing": {
+        "title": "Enter a title.",
+        "body": "Enter a message.",
+        "people": "Select at least one person."
+      },
+      "review": "Review recipients",
+      "reviewing": "Checking recipients…",
+      "reviewFailed": "Couldn't check the recipients. Try again.",
+      "peopleChanged": "Someone you selected is no longer active in this workspace. Update the selection.",
+      "expired": "This review has expired. Review the recipients again.",
+      "recipientCount": "Recipients: {{count}}",
+      "confirmBody": "The message is sent right away and can't be recalled.",
+      "confirm": "Send now",
+      "sending": "Sending…",
+      "edit": "Keep editing",
+      "sent": "Notification sent",
+      "failed": "Couldn't send the notification. Try again.",
+      "denied": "You don't have permission to send notifications.",
+      "accessError": "Couldn't check whether you can send notifications.",
+      "inactivePerson": "No longer active"
+    },
+    "history": {
+      "title": "Recent sends",
+      "empty": "Nothing sent yet.",
+      "error": "Couldn't load recent sends.",
+      "message": "Message",
+      "audience": "Audience",
+      "status": "Status",
+      "delivered": "Delivered",
+      "sentAt": "Sent",
+      "statuses": {
+        "SENDING": "Sending",
+        "DELIVERED": "Delivered"
+      }
+    }
+  },
   "customerWorkspace": {
     "description": "Keep customer information organized across your business apps.",
     "allTypes": "All types",
@@ -7889,7 +7965,6 @@
     },
     "notifications-notification-item": {
       "request-awaiting-review": "A request awaits review",
-      "view-details": "View details",
       "mark-as-read": "Mark as read"
     },
     "platform-appsmanagementpage": {

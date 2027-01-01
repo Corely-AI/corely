@@ -1,4 +1,80 @@
 {
+  "notifications": {
+    "title": "Thông báo",
+    "bellUnread": "Thông báo, {{count}} chưa đọc",
+    "all": "Tất cả",
+    "unread": "Chưa đọc",
+    "severity": {
+      "warning": "Cảnh báo",
+      "critical": "Khẩn cấp"
+    },
+    "markAllRead": "Đánh dấu tất cả là đã đọc",
+    "viewAll": "Xem tất cả thông báo",
+    "emptyTitle": "Không có thông báo",
+    "emptyAll": "Thông báo mới sẽ hiển thị tại đây.",
+    "emptyUnread": "Bạn đã xem hết thông báo.",
+    "errorTitle": "Không thể tải thông báo",
+    "errorBody": "Hãy kiểm tra kết nối và thử lại.",
+    "send": {
+      "title": "Gửi thông báo",
+      "subtitle": "Gửi tin nhắn đến mọi người trong không gian làm việc này. Tin nhắn sẽ xuất hiện trong mục thông báo Corely của họ.",
+      "titleLabel": "Tiêu đề",
+      "bodyLabel": "Nội dung",
+      "destination": "Khi mở",
+      "destinations": {
+        "NONE": "Chỉ hiển thị nội dung",
+        "HOME": "Mở bảng điều khiển",
+        "APPS": "Mở Ứng dụng",
+        "ACCOUNT": "Mở cài đặt tài khoản"
+      },
+      "audience": "Gửi đến",
+      "audiences": {
+        "ALL": "Mọi người trong không gian làm việc này",
+        "SELECTED": "Người được chọn"
+      },
+      "people": "Người nhận",
+      "selectedCount": "Đã chọn {{count}}/{{max}}",
+      "searchPeople": "Tìm theo tên hoặc email",
+      "noMatch": "Không tìm thấy người phù hợp.",
+      "membersError": "Không thể tải danh sách người trong không gian làm việc này.",
+      "remove": "Xóa {{name}}",
+      "preview": "Xem trước",
+      "missing": {
+        "title": "Nhập tiêu đề.",
+        "body": "Nhập nội dung.",
+        "people": "Chọn ít nhất một người."
+      },
+      "review": "Kiểm tra người nhận",
+      "reviewing": "Đang kiểm tra người nhận…",
+      "reviewFailed": "Không thể kiểm tra người nhận. Hãy thử lại.",
+      "peopleChanged": "Một người bạn chọn không còn hoạt động trong không gian làm việc này. Hãy cập nhật lựa chọn.",
+      "expired": "Lần kiểm tra này đã hết hạn. Hãy kiểm tra lại người nhận.",
+      "recipientCount": "Số người nhận: {{count}}",
+      "confirmBody": "Tin nhắn sẽ được gửi ngay và không thể thu hồi.",
+      "confirm": "Gửi ngay",
+      "sending": "Đang gửi…",
+      "edit": "Tiếp tục chỉnh sửa",
+      "sent": "Đã gửi thông báo",
+      "failed": "Không thể gửi thông báo. Hãy thử lại.",
+      "denied": "Bạn không có quyền gửi thông báo.",
+      "accessError": "Không thể kiểm tra quyền gửi thông báo của bạn.",
+      "inactivePerson": "Không còn hoạt động"
+    },
+    "history": {
+      "title": "Đã gửi gần đây",
+      "empty": "Chưa gửi thông báo nào.",
+      "error": "Không thể tải danh sách đã gửi gần đây.",
+      "message": "Nội dung",
+      "audience": "Đối tượng",
+      "status": "Trạng thái",
+      "delivered": "Đã nhận",
+      "sentAt": "Thời gian gửi",
+      "statuses": {
+        "SENDING": "Đang gửi",
+        "DELIVERED": "Đã gửi đến"
+      }
+    }
+  },
   "customerWorkspace": {
     "description": "Quản lý thông tin khách hàng trên các ứng dụng kinh doanh.",
     "allTypes": "Tất cả loại",
@@ -7777,7 +7853,6 @@
     },
     "notifications-notification-item": {
       "request-awaiting-review": "Có yêu cầu đang chờ xét duyệt",
-      "view-details": "Xem chi tiết",
       "mark-as-read": "Đánh dấu là đã đọc"
     },
     "platform-appsmanagementpage": {
