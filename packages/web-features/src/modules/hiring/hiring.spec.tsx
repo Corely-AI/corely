@@ -188,7 +188,9 @@ describe("Candidate progress", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save interview" }));
     expect(command).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose at least one interviewer");
     fireEvent.click(screen.getByRole("checkbox", { name: "Kai Example" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save interview" }));
     await waitFor(() => expect(command).toHaveBeenCalledTimes(1));
     expect(JSON.parse(command.mock.calls[0][0])).toEqual({
