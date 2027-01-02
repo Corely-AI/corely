@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { BadRequestException, Inject, Injectable } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { EnvService } from "@corely/config";
 import { GcsObjectStorageAdapter } from "@corely/storage";
 import type { DocumentObjectStorage } from "../../../shared/infrastructure/document-object-storage";
@@ -10,6 +10,8 @@ import type {
 
 const maxBytes = 2 * 1024 * 1024;
 const safeId = /^[a-zA-Z0-9_-]+$/;
+const missingObject = (error: unknown) =>
+  error !== null && typeof error === "object" && "code" in error && error.code === 404;
 
 @Injectable()
 export class CandidateDocumentsAdapter implements CandidateDocuments {
@@ -75,16 +77,32 @@ export class CandidateDocumentsAdapter implements CandidateDocuments {
   }
 
   async read(scope: CandidateDocumentScope, candidateId: string, documentId: string) {
-    return this.storage.getObject({
-      tenantId: scope.tenantId,
-      objectKey: this.directory(scope, candidateId, documentId) + "original",
-      maxBytes,
-    });
+    try {
+      return await this.storage.getObject({
+        tenantId: scope.tenantId,
+        objectKey: this.directory(scope, candidateId, documentId) + "original",
+        maxBytes,
+      });
+    } catch (error) {
+      if (missingObject(error)) {
+        throw new NotFoundException("Candidate document not found");
+      }
+      throw error;
+    }
   }
 
   async remove(scope: CandidateDocumentScope, candidateId: string, documentId: string) {
     const prefix = this.directory(scope, candidateId, documentId);
-    await this.storage.deleteObjectsByPrefix({ tenantId: scope.tenantId, prefix });
+    try {
+      await this.storage.deleteObjectsByPrefix({ tenantId: scope.tenantId, prefix });
+    } catch (error) {
+      // The immediate erasure and outbox worker can list the same object. GCS
+      // reports a lost delete race as an array of per-file 404s. A missing
+      // bucket or a failed listing is a top-level error and must still fail.
+      if (!Array.isArray(error) || !error.length || !error.every(missingObject)) {
+        throw error;
+      }
+    }
     const remaining = await this.storage.headObject({
       tenantId: scope.tenantId,
       objectKey: prefix + "original",
