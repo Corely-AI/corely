@@ -98,7 +98,16 @@ export async function hiring(
     const result = api.onCommand(command);
     return route.fulfill(
       typeof result === "number"
-        ? { status: result, json: { message: "Synthetic command error" } }
+        ? {
+            status: result,
+            json:
+              result === 409
+                ? {
+                    code: "Hiring:STALE_VERSION",
+                    message: "Reload this record before making changes",
+                  }
+                : { message: "Synthetic command error" },
+          }
         : { json: result }
     );
   });

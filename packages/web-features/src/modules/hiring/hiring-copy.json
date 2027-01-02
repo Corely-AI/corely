@@ -1,5 +1,10 @@
 {
   "en": {
+    "interviewLimit": "This application already has the maximum of 50 interviews.",
+    "decidedConflict": "A decision has already been recorded for this application.",
+    "closedConflict": "The opening is closed. No more applications or documents can be added.",
+    "documentLimit": "This application already has the maximum of 30 documents.",
+    "conflict": "This action is unavailable for the current record.",
     "title": "Hiring",
     "intro": "Open a position to review its candidates and private files.",
     "empty": "No openings yet",
@@ -88,6 +93,11 @@
     "closure": "Closing or archiving starts the deletion schedule for any remaining applications. Retention in days"
   },
   "de": {
+    "interviewLimit": "Diese Bewerbung enthält bereits die maximal zulässigen 50 Gespräche.",
+    "decidedConflict": "Für diese Bewerbung wurde bereits eine Entscheidung erfasst.",
+    "closedConflict": "Die Stelle ist geschlossen. Es können keine Bewerbungen oder Dokumente mehr hinzugefügt werden.",
+    "documentLimit": "Diese Bewerbung enthält bereits die maximal zulässigen 30 Dokumente.",
+    "conflict": "Diese Aktion ist für den aktuellen Eintrag nicht verfügbar.",
     "title": "Personalgewinnung",
     "intro": "Öffnen Sie eine Stelle, um Bewerbungen und vertrauliche Dateien zu sehen.",
     "empty": "Noch keine Stellen",
@@ -176,6 +186,11 @@
     "closure": "Schließen oder Archivieren startet die Löschfrist für verbleibende Bewerbungen. Aufbewahrungsdauer in Tagen"
   },
   "vi": {
+    "interviewLimit": "Hồ sơ này đã đạt giới hạn 50 cuộc phỏng vấn.",
+    "decidedConflict": "Hồ sơ này đã có quyết định.",
+    "closedConflict": "Vị trí đã đóng. Không thể thêm ứng viên hoặc tài liệu.",
+    "documentLimit": "Hồ sơ này đã đạt giới hạn 30 tài liệu.",
+    "conflict": "Thao tác này không khả dụng cho hồ sơ hiện tại.",
     "title": "Tuyển dụng",
     "intro": "Mở một vị trí để xem ứng viên và tài liệu riêng tư.",
     "empty": "Chưa có vị trí tuyển dụng",

@@ -174,11 +174,21 @@ function StatusOptions({ closed = false }: { closed?: boolean }) {
   );
 }
 
-export function OpeningForm({ opening }: { opening?: HiringOpening }) {
+export function OpeningForm({ opening: latest }: { opening?: HiringOpening }) {
+  const [opening, setOpening] = useState(latest);
   const { register, t } = useHiring();
-  const { submit, busy, feedback } = useHiringCommand();
+  const { submit, busy, feedback, reset } = useHiringCommand();
+  const changed = opening?.version !== latest?.version;
   const navigate = useNavigate();
   const back = opening ? "/hiring/" + encodeURIComponent(opening.id) : "/hiring";
+  if (opening?.status === "archived") {
+    return (
+      <PageLayout>
+        <PageHeader title={t.edit} back={{ label: t.cancel, to: back }} />
+        <p role="alert">{t.missing}</p>
+      </PageLayout>
+    );
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -205,7 +215,11 @@ export function OpeningForm({ opening }: { opening?: HiringOpening }) {
   return (
     <PageLayout>
       <PageHeader title={opening ? t.edit : t.add} back={{ label: t.cancel, to: back }} />
-      <form onSubmit={save} className="rounded-lg border bg-card p-5 shadow-sm">
+      <form
+        key={opening?.version}
+        onSubmit={save}
+        className="rounded-lg border bg-card p-5 shadow-sm"
+      >
         <fieldset disabled={busy} className="grid min-w-0 max-w-2xl gap-5 sm:grid-cols-2">
           <div className="grid gap-2 sm:col-span-2">
             <Label htmlFor="title">{t.job}</Label>
@@ -249,7 +263,23 @@ export function OpeningForm({ opening }: { opening?: HiringOpening }) {
             </p>
           )}
           <div className="space-y-3 sm:col-span-2">
-            {feedback}
+            {changed ? (
+              <div role="alert" className="text-sm text-red-700 dark:text-red-300">
+                {t.stale}
+                <Button
+                  variant="link"
+                  type="button"
+                  onClick={() => {
+                    setOpening(latest);
+                    reset();
+                  }}
+                >
+                  {t.reload}
+                </Button>
+              </div>
+            ) : (
+              feedback
+            )}
             <div className="flex flex-wrap gap-2">
               <Button type="submit">{busy ? t.saving : opening ? t.save : t.create}</Button>
               <Button asChild variant="outline">

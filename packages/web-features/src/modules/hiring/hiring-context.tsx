@@ -23,11 +23,30 @@ export function useHiring() {
   return value;
 }
 
+function conflictMessage(reason: unknown, t: HiringCopy) {
+  const detail = reason as { code?: unknown; body?: { code?: unknown } };
+  switch (detail?.body?.code ?? detail?.code) {
+    case "Hiring:ALREADY_DECIDED":
+      return t.decidedConflict;
+    case "Hiring:INTERVIEW_LIMIT":
+      return t.interviewLimit;
+    case "Hiring:STALE_VERSION":
+      return t.stale;
+    case "Hiring:DUPLICATE_CONTACT":
+      return t.duplicate;
+    case "Hiring:OPENING_CLOSED":
+      return t.closedConflict;
+    case "Hiring:DOCUMENT_LIMIT":
+      return t.documentLimit;
+    default:
+      return t.conflict;
+  }
+}
 export function useHiringCommand() {
   const { client, t, refresh, revoke } = useHiring();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const retry = useRef<{ body: string; key: string }>();
+  const retry = useRef<{ body: string; key: string; uploadVersion?: number }>();
   const pending = useRef<AbortController>();
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -40,16 +59,28 @@ export function useHiringCommand() {
       setError(t.invalid);
       return;
     }
-    const body = JSON.stringify(parsed.data);
+    // An uncertain upload may have already advanced the candidate version. Replay
+    // the same receipt and bytes until the server rejects the version or the user selects a new file.
+    const data = parsed.data;
+    const previousVersion = retry.current?.uploadVersion;
+    const body = JSON.stringify(
+      data.type === "uploadDocument" && previousVersion !== undefined
+        ? { ...data, version: previousVersion }
+        : data
+    );
     if (retry.current?.body !== body) {
-      retry.current = { body, key: crypto.randomUUID() };
+      retry.current = {
+        body: JSON.stringify(data),
+        key: crypto.randomUUID(),
+        uploadVersion: data.type === "uploadDocument" ? data.version : undefined,
+      };
     }
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
     setError("");
     try {
-      const result = await client.command(body, retry.current.key, controller.signal);
+      const result = await client.command(retry.current.body, retry.current.key, controller.signal);
       retry.current = undefined;
       if (controller.signal.aborted) {
         return;
@@ -72,12 +103,13 @@ export function useHiringCommand() {
       const status = statusOf(reason);
       const message =
         status === 409
-          ? input.type === "addCandidate"
-            ? t.duplicate
-            : t.stale
+          ? conflictMessage(reason, t)
           : [400, 422].includes(status)
             ? t.invalid
             : t.error;
+      if (message === t.stale) {
+        retry.current = undefined;
+      }
       setError(message);
       toast.error(message);
       if (status === 409) {
@@ -92,8 +124,12 @@ export function useHiringCommand() {
     submit,
     busy,
     reset: () => setError(""),
+    discard: () => {
+      retry.current = undefined;
+      setError("");
+    },
     feedback: error ? (
-      <div role="alert" className="text-sm text-destructive">
+      <div role="alert" className="text-sm text-red-700 dark:text-red-300">
         {error}
         {error === t.stale && (
           <Button variant="link" type="button" onClick={() => void refresh()}>

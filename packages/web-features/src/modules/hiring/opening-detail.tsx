@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { UsersRound, Plus, ChevronDown, Pencil } from "lucide-react";
 import {
@@ -28,63 +28,72 @@ export function OpeningDetail({ opening }: { opening: HiringOpening }) {
   const { register, t } = useHiring();
   const candidates = register.candidates.filter((c) => c.openingId === opening.id);
   const add =
-    register.canManage && opening.status === "open" ? <AddCandidate opening={opening} /> : null;
+    register.canManage && opening.status === "open" ? (
+      <DialogTrigger asChild>
+        <Button>
+          <Plus className="mr-2 size-4" aria-hidden />
+          {t.addCandidate}
+        </Button>
+      </DialogTrigger>
+    ) : null;
   return (
-    <PageLayout>
-      <PageHeader
-        title={opening.title}
-        back={{ label: t.title, to: "/hiring" }}
-        actions={
-          <>
-            {register.canManage && opening.status !== "archived" && (
-              <Button variant="outline" asChild>
-                <Link to={"/hiring/" + encodeURIComponent(opening.id) + "/edit"}>
-                  <Pencil className="mr-2 size-4" aria-hidden />
-                  {t.edit}
-                </Link>
-              </Button>
-            )}
-            {candidates.length > 0 && add}
-          </>
-        }
-      />
-      <dl className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-3">
-        <div>
-          <dt className="text-sm text-muted-foreground">{t.status}</dt>
-          <dd className="mt-1">
-            <OpeningStatus status={opening.status} />
-          </dd>
-        </div>
-        <div>
-          <dt className="text-sm text-muted-foreground">{t.owner}</dt>
-          <dd className="mt-1 break-words">{memberName(register, opening.ownerId, t)}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-muted-foreground">{t.manager}</dt>
-          <dd className="mt-1 break-words">{memberName(register, opening.managerId, t)}</dd>
-        </div>
-      </dl>
-      <section aria-labelledby="candidate-heading" className="space-y-3">
-        <h2 className="text-lg font-semibold" id="candidate-heading">
-          {t.candidates} <span className="ml-1 text-muted-foreground">{candidates.length}</span>
-        </h2>
-        {!candidates.length ? (
-          <EmptyState
-            className="rounded-lg border bg-card"
-            icon={UsersRound}
-            title={t.none}
-            description={add ? t.noneHint : undefined}
-            action={add}
-          />
-        ) : (
-          <div className="divide-y rounded-lg border bg-card shadow-sm">
-            {candidates.map((candidate) => (
-              <CandidateRow key={candidate.id} candidate={candidate} opening={opening} />
-            ))}
+    <AddCandidate opening={opening} enabled={Boolean(add)}>
+      <PageLayout>
+        <PageHeader
+          title={opening.title}
+          back={{ label: t.title, to: "/hiring" }}
+          actions={
+            <>
+              {register.canManage && opening.status !== "archived" && (
+                <Button variant="outline" asChild>
+                  <Link to={"/hiring/" + encodeURIComponent(opening.id) + "/edit"}>
+                    <Pencil className="mr-2 size-4" aria-hidden />
+                    {t.edit}
+                  </Link>
+                </Button>
+              )}
+              {candidates.length > 0 && add}
+            </>
+          }
+        />
+        <dl className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-3">
+          <div>
+            <dt className="text-sm text-muted-foreground">{t.status}</dt>
+            <dd className="mt-1">
+              <OpeningStatus status={opening.status} />
+            </dd>
           </div>
-        )}
-      </section>
-    </PageLayout>
+          <div>
+            <dt className="text-sm text-muted-foreground">{t.owner}</dt>
+            <dd className="mt-1 break-words">{memberName(register, opening.ownerId, t)}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-muted-foreground">{t.manager}</dt>
+            <dd className="mt-1 break-words">{memberName(register, opening.managerId, t)}</dd>
+          </div>
+        </dl>
+        <section aria-labelledby="candidate-heading" className="space-y-3">
+          <h2 className="text-lg font-semibold" id="candidate-heading">
+            {t.candidates} <span className="ml-1 text-muted-foreground">{candidates.length}</span>
+          </h2>
+          {!candidates.length ? (
+            <EmptyState
+              className="rounded-lg border bg-card"
+              icon={UsersRound}
+              title={t.none}
+              description={add ? t.noneHint : undefined}
+              action={add}
+            />
+          ) : (
+            <div className="divide-y rounded-lg border bg-card shadow-sm">
+              {candidates.map((candidate) => (
+                <CandidateRow key={candidate.id} candidate={candidate} opening={opening} />
+              ))}
+            </div>
+          )}
+        </section>
+      </PageLayout>
+    </AddCandidate>
   );
 }
 function CandidateRow({
@@ -131,10 +140,18 @@ function CandidateRow({
     </details>
   );
 }
-function AddCandidate({ opening }: { opening: HiringOpening }) {
+function AddCandidate({
+  opening,
+  children,
+  enabled,
+}: {
+  opening: HiringOpening;
+  children: ReactNode;
+  enabled: boolean;
+}) {
   const { t } = useHiring();
   const [open, setOpen] = useState(false);
-  const { busy, submit, feedback, reset } = useHiringCommand();
+  const { busy, submit, feedback, reset, discard } = useHiringCommand();
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -153,26 +170,25 @@ function AddCandidate({ opening }: { opening: HiringOpening }) {
   }
   return (
     <Dialog
-      open={open}
+      open={enabled && open}
       onOpenChange={(value) => {
         if (!busy) {
           setOpen(value);
-          reset();
+          if (value) {
+            reset();
+          } else {
+            discard();
+          }
         }
       }}
     >
-      <DialogTrigger asChild>
-        <Button>
-          <Plus className="mr-2 size-4" aria-hidden />
-          {t.addCandidate}
-        </Button>
-      </DialogTrigger>
+      {children}
       <DialogContent closeLabel={t.cancel}>
         <DialogHeader>
           <DialogTitle>{t.addCandidate}</DialogTitle>
           <DialogDescription className="break-words">{opening.title}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={save} autoComplete="off">
+        <form onSubmit={save} onChange={reset} autoComplete="off">
           <fieldset disabled={busy} className="grid min-w-0 gap-4">
             {(["name", "email", "phone", "source"] as const).map((key) => (
               <div key={key} className="grid gap-2">
