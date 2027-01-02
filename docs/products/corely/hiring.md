@@ -86,7 +86,11 @@ policy with employment and privacy specialists before any pilot.
   Erasure commits before file removal. Opaque cleanup keys survive a storage
   outage so retries can finish. Failed uploads have a cleanup check after one
   hour. Monitor delayed or failed outbox deliveries and replay failed jobs
-  after correcting storage access. Delivery delays can postpone erasure.
+  after correcting storage access. Delivery delays can postpone physical erasure.
+  At the deadline the API excludes the application from the register and denies
+  document downloads even if erasure is delayed. The browser uses server time
+  to remove expired rows from the open register. The outbox schedules its
+  wakeup after commit and uses checkpoints for long retention periods.
 - This controls live application data. Review database backups, bucket
   versioning and provider retention separately. The account-oriented Privacy
   eraser cannot identify a candidate without an account. Use the candidate's

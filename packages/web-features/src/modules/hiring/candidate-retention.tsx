@@ -117,16 +117,16 @@ export function CandidateRetention({ candidate, opening }: Props) {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {candidate.staffId ? (
-          <Button variant="outline" asChild>
-            <Link to={"/people/staff/" + encodeURIComponent(candidate.staffId)}>{t.staff}</Link>
-          </Button>
-        ) : (
-          register.canHandoff &&
-          candidate.decision?.outcome === "hired" && (
-            <StaffHandoff candidate={candidate} opening={opening} />
-          )
-        )}
+        {register.canHandoff &&
+          (candidate.staffId ? (
+            <Button variant="outline" asChild>
+              <Link to={"/people/staff/" + encodeURIComponent(candidate.staffId)}>{t.staff}</Link>
+            </Button>
+          ) : (
+            candidate.decision?.outcome === "hired" && (
+              <StaffHandoff candidate={candidate} opening={opening} />
+            )
+          ))}
         <ConfirmDeleteDialog
           title={t.erase + " · " + candidate.name}
           description={t.eraseHint}

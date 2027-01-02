@@ -422,6 +422,50 @@ describe("Hiring retention and People", () => {
       confirmed: true,
     });
   });
+  it("evicts expired private data from an open screen on the server clock", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      const client = setup("detail", {
+        load: async () => ({
+          ...register,
+          serverNow: "2099-01-01T10:00:00.000Z",
+          candidates: [{ ...register.candidates[0], retentionAt: "2099-01-01T10:00:02.000Z" }],
+        }),
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(screen.getByText("Casey Test")).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+      expect(screen.queryByText("Casey Test")).not.toBeInTheDocument();
+      expect(JSON.stringify(client.getQueriesData({ queryKey: ["hiring"] }))).not.toContain(
+        "Private note"
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("withholds People links and reloads after an uncertain erasure", async () => {
+    const command = vi.fn<HiringClient["command"]>().mockRejectedValue({ status: 503 });
+    const load = vi
+      .fn<HiringClient["load"]>()
+      .mockResolvedValueOnce({
+        ...register,
+        canHandoff: false,
+        candidates: [{ ...register.candidates[0], staffId: "staff123" }],
+      })
+      .mockResolvedValue({ ...register, candidates: [] });
+    setup("detail", { load, command });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    expect(screen.queryByRole("link", { name: "View staff profile" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete candidate data" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+    expect(await screen.findByText("No candidates yet")).toBeInTheDocument();
+    expect(screen.queryByText("Private note")).not.toBeInTheDocument();
+    expect(command).toHaveBeenCalledTimes(1);
+  });
   it("shows and updates the workspace retention period", async () => {
     const command = vi.fn<HiringClient["command"]>().mockResolvedValue({ id: "setting" });
     setup("list", { command });
