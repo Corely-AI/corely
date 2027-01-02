@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import {
   AddAgendaItemSchema,
   AgendaItemVersionSchema,
@@ -88,6 +88,8 @@ type AuditAction =
  */
 @Injectable()
 export class TeamMeetingsUseCase {
+  private readonly logger = new Logger(TeamMeetingsUseCase.name);
+
   constructor(
     @Inject(TEAM_MEETINGS_REPOSITORY) private readonly repo: TeamMeetingsRepositoryPort,
     private readonly access: TeamMeetingsAccessService,
@@ -178,11 +180,15 @@ export class TeamMeetingsUseCase {
       async (auth, tx) => {
         const previous = await this.current(auth, id, expectedVersion, tx);
         const next = updateMeeting(previous, input, auth.actor, this.clock.now().toISOString());
-        // People who already attend stay valid after their profile is archived.
+        // People who already attend stay valid after their profile is archived, but an archived
+        // profile cannot take a meeting over.
+        const newOrganizerId =
+          next.organizerStaffId === previous.organizerStaffId ? null : next.organizerStaffId;
         await this.requireActiveStaff(
           auth.scope,
           next.participantStaffIds.filter(
-            (staffId) => !previous.participantStaffIds.includes(staffId)
+            (staffId) =>
+              staffId === newOrganizerId || !previous.participantStaffIds.includes(staffId)
           ),
           tx
         );
@@ -564,6 +570,22 @@ export class TeamMeetingsUseCase {
     };
   }
 
+  /**
+   * `null` when this reader may not open the record, and also while its app cannot answer: one
+   * failed lookup must not take the whole meeting, or the answer to a saved command, with it.
+   * The stored link is untouched and shows again once the app answers.
+   */
+  private async linkTitle(link: AgendaLink, ctx: UseCaseContext): Promise<string | null> {
+    try {
+      return await this.links.titleOf(link, ctx);
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Title of a linked ${link.kind} could not be read: ${error instanceof Error ? error.message : "unknown error"}`
+      );
+      return null;
+    }
+  }
+
   private async directory(scope: TeamMeetingsScope) {
     return new Map((await this.staff.list(scope)).map((profile) => [profile.id, profile]));
   }
@@ -592,7 +614,7 @@ export class TeamMeetingsUseCase {
       participants: participantStaffIds.map((staffId) => personOf(staffId, directory)),
       agenda: await Promise.all(
         agenda.map(async ({ link, ...item }) => {
-          const title = link ? await this.links.titleOf(link, ctx) : null;
+          const title = link ? await this.linkTitle(link, ctx) : null;
           return {
             ...item,
             link: !link

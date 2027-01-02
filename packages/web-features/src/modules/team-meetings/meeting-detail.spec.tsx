@@ -446,9 +446,14 @@ describe("Meeting detail", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Edit details" }));
     expect(await screen.findByRole("checkbox", { name: "Ben" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "Noor" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("The staff list could not be loaded");
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Renamed" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Ben" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("checkbox", { name: "Noor" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveValue("Renamed");
+    expect(screen.getByRole("checkbox", { name: "Ben" })).not.toBeChecked();
   });
 
   it("keeps edited details and takes over other changes after a stale save", async () => {
@@ -585,11 +590,53 @@ describe("Meeting detail", () => {
     const handingOver = {
       ...meetingFormValues(baseline),
       organizerStaffId: benId,
-      participantStaffIds: [miraId, lenaId],
+      participantStaffIds: [benId, miraId, lenaId],
     };
-    expect(rebaseMeetingValues(baseline, handingOver, meetingDetail({ version: 9 }))).toMatchObject(
-      { organizerStaffId: benId, participantStaffIds: [lenaId, miraId] }
+    const again = meetingDetail({ version: 9 });
+    // Ben attended before he was named, so he stays listed in case the choice is undone.
+    expect(rebaseMeetingValues(baseline, handingOver, again)).toMatchObject({
+      organizerStaffId: benId,
+      participantStaffIds: [lenaId, benId, miraId],
+    });
+    // Someone who was only tried as organizer is not invited by it.
+    const tried = { ...handingOver, organizerStaffId: nextMeetingId };
+    expect(rebaseMeetingValues(baseline, tried, again).participantStaffIds).toEqual([
+      lenaId,
+      benId,
+      miraId,
+    ]);
+  });
+
+  it("brings a participant back when naming them organizer is undone after a reload", async () => {
+    const managed = (overrides: Partial<TeamMeetingDetail> = {}) =>
+      meetingDetail({ access: { ...meetingDetail().access, canManage: true }, ...overrides });
+    const update = vi
+      .fn<TeamMeetingsClient["update"]>()
+      .mockRejectedValueOnce(stale)
+      .mockResolvedValueOnce(managed({ version: 7 }));
+    const detail = vi
+      .fn<TeamMeetingsClient["detail"]>()
+      .mockResolvedValueOnce(managed())
+      .mockResolvedValueOnce(managed({ version: 6, durationMinutes: 30 }));
+    setup(mockClient({ update, detail }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit details" }));
+    await screen.findByRole("checkbox", { name: "Ben" });
+    fireEvent.change(screen.getByLabelText("Organizer"), { target: { value: benId } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Duration in minutes (optional)")).toHaveValue(30)
     );
+    expect(screen.getByLabelText("Organizer")).toHaveValue(benId);
+    fireEvent.change(screen.getByLabelText("Organizer"), { target: { value: lenaId } });
+    expect(screen.getByRole("checkbox", { name: "Ben" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    expect(update.mock.calls[1][1]).toMatchObject({
+      organizerStaffId: lenaId,
+      participantStaffIds: [lenaId, benId, miraId],
+    });
   });
 
   it("sends the stored start while the shown time is unchanged", () => {

@@ -106,7 +106,14 @@ export function rebaseMeetingValues(
     startsAt: keep("startsAt"),
     durationMinutes: keep("durationMinutes"),
     organizerStaffId,
-    participantStaffIds: attending.filter((id) => id !== organizerStaffId),
+    // Like an edit without a reload, the list keeps a chosen organizer who would attend anyway, so
+    // that undoing the choice brings them back; someone only tried as organizer is left out.
+    participantStaffIds: attending.filter(
+      (id) =>
+        id !== organizerStaffId ||
+        (id !== current.organizerStaffId &&
+          (values.participantStaffIds.includes(id) || (!before.includes(id) && now.includes(id))))
+    ),
   };
 }
 
@@ -179,6 +186,7 @@ export function MeetingForm({
   canChooseOrganizer,
   currentOrganizerId,
   currentStartsAt,
+  onRetryStaff,
   busy,
   error,
   submitLabel,
@@ -197,6 +205,8 @@ export function MeetingForm({
   currentOrganizerId?: string;
   /** The stored start of the meeting being edited, sent back as it is while the time is unchanged. */
   currentStartsAt?: string;
+  /** Set when the staff list could not be loaded, so that `people` only has current attendees. */
+  onRetryStaff?: () => void;
   busy: boolean;
   error: TeamMeetingsErrorKind | "";
   submitLabel: string;
@@ -320,38 +330,48 @@ export function MeetingForm({
             <p role="status" className="text-sm text-muted-foreground">
               {t.loadingStaff}
             </p>
-          ) : others.length === 0 ? (
+          ) : others.length === 0 && !onRetryStaff ? (
             <p className="text-sm text-muted-foreground">{t.noOtherStaff}</p>
           ) : (
-            <ul className="grid max-h-64 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
-              {others.map((person) => {
-                const checked = values.participantStaffIds.includes(person.staffId);
-                return (
-                  <li key={person.staffId} className="min-w-0">
-                    <label className="flex min-h-9 items-center gap-2 break-words">
-                      <input
-                        type="checkbox"
-                        className="size-4 shrink-0"
-                        checked={checked}
-                        // Someone archived can stay, but cannot be added again.
-                        disabled={person.archived && !checked}
-                        onChange={(event) =>
-                          change({
-                            participantStaffIds: event.target.checked
-                              ? [...values.participantStaffIds, person.staffId]
-                              : values.participantStaffIds.filter((id) => id !== person.staffId),
-                          })
-                        }
-                      />
-                      <span className="min-w-0">
-                        {personName(t, person)}
-                        {person.archived ? ` (${t.archived})` : ""}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
+            others.length > 0 && (
+              <ul className="grid max-h-64 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+                {others.map((person) => {
+                  const checked = values.participantStaffIds.includes(person.staffId);
+                  return (
+                    <li key={person.staffId} className="min-w-0">
+                      <label className="flex min-h-9 items-center gap-2 break-words">
+                        <input
+                          type="checkbox"
+                          className="size-4 shrink-0"
+                          checked={checked}
+                          // Someone archived can stay, but cannot be added again.
+                          disabled={person.archived && !checked}
+                          onChange={(event) =>
+                            change({
+                              participantStaffIds: event.target.checked
+                                ? [...values.participantStaffIds, person.staffId]
+                                : values.participantStaffIds.filter((id) => id !== person.staffId),
+                            })
+                          }
+                        />
+                        <span className="min-w-0">
+                          {personName(t, person)}
+                          {person.archived ? ` (${t.archived})` : ""}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          )}
+          {onRetryStaff && (
+            <div role="alert" className="space-y-2 text-sm">
+              <p>{t.staffFailed}</p>
+              <Button type="button" variant="outline" disabled={busy} onClick={onRetryStaff}>
+                {t.retry}
+              </Button>
+            </div>
           )}
         </fieldset>
         {message && (

@@ -470,6 +470,9 @@ describe.skipIf(!url)("Team meetings against disposable PostgreSQL", { timeout: 
       const retried = await f.send("post", `/${meeting.id}/agenda`, { body, key });
       expect(retried.status).toBe(201);
       expect(retried.body.agenda).toHaveLength(1);
+      // The title cannot be read either: only the link is missing from the answer.
+      expect(retried.body.agenda[0].link).toEqual({ kind: "procedure", status: "unavailable" });
+      expect((await f.send("get", `/${meeting.id}`)).status).toBe(200);
       // A new command needs the answer, so it fails and stores nothing.
       expect((await f.send("post", `/${meeting.id}/agenda`, { body })).status).toBe(500);
       // Without a link there is nothing to ask for.
@@ -483,6 +486,8 @@ describe.skipIf(!url)("Team meetings against disposable PostgreSQL", { timeout: 
       "Retried",
       "No link",
     ]);
+    const recovered = await f.send("get", `/${meeting.id}`);
+    expect(recovered.body.agenda[0].link).toMatchObject({ ...link, status: "available" });
   });
 
   it("lets only a manager hand a meeting to another organizer", async () => {
@@ -595,6 +600,17 @@ describe.skipIf(!url)("Team meetings against disposable PostgreSQL", { timeout: 
       displayName: "Leaving soon",
       archived: true,
     });
+    const handover = {
+      ...input({
+        organizerStaffId: leaving,
+        participantStaffIds: [f.staffIds.organizer, f.staffIds.attendee],
+      }),
+      expectedVersion: added.body.version,
+    };
+    const refused = await f.send("patch", `/${meeting.id}`, { actor: "manager", body: handover });
+    expect(refused.status).toBe(400);
+    expect(refused.body.code).toBe("TeamMeetings:STAFF_UNAVAILABLE");
+    expect((await stored(meeting.id))?.organizerStaffId).toBe(f.staffIds.organizer);
     const options = await f.send("get", "/staff-options");
     expect(options.body.items.map((item: { id: string }) => item.id)).not.toContain(leaving);
 
