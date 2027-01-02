@@ -148,15 +148,19 @@ Backend specific documentation.
 - [Private Knowledge procedures](./backend/knowledge-procedures.md) — owner and review metadata, publication history and authorized file access
 - [Published procedure discovery verification](./tasks/324-published-procedure-search.md)
 - [Operations Today](platform/operations-today.md) — local-day summaries and source availability.
+- [Hiring](./products/corely/hiring.md) — restricted openings and candidates, disabled by default
 - [People staff directory](./backend/people.md) — workspace profiles, identity links and private-field access
 - [Staff availability and Booking](./backend/people-availability.md) — effective working patterns, dated exceptions and Booking constraints
 - [Private absences](./backend/people-absences.md) — revision history, neutral availability and protected personnel files
 - [Shifts roster model](./backend/shifts.md) — versioned roster periods, templates, immutable publications, coverage requirements and conflict-checked assignment, change notifications, own schedule, the published-shifts booking policy, and open-shift claims and manager-reviewed swaps through Requests (disabled by default; demand not validated)
 - [Assets equipment register, custody and follow-up](./backend/assets.md) — equipment identity, identifiers, condition, location, warranty dates, private documents and change history (disabled by default; demand not validated)
+- [Team meetings](./backend/team-meetings.md) — internal meeting records with participants from People and an ordered agenda, suggestions from participants, links to Knowledge procedures and documents by identifier, versioned edits and copying to the next meeting (disabled by default; demand not validated; [decision](./products/corely/meetings.md))
+- [Learning training paths and completion records](./backend/learning.md) — ordered steps over published Knowledge procedures and approved links, assignment to staff, attested completion, one follow-up task through Tasks, an overview of outstanding training with export and re-attestation after a procedure is republished, with the [implementation decision](./products/corely/learning.md) (disabled by default; demand not validated)
 - [Helpdesk](./backend/helpdesk.md) — internal IT support and a separate [opt-in customer queue](./backend/helpdesk.md#customer-support-queue) in Issues.
 - [Asynchronous website support chat](./tasks/997-async-customer-support-chat.md) — published-site intake, anonymous history, private screenshots, and confirmed replies.
 - [Authenticated mobile support](./backend/mobile-support.md) — trusted product registration, session lifecycle, offline delivery, and the synthetic device journey.
 - [Helpdesk function decision and intake](./tasks/349-helpdesk-support-function-intake.md), [queue and notes](./tasks/350-helpdesk-queue-replies.md), [response target](./tasks/351-helpdesk-response-targets.md), [Knowledge drafts](./tasks/352-helpdesk-knowledge-drafts.md)
+- [Initiatives register](./backend/initiatives.md) — larger initiatives with an accountable owner, members, dates, status, change history, milestones over shared Tasks and their progress (disabled by default; demand not validated)
 - [Focused app launch catalog](./backend/app-launch-catalog.md) — additive descriptors, scoped product contexts and validated deployment origins
 - [Auth and tenant admin sessions](./backend/AUTH.md)
 - [Central SSO login and callbacks](./backend/sso.md) — passwordless email codes, password fallback, registered handoffs and isolated verification

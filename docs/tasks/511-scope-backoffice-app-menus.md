@@ -37,3 +37,23 @@ The existing resolver uses app IDs from the registered workspace menu. The audit
 - [Sign navigation drawer at 390 × 844](511-assets/sign-mobile.png)
 - [Invoice audit opened without a target at 1440 × 900](511-assets/invoice-audit-menu.png)
 - [Tax payslip navigation drawer at 390 × 844](511-assets/tax-payslip-menu.png)
+
+## Remaining apps (2027-01-02)
+
+Equipment, Shifts and Time were added after the first change and had no entry in the resolver, so their pages showed the menus of every app. Accounting, Inventory, Restaurant, POS and Directory had been left on the full menu on purpose. They now follow the same rule:
+
+| Pages                                                                      | Menu                                                      |
+| -------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `/accounting`, `/equipment`, `/hiring`, `/initiatives`, `/shifts`, `/time` | The app's own menu                                        |
+| `/inventory`, `/restaurant`, `/pos`                                        | General menu, because they have no app menu in Backoffice |
+| `/directory`, `/settings/tenants`                                          | General menu with the host administration links           |
+
+The POS and CRM hosts keep their menus. A test reads the menu routes from the app manifests and fails when one falls back to the menus of every app. It caught Hiring and Initiatives, which reached `development` while this change was in review.
+
+Verification:
+
+- `backoffice-navigation.spec.ts` and `AppSidebar.spec.tsx` passed 128 tests. Web typecheck, ESLint, Prettier and the architecture check passed.
+- Chromium compared the sidebar links of eleven Accounting, Equipment, Hiring, Initiatives, Shifts, Time, Inventory and Restaurant pages at 1440 × 900 and 390 × 844 in an English synthetic workspace. The API was a build of the #1059 branch, which does not change these apps.
+- The host administration pages and the POS host were checked with component and resolver tests only.
+
+Screenshots: [Accounting](511-assets/remaining-desktop-accounting.png), [Equipment](511-assets/remaining-desktop-equipment.png), [Hiring](511-assets/remaining-desktop-hiring.png), [Initiatives](511-assets/remaining-desktop-initiatives.png), [Shifts](511-assets/remaining-desktop-shifts-rosters.png), [Time](511-assets/remaining-desktop-time-review.png), [Inventory](511-assets/remaining-desktop-inventory-stock.png), [Equipment on a phone](511-assets/remaining-mobile-equipment.png), [Time on a phone](511-assets/remaining-mobile-time-review.png).

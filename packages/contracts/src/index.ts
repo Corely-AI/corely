@@ -416,6 +416,9 @@ export * from "./people/staff-absence.schema";
 export * from "./shifts";
 export * from "./time";
 export * from "./assets";
+export * from "./team-meetings";
+export * from "./learning";
+export * from "./initiatives";
 
 export * from "./sign/layout.schema";
 export * from "./sign/template.schema";
@@ -438,3 +441,4 @@ export * from "./finance-inbox/finance-document-routing.schema";
 export * from "./finance-inbox/finance-workspace-rules.schema";
 export * from "./finance-inbox/finance-cli-bill-upload.schema";
 export * from "./finance-inbox/finance-follow-up.schema";
+export * from "./hiring";

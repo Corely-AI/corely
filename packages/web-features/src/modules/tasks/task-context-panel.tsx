@@ -2,18 +2,23 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Input, LoadingSkeleton } from "@corely/ui";
 import {
   MAX_TASK_ATTACHMENT_BYTES,
+  parseMilestoneTaskSourceId,
   type TaskAttachment,
   type TaskContext,
   type TaskSource,
 } from "@corely/contracts";
 import type { TaskContextClient } from "./tasks-client";
 
+/** Records a person can link by pasting their URL. Milestones link tasks themselves. */
 const sourceRoutes = {
   booking: "/booking/bookings/",
   request: "/requests/",
   procedure: "/knowledge/published/",
   equipment: "/equipment/",
-} as const;
+  // An internal team meeting, not a Booking appointment.
+  meeting: "/team-meetings/",
+  training: "/learning/assignments/",
+} as const satisfies Record<Exclude<TaskSource["kind"], "milestone">, string>;
 
 const text = {
   en: {
@@ -33,12 +38,15 @@ const text = {
     retry: "Retry",
     loading: "Loading task context",
     invalidLink:
-      "Enter a booking, request, equipment or published procedure URL from this workspace.",
+      "Enter a booking, request, equipment, meeting or published procedure URL from this workspace.",
     invalidFile: "Use a PDF, PNG or JPEG up to 1 MB.",
     booking: "Booking",
     request: "Request",
     procedure: "Procedure",
     equipment: "Equipment",
+    meeting: "Meeting",
+    training: "Training",
+    milestone: "Milestone",
   },
   de: {
     context: "Aufgabenkontext",
@@ -57,12 +65,15 @@ const text = {
     retry: "Erneut versuchen",
     loading: "Aufgabenkontext wird geladen",
     invalidLink:
-      "Gib einen Link zu einer Buchung, Anfrage, Ausstattung oder veröffentlichten Anleitung aus diesem Arbeitsbereich ein.",
+      "Gib einen Link zu einer Buchung, Anfrage, Ausstattung, Besprechung oder veröffentlichten Anleitung aus diesem Arbeitsbereich ein.",
     invalidFile: "Verwende PDF, PNG oder JPEG bis 1 MB.",
     booking: "Buchung",
     request: "Anfrage",
     procedure: "Anleitung",
     equipment: "Ausstattung",
+    meeting: "Besprechung",
+    training: "Schulung",
+    milestone: "Meilenstein",
   },
   vi: {
     context: "Bối cảnh công việc",
@@ -81,12 +92,15 @@ const text = {
     retry: "Thử lại",
     loading: "Đang tải bối cảnh",
     invalidLink:
-      "Hãy nhập đường dẫn lịch hẹn, yêu cầu, thiết bị hoặc quy trình đã xuất bản trong không gian làm việc này.",
+      "Hãy nhập đường dẫn lịch hẹn, yêu cầu, thiết bị, cuộc họp hoặc quy trình đã xuất bản trong không gian làm việc này.",
     invalidFile: "Sử dụng PDF, PNG hoặc JPEG tối đa 1 MB.",
     booking: "Lịch hẹn",
     request: "Yêu cầu",
     procedure: "Quy trình",
     equipment: "Thiết bị",
+    meeting: "Cuộc họp",
+    training: "Đào tạo",
+    milestone: "Cột mốc",
   },
 } as const;
 
@@ -96,7 +110,7 @@ function parseRecordUrl(raw: string): TaskSource | null {
     if (url.origin !== window.location.origin) {
       return null;
     }
-    const kind = (Object.keys(sourceRoutes) as TaskSource["kind"][]).find((key) =>
+    const kind = (Object.keys(sourceRoutes) as (keyof typeof sourceRoutes)[]).find((key) =>
       url.pathname.startsWith(sourceRoutes[key])
     );
     if (!kind) {
@@ -107,6 +121,17 @@ function parseRecordUrl(raw: string): TaskSource | null {
   } catch {
     return null;
   }
+}
+
+function sourceHref(source: TaskSource, workspaceId: string) {
+  const query = "?workspaceId=" + encodeURIComponent(workspaceId);
+  if (source.kind !== "milestone") {
+    return sourceRoutes[source.kind] + encodeURIComponent(source.id) + query;
+  }
+  const milestone = parseMilestoneTaskSourceId(source.id);
+  return milestone
+    ? `/initiatives/${milestone.initiativeId}${query}#milestone-${milestone.milestoneId}`
+    : "/initiatives" + query;
 }
 
 const asBase64 = async (file: File) => {
@@ -373,16 +398,7 @@ export function TaskContextPanel({
                     {data.sources.map((source, index) => (
                       <li key={source.kind + ":" + index}>
                         {source.status === "available" ? (
-                          <a
-                            href={
-                              sourceRoutes[source.kind] +
-                              encodeURIComponent(source.id) +
-                              "?workspaceId=" +
-                              encodeURIComponent(workspaceId)
-                            }
-                          >
-                            {translations[source.kind]}
-                          </a>
+                          <a href={sourceHref(source, workspaceId)}>{translations[source.kind]}</a>
                         ) : (
                           <span>
                             {translations[source.kind]} · {translations.unavailable}

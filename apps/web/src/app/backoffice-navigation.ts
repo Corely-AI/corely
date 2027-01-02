@@ -10,9 +10,12 @@ import {
 } from "../modules/settings/settings-navigation";
 import { isLegacyInvoiceEntry } from "./router/legacy-invoice-observation";
 
-// Group IDs are the app IDs emitted by the workspace menu API.
+// Group IDs are the app IDs emitted by the workspace menu API. Every app with Backoffice pages needs
+// an entry: on a route that is not listed the sidebar falls back to the menus of all apps.
 const appRoutes = {
+  accounting: ["/accounting/*"],
   "ai-copilot": ["/assistant/*", "/copilot"],
+  assets: ["/equipment/*"],
   booking: ["/booking/*", "/openbuk/app/*"],
   budgets: ["/budgets/*"],
   catalog: ["/catalog/*"],
@@ -32,10 +35,13 @@ const appRoutes = {
   expenses: ["/expenses/*"],
   forms: ["/forms/*"],
   helpdesk: ["/support/*"],
+  hiring: ["/hiring/*"],
+  initiatives: ["/initiatives/*"],
   import: ["/import/*"],
   invoices: ["/audit", "/invoices/time"],
   issues: ["/issues/*"],
   knowledge: ["/knowledge/*"],
+  learning: ["/learning/*"],
   parties: ["/customers/*", "/suppliers/*"],
   people: ["/people/*"],
   portfolio: ["/portfolio/*"],
@@ -43,11 +49,17 @@ const appRoutes = {
   rentals: ["/rentals/*"],
   requests: ["/requests/*"],
   sales: ["/sales/quotes/*", "/sales/orders/*", "/sales/settings", "/sales/copilot"],
+  shifts: ["/shifts/*"],
   sign: ["/sign/*"],
   tasks: ["/tasks/*"],
+  "team-meetings": ["/team-meetings/*"],
   tax: ["/tax/*", "/taxes", "/settings/tax", "/income-statement/*"],
+  time: ["/time/*"],
   website: ["/website/*"],
 } as const;
+
+// Host administration adds its own links to the general menu.
+const hostRoutes = ["/directory/*", "/settings/tenants/*"] as const;
 
 const generalRoutes = [
   "/dashboard",
@@ -64,6 +76,10 @@ const generalRoutes = [
   "/freelancer/settings",
   "/notifications/*",
   "/cash/billing",
+  // Pages without an app menu on this surface. The POS surface keeps its own menu for them.
+  "/inventory/*",
+  "/pos/*",
+  "/restaurant/*",
 ] as const;
 
 const generalGroupIds = new Set(["core", "workspaces", "platform", "billing"]);
@@ -110,8 +126,9 @@ export function resolveBackofficeNavigation(
     return { groups, scope: "workspace" as const };
   }
 
+  const isHostRoute = hostRoutes.some((route) => matchPath(route, pathname));
   // Subscription billing uses the general sidebar even though its URL is under Cash.
-  if (generalRoutes.some((route) => matchPath(route, pathname))) {
+  if (isHostRoute || generalRoutes.some((route) => matchPath(route, pathname))) {
     const generalItems = groups.flatMap((group) =>
       generalGroupIds.has(group.id)
         ? group.items
@@ -129,7 +146,7 @@ export function resolveBackofficeNavigation(
 
     return {
       groups: [{ id: "core", labelKey: "nav.groups.core", defaultLabel: "Core", order: 1, items }],
-      scope: "general" as const,
+      scope: isHostRoute ? ("host" as const) : ("general" as const),
     };
   }
 

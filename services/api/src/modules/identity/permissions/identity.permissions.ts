@@ -90,6 +90,18 @@ export const identityPermissions: PermissionGroup[] = [
     ],
   },
   {
+    id: "hiring",
+    label: "Hiring",
+    permissions: [
+      {
+        key: "hiring.manage",
+        group: "hiring",
+        label: "Manage all openings and private candidates",
+        danger: true,
+      },
+    ],
+  },
+  {
     id: "assets",
     label: "Equipment register",
     permissions: [
@@ -120,6 +132,77 @@ export const identityPermissions: PermissionGroup[] = [
         key: "assets.self.read",
         group: "assets",
         label: "See and confirm own equipment",
+      },
+    ],
+  },
+  {
+    id: "team-meetings",
+    label: "Meeting notes",
+    permissions: [
+      {
+        key: "meetings.participate",
+        group: "team-meetings",
+        label: "Organize meetings and read the meetings one attends",
+      },
+      // Manage opens every meeting of the workspace, including those the person does not attend.
+      {
+        key: "meetings.manage",
+        group: "team-meetings",
+        label: "Read and change every meeting in the workspace",
+        danger: true,
+      },
+    ],
+  },
+  {
+    id: "learning",
+    label: "Training",
+    permissions: [
+      {
+        key: "learning.paths.read",
+        group: "learning",
+        label: "See published training paths",
+      },
+      {
+        key: "learning.paths.manage",
+        group: "learning",
+        label: "Build, publish and archive training paths",
+        danger: true,
+      },
+      { key: "learning.own.read", group: "learning", label: "See your own assigned training" },
+      {
+        key: "learning.own.attest",
+        group: "learning",
+        label: "Mark steps of your own training as done",
+      },
+      // Completion records are about named people: grant both explicitly.
+      {
+        key: "learning.records.read",
+        group: "learning",
+        label: "See training records of staff who report to you",
+        danger: true,
+      },
+      {
+        key: "learning.records.manage",
+        group: "learning",
+        label: "Assign training, see every record and confirm completion",
+        danger: true,
+      },
+    ],
+  },
+  {
+    id: "initiatives",
+    label: "Initiatives",
+    permissions: [
+      {
+        key: "initiatives.read",
+        group: "initiatives",
+        label: "Open initiatives as owner or member",
+      },
+      {
+        key: "initiatives.manage",
+        group: "initiatives",
+        label: "Create, change and read all initiatives",
+        danger: true,
       },
     ],
   },

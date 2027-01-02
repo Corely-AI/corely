@@ -11,6 +11,12 @@ import { OperationalRequestsModule } from "../requests/requests.module";
 import { OperationalRequestsUseCase } from "../requests/public";
 import { AssetsModule } from "../assets/assets.module";
 import { EquipmentSourceAccess } from "../assets/public";
+import { TeamMeetingsModule } from "../team-meetings/team-meetings.module";
+import { MeetingSourceAccess } from "../team-meetings/public";
+import { LearningModule } from "../learning/learning.module";
+import { TrainingSourceAccess } from "../learning/public";
+import { InitiativesModule } from "../initiatives/initiatives.module";
+import { MilestoneSourceAccess } from "../initiatives/public";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { RecurringChecklistsController } from "./adapters/http/recurring-checklists.controller";
 import { RecurringChecklistsUseCase } from "./application/recurring-checklists.usecase";
@@ -40,6 +46,9 @@ import { ExtTaskRepositoryAdapter } from "./infrastructure/ext-task-repository.a
     KnowledgeModule,
     OperationalRequestsModule,
     AssetsModule,
+    TeamMeetingsModule,
+    LearningModule,
+    InitiativesModule,
   ],
   controllers: [
     RecurringChecklistsController,
@@ -58,13 +67,19 @@ import { ExtTaskRepositoryAdapter } from "./infrastructure/ext-task-repository.a
         booking: BookingSourceAccess,
         procedure: PublishedProcedureReader,
         request: OperationalRequestsUseCase,
-        equipment: EquipmentSourceAccess
-      ) => ({ booking, procedure, request, equipment }),
+        equipment: EquipmentSourceAccess,
+        meeting: MeetingSourceAccess,
+        training: TrainingSourceAccess,
+        milestone: MilestoneSourceAccess
+      ) => ({ booking, procedure, request, equipment, meeting, training, milestone }),
       inject: [
         BookingSourceAccess,
         PUBLISHED_PROCEDURES,
         OperationalRequestsUseCase,
         EquipmentSourceAccess,
+        MeetingSourceAccess,
+        TrainingSourceAccess,
+        MilestoneSourceAccess,
       ],
     },
     RecurringChecklistsUseCase,

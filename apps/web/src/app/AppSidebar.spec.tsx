@@ -374,6 +374,29 @@ describe("AppSidebar", () => {
     }
   });
 
+  it.each([
+    ["/directory/restaurants", 2],
+    ["/settings/tenants", 2],
+    ["/dashboard", 0],
+  ])("shows host administration without other apps' menus on %s", (path, hostLinks) => {
+    tenantPermissionState = { canRead: true, canManage: true };
+    navigationGroupsState = [
+      {
+        id: "invoices",
+        defaultLabel: "Invoices",
+        items: [{ id: "invoices", label: "Invoices", route: "/invoices", icon: "FileText" }],
+      },
+    ];
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <AppShell />
+      </MemoryRouter>
+    );
+    expect(screen.queryAllByTestId("nav-directory-restaurants")).toHaveLength(hostLinks);
+    expect(screen.queryAllByTestId("nav-platform-tenants")).toHaveLength(hostLinks);
+    expect(screen.queryAllByTestId("nav-invoices")).toHaveLength(0);
+  });
+
   it("hides platform admin links outside the platform surface", () => {
     surfaceIdState = "crm";
     tenantPermissionState = { canRead: true, canManage: true };

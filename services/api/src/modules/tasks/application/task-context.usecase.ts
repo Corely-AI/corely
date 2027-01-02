@@ -15,6 +15,7 @@ import {
   TaskSourceSchema,
   type TaskContext,
   type TaskSource,
+  type TaskSourceSummary,
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
@@ -40,6 +41,8 @@ import {
 } from "./ports/task-context.port";
 
 type ContextAction = "comment" | "link" | "file";
+const sameSource = (left: TaskSource, right: TaskSource) =>
+  left.kind === right.kind && left.id === right.id;
 
 @Injectable()
 export class TaskContextUseCase {
@@ -98,6 +101,120 @@ export class TaskContextUseCase {
       value.sources.push(source);
     });
     return this.get(taskId, ctx);
+  }
+
+  /**
+   * For the module that owns `source`: links an existing task to its record inside the
+   * transaction that stores the link on its side. The caller's access to the task and to the
+   * source is checked exactly as in `addSource`.
+   */
+  async linkSource(
+    taskId: string,
+    body: unknown,
+    key: string | undefined,
+    ctx: UseCaseContext,
+    existing: TransactionContext
+  ): Promise<void> {
+    const source = TaskSourceSchema.parse(body);
+    await this.mutate(
+      "link",
+      taskId,
+      source,
+      key,
+      ctx,
+      async ({ value, tx }) => {
+        await this.requireSource(source, ctx, tx);
+        if (value.sources.some((entry) => sameSource(entry, source))) {
+          return;
+        }
+        if (value.sources.length >= 20) {
+          throw new ConflictException("This task has reached its source limit");
+        }
+        value.sources.push(source);
+      },
+      existing
+    );
+  }
+
+  /**
+   * For the module that owns `source`, when it deletes that record: removes the link from the
+   * given tasks and nothing else. The tasks, their status, assignee and due date are untouched.
+   * The owning module has authorized the deletion; the person may not be able to see each task.
+   */
+  async detachSource(
+    source: TaskSource,
+    taskIds: readonly string[],
+    ctx: UseCaseContext,
+    existing: TransactionContext
+  ): Promise<void> {
+    if (!ctx.tenantId || !ctx.workspaceId || !ctx.userId) {
+      throw new ForbiddenException("Workspace membership required");
+    }
+    const scope: TaskScope = { tenantId: ctx.tenantId, workspaceId: ctx.workspaceId };
+    await this.tasksRepo.transaction(
+      scope,
+      async (tx) => {
+        for (const taskId of taskIds) {
+          const value = await this.context.get(scope, taskId, tx);
+          const sources = value.sources.filter((entry) => !sameSource(entry, source));
+          if (sources.length === value.sources.length) {
+            continue;
+          }
+          await this.context.save(scope, taskId, { ...value, sources }, tx);
+          await this.recordAudit("unlink", scope, taskId, ctx, tx, source);
+        }
+      },
+      existing
+    );
+  }
+
+  /**
+   * What readers of a source record may see of the tasks that follow up on it: title, status,
+   * assignee and due date. A task is included only if it carries a link to exactly this source,
+   * so the owning module cannot read other tasks. The reader needs access to Tasks and to the
+   * source; beyond that, being allowed to read the source is what grants this summary, also for
+   * a task assigned to someone else.
+   */
+  async summariesForSource(
+    source: TaskSource,
+    taskIds: readonly string[],
+    ctx: UseCaseContext,
+    tx?: TransactionContext
+  ): Promise<Map<string, TaskSourceSummary>> {
+    const summaries = new Map<string, TaskSourceSummary>();
+    let scope: TaskScope;
+    try {
+      ({ scope } = await this.tasks.authorize(ctx, tx));
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        return summaries;
+      }
+      throw error;
+    }
+    if (!(await this.canRead(source, ctx, tx))) {
+      return summaries;
+    }
+    for (const taskId of taskIds) {
+      const record = await this.tasksRepo.get(scope, taskId, tx);
+      if (!record || record.workspaceId !== scope.workspaceId) {
+        continue;
+      }
+      const context = await this.context.get(scope, taskId, tx);
+      if (!context.sources.some((entry) => sameSource(entry, source))) {
+        continue;
+      }
+      const owner = await this.staff.get(scope, record.ownerStaffId, tx);
+      summaries.set(taskId, {
+        id: record.id,
+        title: record.title,
+        status: record.status,
+        ownerStaffId: record.ownerStaffId,
+        ownerName: owner?.displayName ?? record.ownerName,
+        ownerArchived: !owner || Boolean(owner.archivedAt),
+        dueAt: record.dueAt,
+      });
+    }
+    return summaries;
   }
 
   async upload(taskId: string, body: unknown, key: string | undefined, ctx: UseCaseContext) {
@@ -182,9 +299,10 @@ export class TaskContextUseCase {
       value: StoredTaskContext;
       actor: string;
       tx: TransactionContext;
-    }) => Promise<void>
+    }) => Promise<void>,
+    existing?: TransactionContext
   ) {
-    const initial = await this.tasks.authorize(ctx);
+    const initial = await this.tasks.authorize(ctx, existing);
     if (!key || key.length > 160 || !/^[\w-]+$/.test(key)) {
       throw new BadRequestException("A valid Idempotency-Key is required");
     }
@@ -194,7 +312,7 @@ export class TaskContextUseCase {
     const fingerprint = createHash("sha256")
       .update(JSON.stringify([action, taskId, input]))
       .digest("hex");
-    await this.tasksRepo.transaction(initial.scope, async (tx) => {
+    const execute = async (tx: TransactionContext) => {
       await this.staff.lock(initial.scope, tx);
       const { auth } = await this.tasks.authorizeVisibleTask(taskId, ctx, tx);
       if (!auth.manage && !auth.completeOwn) {
@@ -212,11 +330,12 @@ export class TaskContextUseCase {
       await this.context.save(auth.scope, taskId, value, tx);
       await this.recordAudit(action, auth.scope, taskId, ctx, tx);
       await this.tasksRepo.saveReplay(auth.scope, commandKey, { fingerprint, taskId }, tx);
-    });
+    };
+    await this.tasksRepo.transaction(initial.scope, execute, existing);
   }
 
   private recordAudit(
-    action: ContextAction | "follow-up",
+    action: ContextAction | "follow-up" | "unlink",
     scope: TaskScope,
     taskId: string,
     ctx: UseCaseContext,

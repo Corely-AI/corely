@@ -1,3 +1,4 @@
+import type { TransactionContext } from "@corely/kernel";
 import type {
   ClassAttendanceEntity,
   ClassBillingInvoiceLinkEntity,
@@ -91,7 +92,7 @@ export type InvoiceRecipientEmailLookup = {
 };
 
 export interface ClassesRepositoryPort {
-  createClassGroup(group: ClassGroupEntity): Promise<ClassGroupEntity>;
+  createClassGroup(group: ClassGroupEntity, tx?: TransactionContext): Promise<ClassGroupEntity>;
   updateClassGroup(
     tenantId: string,
     workspaceId: string,
@@ -101,7 +102,8 @@ export interface ClassesRepositoryPort {
   findClassGroupById(
     tenantId: string,
     workspaceId: string,
-    classGroupId: string
+    classGroupId: string,
+    tx?: TransactionContext
   ): Promise<ClassGroupEntity | null>;
   listClassGroups(
     tenantId: string,
@@ -126,7 +128,7 @@ export interface ClassesRepositoryPort {
     members: ClassGroupInstructorEntity[]
   ): Promise<ClassGroupInstructorEntity[]>;
 
-  createProgram(program: ClassProgramEntity): Promise<ClassProgramEntity>;
+  createProgram(program: ClassProgramEntity, tx?: TransactionContext): Promise<ClassProgramEntity>;
   updateProgram(
     tenantId: string,
     workspaceId: string,
@@ -149,32 +151,37 @@ export interface ClassesRepositoryPort {
     tenantId: string,
     workspaceId: string,
     programId: string,
-    items: ClassProgramSessionTemplateEntity[]
+    items: ClassProgramSessionTemplateEntity[],
+    tx?: TransactionContext
   ): Promise<ClassProgramSessionTemplateEntity[]>;
   replaceProgramMilestoneTemplates(
     tenantId: string,
     workspaceId: string,
     programId: string,
-    items: ClassProgramMilestoneTemplateEntity[]
+    items: ClassProgramMilestoneTemplateEntity[],
+    tx?: TransactionContext
   ): Promise<ClassProgramMilestoneTemplateEntity[]>;
   listProgramSessionTemplates(
     tenantId: string,
     workspaceId: string,
-    programId: string
+    programId: string,
+    tx?: TransactionContext
   ): Promise<ClassProgramSessionTemplateEntity[]>;
   listProgramMilestoneTemplates(
     tenantId: string,
     workspaceId: string,
-    programId: string
+    programId: string,
+    tx?: TransactionContext
   ): Promise<ClassProgramMilestoneTemplateEntity[]>;
 
-  createSession(session: ClassSessionEntity): Promise<ClassSessionEntity>;
-  upsertSession(session: ClassSessionEntity): Promise<ClassSessionEntity>;
+  createSession(session: ClassSessionEntity, tx?: TransactionContext): Promise<ClassSessionEntity>;
+  upsertSession(session: ClassSessionEntity, tx?: TransactionContext): Promise<ClassSessionEntity>;
   updateSession(
     tenantId: string,
     workspaceId: string,
     sessionId: string,
-    updates: Partial<ClassSessionEntity>
+    updates: Partial<ClassSessionEntity>,
+    tx?: TransactionContext
   ): Promise<ClassSessionEntity>;
   findSessionById(
     tenantId: string,
@@ -193,7 +200,8 @@ export interface ClassesRepositoryPort {
     workspaceId: string,
     classGroupId: string,
     studentClientId: string,
-    data: ClassEnrollmentEntity
+    data: ClassEnrollmentEntity,
+    tx?: TransactionContext
   ): Promise<ClassEnrollmentEntity>;
   updateEnrollment(
     tenantId: string,
@@ -228,13 +236,15 @@ export interface ClassesRepositoryPort {
   listAttendanceBySession(
     tenantId: string,
     workspaceId: string,
-    sessionId: string
+    sessionId: string,
+    tx?: TransactionContext
   ): Promise<ClassAttendanceEntity[]>;
   bulkUpsertAttendance(
     tenantId: string,
     workspaceId: string,
     sessionId: string,
-    items: ClassAttendanceEntity[]
+    items: ClassAttendanceEntity[],
+    tx?: TransactionContext
   ): Promise<ClassAttendanceEntity[]>;
 
   listMilestonesByClassGroup(
@@ -242,7 +252,10 @@ export interface ClassesRepositoryPort {
     workspaceId: string,
     classGroupId: string
   ): Promise<ClassMilestoneEntity[]>;
-  createMilestone(milestone: ClassMilestoneEntity): Promise<ClassMilestoneEntity>;
+  createMilestone(
+    milestone: ClassMilestoneEntity,
+    tx?: TransactionContext
+  ): Promise<ClassMilestoneEntity>;
   updateMilestone(
     tenantId: string,
     workspaceId: string,
@@ -274,7 +287,10 @@ export interface ClassesRepositoryPort {
     workspaceId: string,
     classGroupId: string
   ): Promise<ClassGroupResourceEntity[]>;
-  createResource(resource: ClassGroupResourceEntity): Promise<ClassGroupResourceEntity>;
+  createResource(
+    resource: ClassGroupResourceEntity,
+    tx?: TransactionContext
+  ): Promise<ClassGroupResourceEntity>;
   updateResource(
     tenantId: string,
     workspaceId: string,
@@ -365,7 +381,12 @@ export interface ClassesRepositoryPort {
     workspaceId: string,
     billingRunId: string
   ): Promise<void>;
-  isMonthLocked(tenantId: string, workspaceId: string, month: string): Promise<boolean>;
+  isMonthLocked(
+    tenantId: string,
+    workspaceId: string,
+    month: string,
+    tx?: TransactionContext
+  ): Promise<boolean>;
 }
 
 export const CLASSES_REPOSITORY_PORT = "classes/classes-repository";

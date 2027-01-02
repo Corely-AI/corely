@@ -1,5 +1,4 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
-import { z } from "zod";
 import { EnvService } from "@corely/config";
 import { OperationsBriefingFeedbackSchema, type OperationsBriefing } from "@corely/contracts";
 import {
@@ -14,22 +13,7 @@ import { TenantEntitlementService } from "../../../platform/public";
 import { AI_TEXT_PORT, type AiTextPort } from "../../../../shared/ai/ai-text.port";
 import { buildPromptContext } from "../../../../shared/prompts/prompt-context";
 import { briefingFacts, briefingSnapshot } from "../policies/operations-briefing-facts";
-
-const orderSchema = z.object({ ids: z.array(z.number().int().positive()).max(5) }).strict();
-
-function selectedOrdinals(raw: string, limit: number) {
-  if (raw.length > 120) {
-    return [];
-  }
-  try {
-    const parsed = orderSchema.safeParse(JSON.parse(raw));
-    return parsed.success && parsed.data.ids.every((id) => id <= limit)
-      ? [...new Set(parsed.data.ids)]
-      : [];
-  } catch {
-    return [];
-  }
-}
+import { selectedOrdinals } from "../policies/selected-ordinals";
 
 @Injectable()
 export class OperationsBriefingUseCase {
@@ -119,7 +103,7 @@ export class OperationsBriefingUseCase {
     } catch {
       return { status: "unavailable" };
     }
-    const order = selectedOrdinals(raw, facts.length);
+    const order = selectedOrdinals(raw, facts.length, 5);
     if (!order.length) {
       return { ...snapshot, status: "insufficient" };
     }

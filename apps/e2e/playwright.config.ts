@@ -23,6 +23,8 @@ export default defineConfig({
     "**/focused-hr/**",
     "**/invoice-links/**",
     "**/requests/**",
+    "**/hiring/**",
+    "**/team-meetings/**",
     "**/time/**",
     "**/shifts/**",
     "**/expense-claims/**",

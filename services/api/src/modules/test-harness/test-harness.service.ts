@@ -579,7 +579,18 @@ export class TestHarnessService {
           },
         });
 
-        // 6. Enable classes app for seeded tenant so assistant E2E can access classes tools.
+        // 6. Enable classes app for seeded tenant so E2E can use the classes routes and the
+        // assistant its classes tools. An app counts as enabled when it is installed and switched on.
+        await tx.tenantAppInstall.create({
+          data: {
+            tenantId: tenant.id,
+            appId: "classes",
+            enabled: true,
+            installedVersion: "1.0.0",
+            enabledByUserId: user.id,
+            enabledAt: new Date(),
+          },
+        });
         await tx.tenantFeatureOverride.upsert({
           where: {
             tenantId_featureKey: {

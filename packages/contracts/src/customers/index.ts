@@ -1,6 +1,7 @@
 export * from "./customer.types";
 export * from "./create-customer.schema";
 export * from "./update-customer.schema";
+export * from "./student-input.schema";
 export * from "./get-customer.schema";
 export * from "./list-customers.schema";
 export * from "./search-customers.schema";

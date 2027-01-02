@@ -58,7 +58,7 @@ export function AppShell() {
       navigationGroups={navigation.scope === "app" ? groups : navigation.groups}
       includeWorkspaceQuickActions={navigation.scope === "workspace"}
       sidebarProps={{
-        showPlatformAdminNav: navigation.scope === "workspace",
+        showPlatformAdminNav: navigation.scope === "workspace" || navigation.scope === "host",
         hiddenItemIds,
       }}
       mobileHeaderActions={activeWorkspaceId ? <NotificationBell /> : undefined}

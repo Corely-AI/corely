@@ -58,6 +58,11 @@ authorized workspace menu in the sidebar and command palette. **All apps** stays
 available in the sidebar. Dashboard, workspace settings and subscription billing
 use the general menu. Class billing belongs to Classes.
 
+The routes of each app are listed by app ID in
+`apps/web/src/app/backoffice-navigation.ts`. A route that is not listed shows the
+menus of all apps, so a new app adds its routes there together with its manifest
+and a case in `backoffice-navigation.spec.ts`.
+
 Implemented-module entries reuse their owner's existing menu ID and route. The
 server resolves that exact entry from the app's permission/capability-filtered menu
 group and checks installed dependencies. Hidden or revoked entries do not grant a
@@ -66,6 +71,12 @@ origin; an absent or unsafe configuration cannot produce an openable destination
 Host-only Directory administration, POS-only screens, infrastructure and speculative
 apps are excluded. The demo COMPANY workspace shows 21 module entries; other roles,
 installations and capabilities can produce fewer.
+
+Accounting, Equipment, Hiring, Initiatives, Shifts and Time pages show their own app menu. Inventory,
+Restaurant and POS pages have no app menu in Backoffice and show the general menu;
+the POS host keeps its own. Tenants and the restaurant Directory add the host
+administration links to the general menu. A test checks that no menu route in an
+app manifest falls back to the menus of every app.
 
 A released focused destination takes precedence. Until a focused client is released,
 Invoice and HR can open their implemented legacy web routes. Their `coming-soon`

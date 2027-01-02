@@ -64,6 +64,7 @@ import { PlatformModule } from "../platform/platform.module";
 import { copilotToolsProvider } from "./ai-copilot.tools.provider";
 import { TasksModule } from "../tasks/tasks.module";
 import { AssetsFollowUpModule } from "../assets/assets-follow-up.module";
+import { LearningAssignmentsModule } from "../learning/learning-assignments.module";
 import { BudgetsModule } from "../budgets/budgets.module";
 import { AI_TEXT_PORT } from "../../shared/ai/ai-text.port";
 import { AiSdkTextAdapter } from "../../shared/ai/ai-sdk-text.adapter";
@@ -77,6 +78,10 @@ import { OperationsBriefingUseCase } from "./application/use-cases/operations-br
 import { IssuesModule } from "../issues";
 import { SupportReplyDraftController } from "./adapters/http/support-reply-draft.controller";
 import { DraftSupportReplyUseCase } from "./application/use-cases/draft-support-reply.usecase";
+import { InitiativesModule } from "../initiatives/initiatives.module";
+import { InitiativesWorkModule } from "../initiatives/initiatives-work.module";
+import { InitiativeProgressDraftController } from "./adapters/http/initiative-progress-draft.controller";
+import { DraftInitiativeProgressUseCase } from "./application/use-cases/draft-initiative-progress.usecase";
 
 @Module({
   imports: [
@@ -99,6 +104,7 @@ import { DraftSupportReplyUseCase } from "./application/use-cases/draft-support-
     TaxModule,
     TasksModule,
     AssetsFollowUpModule,
+    LearningAssignmentsModule,
     BudgetsModule,
     PlatformEntitlementsModule,
     PlatformModule,
@@ -107,12 +113,15 @@ import { DraftSupportReplyUseCase } from "./application/use-cases/draft-support-
     KernelModule,
     OperationsTodayModule,
     IssuesModule,
+    InitiativesModule,
+    InitiativesWorkModule,
   ],
   controllers: [
     CopilotController,
     KnowledgeQuestionController,
     OperationsBriefingController,
     SupportReplyDraftController,
+    InitiativeProgressDraftController,
   ],
   providers: [
     PrismaAgentRunRepository,
@@ -130,6 +139,7 @@ import { DraftSupportReplyUseCase } from "./application/use-cases/draft-support-
     AnswerKnowledgeQuestionUseCase,
     OperationsBriefingUseCase,
     DraftSupportReplyUseCase,
+    DraftInitiativeProgressUseCase,
     { provide: AI_TEXT_PORT, useExisting: AiSdkTextAdapter },
     { provide: "COPILOT_LOGGER", useClass: NestLoggerAdapter },
     {

@@ -45,6 +45,49 @@ const cliFinanceRouting = new RegExp(
   "^/finance-inbox/documents/cli/(?:VENDOR_BILL|RECEIPT_DRAFT)/[A-Za-z0-9_-]{1,160}/(routing|submit)$"
 );
 
+// CLI classes traffic: exact teaching routes for each method. Billing settings, billing runs,
+// month locks, enrolment billing plans, invoice generation and applications are not forwarded.
+const cliClassesId = "[A-Za-z0-9][A-Za-z0-9_-]{0,127}";
+const cliClassesRoutes = Object.fromEntries(
+  Object.entries({
+    GET: [
+      `(?:programs|class-groups|sessions)(?:/${cliClassesId})?`,
+      "enrollments",
+      `class-groups/${cliClassesId}/(?:team|milestones|outcomes-summary|resources)`,
+      `sessions/${cliClassesId}/attendance`,
+    ],
+    POST: [
+      "programs|class-groups|sessions|sessions/recurring|enrollments",
+      `programs/${cliClassesId}/create-cohort`,
+      `class-groups/${cliClassesId}/(?:lifecycle|milestones|resources|sessions/generate)`,
+    ],
+    PATCH: [`(?:programs|class-groups|sessions|enrollments|milestones|resources)/${cliClassesId}`],
+    PUT: [
+      `programs/${cliClassesId}/(?:session-templates|milestone-templates)`,
+      `class-groups/${cliClassesId}/(?:team|resources/reorder)`,
+      `sessions/${cliClassesId}/attendance`,
+      `milestones/${cliClassesId}/completions/${cliClassesId}`,
+    ],
+    DELETE: [`(?:programs|milestones|resources)/${cliClassesId}`],
+  }).map(([method, paths]) => [method, new RegExp(`^/classes/(?:${paths.join("|")})$`)])
+);
+
+// Students are customer records with the student role. Only the student routes are forwarded;
+// every other customer route stays in the web app.
+const cliStudentRoutes = {
+  GET: new RegExp(`^/customers/students(?:/${cliClassesId})?$`),
+  POST: /^\/customers\/students$/,
+  PATCH: new RegExp(`^/customers/students/${cliClassesId}$`),
+};
+const cliClassesRoots = ["/classes", "/customers"];
+
+/** @param {string} path @param {string} method */
+function includeCliClassesRoute(path, method) {
+  return [cliClassesRoutes, cliStudentRoutes].some(
+    (routes) => Object.hasOwn(routes, method) && routes[method].test(path)
+  );
+}
+
 /** @param {string} path @param {string} method */
 function includeCliFinanceRoute(path, method) {
   const isBatchRequest =
@@ -139,7 +182,15 @@ export default async function middleware(request) {
   if (isCli && isFinanceNamespace && !financePath) {
     return new Response(null, { status: 404, headers });
   }
-  const resourceRoute = financePath ?? cliResourcePath.exec(url.pathname)?.[1];
+  const classesPath =
+    isCli && includeCliClassesRoute(cliPath, request.method) ? cliPath : undefined;
+  const isClassesNamespace = cliClassesRoots.some(
+    (root) => cliPath === root || cliPath.startsWith(root + "/")
+  );
+  if (isCli && isClassesNamespace && !classesPath) {
+    return new Response(null, { status: 404, headers });
+  }
+  const resourceRoute = financePath ?? classesPath ?? cliResourcePath.exec(url.pathname)?.[1];
   if (resourceRoute === cliFinanceInboxPath && request.method !== "GET") {
     headers.set("allow", "GET");
     return new Response(null, { status: 405, headers });

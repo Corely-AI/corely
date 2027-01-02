@@ -7,13 +7,15 @@ import { CliError } from "./errors";
 type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 /**
- * One CLI action mapped onto an existing CRM HTTP route. The API owns validation and
- * authorization; the CLI only shapes the request.
+ * One CLI action mapped onto an existing HTTP route of its group (CRM or Classes). The API owns
+ * validation and authorization; the CLI only shapes the request.
  */
 export type CrmRoute = {
   method: Method;
-  /** Path below `crm/`. `:workspaceId` is filled from the selected workspace. */
+  /** Path below the group prefix, such as `crm/`. `:workspaceId` is the selected workspace. */
   path: string;
+  /** API prefix for a route that is not below its group's prefix, such as `customers`. */
+  base?: string;
   /** Whether the action accepts a JSON body through --data. */
   body?: "required" | "optional";
   /**
@@ -36,7 +38,7 @@ export type CrmRoute = {
   summary: string;
 };
 
-const get = (
+export const readRoute = (
   path: string,
   summary: string,
   query?: true,
@@ -48,12 +50,14 @@ const get = (
   ...(query ? { query } : {}),
   ...extra,
 });
-const send = (
+export const writeRoute = (
   method: Exclude<Method, "GET">,
   path: string,
   summary: string,
   extra: Partial<CrmRoute> = {}
 ): CrmRoute => ({ method, path, summary, body: "required", ...extra });
+const get = readRoute;
+const send = writeRoute;
 
 const ai: Partial<CrmRoute> = { slow: true };
 
@@ -399,6 +403,16 @@ export type CrmOptions = {
 
 export type CrmApi = (path: string, options?: Omit<RequestOptions, "url">) => Promise<unknown>;
 
+/** A command group whose actions map onto routes below one API prefix. */
+export type RouteGroup = {
+  /** The command group and the API path prefix, such as `crm`. */
+  name: string;
+  /** How messages name the group, such as `CRM`. */
+  label: string;
+  routes: Record<string, Record<string, CrmRoute>>;
+};
+const crmGroup: RouteGroup = { name: "crm", label: "CRM", routes: crmRoutes };
+
 export const paramPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const queryKeyPattern = /^[A-Za-z][A-Za-z0-9_.[\]]{0,63}$/;
 export const idempotencyKeyPattern = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -415,13 +429,19 @@ function routeParams(route: CrmRoute) {
 }
 
 export function crmHelp(leadOnly = false) {
-  const resources = leadOnly
-    ? {
-        leads: crmRoutes.leads,
-        activities: { create: crmRoutes.activities.create },
-        timeline: crmRoutes.timeline,
-      }
-    : crmRoutes;
+  return routeHelp(
+    crmGroup,
+    leadOnly
+      ? {
+          leads: crmRoutes.leads,
+          activities: { create: crmRoutes.activities.create },
+          timeline: crmRoutes.timeline,
+        }
+      : crmRoutes
+  );
+}
+
+export function routeHelp(group: RouteGroup, resources = group.routes) {
   const lines = Object.entries(resources).flatMap(([resource, actions]) =>
     Object.entries(actions).map(([action, route]) => {
       const args = routeParams(route)
@@ -440,7 +460,7 @@ export function crmHelp(leadOnly = false) {
       ]
         .filter(Boolean)
         .join(" ");
-      return `  corely crm ${resource} ${action}${args ? ` ${args}` : ""}${flags ? ` ${flags}` : ""}\n      ${route.summary}`;
+      return `  corely ${group.name} ${resource} ${action}${args ? ` ${args}` : ""}${flags ? ` ${flags}` : ""}\n      ${route.summary}`;
     })
   );
   return lines.join("\n");
@@ -454,20 +474,29 @@ export type ParsedCrmCommand = {
 };
 
 export function parseCrmCommand(positionals: string[], options: CrmOptions): ParsedCrmCommand {
+  return parseRouteCommand(crmGroup, positionals, options);
+}
+
+export function parseRouteCommand(
+  group: RouteGroup,
+  positionals: string[],
+  options: CrmOptions
+): ParsedCrmCommand {
   const [, resource, action, ...args] = positionals;
   const route =
-    resource && Object.hasOwn(crmRoutes, resource) && action
-      ? Object.hasOwn(crmRoutes[resource], action)
-        ? crmRoutes[resource][action]
+    resource && Object.hasOwn(group.routes, resource) && action
+      ? Object.hasOwn(group.routes[resource], action)
+        ? group.routes[resource][action]
         : undefined
       : undefined;
   if (!route) {
-    return usage("Unknown CRM command. Run corely crm --help.");
+    return usage(`Unknown ${group.label} command. Run corely ${group.name} --help.`);
   }
   const names = routeParams(route);
+  const commandName = `${group.name} ${resource} ${action}`;
   if (args.length !== names.length) {
     return usage(
-      `corely crm ${resource} ${action} takes ${names.length ? names.map((name) => `<${name}>`).join(" ") : "no arguments"}.`
+      `corely ${commandName} takes ${names.length ? names.map((name) => `<${name}>`).join(" ") : "no arguments"}.`
     );
   }
   const params: Record<string, string> = {};
@@ -481,24 +510,24 @@ export function parseCrmCommand(positionals: string[], options: CrmOptions): Par
     return usage("Select the target explicitly with --workspace <id-or-slug>.");
   }
   if (options.data !== undefined && !route.body) {
-    return usage(`--data is unavailable for crm ${resource} ${action}.`);
+    return usage(`--data is unavailable for ${commandName}.`);
   }
   if (options.data === undefined && route.body === "required") {
-    return usage(`crm ${resource} ${action} needs --data <json | @file | ->.`);
+    return usage(`${commandName} needs --data <json | @file | ->.`);
   }
   if (options.query?.length && !route.query) {
-    return usage(`--query is unavailable for crm ${resource} ${action}.`);
+    return usage(`--query is unavailable for ${commandName}.`);
   }
   if (options.output !== undefined && !route.download) {
-    return usage(`--output is unavailable for crm ${resource} ${action}.`);
+    return usage(`--output is unavailable for ${commandName}.`);
   }
   if (route.download && !options.output?.trim()) {
-    return usage(`crm ${resource} ${action} needs --output <file>.`);
+    return usage(`${commandName} needs --output <file>.`);
   }
   if (options["idempotency-key"] !== undefined) {
     if (!route.idempotency) {
       return usage(
-        `--idempotency-key is unavailable for crm ${resource} ${action}: Corely does not deduplicate it.`
+        `--idempotency-key is unavailable for ${commandName}: Corely does not deduplicate it.`
       );
     }
     if (!idempotencyKeyPattern.test(options["idempotency-key"])) {
@@ -509,10 +538,10 @@ export function parseCrmCommand(positionals: string[], options: CrmOptions): Par
     }
   }
   if (route.confirm === true && !options.yes) {
-    return confirmationRequired(resource, action);
+    return confirmationRequired(commandName);
   }
   if (options.yes && !route.confirm) {
-    return usage(`--yes is unavailable for crm ${resource} ${action}.`);
+    return usage(`--yes is unavailable for ${commandName}.`);
   }
   return { resource, action, route, params };
 }
@@ -545,19 +574,31 @@ export function outcomeUnknown(error: unknown) {
   );
 }
 
-function confirmationRequired(resource: string, action: string): never {
-  return usage(`crm ${resource} ${action} requires confirmation. Pass --yes.`);
+function confirmationRequired(name: string): never {
+  return usage(`${name} requires confirmation. Pass --yes.`);
 }
 
-export async function runCrmCommand(
+export function runCrmCommand(
+  command: ParsedCrmCommand,
+  options: CrmOptions,
+  workspaceId: string,
+  api: CrmApi
+) {
+  return runRouteCommand(crmGroup, command, options, workspaceId, api);
+}
+
+export async function runRouteCommand(
+  group: RouteGroup,
   command: ParsedCrmCommand,
   options: CrmOptions,
   workspaceId: string,
   api: CrmApi
 ) {
   const { route, params, resource, action } = command;
-  const path = `crm/${route.path.replace(/:([A-Za-z]+)/g, (_, name: string) =>
-    encodeURIComponent(name === "workspaceId" ? workspaceId : params[name])
+  const commandName = `${group.name} ${resource} ${action}`;
+  const path = `${route.base ?? group.name}/${route.path.replace(
+    /:([A-Za-z]+)/g,
+    (_, name: string) => encodeURIComponent(name === "workspaceId" ? workspaceId : params[name])
   )}${buildQuery(options.query)}`;
   // AI routes do slow, costly work: wait longer and never repeat it automatically.
   const timing: Omit<RequestOptions, "url"> = route.slow
@@ -582,14 +623,12 @@ export async function runCrmCommand(
 
   let body = options.data === undefined ? {} : await readCommandData(options.data);
   if (typeof route.confirm === "function" && route.confirm(body) && !options.yes) {
-    return confirmationRequired(resource, action);
+    return confirmationRequired(commandName);
   }
   if (route.approval) {
     // --yes is the approval; never send one the user withheld in --data.
     if (body[route.approval] !== undefined && body[route.approval] !== true) {
-      return usage(
-        `Remove ${route.approval} from --data; --yes approves crm ${resource} ${action}.`
-      );
+      return usage(`Remove ${route.approval} from --data; --yes approves ${commandName}.`);
     }
     body = { ...body, [route.approval]: true };
   }
@@ -634,9 +673,6 @@ export async function runCrmCommand(
     const recovery = key
       ? `Retry with the same request and --idempotency-key ${key}.`
       : "Check whether it was applied before running it again.";
-    throw new CliError(
-      "OUTCOME_UNKNOWN",
-      `Corely did not confirm crm ${resource} ${action}. ${recovery}`
-    );
+    throw new CliError("OUTCOME_UNKNOWN", `Corely did not confirm ${commandName}. ${recovery}`);
   }
 }

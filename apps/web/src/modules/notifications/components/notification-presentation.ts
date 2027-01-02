@@ -7,6 +7,7 @@ import {
   Landmark,
   LifeBuoy,
   Megaphone,
+  NotebookPen,
   Receipt,
   Users,
   type LucideIcon,
@@ -27,6 +28,7 @@ const MODULE_ICON: Record<string, LucideIcon> = {
   notifications: Megaphone,
   requests: ClipboardCheck,
   shifts: CalendarDays,
+  "team-meetings": NotebookPen,
 };
 
 export function notificationIcon({ severity, resource }: NotificationListItem): LucideIcon {

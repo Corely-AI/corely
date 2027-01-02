@@ -90,7 +90,7 @@ navigation, and upgrade behavior.
 - **AI/approval target:** Draft milestones and summarize progress; owner reviews creation and confirms consequential work changes.
 - **Ownership/connections target:** Proposed initiative records link shared Tasks and documents; existing portfolio projects are not equivalent.
 - **Current implementation:** [Evidence/status row 06](repository-alignment.md#app-06); status is separate from priority.
-- **Recommendation:** Defer; extend after Tasks and initiative demand are demonstrated.
+- **Recommendation:** Defer; extend after Tasks and initiative demand are demonstrated. A [bounded exception](p2-promotion-criteria.md#ep-projects--1062) covers #1063–#1065, disabled by default.
 - **Customer evidence needed:** Recurring initiatives exceeding daily checklists and evidence milestone coordination improves outcomes.
 
 ### 07. Corely Goals
@@ -167,9 +167,9 @@ navigation, and upgrade behavior.
 - **Smallest scope:** Candidate administration, interview scheduling and explicit human decisions.
 - **Non-goals:** Automated candidate ranking, employment decisions or broad applicant-tracking replacement.
 - **AI/approval target:** Draft interview logistics and communications; authorized humans approve sends and all decisions.
-- **Ownership/connections target:** Proposed/integrated recruitment records with restricted access; share identity/contact interfaces only where authorized.
-- **Current implementation:** [Evidence/status row 13](repository-alignment.md#app-13); status is separate from priority.
-- **Recommendation:** Defer or integrate.
+- **Ownership:** Hiring owns restricted workspace records and retention. Documents stores private PDFs. People creates staff on confirmation.
+- **Current implementation:** [Evidence/status row 13](repository-alignment.md#app-13).
+- **Recommendation:** Keep disabled by default under the [bounded implementation decision](hiring.md). Validate demand and obtain specialist review before a pilot.
 - **Customer evidence needed:** Recruitment volume, current-system gaps, consent/retention needs and willingness to adopt.
 
 ### 14. Corely Learning
@@ -180,7 +180,7 @@ navigation, and upgrade behavior.
 - **AI/approval target:** Suggest material and reminders; owner approves paths, staff/authorized reviewer attests completion.
 - **Ownership/connections target:** Proposed completion owner reuses Knowledge; classes/attendance is adjacent vertical code, not automatic ownership.
 - **Current implementation:** [Evidence/status row 14](repository-alignment.md#app-14); status is separate from priority.
-- **Recommendation:** Defer; reuse approved Knowledge.
+- **Recommendation:** Defer; reuse approved Knowledge. Training paths are built under a [bounded maintainer exception](learning.md) and stay disabled by default.
 - **Customer evidence needed:** Repeated onboarding/training gaps, required evidence and sustainable content maintenance.
 
 ### 15. Corely Feedback

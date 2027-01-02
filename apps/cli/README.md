@@ -39,6 +39,11 @@ Run `corely crm leads --help` for lead commands and timeline notes. See the
 [lead editing walkthrough](https://github.com/Corely-AI/corely/blob/development/docs/backend/corely-cli.md#edit-a-lead-and-add-a-timeline-note)
 for a complete example and server requirements.
 
+Run `corely classes --help` for programs, class groups, sessions, students, enrolments,
+attendance, milestones and resources. See
+[classes](https://github.com/Corely-AI/corely/blob/development/docs/backend/corely-cli.md#classes)
+for a program file example, what stays in the web app, and server requirements.
+
 Run `corely expenses receipts upload <file> --workspace <id-or-slug>` to add a PDF, JPEG
 or PNG receipt to your receipt inbox. This requires Corely CLI 0.3.0 or later. See
 [expense receipts](https://github.com/Corely-AI/corely/blob/development/docs/backend/corely-cli.md#expense-receipts)

@@ -72,7 +72,11 @@ import { WorkspaceOnboardingPage } from "../../modules/workspaces";
 import { RequireAuth } from "./require-auth";
 import { assistantRoutes } from "./app-shell-assistant-routes";
 import { shiftsRoutes } from "./app-shell-shifts-routes";
+import { hiringRoutes } from "./app-shell-hiring-routes";
 import { assetsRoutes } from "./app-shell-assets-routes";
+import { teamMeetingsRoutes } from "./app-shell-team-meetings-routes";
+import { learningRoutes } from "./app-shell-learning-routes";
+import { initiativesRoutes } from "./app-shell-initiatives-routes";
 import { BudgetsPage } from "../../modules/budgets/budgets-page";
 import { helpdeskRoutes } from "./app-shell-helpdesk-routes";
 import { timeRoutes } from "./app-shell-time-routes";
@@ -268,6 +272,10 @@ export const appShellRoutes = (
       <Route path="/people/staff/:id/edit" element={<StaffProfilePage />} />
       {shiftsRoutes}
       {assetsRoutes}
+      {teamMeetingsRoutes}
+      {learningRoutes}
+      {initiativesRoutes}
+      {hiringRoutes}
       <Route
         path="/budgets"
         element={

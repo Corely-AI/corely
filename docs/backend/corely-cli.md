@@ -397,6 +397,88 @@ that key when Corely does not confirm the result. Rerun with the same key and fl
 `batches send` without a key stops when the batch is no longer a draft. `batches preview` is
 never retried automatically.
 
+## Classes
+
+A tutor can set up a program and run a class from the terminal. The Classes app must be enabled
+for the organization; otherwise the commands answer that it is not enabled. Each command requires
+`--workspace <id-or-slug>` and supports `--json`. Run `corely classes --help` for the full list.
+
+```sh
+corely classes <resource> <action> [<id>...] --workspace <id-or-slug>
+  [--data <json | @file | ->] [--query key=value] [--idempotency-key <key>] [--yes] [--json]
+```
+
+The resources are `programs`, `groups` (class groups), `sessions`, `students`, `enrollments`,
+`attendance`, `milestones` and `resources`.
+
+```sh
+corely classes programs create --workspace demo-school --data @program.json
+corely classes programs get <program-id> --workspace demo-school
+corely classes programs create-group <program-id> --workspace demo-school --data @group.json
+corely classes students create --workspace demo-school --data '{"displayName":"Mai Tran","email":"mai@example.test"}'
+corely classes students list --workspace demo-school --query q=mai
+corely classes enrollments create --workspace demo-school \
+  --data '{"classGroupId":"<group-id>","studentClientId":"<student-id>","payerClientId":"<student-id>"}'
+corely classes sessions list --workspace demo-school --query classGroupId=<group-id>
+corely classes sessions update <session-id> --workspace demo-school --data '{"notes":"Covered the perfect tense"}'
+corely classes attendance set <session-id> --workspace demo-school --data @attendance.json
+corely classes milestones set-completion <milestone-id> <enrollment-id> --workspace demo-school \
+  --data '{"status":"PASSED","score":72,"feedback":"Letter structure is sound."}'
+```
+
+A program file holds the course outline. Session templates become sessions and milestone
+templates become milestones when a class group is created from the program with
+`generateSessionsFromTemplates`.
+
+```json
+{
+  "title": "Exam preparation B1",
+  "levelTag": "B1",
+  "sessionTemplates": [
+    {
+      "index": 1,
+      "title": "Reading: notices and adverts",
+      "defaultDurationMin": 90,
+      "type": "LECTURE"
+    },
+    { "index": 2, "title": "Writing: a semi-formal email", "defaultDurationMin": 90, "type": "LAB" }
+  ],
+  "milestoneTemplates": [{ "index": 1, "title": "Mock exam: reading", "type": "ASSESSMENT" }]
+}
+```
+
+Each action calls the same API route as Backoffice and uses the signed-in user's classes
+permissions and workspace membership. `--data` takes the request body in the shape the route's
+schema in `packages/contracts/src/classes` expects. A program stores an outline only. Lesson
+text, exercises and answer keys are not part of it.
+
+The API deduplicates the create actions and `attendance set`. For those the CLI sends a retry
+key, prints a generated one to stderr, and accepts your own with `--idempotency-key`. The
+records and the retry result are saved together, so repeating a command with the same key
+returns the first result, or starts again if the first request failed. A key applies within the
+workspace it was used in; for `students create` it applies to your account across the tenant.
+Other writes are sent once. Deleting a program, milestone or resource needs `--yes`.
+
+Billing settings, billing runs, month locks, enrolment billing plans, invoice generation and
+applications are not available from the CLI. Use Backoffice for those.
+
+`students create` adds a person with the student role, so the student appears on the Students
+screen and in the class group's student picker. `students list` takes `--query q=<text>` and
+`--query includeArchived=true`. `students get` and `students update` answer "not found" for a
+record that is not a student. These four actions use the customer permissions
+(`party.customers.read` and `party.customers.manage`) and need the Parties app enabled. `--data`
+follows `student-input.schema.ts` in `packages/contracts/src/customers`. A student is a person, so
+`kind: "ORGANIZATION"`, `organizationName`, `industry` and `vatId` are refused; a `role` in the
+body is ignored. Archiving, guardians, the primary payer and every other customer record stay in
+Backoffice.
+
+`enrollments create` takes the student's and payer's record IDs. Use the `id` that
+`students create` or `students list` returns. The payer can be the student. Do not use
+`corely crm identities create` for students: it creates a contact without the student role.
+
+A production installation needs the classes CLI ingress and API support deployed for these
+commands.
+
 ## Expense receipts
 
 These commands require Corely CLI 0.3.0 or later and an instance running the receipt upload

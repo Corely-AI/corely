@@ -13,16 +13,11 @@ import {
 } from "@nestjs/common";
 import type { Request } from "express";
 import {
-  ApproveApplicationInputSchema,
   ClassGroupInstructorsOutputSchema,
-  CreateApplicationInputSchema,
   CreateClassGroupResourceInputSchema,
   CreateCohortFromProgramInputSchema,
   CreateMilestoneInputSchema,
   CreateProgramInputSchema,
-  GenerateBillingPlanInvoicesInputSchema,
-  GenerateBillingPlanInvoicesOutputSchema,
-  GetEnrollmentBillingPlanOutputSchema,
   GetOutcomesSummaryOutputSchema,
   ListClassGroupResourcesOutputSchema,
   ListMilestonesOutputSchema,
@@ -36,12 +31,12 @@ import {
   UpdateMilestoneInputSchema,
   UpdateProgramInputSchema,
   UpsertClassGroupInstructorsInputSchema,
-  UpsertEnrollmentBillingPlanInputSchema,
   UpsertMilestoneCompletionInputSchema,
 } from "@corely/contracts/classes";
 import { parseListQuery } from "../../../shared/http/pagination";
 import { buildUseCaseContext, resolveIdempotencyKey } from "../../../shared/http/usecase-mappers";
-import { AuthGuard, RbacGuard, RequirePermission } from "../../identity";
+import { AuthGuard, CliSessionGuard, RbacGuard, RequirePermission } from "../../identity";
+import { EntitlementGuard, RequireApp } from "../../platform";
 import { CreateProgramUseCase } from "../application/use-cases/create-program.usecase";
 import { UpdateProgramUseCase } from "../application/use-cases/update-program.usecase";
 import { ListProgramsUseCase } from "../application/use-cases/list-programs.usecase";
@@ -53,11 +48,6 @@ import { CreateCohortFromProgramUseCase } from "../application/use-cases/create-
 import { UpdateCohortLifecycleUseCase } from "../application/use-cases/update-cohort-lifecycle.usecase";
 import { ListCohortTeamUseCase } from "../application/use-cases/list-cohort-team.usecase";
 import { UpsertCohortTeamUseCase } from "../application/use-cases/upsert-cohort-team.usecase";
-import { CreateApplicationUseCase } from "../application/use-cases/create-application.usecase";
-import { ApproveApplicationUseCase } from "../application/use-cases/approve-application.usecase";
-import { GetEnrollmentBillingPlanUseCase } from "../application/use-cases/get-enrollment-billing-plan.usecase";
-import { UpsertEnrollmentBillingPlanUseCase } from "../application/use-cases/upsert-enrollment-billing-plan.usecase";
-import { GenerateInvoicesFromEnrollmentBillingPlanUseCase } from "../application/use-cases/generate-invoices-from-enrollment-billing-plan.usecase";
 import { ListMilestonesUseCase } from "../application/use-cases/list-milestones.usecase";
 import { CreateMilestoneUseCase } from "../application/use-cases/create-milestone.usecase";
 import { UpdateMilestoneUseCase } from "../application/use-cases/update-milestone.usecase";
@@ -71,20 +61,20 @@ import { DeleteResourceUseCase } from "../application/use-cases/delete-resource.
 import { ReorderResourcesUseCase } from "../application/use-cases/reorder-resources.usecase";
 import {
   toClassGroupInstructorDto,
-  toEnrollmentBillingPlanDto,
-  toBillingInvoiceLinkDto,
   toMilestoneCompletionDto,
   toMilestoneDto,
   toProgramDto,
   toProgramMilestoneTemplateDto,
   toProgramSessionTemplateDto,
   toResourceDto,
-  toEnrollmentDto,
   toClassGroupDto,
 } from "./mappers/classes.mappers";
 
 @Controller("classes")
-@UseGuards(AuthGuard, RbacGuard)
+// Teaching routes, which a signed-in CLI session may also use. Billing and applications are in
+// their own controllers, which take a web sign-in only.
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
+@RequireApp("classes")
 export class ClassesAcademyController {
   constructor(
     private readonly createProgramUseCase: CreateProgramUseCase,
@@ -98,11 +88,6 @@ export class ClassesAcademyController {
     private readonly updateCohortLifecycleUseCase: UpdateCohortLifecycleUseCase,
     private readonly listCohortTeamUseCase: ListCohortTeamUseCase,
     private readonly upsertCohortTeamUseCase: UpsertCohortTeamUseCase,
-    private readonly createApplicationUseCase: CreateApplicationUseCase,
-    private readonly approveApplicationUseCase: ApproveApplicationUseCase,
-    private readonly getEnrollmentBillingPlanUseCase: GetEnrollmentBillingPlanUseCase,
-    private readonly upsertEnrollmentBillingPlanUseCase: UpsertEnrollmentBillingPlanUseCase,
-    private readonly generateInvoicesFromEnrollmentBillingPlanUseCase: GenerateInvoicesFromEnrollmentBillingPlanUseCase,
     private readonly listMilestonesUseCase: ListMilestonesUseCase,
     private readonly createMilestoneUseCase: CreateMilestoneUseCase,
     private readonly updateMilestoneUseCase: UpdateMilestoneUseCase,
@@ -292,104 +277,6 @@ export class ClassesAcademyController {
       ctx
     );
     return ClassGroupInstructorsOutputSchema.parse({ items: items.map(toClassGroupInstructorDto) });
-  }
-
-  @Post("class-groups/:id/applications")
-  @RequirePermission("classes.enrollment.manage")
-  async createApplication(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
-    const input = CreateApplicationInputSchema.parse(body);
-    const ctx = buildUseCaseContext(req);
-    const enrollment = await this.createApplicationUseCase.execute(
-      {
-        ...input,
-        classGroupId: id,
-        idempotencyKey: resolveIdempotencyKey(req) ?? input.idempotencyKey,
-      },
-      ctx
-    );
-
-    return {
-      enrollment: toEnrollmentDto(enrollment),
-    };
-  }
-
-  @Post("enrollments/:id/approve")
-  @RequirePermission("classes.enrollment.manage")
-  async approveApplication(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
-    const input = ApproveApplicationInputSchema.parse(body);
-    const ctx = buildUseCaseContext(req);
-    const enrollment = await this.approveApplicationUseCase.execute(
-      {
-        ...input,
-        enrollmentId: id,
-        idempotencyKey: resolveIdempotencyKey(req) ?? input.idempotencyKey,
-      },
-      ctx
-    );
-
-    return {
-      enrollment: toEnrollmentDto(enrollment),
-    };
-  }
-
-  @Get("enrollments/:id/billing-plan")
-  @RequirePermission("classes.cohort.billing.manage")
-  async getEnrollmentBillingPlan(@Param("id") id: string, @Req() req: Request) {
-    const ctx = buildUseCaseContext(req);
-    const billingPlan = await this.getEnrollmentBillingPlanUseCase.execute(
-      { enrollmentId: id },
-      ctx
-    );
-    return GetEnrollmentBillingPlanOutputSchema.parse({
-      billingPlan: billingPlan ? toEnrollmentBillingPlanDto(billingPlan) : null,
-    });
-  }
-
-  @Put("enrollments/:id/billing-plan")
-  @RequirePermission("classes.cohort.billing.manage")
-  async upsertEnrollmentBillingPlan(
-    @Param("id") id: string,
-    @Body() body: unknown,
-    @Req() req: Request
-  ) {
-    const input = UpsertEnrollmentBillingPlanInputSchema.parse(body);
-    const ctx = buildUseCaseContext(req);
-    const billingPlan = await this.upsertEnrollmentBillingPlanUseCase.execute(
-      {
-        ...input,
-        enrollmentId: id,
-        idempotencyKey: resolveIdempotencyKey(req) ?? input.idempotencyKey,
-      },
-      ctx
-    );
-
-    return {
-      billingPlan: toEnrollmentBillingPlanDto(billingPlan),
-    };
-  }
-
-  @Post("enrollments/:id/billing-plan/generate-invoices")
-  @RequirePermission("classes.cohort.billing.manage")
-  async generateBillingPlanInvoices(
-    @Param("id") id: string,
-    @Body() body: unknown,
-    @Req() req: Request
-  ) {
-    const input = GenerateBillingPlanInvoicesInputSchema.parse(body ?? {});
-    const ctx = buildUseCaseContext(req);
-    const result = await this.generateInvoicesFromEnrollmentBillingPlanUseCase.execute(
-      {
-        ...input,
-        enrollmentId: id,
-        idempotencyKey: resolveIdempotencyKey(req) ?? input.idempotencyKey,
-      },
-      ctx
-    );
-
-    return GenerateBillingPlanInvoicesOutputSchema.parse({
-      invoiceIds: result.invoiceIds,
-      links: result.links.map(toBillingInvoiceLinkDto),
-    });
   }
 
   @Get("class-groups/:id/milestones")

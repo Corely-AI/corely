@@ -11,6 +11,12 @@ import metadata from "../package.json";
 import { runAgentCommand } from "./agent-commands";
 import { authorizeInBrowser } from "./browser-login";
 import {
+  classesCommandList,
+  classesHelp,
+  parseClassesCommand,
+  runClassesCommand,
+} from "./classes-commands";
+import {
   crmAudienceHelp,
   crmAudienceOnlyFlags,
   isCrmAudienceCommand,
@@ -84,6 +90,8 @@ CRM records (each command requires --workspace <id-or-slug> and supports --json)
     [--output <file>] [--idempotency-key <key>] [--yes]
   Run corely crm --help to list every resource and action.
   CSV imports use the dedicated corely crm imports commands above.
+
+${classesHelp}
 
 ${expenseReceiptHelp}
 
@@ -322,6 +330,11 @@ async function run() {
     emit({ help: text }, text);
     return;
   }
+  if (positionals[0] === "classes" && (values.help || positionals.length === 1)) {
+    const text = `Corely CLI classes commands\n\n${classesCommandList()}\n\n--data takes inline JSON, @path for a JSON file, or - for stdin.\nRequest bodies follow the Corely API schemas for each route.\nBilling and invoices stay in the web app.`;
+    emit({ help: text }, text);
+    return;
+  }
   if (positionals[0] === "finance" && (values.help || positionals.length === 1)) {
     const text = `${financeInboxHelp}\n\n${financeDocumentHelp}\n\n${financeRegisterHelp}\n\n${financeBatchHelp}`;
     emit({ help: text }, text);
@@ -466,7 +479,9 @@ async function run() {
       }
     }
   }
-  if (crmRecord) {
+  const classes =
+    positionals[0] === "classes" ? parseClassesCommand(positionals, values) : undefined;
+  if (crmRecord || classes) {
     for (const key of legacyImportOptions) {
       if (values[key] !== undefined) {
         throw new CliError("USAGE", `--${key} is only for corely crm imports commands.`);
@@ -476,6 +491,7 @@ async function run() {
   if (
     !crm &&
     !crmRecord &&
+    !classes &&
     !audience &&
     !receipts &&
     !financeDocument &&
@@ -487,6 +503,7 @@ async function run() {
   if (
     !crm &&
     !crmRecord &&
+    !classes &&
     !audience &&
     !receipts &&
     !financeDocument &&
@@ -654,6 +671,19 @@ async function run() {
     emit(scoped, JSON.stringify(scoped, null, 2));
     return;
   }
+  if (classes) {
+    const result = await runClassesCommand(classes, values, workspace.id, (path, options) =>
+      api(origin, path, {
+        ...options,
+        accessToken: token,
+        tenantId: workspace.tenantId,
+        workspaceId: workspace.id,
+      })
+    );
+    const scoped = { workspace: { id: workspace.id, name: workspace.name }, ...result };
+    emit(scoped, JSON.stringify(scoped, null, 2));
+    return;
+  }
   const expiresAt = await sessionExpiry(token);
   emit(
     {
@@ -686,6 +716,7 @@ try {
         : error.status === 403
           ? new CliError("ACCESS_DENIED", "Corely denied access to this account or workspace.")
           : (commandGroup === "crm" ||
+                commandGroup === "classes" ||
                 scheduledSupportCommand ||
                 commandGroup === "operations" ||
                 commandGroup === "finance" ||
@@ -693,6 +724,7 @@ try {
               [400, 404, 409, 422].includes(error.status ?? 0)
             ? crmApiProblem(error.status ?? 0, error.body)
             : (commandGroup === "crm" ||
+                  commandGroup === "classes" ||
                   commandGroup === "expenses" ||
                   commandGroup === "finance") &&
                 [502, 503, 504].includes(error.status ?? 0)
