@@ -5233,7 +5233,10 @@
       "status": "Statut",
       "billable": "Facturable",
       "note": "Remarque",
-      "no-enrollments-found-for": "Aucune inscription trouvée pour cette session."
+      "no-enrollments-found-for": "Aucune inscription trouvée pour cette session.",
+      "lesson": "Leçon",
+      "lesson-staff-only": "Réservée à l’équipe. Les élèves ne la voient pas dans le portail.",
+      "back-to-sessions": "Retour aux séances"
     },
     "classes-cohorts-cohort-detail-screen": {
       "partyid-is-required": "partyId est requis.",

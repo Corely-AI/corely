@@ -5233,7 +5233,10 @@
       "status": "Estado",
       "billable": "Faturável",
       "note": "Nota",
-      "no-enrollments-found-for": "Nenhuma inscrição encontrada para esta sessão."
+      "no-enrollments-found-for": "Nenhuma inscrição encontrada para esta sessão.",
+      "lesson": "Lição",
+      "lesson-staff-only": "Apenas para a equipa. Os alunos não a veem no portal.",
+      "back-to-sessions": "Voltar às sessões"
     },
     "classes-cohorts-cohort-detail-screen": {
       "partyid-is-required": "partyId é obrigatório.",

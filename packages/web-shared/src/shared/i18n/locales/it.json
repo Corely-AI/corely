@@ -5233,7 +5233,10 @@
       "status": "Stato",
       "billable": "Fatturabile",
       "note": "Nota",
-      "no-enrollments-found-for": "Nessuna iscrizione trovata per questa sessione."
+      "no-enrollments-found-for": "Nessuna iscrizione trovata per questa sessione.",
+      "lesson": "Lezione",
+      "lesson-staff-only": "Solo per il team. Gli studenti non la vedono nel portale.",
+      "back-to-sessions": "Torna alle sessioni"
     },
     "classes-cohorts-cohort-detail-screen": {
       "partyid-is-required": "l'ID partito è obbligatorio.",

@@ -5228,7 +5228,10 @@
       "status": "Durum",
       "billable": "Faturalandırılabilir",
       "note": "Not",
-      "no-enrollments-found-for": "Bu oturum için kayıt bulunamadı."
+      "no-enrollments-found-for": "Bu oturum için kayıt bulunamadı.",
+      "lesson": "Ders",
+      "lesson-staff-only": "Yalnızca ekip için. Öğrenciler bunu portalda görmez.",
+      "back-to-sessions": "Oturumlara dön"
     },
     "classes-cohorts-cohort-detail-screen": {
       "partyid-is-required": "parti kimliği gerekli.",
