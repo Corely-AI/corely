@@ -11,7 +11,7 @@ export type KeyedWrite<T> = {
   key: string | undefined;
   toJson: (result: T) => unknown;
   fromJson: (body: unknown) => T;
-  /** Whether a result stored before keys included the workspace belongs to this workspace. */
+  /** Whether a result stored before they were scoped to a workspace belongs to this one. */
   isOwn: (result: T, tx: TransactionContext) => boolean | Promise<boolean>;
   write: (tx: TransactionContext) => Promise<T>;
 };
@@ -30,15 +30,17 @@ export const runKeyedWrite = <T>(
       if (!key) {
         return write(tx);
       }
-      // The store is keyed by tenant, while classes records belong to a workspace.
-      const scopedKey = `${workspaceId}:${key}`;
-      await deps.idempotency.lock?.(actionKey, tenantId, scopedKey, tx);
+      // The store is keyed by tenant, while classes records belong to a workspace. The workspace
+      // goes into the action, which callers cannot choose, so that no key they send can match a
+      // result of another workspace or one stored under the plain action.
+      const scopedAction = `${actionKey}@${workspaceId}`;
+      await deps.idempotency.lock?.(scopedAction, tenantId, key, tx);
 
-      const stored = await deps.idempotency.get(actionKey, tenantId, scopedKey, tx);
+      const stored = await deps.idempotency.get(scopedAction, tenantId, key, tx);
       if (stored?.body) {
         return fromJson(stored.body);
       }
-      // Results stored before keys included the workspace are under the plain key.
+      // Results stored before they were scoped to a workspace are under the plain action.
       const earlier = await deps.idempotency.get(actionKey, tenantId, key, tx);
       if (earlier?.body) {
         const result = fromJson(earlier.body);
@@ -48,7 +50,7 @@ export const runKeyedWrite = <T>(
       }
 
       const result = await write(tx);
-      await deps.idempotency.store(actionKey, tenantId, scopedKey, { body: toJson(result) }, tx);
+      await deps.idempotency.store(scopedAction, tenantId, key, { body: toJson(result) }, tx);
       return result;
     },
     { timeoutMs: WRITE_TIMEOUT_MS }

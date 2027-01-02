@@ -82,13 +82,16 @@ describe("Keyed class writes (PostgreSQL)", () => {
       },
       context
     );
-  /** Puts a stored result where it was before keys included the workspace. */
-  const moveToEarlierKey = async (key: string, context = ctx) => {
-    const { count } = await db.client.idempotencyKey.updateMany({
-      where: { tenantId, key: `${context.workspaceId}:${key}` },
-      data: { key },
+  /** Puts a stored result where it was before results were scoped to a workspace. */
+  const moveToEarlierEntry = async (key: string) => {
+    const scope = `@${ctx.workspaceId}`;
+    const entry = await db.client.idempotencyKey.findFirstOrThrow({
+      where: { tenantId, key, actionKey: { endsWith: scope } },
     });
-    expect(count).toBe(1);
+    await db.client.idempotencyKey.update({
+      where: { id: entry.id },
+      data: { actionKey: entry.actionKey.slice(0, -scope.length) },
+    });
   };
 
   it("runs simultaneous requests with one key once", async () => {
@@ -138,7 +141,7 @@ describe("Keyed class writes (PostgreSQL)", () => {
     ).toBe(2);
   });
 
-  it("returns results stored before keys included the workspace, for that workspace only", async () => {
+  it("returns results stored before they were scoped, for the workspace that owns them only", async () => {
     const classGroup = await group("earlier-group");
     const outline = await program("earlier-program");
     const inGroup = { classGroupId: classGroup.id };
@@ -220,7 +223,7 @@ describe("Keyed class writes (PostgreSQL)", () => {
     for (const [name, write] of Object.entries(writes)) {
       const key = `earlier-${name}`;
       const first = await write(key);
-      await moveToEarlierKey(key);
+      await moveToEarlierEntry(key);
       const log = vi.spyOn(module.get<AuditPort>(AUDIT_PORT), "log");
       const repeat = await write(key);
       // No audit entry means that nothing was written again.
@@ -234,6 +237,24 @@ describe("Keyed class writes (PostgreSQL)", () => {
     expect(otherProgram.program.id).not.toBe(outline.program.id);
     expect(otherProgram.program.workspaceId).toBe(secondCtx.workspaceId);
     expect((await group("earlier-group", secondCtx)).id).not.toBe(classGroup.id);
+  });
+
+  it("does not match a key that contains another workspace's identifier", async () => {
+    const crafted = [`${secondCtx.workspaceId}:lesson`, `lesson@${secondCtx.workspaceId}`];
+    const earlier = [];
+    for (const key of crafted) {
+      earlier.push((await program(key)).program.id);
+      await moveToEarlierEntry(key);
+    }
+
+    const other = await program("lesson", secondCtx);
+    expect(earlier).not.toContain(other.program.id);
+    expect(other.program.workspaceId).toBe(secondCtx.workspaceId);
+    expect((await program("lesson", secondCtx)).program.id).toBe(other.program.id);
+    // The earlier results are still there for the workspace that owns them.
+    for (const [index, key] of crafted.entries()) {
+      expect((await program(key)).program.id).toBe(earlier[index]);
+    }
   });
 
   it("saves a long series in one request", async () => {
