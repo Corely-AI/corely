@@ -136,6 +136,25 @@ describe("Hiring", () => {
     });
     expect(screen.getByLabelText("Full name")).toHaveValue("Taylor Test");
   });
+  it("keeps an opening draft through a failed background read and retry", async () => {
+    const load = vi
+      .fn<HiringClient["load"]>()
+      .mockResolvedValueOnce(register)
+      .mockRejectedValueOnce({ status: 500 })
+      .mockResolvedValue(register);
+    const client = setup("edit", { load });
+    fireEvent.change(await screen.findByLabelText("Job title"), {
+      target: { value: "Local role" },
+    });
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["hiring"] });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("load Hiring");
+    expect(screen.getByLabelText("Job title")).toHaveValue("Local role");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Job title")).toHaveValue("Local role");
+  });
   it("keeps the opening draft and original version until explicit reload", async () => {
     const update = {
       ...register,
