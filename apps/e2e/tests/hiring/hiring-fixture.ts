@@ -18,6 +18,7 @@ export function register(): HiringRegister {
         ownerId: "user-a",
         managerId: "user-b",
         status: "open",
+        stages: ["applied", "screening", "interview", "final"],
       },
     ],
     candidates: [
@@ -31,6 +32,10 @@ export function register(): HiringRegister {
         source: "Referral",
         notes: "Available on Tuesdays.",
         documents: [],
+        stage: "applied",
+        interviews: [],
+        history: [],
+        decision: null,
       },
     ],
   };
@@ -89,7 +94,16 @@ export async function hiring(
     const result = api.onCommand(command);
     return route.fulfill(
       typeof result === "number"
-        ? { status: result, json: { message: "Synthetic command error" } }
+        ? {
+            status: result,
+            json:
+              result === 409
+                ? {
+                    code: "Hiring:STALE_VERSION",
+                    message: "Reload this record before making changes",
+                  }
+                : { message: "Synthetic command error" },
+          }
         : { json: result }
     );
   });

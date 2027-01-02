@@ -20,6 +20,7 @@ import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import type { HiringCandidate, HiringOpening } from "@corely/contracts";
 import { field, memberName, useHiring, useHiringCommand } from "./hiring-context";
 import { OpeningStatus } from "./openings";
+import { CandidateStatus, CandidateProgress } from "./candidate-progress";
 import { CandidateFiles } from "./candidate-files";
 
 export function OpeningDetail({ opening }: { opening: HiringOpening }) {
@@ -109,6 +110,7 @@ function CandidateRow({
           <span className="block font-medium">{candidate.name}</span>
           <span className="text-sm text-muted-foreground">{candidate.email}</span>
         </div>
+        <CandidateStatus candidate={candidate} />
         <ChevronDown className="size-4 shrink-0 group-open:rotate-180" aria-hidden />
       </summary>
       <div className="space-y-5 px-4 pb-5 text-sm">
@@ -123,9 +125,10 @@ function CandidateRow({
               )
           )}
         </dl>
+        <CandidateProgress key={candidate.version} candidate={candidate} opening={opening} />
         <CandidateFiles
           candidate={candidate}
-          canUpload={register.canManage && opening.status === "open"}
+          canUpload={!candidate.decision && register.canManage && opening.status === "open"}
         />
       </div>
     </details>

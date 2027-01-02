@@ -43,3 +43,22 @@ Hiring checks permissions, candidate and opening state, version and replay again
 Failed writes and concurrent retries attempt immediate cleanup. A cleanup failure
 leaves the marker for recovery.
 Keep real candidate data out until retention is operational and reviewed.
+
+## Stage changes, interviews and decisions
+
+Each opening uses Applied, Screening, Interview and Final review in that order.
+Recruiters move a candidate forward one step per command. The timeline records
+the authenticated actor and server time. Version checks reject stale moves.
+Hiring managers can read the timeline on their assigned openings.
+
+An interview stores an instant, a location or meeting link and active workspace
+interviewers. Times display in the viewer's time zone. An interviewer without
+other access sees only their assigned candidates and meetings. Contact details,
+recruiter notes, private documents, decision history and other meetings stay
+hidden. Schedule only future interviews. Interviewer access ends when the
+application is decided or the opening is closed or archived.
+
+The recruiter explicitly records hired, rejected or withdrawn. The last stage
+never selects a candidate automatically. The application cannot be changed after
+a decision. This flow has no ranking, recommendations, automated messages or
+calendar invitation delivery.

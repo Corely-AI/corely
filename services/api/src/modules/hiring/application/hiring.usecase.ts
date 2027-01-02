@@ -9,6 +9,7 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import {
   HiringCommandSchema,
+  hiringStages,
   type HiringCommand,
   type HiringRegister,
   type HiringCandidate,
@@ -63,7 +64,12 @@ function uploadTarget(
   if (!openings.some((o) => o.id === candidate.openingId && o.status === "open")) {
     throw new ConflictException({ code: "Hiring:OPENING_CLOSED", message: "Opening closed" });
   }
-
+  if (candidate.decision) {
+    throw new ConflictException({
+      code: "Hiring:ALREADY_DECIDED",
+      message: "Decision already recorded",
+    });
+  }
   if (candidate.documents.length >= 30) {
     throw new ConflictException({
       code: "Hiring:DOCUMENT_LIMIT",
@@ -122,8 +128,12 @@ export class HiringUseCase {
       canManage,
       members: canManage
         ? members
-        : members.filter((m) =>
-            visible.openings.some((o) => o.ownerId === m.id || o.managerId === m.id)
+        : members.filter(
+            (m) =>
+              visible.openings.some((o) => o.ownerId === m.id || o.managerId === m.id) ||
+              visible.candidates.some((c) =>
+                c.interviews.some((i) => i.interviewerIds.includes(m.id))
+              )
           ),
     };
   }
@@ -296,7 +306,15 @@ export class HiringUseCase {
         throw new BadRequestException("Choose active workspace members");
       }
       if (input.type === "createOpening") {
-        return { title, ownerId, managerId, id: randomUUID(), version: 1, status: "open" };
+        return {
+          title,
+          ownerId,
+          managerId,
+          id: randomUUID(),
+          version: 1,
+          status: "open",
+          stages: [...hiringStages],
+        };
       }
       const previous = current(
         openings.find((o) => o.id === input.id),
@@ -314,6 +332,7 @@ export class HiringUseCase {
         managerId,
         id: previous.id,
         status: input.status,
+        stages: previous.stages,
         version: previous.version + 1,
       };
     }
@@ -342,6 +361,10 @@ export class HiringUseCase {
         id: randomUUID(),
         version: 1,
         documents: [],
+        stage: "applied",
+        interviews: [],
+        history: [],
+        decision: null,
       };
     }
     if (input.type === "uploadDocument") {
@@ -358,6 +381,62 @@ export class HiringUseCase {
         ...candidate,
         version: candidate.version + 1,
         documents: [...candidate.documents, { id: upload.id, filename: input.filename }],
+      };
+    }
+    const candidate = current(
+      candidates.find((c) => c.id === input.id),
+      input.version
+    );
+    const opening = openings.find((o) => o.id === candidate.openingId);
+    if (!opening || opening.status !== "open") {
+      throw new ConflictException({ code: "Hiring:OPENING_CLOSED", message: "Opening closed" });
+    }
+    if (candidate.decision) {
+      throw new ConflictException({
+        code: "Hiring:ALREADY_DECIDED",
+        message: "Decision already recorded",
+      });
+    }
+    const actorMember = access.members.find((m) => m.id === access.userId);
+    if (!actorMember) {
+      throw new ForbiddenException();
+    }
+    const actor = {
+      actorId: access.userId,
+      actorName: actorMember.name,
+      at: new Date().toISOString(),
+    };
+    const updated = { ...candidate, version: candidate.version + 1 };
+    if (input.type === "move") {
+      if (opening.stages[opening.stages.indexOf(candidate.stage) + 1] !== input.stage) {
+        throw new ConflictException("Choose the next stage");
+      }
+      return {
+        ...updated,
+        stage: input.stage,
+        history: [...candidate.history, { ...actor, stage: input.stage }],
+      };
+    }
+    if (input.type === "decide") {
+      return { ...updated, decision: { ...actor, outcome: input.outcome } };
+    }
+    if (input.type === "schedule") {
+      const { interviewerIds, location, at } = input;
+      if (!Number.isFinite(Date.parse(at)) || Date.parse(at) <= Date.now()) {
+        throw new BadRequestException("Choose a future interview time");
+      }
+      if (!interviewerIds.every((id) => access.members.some((m) => m.id === id))) {
+        throw new BadRequestException("Choose active interviewers");
+      }
+      if (candidate.interviews.length >= 50) {
+        throw new ConflictException({
+          code: "Hiring:INTERVIEW_LIMIT",
+          message: "Interview limit reached",
+        });
+      }
+      return {
+        ...updated,
+        interviews: [...candidate.interviews, { id: randomUUID(), at, location, interviewerIds }],
       };
     }
     throw new BadRequestException("Invalid hiring command");

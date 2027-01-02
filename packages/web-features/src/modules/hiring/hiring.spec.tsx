@@ -18,6 +18,7 @@ const register: HiringRegister = {
       id: "one",
       version: 1,
       title: "Team lead",
+      stages: ["applied", "screening", "interview", "final"],
       ownerId: "owner",
       managerId: "manager",
       status: "open",
@@ -29,6 +30,10 @@ const register: HiringRegister = {
       version: 1,
       openingId: "one",
       name: "Casey Test",
+      stage: "applied",
+      interviews: [],
+      history: [],
+      decision: null,
       email: "casey@example.test",
       phone: "",
       source: "Referral",
@@ -251,6 +256,121 @@ describe("Hiring", () => {
       version: 1,
       type: "editOpening",
       status: "archived",
+    });
+  });
+});
+
+describe("Candidate progress", () => {
+  it("offers only the next stage and retires stale controls after a version conflict", async () => {
+    const candidate = register.candidates[0];
+    const load = vi
+      .fn<HiringClient["load"]>()
+      .mockResolvedValueOnce(register)
+      .mockResolvedValue({
+        ...register,
+        candidates: [{ ...candidate, version: 2, stage: "screening" }],
+      });
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:STALE_VERSION" } });
+    setup("detail", { load, command });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    expect(screen.queryByRole("button", { name: "Move to Interview" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
+    expect(await screen.findByRole("button", { name: "Move to Interview" })).toBeInTheDocument();
+    expect(JSON.parse(command.mock.calls[0][0])).toEqual({
+      type: "move",
+      id: "candidate",
+      version: 1,
+      stage: "screening",
+    });
+  });
+  it("records interview logistics only, with at least one interviewer and local time converted to an instant", async () => {
+    const command = vi.fn<HiringClient["command"]>().mockResolvedValue({ id: "candidate" });
+    setup("detail", { command });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    fireEvent.click(screen.getByRole("button", { name: "Schedule interview" }));
+    const date = "2099-04-04T09:30";
+    fireEvent.change(screen.getByLabelText("Date and time"), { target: { value: date } });
+    fireEvent.change(screen.getByLabelText("Location or meeting link"), {
+      target: { value: "Room One" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save interview" }));
+    expect(command).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose at least one interviewer");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Kai Example" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save interview" }));
+    await waitFor(() => expect(command).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(command.mock.calls[0][0])).toEqual({
+      type: "schedule",
+      id: "candidate",
+      version: 1,
+      at: new Date(date).toISOString(),
+      location: "Room One",
+      interviewerIds: ["manager"],
+    });
+  });
+  it("reports the interview limit without misleading reload advice", async () => {
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:INTERVIEW_LIMIT" } });
+    setup("detail", { command });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    fireEvent.click(screen.getByRole("button", { name: "Schedule interview" }));
+    fireEvent.change(screen.getByLabelText("Date and time"), {
+      target: { value: "2099-04-04T09:30" },
+    });
+    fireEvent.change(screen.getByLabelText("Location or meeting link"), {
+      target: { value: "Room One" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Kai Example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save interview" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("50 interviews");
+    expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+  });
+  it("distinguishes an existing human decision from a stale version", async () => {
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:ALREADY_DECIDED" } });
+    setup("detail", { command });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "decision has already been recorded"
+    );
+    expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+  });
+  it("requires a human choice and confirmation, and shows who decided", async () => {
+    const decision = {
+      at: "2027-01-01T10:00:00.000Z",
+      actorId: "manager",
+      actorName: "Kai Reviewer",
+      outcome: "hired" as const,
+    };
+    const load = vi
+      .fn<HiringClient["load"]>()
+      .mockResolvedValueOnce(register)
+      .mockResolvedValue({
+        ...register,
+        candidates: [{ ...register.candidates[0], decision, version: 2 }],
+      });
+    const command = vi.fn<HiringClient["command"]>().mockResolvedValue({ id: "candidate" });
+    setup("detail", { load, command });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    fireEvent.click(screen.getByRole("button", { name: "Record decision" }));
+    expect(screen.getByLabelText("Outcome")).toHaveValue("");
+    fireEvent.change(screen.getByLabelText("Outcome"), { target: { value: "hired" } });
+    expect(command).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm decision" }));
+    expect(await screen.findByText("Kai Reviewer")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Record decision" })).not.toBeInTheDocument();
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(command.mock.calls[0][0])).toEqual({
+      type: "decide",
+      id: "candidate",
+      version: 1,
+      outcome: "hired",
     });
   });
 });
