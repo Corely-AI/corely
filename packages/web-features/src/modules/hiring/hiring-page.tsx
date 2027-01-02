@@ -82,7 +82,7 @@ export function HiringScreen({
       toast.error(denied(error) ? t.denied : t.loadError);
     }
   }, [error, t]);
-  if (forbidden || error || !data || (!opening && (view === "detail" || view === "edit"))) {
+  if (forbidden || !data || (!opening && (view === "detail" || view === "edit"))) {
     return (
       <PageLayout>
         <PageHeader
@@ -120,6 +120,14 @@ export function HiringScreen({
         revoke: () => setRevoked(true),
       }}
     >
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+          <span>{t.loadError}</span>
+          <Button type="button" variant="outline" onClick={() => void refetch()}>
+            {t.retry}
+          </Button>
+        </div>
+      )}
       {view === "list" ? (
         <OpeningList />
       ) : view === "detail" && opening ? (
