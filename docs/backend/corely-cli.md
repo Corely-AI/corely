@@ -467,8 +467,9 @@ screen and in the class group's student picker. `students list` takes `--query q
 `--query includeArchived=true`. `students get` and `students update` answer "not found" for a
 record that is not a student. These four actions use the customer permissions
 (`party.customers.read` and `party.customers.manage`) and need the Parties app enabled. `--data`
-follows the customer schemas in `packages/contracts/src/customers`; a `role` in the body is
-ignored. Archiving, guardians, the primary payer and every other customer record stay in
+follows `student-input.schema.ts` in `packages/contracts/src/customers`. A student is a person, so
+`kind: "ORGANIZATION"`, `organizationName`, `industry` and `vatId` are refused; a `role` in the
+body is ignored. Archiving, guardians, the primary payer and every other customer record stay in
 Backoffice.
 
 `enrollments create` takes the student's and payer's record IDs. Use the `id` that

@@ -33,7 +33,9 @@ Students:
 - `POST /customers/:id/unarchive?role=STUDENT`
 
 Student-only routes (see `students.controller.ts` in the same folder). They fix the student role
-and also accept a signed-in Corely CLI session (`corely classes students`):
+and also accept a signed-in Corely CLI session (`corely classes students`). They accept a person
+only and refuse organization fields (`kind: "ORGANIZATION"`, `organizationName`, `industry`,
+`vatId`):
 
 - `GET /customers/students` (optional `q`, `includeArchived`, `cursor`, `pageSize`)
 - `POST /customers/students`

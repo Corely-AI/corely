@@ -1,10 +1,10 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import type { Request } from "express";
 import {
-  CreateCustomerInputSchema,
+  CreateStudentInputSchema,
   GetCustomerInputSchema,
   ListCustomersInputSchema,
-  UpdateCustomerInputSchema,
+  UpdateStudentPatchSchema,
 } from "@corely/contracts";
 import { PartyApplication } from "../../application/party.application";
 import {
@@ -21,7 +21,7 @@ const role = "STUDENT" as const;
 
 /**
  * Customers with the student role. These routes fix the role, so a caller cannot reach a
- * customer of another kind through them. Unlike the other customer routes they also accept a
+ * customer of another kind through them, and accept a person only, not an organization. Unlike the other customer routes they also accept a
  * signed-in CLI session (`corely classes students`).
  *
  * Registered before `CustomersHttpController`, whose `customers/:id` would otherwise read
@@ -50,7 +50,7 @@ export class StudentsHttpController {
   @Post()
   @RequirePermission("party.customers.manage")
   async create(@Body() body: unknown, @Req() req: Request) {
-    const parsed = CreateCustomerInputSchema.parse(body);
+    const parsed = CreateStudentInputSchema.parse(body);
     const result = await this.app.createCustomer.execute(
       { ...parsed, role, idempotencyKey: resolveIdempotencyKey(req) ?? parsed.idempotencyKey },
       buildUseCaseContext(req)
@@ -69,8 +69,11 @@ export class StudentsHttpController {
   @Patch(":id")
   @RequirePermission("party.customers.manage")
   async update(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
-    const input = UpdateCustomerInputSchema.parse({ id, role, patch: body as object });
-    const result = await this.app.updateCustomer.execute(input, buildUseCaseContext(req));
+    const patch = UpdateStudentPatchSchema.parse(body);
+    const result = await this.app.updateCustomer.execute(
+      { id, role, patch },
+      buildUseCaseContext(req)
+    );
     return mapResultToHttp(result).customer;
   }
 }

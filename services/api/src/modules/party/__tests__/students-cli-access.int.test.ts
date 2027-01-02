@@ -48,9 +48,11 @@ describe("Students CLI session access (PostgreSQL)", () => {
     const owner = await module
       .get(SignUpUseCase)
       .execute(buildSignUpInput({ email: `${label}@example.test`, idempotencyKey: label }));
-    await module
-      .get(TenantEntitlementsService)
-      .updateAppEnablement(owner.tenantId, "parties", true, owner.userId);
+    for (const appId of ["parties", "classes"]) {
+      await module
+        .get(TenantEntitlementsService)
+        .updateAppEnablement(owner.tenantId, appId, true, owner.userId);
+    }
     const { workspace } = await module
       .get(CreateWorkspaceUseCase)
       .execute({ tenantId: owner.tenantId, userId: owner.userId, name: label, kind: "COMPANY" });
@@ -122,6 +124,27 @@ describe("Students CLI session access (PostgreSQL)", () => {
       );
       const updated = await api.patch(path).set(auth).send({ phone: "+49 30 000000" }).expect(200);
       expect(CustomerDtoSchema.parse(updated.body).phone).toBe("+49 30 000000");
+
+      // A student is a person: an organization cannot be added, or made out of a student.
+      const before = await db.client.party.count({ where: { tenantId: owner.tenantId } });
+      for (const body of [
+        { kind: "ORGANIZATION" },
+        { organizationName: "Acme GmbH" },
+        { industry: "Retail" },
+        { vatId: "DE1" },
+      ]) {
+        for (const headers of [auth, web]) {
+          const created = await api
+            .post("/customers/students")
+            .set(headers)
+            .send({ displayName: "Acme GmbH", ...body });
+          expect({ body, status: created.status }).toEqual({ body, status: 400 });
+          const changed = await api.patch(path).set(headers).send(body);
+          expect({ body, status: changed.status }).toEqual({ body, status: 400 });
+        }
+      }
+      expect(await db.client.party.count({ where: { tenantId: owner.tenantId } })).toBe(before);
+      await api.patch(path).set(auth).send({ kind: "INDIVIDUAL", vatId: null }).expect(200);
 
       // A record that is not a student cannot be read or changed through the student routes.
       await api.get(`/customers/students/${customer.id}`).set(auth).expect(404);
