@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
+import { PrismaService, getPrismaClient } from "@corely/data";
 
 @Injectable()
 export class ActiveWorkspaceQuery {
@@ -20,6 +21,20 @@ export class ActiveWorkspaceQuery {
       select: { tenantId: true, name: true },
       orderBy: { name: "asc" },
     });
+  }
+
+  async memberNames(tenantId: string, workspaceId: string, tx: TransactionContext) {
+    const rows = await getPrismaClient(this.prisma, tx).workspaceMembership.findMany({
+      where: {
+        workspaceId,
+        status: "ACTIVE",
+        workspace: { tenantId, deletedAt: null },
+        user: { status: "ACTIVE", memberships: { some: { tenantId } } },
+      },
+      select: { user: { select: { id: true, name: true, email: true } } },
+      orderBy: { user: { name: "asc" } },
+    });
+    return rows.map(({ user }) => ({ id: user.id, name: user.name?.trim() || user.email }));
   }
 
   list() {
