@@ -15,10 +15,12 @@ export interface TeamMeetingsReplay {
   reference: TeamMeetingsResultReference;
 }
 
-/** What a list shows of a meeting. The agenda is counted, not loaded: its notes can be long. */
-export type TeamMeetingOverview = Omit<TeamMeeting, "agenda"> & {
+/** What a list shows of a meeting. Its contents are counted, not loaded: they can be long. */
+export type TeamMeetingOverview = Omit<TeamMeeting, "agenda" | "decisions" | "actions"> & {
   agendaItemCount: number;
   openAgendaItemCount: number;
+  decisionCount: number;
+  actionCount: number;
 };
 
 /**
@@ -43,6 +45,8 @@ export interface TeamMeetingsRepositoryPort {
     meeting: TeamMeeting,
     tx: TransactionContext
   ): Promise<void>;
+
+  deleteMeeting(scope: TeamMeetingsScope, id: string, tx: TransactionContext): Promise<void>;
 
   getReplay(
     scope: TeamMeetingsScope,

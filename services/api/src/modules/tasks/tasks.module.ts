@@ -11,6 +11,8 @@ import { OperationalRequestsModule } from "../requests/requests.module";
 import { OperationalRequestsUseCase } from "../requests/public";
 import { AssetsModule } from "../assets/assets.module";
 import { EquipmentSourceAccess } from "../assets/public";
+import { TeamMeetingsModule } from "../team-meetings/team-meetings.module";
+import { MeetingSourceAccess } from "../team-meetings/public";
 import { LearningModule } from "../learning/learning.module";
 import { TrainingSourceAccess } from "../learning/public";
 import { InitiativesModule } from "../initiatives/initiatives.module";
@@ -44,6 +46,7 @@ import { ExtTaskRepositoryAdapter } from "./infrastructure/ext-task-repository.a
     KnowledgeModule,
     OperationalRequestsModule,
     AssetsModule,
+    TeamMeetingsModule,
     LearningModule,
     InitiativesModule,
   ],
@@ -65,14 +68,16 @@ import { ExtTaskRepositoryAdapter } from "./infrastructure/ext-task-repository.a
         procedure: PublishedProcedureReader,
         request: OperationalRequestsUseCase,
         equipment: EquipmentSourceAccess,
+        meeting: MeetingSourceAccess,
         training: TrainingSourceAccess,
         milestone: MilestoneSourceAccess
-      ) => ({ booking, procedure, request, equipment, training, milestone }),
+      ) => ({ booking, procedure, request, equipment, meeting, training, milestone }),
       inject: [
         BookingSourceAccess,
         PUBLISHED_PROCEDURES,
         OperationalRequestsUseCase,
         EquipmentSourceAccess,
+        MeetingSourceAccess,
         TrainingSourceAccess,
         MilestoneSourceAccess,
       ],

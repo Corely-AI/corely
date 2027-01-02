@@ -16,6 +16,16 @@ const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 type Credentials = { email: string; password: string };
 export type Actor = { auth: AuthContext; credentials: Credentials; userId: string };
 
+/**
+ * Permission keys of the Tasks app (`tasks.manifest.ts`). The contracts package exports no
+ * constant for them.
+ */
+const TasksPermissions = {
+  read: "tasks.read",
+  manage: "tasks.manage",
+  completeOwn: "tasks.own.update",
+} as const;
+
 /** A day from today at the given UTC time, so the run does not depend on the machine's zone. */
 export function inDays(days: number, hour: number, minute = 0): string {
   const date = new Date();
@@ -28,8 +38,14 @@ export function inDays(days: number, hour: number, minute = 0): string {
  * One tenant with People and Meetings enabled: a manager (owner, no staff profile), an organizer
  * and an attendee who may take part and have staff profiles, a colleague who exists only as a
  * staff profile, and an outsider whose role does not include Meetings.
+ *
+ * With `tasks`, Tasks is enabled as well: the organizer may create tasks, the attendee sees and
+ * completes their own. Without it, nobody in the tenant has access to Tasks.
  */
-export async function teamMeetingsFixture(request: APIRequestContext) {
+export async function teamMeetingsFixture(
+  request: APIRequestContext,
+  options: { tasks?: boolean } = {}
+) {
   const seeded = await seedTestData();
   if (!seeded) {
     throw new Error("Test data could not be seeded");
@@ -49,7 +65,7 @@ export async function teamMeetingsFixture(request: APIRequestContext) {
     },
   });
   await prisma.tenantAppInstall.createMany({
-    data: ["people", "team-meetings"].map((appId) => ({
+    data: ["people", "team-meetings", ...(options.tasks ? ["tasks"] : [])].map((appId) => ({
       tenantId,
       appId,
       enabled: true,
@@ -91,8 +107,17 @@ export async function teamMeetingsFixture(request: APIRequestContext) {
 
   const manager: Actor = { auth: managerAuth, credentials: seeded.user, userId: seeded.user.id };
   const participate = [TeamMeetingsPermissions.participate];
-  const organizer = await member("Olivia Organizer", "Meeting organizer", participate);
-  const attendee = await member("Arne Attendee", "Meeting attendee", participate);
+  const withTasks = (...keys: string[]) => [...participate, ...(options.tasks ? keys : [])];
+  const organizer = await member(
+    "Olivia Organizer",
+    "Meeting organizer",
+    withTasks(TasksPermissions.read, TasksPermissions.manage)
+  );
+  const attendee = await member(
+    "Arne Attendee",
+    "Meeting attendee",
+    withTasks(TasksPermissions.read, TasksPermissions.completeOwn)
+  );
   // Signed in to the workspace, but the role carries no Meetings permission.
   const outsider = await member("Otto Outsider", "Directory reader", ["people.directory.read"]);
 
@@ -111,6 +136,13 @@ export async function teamMeetingsFixture(request: APIRequestContext) {
     expect(response.status(), `${method} ${path}: ${await response.text()}`).toBe(expected);
     return (await response.json()) as T;
   }
+  async function get<T>(actor: Actor, path: string): Promise<T> {
+    const response = await request.get(`${apiUrl}${path}`, {
+      headers: buildAuthHeaders(actor.auth),
+    });
+    expect(response.status(), `GET ${path}: ${await response.text()}`).toBe(200);
+    return (await response.json()) as T;
+  }
 
   const addStaff = async (displayName: string, accountId: string | null = null) =>
     (await send<{ id: string }>(manager, "POST", "/people/staff", { displayName, accountId })).id;
@@ -127,6 +159,14 @@ export async function teamMeetingsFixture(request: APIRequestContext) {
     attendee,
     outsider,
     staff,
+    /** Any API request as one of the accounts; the answer must have the expected status. */
+    send,
+    get,
+    /** One more account with a staff profile, whose role holds only Meetings participation. */
+    addParticipant: async (name: string, roleName: string) => {
+      const actor = await member(name, roleName, participate);
+      return { actor, staffId: await addStaff(name, actor.userId) };
+    },
     /** The manager creates the meeting; `organizerStaffId` names who runs it. */
     createMeeting: (data: {
       title: string;
@@ -135,13 +175,8 @@ export async function teamMeetingsFixture(request: APIRequestContext) {
       organizerStaffId: string;
       participantStaffIds: string[];
     }) => send<TeamMeetingDetail>(manager, "POST", "/team-meetings", data),
-    getMeeting: async (actor: Actor, meetingId: string) => {
-      const response = await request.get(`${apiUrl}${meetingPath(meetingId)}`, {
-        headers: buildAuthHeaders(actor.auth),
-      });
-      expect(response.status(), await response.text()).toBe(200);
-      return (await response.json()) as TeamMeetingDetail;
-    },
+    getMeeting: (actor: Actor, meetingId: string) =>
+      get<TeamMeetingDetail>(actor, meetingPath(meetingId)),
     updateMeeting: (actor: Actor, meetingId: string, data: UpdateTeamMeeting) =>
       send<TeamMeetingDetail>(actor, "PATCH", meetingPath(meetingId), data),
     /** Accepted when the organizer or a manager adds it, a suggestion from anyone else. */
@@ -177,4 +212,43 @@ export async function openAs(
   await page.getByTestId("login-submit").click();
   await expect(page).not.toHaveURL(/\/auth\/login/);
   return page;
+}
+
+/**
+ * A screenshot of the whole page. The app shell scrolls inside `<main>`, so the document never
+ * grows and a full-page shot would stop at the window. The window is made as tall as the page
+ * content for the shot.
+ */
+export async function captureFullPage(page: Page, path: string): Promise<void> {
+  const size = page.viewportSize();
+  // The pointer rests on the last control that was clicked; its hover style is not the state.
+  await page.mouse.move(0, 0);
+  if (size) {
+    let height = size.height;
+    // A scroll area inside another one hides its own part, so measure again after growing.
+    for (let round = 0; round < 3; round += 1) {
+      const hidden = await page.evaluate(() =>
+        Math.max(
+          0,
+          ...[...document.querySelectorAll("main, main *")]
+            .filter(
+              (element) =>
+                element.clientHeight > innerHeight / 2 &&
+                /auto|scroll/.test(getComputedStyle(element).overflowY)
+            )
+            .map((element) => element.scrollHeight - element.clientHeight)
+        )
+      );
+      if (hidden === 0) {
+        break;
+      }
+      height += hidden;
+      await page.setViewportSize({ width: size.width, height });
+    }
+  }
+  // Buttons fade back in after a command; wait for that instead of catching them mid-way.
+  await page.screenshot({ path, fullPage: true, animations: "disabled" });
+  if (size) {
+    await page.setViewportSize(size);
+  }
 }

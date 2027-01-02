@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { ApiClient } from "@corely/auth-client";
 import { createTeamMeetingsClient } from "./team-meetings-client";
 import {
+  action,
+  actionList,
+  benId,
   budgetItemId,
+  decisionId,
   hiringItemId,
   meetingDetail,
   meetingId,
   meetingList,
+  taskId,
 } from "./team-meetings-fixtures";
 
 type RequestArgs = Parameters<ApiClient["request"]>;
@@ -79,6 +84,90 @@ describe("Team meetings client", () => {
       { expectedVersion: 5 },
       "key-remove",
     ]);
+  });
+
+  it("records, edits and corrects decisions and closes the meeting", async () => {
+    const { sent, client } = setup();
+    await client.recordDecision(
+      meetingId,
+      { agendaItemId: budgetItemId, text: "Hire one temp" },
+      "key-record"
+    );
+    expect(sent()).toEqual([
+      "POST",
+      `/team-meetings/${meetingId}/decisions`,
+      { agendaItemId: budgetItemId, text: "Hire one temp" },
+      "key-record",
+    ]);
+    await client.updateDecision(
+      meetingId,
+      decisionId,
+      { text: "Hire two temps", expectedVersion: 5 },
+      "key-edit"
+    );
+    expect(sent()).toEqual([
+      "PATCH",
+      `/team-meetings/${meetingId}/decisions/${decisionId}`,
+      { text: "Hire two temps", expectedVersion: 5 },
+      "key-edit",
+    ]);
+    await client.correctDecision(meetingId, decisionId, "Two temps, not one", "key-correct");
+    expect(sent()).toEqual([
+      "POST",
+      `/team-meetings/${meetingId}/decisions/${decisionId}/corrections`,
+      { text: "Two temps, not one" },
+      "key-correct",
+    ]);
+    await client.close(meetingId, 6, "key-close");
+    expect(sent()).toEqual([
+      "POST",
+      `/team-meetings/${meetingId}/close`,
+      { expectedVersion: 6 },
+      "key-close",
+    ]);
+  });
+
+  it("reads, creates and links follow-up tasks as a list of their own", async () => {
+    const list = actionList({ items: [action()] });
+    const { last, sent, client } = setup(list);
+    const signal = new AbortController().signal;
+    await expect(client.actions(meetingId, signal)).resolves.toEqual(list);
+    expect(last()).toEqual({
+      path: `/team-meetings/${meetingId}/actions`,
+      options: { headers: scoped },
+      context: { workspaceScope: "none", signal, idempotencyKey: undefined },
+    });
+    const create = {
+      title: "Book the temp",
+      ownerStaffId: benId,
+      dueAt: null,
+      agendaItemId: budgetItemId,
+      decisionId: null,
+    };
+    await expect(client.createAction(meetingId, create, "key-create")).resolves.toEqual(list);
+    expect(sent()).toEqual(["POST", `/team-meetings/${meetingId}/actions`, create, "key-create"]);
+    const link = { taskId, agendaItemId: null, decisionId };
+    await client.linkAction(meetingId, link, "key-link");
+    expect(sent()).toEqual(["POST", `/team-meetings/${meetingId}/actions/link`, link, "key-link"]);
+    // A meeting is not a list of tasks: the answer is checked against its own schema.
+    const wrong = setup(meetingDetail());
+    await expect(wrong.client.actions(meetingId)).rejects.toThrow();
+  });
+
+  it("deletes a meeting at the expected version", async () => {
+    const { sent, client } = setup({ id: meetingId, deleted: true });
+    await expect(client.remove(meetingId, 7, "key-delete")).resolves.toEqual({
+      id: meetingId,
+      deleted: true,
+    });
+    expect(sent()).toEqual([
+      "DELETE",
+      `/team-meetings/${meetingId}`,
+      { expectedVersion: 7 },
+      "key-delete",
+    ]);
+    const refused = setup({ id: meetingId, deleted: false });
+    await expect(refused.client.remove(meetingId, 7, "key-delete")).rejects.toThrow();
   });
 
   it("rejects an answer that is not a meeting and a request without a workspace", async () => {

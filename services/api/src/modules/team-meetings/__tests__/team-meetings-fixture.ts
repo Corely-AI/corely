@@ -3,13 +3,22 @@ import { Test } from "@nestjs/testing";
 import { json } from "express";
 import { StaffProfileSchema, type AgendaLink } from "@corely/contracts";
 import request from "supertest";
-import { PrismaAuditAdapter, PrismaExtKvAdapter, type PrismaService } from "@corely/data";
-import type { AuditPort, ClockPort } from "@corely/kernel";
+import {
+  PrismaAuditAdapter,
+  PrismaExtKvAdapter,
+  PrismaOutboxAdapter,
+  type PrismaService,
+} from "@corely/data";
+import type { AuditPort, ClockPort, UseCaseContext } from "@corely/kernel";
+import type { TaskAttachmentsPort } from "../../documents/public";
 import { PrismaTenantFeatureOverrides } from "@/modules/platform-entitlements/infrastructure/prisma-tenant-feature-overrides.adapter";
 import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
 import { AuthGuard } from "../../identity/adapters/http/auth.guard";
 import { AuthorizeRequestContextUseCase } from "../../identity/application/use-cases/authorize-request-context.usecase";
-import { GetWorkspacePermissionsUseCase } from "../../identity/public";
+import {
+  GetEffectivePermissionsUseCase,
+  GetWorkspacePermissionsUseCase,
+} from "../../identity/public";
 import { PrismaMembershipRepository } from "../../identity/infrastructure/adapters/prisma-membership-repository.adapter";
 import { PrismaRolePermissionGrantRepository } from "../../identity/infrastructure/adapters/prisma-role-permission-grant-repository.adapter";
 import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
@@ -24,13 +33,23 @@ import { PrismaTenantAppInstallRepositoryAdapter } from "../../platform/infrastr
 import { FeatureCatalogService } from "../../platform-entitlements/application/feature-catalog.service";
 import { TenantEntitlementsService } from "../../platform-entitlements/application/tenant-entitlements.service";
 import { TenantEntitlementsReadAdapter } from "../../platform-entitlements/adapters/tenant-entitlements-read.adapter";
+import { EmployeeTasksUseCase } from "../../tasks/application/employee-tasks.usecase";
+import type { TaskSourceReaders } from "../../tasks/application/ports/task-context.port";
+import { TaskContextUseCase } from "../../tasks/application/task-context.usecase";
+import { ExtTaskContextAdapter } from "../../tasks/infrastructure/ext-task-context.adapter";
+import { ExtTaskRepositoryAdapter } from "../../tasks/infrastructure/ext-task-repository.adapter";
+import { tasksAppManifest } from "../../tasks/tasks.manifest";
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import { PrismaWorkspaceRepository } from "../../workspaces/infrastructure/adapters/prisma-workspace-repository.adapter";
+import { MeetingActionsController } from "../adapters/http/meeting-actions.controller";
 import { TeamMeetingsController } from "../adapters/http/team-meetings.controller";
+import { MeetingActionsUseCase } from "../application/meeting-actions.usecase";
+import { MeetingSourceAccess } from "../application/meeting-source-access";
 import type { AgendaLinksPort } from "../application/ports/agenda-links.port";
 import { TeamMeetingsAccessService } from "../application/team-meetings-access.service";
 import { TeamMeetingsCommandRunner } from "../application/team-meetings-command-runner";
 import { TeamMeetingsUseCase } from "../application/team-meetings.usecase";
+import { MeetingTasksAdapter } from "../infrastructure/meeting-tasks.adapter";
 import { ExtTeamMeetingsRepositoryAdapter } from "../infrastructure/ext-team-meetings-repository.adapter";
 import { teamMeetingsAppManifest } from "../team-meetings.manifest";
 
@@ -62,22 +81,27 @@ export async function retryWriteConflict<T>(action: () => Promise<T>, attempts =
 }
 
 const participate = ["meetings.participate"];
+const taskManager = ["tasks.read", "tasks.manage"];
 const roleKeys = {
   /** Sees and changes every meeting; has no staff profile. */
-  manager: [...participate, "meetings.manage"],
-  organizer: participate,
-  attendee: participate,
-  /** Holds the permission but attends nothing. */
+  manager: [...participate, "meetings.manage", ...taskManager],
+  /** May create tasks in Tasks. */
+  organizer: [...participate, ...taskManager],
+  /** Sees and completes only their own tasks. */
+  attendee: [...participate, "tasks.read", "tasks.own.update"],
+  /** Sees their own tasks in Tasks but may change none. */
+  taskReader: [...participate, "tasks.read"],
+  /** Holds the meeting permission but attends nothing and has no access to Tasks. */
   colleague: participate,
   /** Holds the permission but has no staff profile. */
   noProfile: participate,
   /** Holds manage without participate: every endpoint must still refuse. */
   manageOnly: ["meetings.manage"],
   bystander: ["people.directory.read"],
-  outsider: [...participate, "meetings.manage"],
+  outsider: [...participate, "meetings.manage", ...taskManager],
 } as const;
 export type MeetingsActor = keyof typeof roleKeys;
-const withProfile: MeetingsActor[] = ["organizer", "attendee", "colleague"];
+const withProfile: MeetingsActor[] = ["organizer", "attendee", "colleague", "taskReader"];
 
 export interface MeetingsSendOptions {
   actor?: MeetingsActor;
@@ -103,7 +127,16 @@ export async function teamMeetingsFixture(
     [
       tenantA,
       [workspaceA, workspaceA2],
-      ["manager", "organizer", "attendee", "colleague", "noProfile", "manageOnly", "bystander"],
+      [
+        "manager",
+        "organizer",
+        "attendee",
+        "colleague",
+        "noProfile",
+        "manageOnly",
+        "bystander",
+        "taskReader",
+      ],
     ],
     [tenantB, [workspaceB], ["outsider"]],
   ] as const) {
@@ -152,7 +185,7 @@ export async function teamMeetingsFixture(
     authorizeWorkspace
   );
   const audit = new PrismaAuditAdapter(prisma);
-  const manifests = [peopleAppManifest, teamMeetingsAppManifest];
+  const manifests = [peopleAppManifest, tasksAppManifest, teamMeetingsAppManifest];
   const registry: AppRegistryPort = {
     get: (id) => manifests.find((manifest) => manifest.appId === id),
     list: () => manifests,
@@ -193,9 +226,10 @@ export async function teamMeetingsFixture(
     [tenantA, users.manager],
     [tenantB, users.outsider],
   ]) {
-    for (const appId of ["people", "team-meetings"]) {
+    for (const appId of ["people", "tasks", "team-meetings"]) {
       await retryWriteConflict(() => enableApp.execute({ tenantId, actorUserId, appId }));
     }
+    await setAppEnabled("tasks", tenantId, true);
     // Meeting notes ship `defaultEnabled: false`; the tenant opts in explicitly.
     await setAppEnabled("team-meetings", tenantId, true);
   }
@@ -235,6 +269,40 @@ export async function teamMeetingsFixture(
   };
   const meetings = new TeamMeetingsUseCase(repo, access, runner, staff, links, auditPort, clock);
 
+  // The real Tasks use cases: follow-up is created, linked and read through them.
+  const taskRepo = new ExtTaskRepositoryAdapter(prisma, kv);
+  const tasks = new EmployeeTasksUseCase(
+    taskRepo,
+    new GetEffectivePermissionsUseCase(
+      new PrismaRolePermissionGrantRepository(prisma),
+      memberships,
+      authorizeWorkspace,
+      new PrismaUserRepository(prisma)
+    ),
+    staff,
+    entitlements,
+    auditPort,
+    new PrismaOutboxAdapter(prisma)
+  );
+  const taskContext = new TaskContextUseCase(
+    tasks,
+    staff,
+    taskRepo,
+    new ExtTaskContextAdapter(kv),
+    { meeting: new MeetingSourceAccess(repo, access) } as unknown as TaskSourceReaders,
+    {} as TaskAttachmentsPort,
+    auditPort
+  );
+  const actions = new MeetingActionsUseCase(
+    repo,
+    access,
+    runner,
+    staff,
+    new MeetingTasksAdapter(tasks, taskContext),
+    auditPort,
+    clock
+  );
+
   async function addStaff(
     displayName: string,
     { tenantId = tenantA, workspaceId = workspaceA, accountId = null as string | null } = {}
@@ -265,7 +333,7 @@ export async function teamMeetingsFixture(
       await staffRepo.save(scope, { ...profile, archivedAt: clock.now().toISOString() }, tx);
     });
   }
-  const staffIds = {} as Record<"organizer" | "attendee" | "colleague", string>;
+  const staffIds = {} as Record<"organizer" | "attendee" | "colleague" | "taskReader", string>;
   for (const actor of withProfile) {
     staffIds[actor as keyof typeof staffIds] = await addStaff(`Staff ${actor}`, {
       accountId: users[actor],
@@ -301,9 +369,10 @@ export async function teamMeetingsFixture(
     )
   );
   const module = await Test.createTestingModule({
-    controllers: [TeamMeetingsController],
+    controllers: [TeamMeetingsController, MeetingActionsController],
     providers: [
       { provide: TeamMeetingsUseCase, useValue: meetings },
+      { provide: MeetingActionsUseCase, useValue: actions },
       { provide: AuthGuard, useValue: auth },
     ],
   })
@@ -362,6 +431,16 @@ export async function teamMeetingsFixture(
       const set = readableLinks.get(users[actor]) ?? new Set<string>();
       set.add(linkKey(link));
       readableLinks.set(users[actor], set);
+    },
+    tasks,
+    taskContext,
+    /** The trusted context a request of this actor would carry. */
+    ctxOf(actor: MeetingsActor, workspaceId = workspaceA): UseCaseContext {
+      return {
+        tenantId: actor === "outsider" ? tenantB : tenantA,
+        workspaceId,
+        userId: users[actor],
+      };
     },
     tenantA,
     tenantB,

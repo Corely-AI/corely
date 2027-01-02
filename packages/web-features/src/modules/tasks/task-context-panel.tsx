@@ -15,8 +15,10 @@ const sourceRoutes = {
   request: "/requests/",
   procedure: "/knowledge/published/",
   equipment: "/equipment/",
+  // An internal team meeting, not a Booking appointment.
+  meeting: "/team-meetings/",
   training: "/learning/assignments/",
-} as const;
+} as const satisfies Record<Exclude<TaskSource["kind"], "milestone">, string>;
 
 const text = {
   en: {
@@ -36,12 +38,13 @@ const text = {
     retry: "Retry",
     loading: "Loading task context",
     invalidLink:
-      "Enter a booking, request, equipment or published procedure URL from this workspace.",
+      "Enter a booking, request, equipment, meeting or published procedure URL from this workspace.",
     invalidFile: "Use a PDF, PNG or JPEG up to 1 MB.",
     booking: "Booking",
     request: "Request",
     procedure: "Procedure",
     equipment: "Equipment",
+    meeting: "Meeting",
     training: "Training",
     milestone: "Milestone",
   },
@@ -62,12 +65,13 @@ const text = {
     retry: "Erneut versuchen",
     loading: "Aufgabenkontext wird geladen",
     invalidLink:
-      "Gib einen Link zu einer Buchung, Anfrage, Ausstattung oder veröffentlichten Anleitung aus diesem Arbeitsbereich ein.",
+      "Gib einen Link zu einer Buchung, Anfrage, Ausstattung, Besprechung oder veröffentlichten Anleitung aus diesem Arbeitsbereich ein.",
     invalidFile: "Verwende PDF, PNG oder JPEG bis 1 MB.",
     booking: "Buchung",
     request: "Anfrage",
     procedure: "Anleitung",
     equipment: "Ausstattung",
+    meeting: "Besprechung",
     training: "Schulung",
     milestone: "Meilenstein",
   },
@@ -88,12 +92,13 @@ const text = {
     retry: "Thử lại",
     loading: "Đang tải bối cảnh",
     invalidLink:
-      "Hãy nhập đường dẫn lịch hẹn, yêu cầu, thiết bị hoặc quy trình đã xuất bản trong không gian làm việc này.",
+      "Hãy nhập đường dẫn lịch hẹn, yêu cầu, thiết bị, cuộc họp hoặc quy trình đã xuất bản trong không gian làm việc này.",
     invalidFile: "Sử dụng PDF, PNG hoặc JPEG tối đa 1 MB.",
     booking: "Lịch hẹn",
     request: "Yêu cầu",
     procedure: "Quy trình",
     equipment: "Thiết bị",
+    meeting: "Cuộc họp",
     training: "Đào tạo",
     milestone: "Cột mốc",
   },

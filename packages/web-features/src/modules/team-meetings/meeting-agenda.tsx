@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Badge, Button, Input, Label, Textarea } from "@corely/ui";
@@ -152,6 +152,8 @@ export function MeetingAgenda({
   run,
   onReload,
   onClearError,
+  records,
+  hasRecords,
 }: {
   t: TeamMeetingsCopy;
   client: TeamMeetingsClient;
@@ -162,6 +164,10 @@ export function MeetingAgenda({
   run: RunMeetingCommand;
   onReload: () => void;
   onClearError: () => void;
+  /** What was recorded about an item: its decisions and the way to its follow-up tasks. */
+  records?: (item: AgendaItemView) => ReactNode;
+  /** An item with decisions or follow-up tasks stays on the agenda. */
+  hasRecords?: (item: AgendaItemView) => boolean;
 }) {
   const [draft, setDraft] = useState<ItemDraft | null>(null);
   const [invalid, setInvalid] = useState(false);
@@ -442,6 +448,7 @@ export function MeetingAgenda({
         <ol className="space-y-3">
           {items.map((item, index) => {
             const locked = storedLink(item) === undefined;
+            const kept = Boolean(hasRecords?.(item));
             const link = item.link;
             const label = (action: string) => `${action}: ${item.title}`;
             return (
@@ -577,7 +584,7 @@ export function MeetingAgenda({
                             {t.edit}
                           </Button>
                         )}
-                        {item.canEdit && (
+                        {item.canEdit && !kept && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -593,8 +600,12 @@ export function MeetingAgenda({
                     {item.canEdit && locked && (
                       <p className="text-xs text-muted-foreground">{t.lockedByLink}</p>
                     )}
+                    {item.canEdit && kept && (
+                      <p className="text-xs text-muted-foreground">{t.itemHasRecordsHint}</p>
+                    )}
                   </div>
                 )}
+                {records && <div className="mt-3 empty:hidden">{records(item)}</div>}
               </li>
             );
           })}

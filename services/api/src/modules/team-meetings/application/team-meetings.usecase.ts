@@ -3,12 +3,16 @@ import { Inject, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import {
   AddAgendaItemSchema,
   AgendaItemVersionSchema,
+  CloseTeamMeetingSchema,
+  CorrectDecisionSchema,
   CopyTeamMeetingSchema,
   CreateTeamMeetingSchema,
   ListTeamMeetingsQuerySchema,
+  RecordDecisionSchema,
   ReorderAgendaSchema,
   TEAM_MEETINGS_LIMITS,
   UpdateAgendaItemSchema,
+  UpdateDecisionSchema,
   UpdateTeamMeetingSchema,
   type AgendaLink,
   type TeamMeeting,
@@ -31,14 +35,19 @@ import {
   acceptAgendaItem,
   addAgendaItem,
   canEditAgendaItem,
+  canEditDecision,
   canEditMeeting,
   canReadMeeting,
+  closeMeeting,
   copyMeeting,
+  correctDecision,
   createMeeting,
   hasEnded,
+  recordDecision,
   removeAgendaItem,
   reorderAgenda,
   updateAgendaItem,
+  updateDecision,
   updateMeeting,
   type MeetingActor,
 } from "../domain/meeting";
@@ -67,7 +76,11 @@ type AuditAction =
   | "agenda.item-updated"
   | "agenda.item-accepted"
   | "agenda.item-removed"
-  | "agenda.reordered";
+  | "agenda.reordered"
+  | "decision.recorded"
+  | "decision.updated"
+  | "decision.corrected"
+  | "meeting.closed";
 
 /**
  * Internal meeting records: details, participants and an ordered agenda. Reads are limited to
@@ -327,6 +340,79 @@ export class TeamMeetingsUseCase {
     );
   }
 
+  /** Any participant writes down what was decided about an agenda item. */
+  recordDecision(id: string, body: unknown, key: string | undefined, ctx: UseCaseContext) {
+    const input = RecordDecisionSchema.parse(body);
+    return this.command(["decision.record", id, input], key, ctx, async (auth, tx) => {
+      const previous = await this.readable(auth, id, tx);
+      const decisionId = randomUUID();
+      const next = recordDecision(previous, input, auth.actor, {
+        id: decisionId,
+        now: this.clock.now().toISOString(),
+      });
+      return this.save(auth, next, "decision.recorded", tx, previous, { decisionId });
+    });
+  }
+
+  updateDecision(
+    id: string,
+    decisionId: string,
+    body: unknown,
+    key: string | undefined,
+    ctx: UseCaseContext
+  ) {
+    const { expectedVersion, text } = UpdateDecisionSchema.parse(body);
+    return this.command(
+      ["decision.update", id, decisionId, text, expectedVersion],
+      key,
+      ctx,
+      async (auth, tx) => {
+        const previous = await this.current(auth, id, expectedVersion, tx);
+        const next = updateDecision(
+          previous,
+          decisionId,
+          text,
+          auth.actor,
+          this.clock.now().toISOString()
+        );
+        return this.save(auth, next, "decision.updated", tx, previous, { decisionId });
+      }
+    );
+  }
+
+  /** On a closed meeting: adds an entry that refers to the decision it corrects. */
+  correctDecision(
+    id: string,
+    decisionId: string,
+    body: unknown,
+    key: string | undefined,
+    ctx: UseCaseContext
+  ) {
+    const { text } = CorrectDecisionSchema.parse(body);
+    return this.command(["decision.correct", id, decisionId, text], key, ctx, async (auth, tx) => {
+      const previous = await this.readable(auth, id, tx);
+      const correctionId = randomUUID();
+      const next = correctDecision(previous, decisionId, text, auth.actor, {
+        id: correctionId,
+        now: this.clock.now().toISOString(),
+      });
+      return this.save(auth, next, "decision.corrected", tx, previous, {
+        decisionId: correctionId,
+        correctsDecisionId: decisionId,
+      });
+    });
+  }
+
+  /** The organizer closes the meeting; its details, agenda and decisions are final after that. */
+  close(id: string, body: unknown, key: string | undefined, ctx: UseCaseContext) {
+    const { expectedVersion } = CloseTeamMeetingSchema.parse(body);
+    return this.command(["meeting.close", id, expectedVersion], key, ctx, async (auth, tx) => {
+      const previous = await this.current(auth, id, expectedVersion, tx);
+      const next = closeMeeting(previous, auth.actor, this.clock.now().toISOString());
+      return this.save(auth, next, "meeting.closed", tx, previous);
+    });
+  }
+
   private async command(
     fingerprint: unknown,
     key: string | undefined,
@@ -514,7 +600,11 @@ export class TeamMeetingsUseCase {
     const previous = meeting.previousMeetingId
       ? await this.find(auth, meeting.previousMeetingId)
       : null;
-    const { agenda, participantStaffIds, organizerStaffId, ...stored } = meeting;
+    const { agenda, participantStaffIds, organizerStaffId, decisions, actions, ...stored } =
+      meeting;
+    const open = meeting.status === "OPEN";
+    const reader = canReadMeeting(meeting, auth.actor);
+    const editor = canEditMeeting(meeting, auth.actor);
     // The creating account is kept for the audit trail, not shown to readers.
     const fields = omitCreator(stored);
     return {
@@ -534,15 +624,32 @@ export class TeamMeetingsUseCase {
                 : { ...link, status: "available" as const, title },
             owner: item.ownerStaffId ? personOf(item.ownerStaffId, directory) : null,
             addedBy: item.addedByStaffId ? personOf(item.addedByStaffId, directory) : null,
-            canEdit: canEditAgendaItem(meeting, { ...item, link }, auth.actor),
+            canEdit: open && canEditAgendaItem(meeting, { ...item, link }, auth.actor),
           };
         })
       ),
+      decisions: decisions.map(
+        ({ recordedByStaffId, recordedByUserId: _recordedByUserId, ...decision }) => ({
+          ...decision,
+          recordedBy: recordedByStaffId ? personOf(recordedByStaffId, directory) : null,
+          canEdit: canEditDecision(
+            meeting,
+            { ...decision, recordedByStaffId, recordedByUserId: _recordedByUserId },
+            auth.actor
+          ),
+        })
+      ),
+      actionCount: actions.length,
       viewerStaffId: auth.actor.staffId,
       access: {
         canManage: auth.actor.canManage,
-        canEdit: canEditMeeting(meeting, auth.actor),
-        canPropose: canReadMeeting(meeting, auth.actor),
+        canEdit: open && editor,
+        canPropose: open && reader,
+        canRecordDecisions: open && reader,
+        canCorrectDecisions: !open && reader,
+        canClose: open && editor,
+        canDelete: editor,
+        canCopy: editor,
       },
     };
   }
@@ -592,5 +699,8 @@ function summaryOf(
     openAgendaItemCount: meeting.openAgendaItemCount,
     previousMeetingId:
       previousMeetingId && readableIds.has(previousMeetingId) ? previousMeetingId : null,
+    status: meeting.status,
+    decisionCount: meeting.decisionCount,
+    actionCount: meeting.actionCount,
   };
 }

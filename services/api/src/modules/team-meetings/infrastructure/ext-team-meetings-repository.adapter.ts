@@ -14,10 +14,12 @@ import type {
 export const TEAM_MEETINGS_MODULE_ID = "team-meetings";
 type TeamMeetingsKind = "meetings" | "replays";
 
-const overviewSchema = TeamMeetingSchema.omit({ agenda: true })
+const overviewSchema = TeamMeetingSchema.omit({ agenda: true, decisions: true, actions: true })
   .extend({
     agendaItemCount: z.number().int(),
     openAgendaItemCount: z.number().int(),
+    decisionCount: z.number().int(),
+    actionCount: z.number().int(),
   })
   .strict();
 const replaySchema = z
@@ -70,14 +72,17 @@ export class ExtTeamMeetingsRepositoryAdapter implements TeamMeetingsRepositoryP
 
   async listOverviews(scope: TeamMeetingsScope): Promise<TeamMeetingOverview[]> {
     const { tenantId, moduleId, scope: kvScope } = this.where(scope, "meetings");
-    // The database counts the agenda, so a list never transfers every meeting's notes.
+    // The database counts the contents, so a list never transfers every meeting's notes and
+    // decisions. Records written before decisions existed have none of those fields.
     const rows = await this.prisma.$queryRaw<Array<{ value: Prisma.JsonObject }>>`
-      SELECT (meeting.value - 'agenda') || jsonb_build_object(
+      SELECT (meeting.value - 'agenda' - 'decisions' - 'actions') || jsonb_build_object(
         'agendaItemCount', jsonb_array_length(meeting.value->'agenda'),
         'openAgendaItemCount', (
           SELECT count(*) FROM jsonb_array_elements(meeting.value->'agenda') item
           WHERE item->'done' = 'false'::jsonb
-        )
+        ),
+        'decisionCount', jsonb_array_length(COALESCE(meeting.value->'decisions', '[]'::jsonb)),
+        'actionCount', jsonb_array_length(COALESCE(meeting.value->'actions', '[]'::jsonb))
       ) AS value
       FROM ext."ExtKv" meeting
       WHERE meeting."tenantId" = ${tenantId} AND meeting."moduleId" = ${moduleId}
@@ -99,6 +104,12 @@ export class ExtTeamMeetingsRepositoryAdapter implements TeamMeetingsRepositoryP
       { ...keyFor(scope, "meetings", meeting.id), value: TeamMeetingSchema.parse(meeting) },
       tx
     );
+  }
+
+  async deleteMeeting(scope: TeamMeetingsScope, id: string, tx: TransactionContext) {
+    await getPrismaClient(this.prisma, tx).extKv.deleteMany({
+      where: { ...this.where(scope, "meetings"), key: id },
+    });
   }
 
   async getReplay(scope: TeamMeetingsScope, key: string, tx: TransactionContext) {
