@@ -90,6 +90,18 @@ export const identityPermissions: PermissionGroup[] = [
     ],
   },
   {
+    id: "hiring",
+    label: "Hiring",
+    permissions: [
+      {
+        key: "hiring.manage",
+        group: "hiring",
+        label: "Manage all openings and private candidates",
+        danger: true,
+      },
+    ],
+  },
+  {
     id: "assets",
     label: "Equipment register",
     permissions: [
@@ -155,6 +167,23 @@ export const identityPermissions: PermissionGroup[] = [
         key: "learning.records.manage",
         group: "learning",
         label: "Assign training, see every record and confirm completion",
+        danger: true,
+      },
+    ],
+  },
+  {
+    id: "initiatives",
+    label: "Initiatives",
+    permissions: [
+      {
+        key: "initiatives.read",
+        group: "initiatives",
+        label: "Open initiatives as owner or member",
+      },
+      {
+        key: "initiatives.manage",
+        group: "initiatives",
+        label: "Create, change and read all initiatives",
         danger: true,
       },
     ],

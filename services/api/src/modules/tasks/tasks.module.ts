@@ -13,6 +13,8 @@ import { AssetsModule } from "../assets/assets.module";
 import { EquipmentSourceAccess } from "../assets/public";
 import { LearningModule } from "../learning/learning.module";
 import { TrainingSourceAccess } from "../learning/public";
+import { InitiativesModule } from "../initiatives/initiatives.module";
+import { MilestoneSourceAccess } from "../initiatives/public";
 import { KernelModule } from "../../shared/kernel/kernel.module";
 import { RecurringChecklistsController } from "./adapters/http/recurring-checklists.controller";
 import { RecurringChecklistsUseCase } from "./application/recurring-checklists.usecase";
@@ -43,6 +45,7 @@ import { ExtTaskRepositoryAdapter } from "./infrastructure/ext-task-repository.a
     OperationalRequestsModule,
     AssetsModule,
     LearningModule,
+    InitiativesModule,
   ],
   controllers: [
     RecurringChecklistsController,
@@ -62,14 +65,16 @@ import { ExtTaskRepositoryAdapter } from "./infrastructure/ext-task-repository.a
         procedure: PublishedProcedureReader,
         request: OperationalRequestsUseCase,
         equipment: EquipmentSourceAccess,
-        training: TrainingSourceAccess
-      ) => ({ booking, procedure, request, equipment, training }),
+        training: TrainingSourceAccess,
+        milestone: MilestoneSourceAccess
+      ) => ({ booking, procedure, request, equipment, training, milestone }),
       inject: [
         BookingSourceAccess,
         PUBLISHED_PROCEDURES,
         OperationalRequestsUseCase,
         EquipmentSourceAccess,
         TrainingSourceAccess,
+        MilestoneSourceAccess,
       ],
     },
     RecurringChecklistsUseCase,
