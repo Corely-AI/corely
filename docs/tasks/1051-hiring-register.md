@@ -29,6 +29,13 @@ On `/hiring` and opening detail the English recruiter could register a candidate
 [denied](./1051-hiring/denied.png)
 [error](./1051-hiring/error.png)
 [empty](./1051-hiring/empty.png)
+[Failed background refresh](./1051-hiring/refetch.png)
+
+During review, a 1280×900 Chromium run against the combined Docker preview
+kept an edited title through a simulated server failure and a successful retry.
+A subsequent denial hid the editor. The ten register component tests passed.
+The combined 15-case API run also verified that late PDF writes retain a
+recovery marker when storage times out.
 
 ## Impact and remaining work
 
