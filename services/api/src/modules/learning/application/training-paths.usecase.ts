@@ -4,14 +4,15 @@ import {
   CreateTrainingPathSchema,
   LEARNING_LIMITS,
   ListTrainingPathsQuerySchema,
+  SetTrainingPathReviewerSchema,
   TrainingPathVersionCommandSchema,
   TrainingProcedureOptionsQuerySchema,
   UpdateTrainingPathSchema,
   type TrainingPath,
   type TrainingPathList,
-  type TrainingPathStepView,
   type TrainingPathView,
   type TrainingProcedureOptions,
+  type TrainingStaffOptions,
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
@@ -21,12 +22,12 @@ import {
   type TransactionContext,
   type UseCaseContext,
 } from "@corely/kernel";
-import { USER_REPOSITORY_TOKEN, type UserRepositoryPort } from "../../identity/public";
 import {
   PUBLISHED_PROCEDURE_CATALOG,
   type PublishedProcedureCatalog,
 } from "../../knowledge/public";
 import { LearningRuleViolation } from "../domain/learning-rule-violation";
+import { settleAfterPathChange } from "../domain/training-assignment";
 import {
   archivePath,
   comparePaths,
@@ -34,16 +35,20 @@ import {
   matchesPath,
   pathProcedureIds,
   publishPath,
+  setPathReviewer,
   updatePath,
   type PathChangeContext,
   type PathChangedField,
 } from "../domain/training-path";
+import { recordAssignment } from "./assignment-audit";
 import {
   LearningAccessService,
   PathPermissionSets,
   type LearningAuthorization,
 } from "./learning-access.service";
 import { LearningCommandRunner, staleVersion } from "./learning-command-runner";
+import { LearningDirectory } from "./learning-directory";
+import { TrainingStepViews } from "./training-step-views";
 import {
   LEARNING_REPOSITORY,
   type LearningRepositoryPort,
@@ -51,6 +56,14 @@ import {
 } from "./ports/learning-repository.port";
 
 type Committed = { result: TrainingPathView; reference: LearningResultReference };
+
+/** A replayed path command always refers to a path. */
+function referencedPath(reference: LearningResultReference): string {
+  if (reference.kind !== "path") {
+    throw new NotFoundException("Training path not found");
+  }
+  return reference.id;
+}
 
 /**
  * Training paths: an ordered list of published Knowledge procedures and approved links. The path
@@ -63,7 +76,8 @@ export class TrainingPathsUseCase {
     private readonly access: LearningAccessService,
     private readonly runner: LearningCommandRunner,
     @Inject(PUBLISHED_PROCEDURE_CATALOG) private readonly procedures: PublishedProcedureCatalog,
-    @Inject(USER_REPOSITORY_TOKEN) private readonly users: Pick<UserRepositoryPort, "findById">,
+    private readonly stepViews: TrainingStepViews,
+    private readonly directory: LearningDirectory,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(CLOCK_PORT_TOKEN) private readonly clock: ClockPort
   ) {}
@@ -81,7 +95,7 @@ export class TrainingPathsUseCase {
     const matches = (await this.repo.listPaths(auth.scope))
       .filter((path) => this.visible(path, auth) && matchesPath(path, filter))
       .sort(comparePaths);
-    const names = await this.ownerNames(matches.map((path) => path.ownerUserId));
+    const names = await this.directory.userNames(matches.map((path) => path.ownerUserId));
     return {
       items: matches.slice((page - 1) * pageSize, page * pageSize).map(({ steps, ...path }) => ({
         ...path,
@@ -177,6 +191,10 @@ export class TrainingPathsUseCase {
         }
         // Steps already in the path stay even if their procedure was archived since.
         await this.assertPublished(change.addedProcedureIds, ctx, tx);
+        const kept = new Set(change.path.steps.map((step) => step.id));
+        if (current.steps.some((step) => !kept.has(step.id))) {
+          await this.settleRecords(auth, change.path, tx);
+        }
         return this.commit(
           auth,
           ctx,
@@ -203,6 +221,50 @@ export class TrainingPathsUseCase {
         const path = publishPath(current, this.context(auth));
         await this.assertPublished(pathProcedureIds(path.steps), ctx, tx);
         return this.commit(auth, ctx, "learning.path.published", path, [], tx);
+      },
+    });
+  }
+
+  /** Current staff by name, for naming a reviewer. */
+  async staffOptions(ctx: UseCaseContext): Promise<TrainingStaffOptions> {
+    const auth = await this.access.authorize(ctx, PathPermissionSets.manage);
+    return {
+      items: [...(await this.directory.staffById(auth.scope)).values()]
+        .filter((staff) => !staff.archived)
+        .sort((left, right) => left.displayName.localeCompare(right.displayName)),
+    };
+  }
+
+  /**
+   * Names who confirms completion for assignments made from now on, or removes the requirement.
+   * Assignments that already exist keep the reviewer they were made with.
+   */
+  setReviewer(id: string, body: unknown, key: string | undefined, ctx: UseCaseContext) {
+    const { version, reviewerStaffId } = SetTrainingPathReviewerSchema.parse(body);
+    return this.runner.execute({
+      ctx,
+      permissions: PathPermissionSets.manage,
+      idempotencyKey: key,
+      fingerprint: ["path.reviewer", id, version, reviewerStaffId],
+      replay: this.replay(ctx),
+      run: async (auth, tx) => {
+        const current = await this.requireVersion(auth, id, version, tx);
+        const path = setPathReviewer(current, reviewerStaffId, this.context(auth));
+        if (!path) {
+          return {
+            result: await this.view(current, auth, ctx, tx),
+            reference: { kind: "path", id },
+          };
+        }
+        const reviewer =
+          reviewerStaffId && (await this.directory.staffById(auth.scope, tx)).get(reviewerStaffId);
+        if (reviewerStaffId && (!reviewer || reviewer.archived)) {
+          throw new LearningRuleViolation(
+            "REVIEWER_NOT_AVAILABLE",
+            "The reviewer must be a current staff member"
+          );
+        }
+        return this.commit(auth, ctx, "learning.path.reviewer-set", path, ["reviewerStaffId"], tx);
       },
     });
   }
@@ -241,6 +303,23 @@ export class TrainingPathsUseCase {
         "PROCEDURE_NOT_PUBLISHED",
         "Only published procedures you can open may be added to a path"
       );
+    }
+  }
+
+  /** Completes the records for which a removed step was the last one outstanding. */
+  private async settleRecords(
+    auth: LearningAuthorization,
+    path: TrainingPath,
+    tx: TransactionContext
+  ) {
+    const completed = (await this.repo.listAssignments(auth.scope, tx))
+      .filter((assignment) => assignment.pathId === path.id)
+      .flatMap((assignment) => settleAfterPathChange(assignment, path, this.clock.now()) ?? []);
+    await this.repo.updateAssignments(auth.scope, completed, tx);
+    for (const assignment of completed) {
+      await recordAssignment(this.audit, auth, "completed", assignment, tx, {
+        pathVersion: path.version,
+      });
     }
   }
 
@@ -310,15 +389,7 @@ export class TrainingPathsUseCase {
       reference: LearningResultReference,
       tx: TransactionContext
     ): Promise<TrainingPathView> =>
-      this.view(await this.require(auth, reference.id, tx), auth, ctx, tx);
-  }
-
-  private async ownerNames(userIds: string[], tx?: TransactionContext) {
-    const names = new Map<string, string | null>();
-    for (const userId of new Set(userIds)) {
-      names.set(userId, (await this.users.findById(userId, tx))?.getName() ?? null);
-    }
-    return names;
+      this.view(await this.require(auth, referencedPath(reference), tx), auth, ctx, tx);
   }
 
   private async view(
@@ -328,30 +399,14 @@ export class TrainingPathsUseCase {
     tx?: TransactionContext
   ): Promise<TrainingPathView> {
     const { steps, ...fields } = path;
-    const ids = pathProcedureIds(steps);
-    const readable = new Map(
-      ids.length
-        ? (await this.procedures.summarizePublished(ids, ctx, tx)).map((summary) => [
-            summary.id,
-            summary,
-          ])
-        : []
-    );
     return {
       ...fields,
-      ownerName: (await this.ownerNames([path.ownerUserId], tx)).get(path.ownerUserId) ?? null,
-      steps: steps.map((step): TrainingPathStepView => {
-        if (step.kind === "link") {
-          return step;
-        }
-        const summary = readable.get(step.procedureId);
-        return {
-          ...step,
-          available: Boolean(summary),
-          title: summary?.title ?? null,
-          procedureVersion: summary?.version ?? null,
-        };
-      }),
+      ownerName:
+        (await this.directory.userNames([path.ownerUserId], tx)).get(path.ownerUserId) ?? null,
+      reviewer: path.reviewerStaffId
+        ? ((await this.directory.staffById(auth.scope, tx)).get(path.reviewerStaffId) ?? null)
+        : null,
+      steps: await this.stepViews.resolve(steps, ctx, tx),
       access: auth.access,
     };
   }

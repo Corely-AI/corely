@@ -15,6 +15,7 @@ const sourceRoutes = {
   request: "/requests/",
   procedure: "/knowledge/published/",
   equipment: "/equipment/",
+  training: "/learning/assignments/",
 } as const;
 
 const text = {
@@ -41,6 +42,7 @@ const text = {
     request: "Request",
     procedure: "Procedure",
     equipment: "Equipment",
+    training: "Training",
     milestone: "Milestone",
   },
   de: {
@@ -66,6 +68,7 @@ const text = {
     request: "Anfrage",
     procedure: "Anleitung",
     equipment: "Ausstattung",
+    training: "Schulung",
     milestone: "Meilenstein",
   },
   vi: {
@@ -91,6 +94,7 @@ const text = {
     request: "Yêu cầu",
     procedure: "Quy trình",
     equipment: "Thiết bị",
+    training: "Đào tạo",
     milestone: "Cột mốc",
   },
 } as const;

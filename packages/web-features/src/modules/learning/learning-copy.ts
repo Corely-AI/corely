@@ -21,6 +21,15 @@ export type LearningErrorKind =
   | "procedureNotPublished"
   | "ownerNotAllowed"
   | "pathLimit"
+  | "assignmentWithdrawn"
+  | "assignmentCompleted"
+  | "stepsOutstanding"
+  | "stepUnavailableAttest"
+  | "versionChanged"
+  | "pathNotPublished"
+  | "staffNotAvailable"
+  | "assignmentLimit"
+  | "reviewerNotAvailable"
   | "failed";
 
 export function statusOf(error: unknown): number {
@@ -48,6 +57,15 @@ const ruleKinds: Partial<Record<string, LearningErrorKind>> = {
   "Learning:PROCEDURE_NOT_PUBLISHED": "procedureNotPublished",
   "Learning:OWNER_NOT_ALLOWED": "ownerNotAllowed",
   "Learning:PATH_LIMIT_REACHED": "pathLimit",
+  "Learning:ASSIGNMENT_WITHDRAWN": "assignmentWithdrawn",
+  "Learning:ASSIGNMENT_COMPLETED": "assignmentCompleted",
+  "Learning:STEPS_OUTSTANDING": "stepsOutstanding",
+  "Learning:STEP_UNAVAILABLE": "stepUnavailableAttest",
+  "Learning:PROCEDURE_VERSION_CHANGED": "versionChanged",
+  "Learning:PATH_NOT_PUBLISHED": "pathNotPublished",
+  "Learning:STAFF_NOT_AVAILABLE": "staffNotAvailable",
+  "Learning:ASSIGNMENT_LIMIT_REACHED": "assignmentLimit",
+  "Learning:REVIEWER_NOT_AVAILABLE": "reviewerNotAvailable",
 };
 
 /** Maps an API failure to a localized state; 401/403 and 404 clear protected content. */
@@ -71,5 +89,19 @@ export function commandErrorKind(error: unknown): LearningErrorKind {
 export function formatInstant(value: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
     new Date(value)
+  );
+}
+
+/** A calendar date (`YYYY-MM-DD`) in the reader's locale, without shifting it across timezones. */
+export function formatDay(value: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
+    new Date(`${value}T00:00:00.000Z`)
+  );
+}
+
+/** Fills `{name}` placeholders of a copy string. */
+export function fill(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
+    key in values ? String(values[key]) : match
   );
 }

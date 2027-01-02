@@ -15,7 +15,7 @@ export interface PathChangeContext {
 }
 
 /** Fields whose change is named in the audit row. Values are never written there. */
-export type PathChangedField = "name" | "description" | "ownerUserId" | "steps";
+export type PathChangedField = "name" | "description" | "ownerUserId" | "steps" | "reviewerStaffId";
 
 export interface PathChange {
   path: TrainingPath;
@@ -79,6 +79,7 @@ export function createPath(input: CreateTrainingPath, context: PathChangeContext
       name: input.name,
       description: input.description,
       ownerUserId: context.actorUserId,
+      reviewerStaffId: null,
       status: "draft",
       steps,
       createdAt: at,
@@ -162,6 +163,27 @@ export function publishPath(current: TrainingPath, context: PathChangeContext): 
     status: "published",
     publishedAt: at,
     updatedAt: at,
+  };
+}
+
+/**
+ * Names the reviewer for assignments made from now on, or removes the requirement. Returns null
+ * when nothing would change. The caller checks that the staff profile exists.
+ */
+export function setPathReviewer(
+  current: TrainingPath,
+  reviewerStaffId: string | null,
+  context: PathChangeContext
+): TrainingPath | null {
+  assertEditable(current);
+  if (current.reviewerStaffId === reviewerStaffId) {
+    return null;
+  }
+  return {
+    ...current,
+    version: current.version + 1,
+    reviewerStaffId,
+    updatedAt: context.now.toISOString(),
   };
 }
 

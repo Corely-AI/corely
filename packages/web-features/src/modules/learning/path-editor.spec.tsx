@@ -301,7 +301,7 @@ describe("Training path edit", () => {
   it("does not open the form for a reader, a missing path or an archived path", async () => {
     const cases: Array<[Partial<LearningClient>, string]> = [
       [
-        { path: vi.fn(async () => pathView({ access: { canManage: false } })) },
+        { path: vi.fn(async () => pathView({ access: { canManage: false, canAssign: false } })) },
         "You do not have access to training paths.",
       ],
       [

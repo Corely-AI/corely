@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Test } from "@nestjs/testing";
 import { json } from "express";
-import type { AppManifest } from "@corely/contracts";
+import { StaffProfileSchema, type AppManifest } from "@corely/contracts";
 import request from "supertest";
 import {
   PrismaAuditAdapter,
@@ -10,6 +10,7 @@ import {
   type PrismaService,
 } from "@corely/data";
 import type { AuditPort, ClockPort, UseCaseContext } from "@corely/kernel";
+import type { Provider, Type } from "@nestjs/common";
 import { PrismaTenantFeatureOverrides } from "@/modules/platform-entitlements/infrastructure/prisma-tenant-feature-overrides.adapter";
 import { ProblemDetailsExceptionFilter } from "../../../shared/exceptions/problem-details.filter";
 import type { ProcedureDocuments } from "../../documents/public";
@@ -26,6 +27,9 @@ import { ProceduresUseCase } from "../../knowledge/application/procedures.usecas
 import { PublishedProcedureCatalogService } from "../../knowledge/application/published-procedure-catalog.service";
 import { ExtProcedureRepository } from "../../knowledge/infrastructure/ext-procedure-repository.adapter";
 import { knowledgeAppManifest } from "../../knowledge/knowledge.manifest";
+import { ExtStaffRepositoryAdapter } from "../../people/infrastructure/ext-staff-repository.adapter";
+import { peopleAppManifest } from "../../people/people.manifest";
+import { StaffOperationsLookup } from "../../people/public";
 import { DependencyResolverService } from "../../platform/application/services/dependency-resolver.service";
 import { TenantEntitlementService } from "../../platform/application/services/tenant-entitlement.service";
 import type { AppRegistryPort } from "../../platform/application/ports/app-registry.port";
@@ -37,106 +41,72 @@ import { TenantEntitlementsReadAdapter } from "../../platform-entitlements/adapt
 import { AuthorizeWorkspaceUseCase } from "../../workspaces/public";
 import { PrismaWorkspaceRepository } from "../../workspaces/infrastructure/adapters/prisma-workspace-repository.adapter";
 import { TrainingPathsController } from "../adapters/http/training-paths.controller";
+import { AssignmentVisibility } from "../application/assignment-visibility";
 import { LearningAccessService } from "../application/learning-access.service";
 import { LearningCommandRunner } from "../application/learning-command-runner";
+import { LearningDirectory } from "../application/learning-directory";
 import { TrainingPathsUseCase } from "../application/training-paths.usecase";
+import { TrainingStepViews } from "../application/training-step-views";
 import { ExtLearningRepositoryAdapter } from "../infrastructure/ext-learning-repository.adapter";
 import { learningAppManifest } from "../learning.manifest";
 
-/** Only an explicitly named disposable database is accepted. */
-export function learningTestDatabase(): string | undefined {
-  const url = process.env.LEARNING_TEST_DATABASE_URL;
-  return url && /^postgres(?:ql)?:\/\/[^/]+\/learning_test_[a-z0-9_]+(?:\?.*)?$/.test(url)
-    ? url
-    : undefined;
-}
+import {
+  retryWriteConflict,
+  roleKeys,
+  type LearningActor,
+  type LearningSendOptions,
+} from "./learning-test-support";
 
-/** Entitlement changes run in SERIALIZABLE transactions; parallel test files retry conflicts. */
-export async function retryWriteConflict<T>(action: () => Promise<T>, attempts = 5): Promise<T> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await action();
-    } catch (error) {
-      const message = String((error as Error)?.message ?? error);
-      const conflict =
-        (error as { code?: string })?.code === "P2034" ||
-        message.includes("TransactionWriteConflict") ||
-        message.includes("write conflict or a deadlock");
-      if (!conflict || attempt >= attempts) {
-        throw error;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
-    }
-  }
-}
+export * from "./learning-test-support";
 
-const manage = ["learning.paths.read", "learning.paths.manage"];
-const knowledge = ["knowledge.read", "knowledge.manage"];
-const roleKeys = {
-  /** Training owner who also maintains Knowledge. */
-  owner: [...manage, ...knowledge],
-  /** A second training owner. */
-  colleague: [...manage, "knowledge.read"],
-  /** Training owner without Knowledge access. */
-  ownerWithoutKnowledge: manage,
-  reader: ["learning.paths.read", "knowledge.read"],
-  /** Sees published paths but may not open Knowledge. */
-  readerWithoutKnowledge: ["learning.paths.read"],
-  /** Holds manage without read: every endpoint must still refuse. */
-  writerOnly: ["learning.paths.manage", "knowledge.read"],
-  bystander: ["knowledge.read"],
-  outsider: [...manage, ...knowledge],
-} as const;
-export type LearningActor = keyof typeof roleKeys;
-
-/** Response shapes read by the tests. */
-export interface StepBody {
-  id: string;
-  kind: "procedure" | "link";
-  procedureId?: string;
-  title?: string | null;
-  url?: string;
-  available?: boolean;
-  procedureVersion?: number | null;
-}
-export interface PathBody {
-  id: string;
-  version: number;
-  name: string;
-  description: string | null;
-  ownerUserId: string;
-  ownerName: string | null;
-  status: string;
-  steps: StepBody[];
-  access: { canManage: boolean };
-}
-
-export interface LearningSendOptions {
-  actor?: LearningActor;
-  workspaceId?: string;
-  body?: object;
-  key?: string;
-}
-
-export interface LearningFixtureOptions {
+export interface LearningFixtureOptions<A extends string = never> {
   clock?: ClockPort;
   /** Additional apps, enabled for both tenants. */
   manifests?: AppManifest[];
+  /** Further members of tenant A with their permission keys. */
+  actors?: Record<A, readonly string[]>;
+  /** More permission keys for the built-in actors. */
+  grants?: Partial<Record<LearningActor, readonly string[]>>;
+  extend?: (parts: FixtureParts) => { controllers: Type[]; providers: Provider[] };
 }
 
-export async function learningFixture(prisma: PrismaService, options: LearningFixtureOptions = {}) {
+/** What the base fixture hands to `extend` so more of Learning can be mounted on the same app. */
+export interface FixtureParts {
+  prisma: PrismaService;
+  kv: PrismaExtKvAdapter;
+  repo: ExtLearningRepositoryAdapter;
+  access: LearningAccessService;
+  runner: LearningCommandRunner;
+  directory: LearningDirectory;
+  visibility: AssignmentVisibility;
+  stepViews: TrainingStepViews;
+  staff: StaffOperationsLookup;
+  memberships: PrismaMembershipRepository;
+  authorizeWorkspace: AuthorizeWorkspaceUseCase;
+  entitlements: TenantEntitlementService;
+  audit: AuditPort;
+  clock: ClockPort;
+}
+
+export async function learningFixture<A extends string = never>(
+  prisma: PrismaService,
+  options: LearningFixtureOptions<A> = {}
+) {
+  type Actor = LearningActor | A;
   const clock = options.clock ?? { now: () => new Date("2027-01-04T10:00:00.000Z") };
+  const roles: Record<string, readonly string[]> = { ...roleKeys, ...options.actors };
+  for (const [actor, keys] of Object.entries(options.grants ?? {})) {
+    roles[actor] = [...roles[actor], ...(keys ?? [])];
+  }
   const tenantA = randomUUID(),
     tenantB = randomUUID(),
     workspaceA = randomUUID(),
     workspaceA2 = randomUUID(),
     workspaceB = randomUUID();
   const users = Object.fromEntries(
-    Object.keys(roleKeys).map((actor) => [actor, randomUUID()])
-  ) as Record<LearningActor, string>;
-  const tenantAActors = (Object.keys(roleKeys) as LearningActor[]).filter(
-    (actor) => actor !== "outsider"
-  );
+    Object.keys(roles).map((actor) => [actor, randomUUID()])
+  ) as Record<Actor, string>;
+  const tenantAActors = (Object.keys(roles) as Actor[]).filter((actor) => actor !== "outsider");
   for (const [tenantId, workspaces, actors] of [
     [tenantA, [workspaceA, workspaceA2], tenantAActors],
     [tenantB, [workspaceB], ["outsider"]],
@@ -163,7 +133,7 @@ export async function learningFixture(prisma: PrismaService, options: LearningFi
       await prisma.role.create({ data: { id: roleId, tenantId, name: actor } });
       await prisma.membership.create({ data: { tenantId, userId, roleId } });
       await prisma.rolePermissionGrant.createMany({
-        data: roleKeys[actor].map((permissionKey) => ({
+        data: roles[actor].map((permissionKey) => ({
           tenantId,
           roleId,
           permissionKey,
@@ -184,7 +154,12 @@ export async function learningFixture(prisma: PrismaService, options: LearningFi
   const authorizeWorkspace = new AuthorizeWorkspaceUseCase(new PrismaWorkspaceRepository(prisma));
   const permissions = new GetWorkspacePermissionsUseCase(grants, memberships, authorizeWorkspace);
   const audit = new PrismaAuditAdapter(prisma);
-  const manifests = [knowledgeAppManifest, learningAppManifest, ...(options.manifests ?? [])];
+  const manifests = [
+    peopleAppManifest,
+    knowledgeAppManifest,
+    learningAppManifest,
+    ...(options.manifests ?? []),
+  ];
   const registry: AppRegistryPort = {
     get: (id) => manifests.find((manifest) => manifest.appId === id),
     list: () => manifests,
@@ -261,17 +236,72 @@ export async function learningFixture(prisma: PrismaService, options: LearningFi
     new PrismaOutboxAdapter(prisma)
   );
   const procedureCatalog = new PublishedProcedureCatalogService(procedures, procedureRepo);
+  const staffRepo = new ExtStaffRepositoryAdapter(prisma, kv);
+  const staff = new StaffOperationsLookup(staffRepo);
+  const directory = new LearningDirectory(staff, userRepo);
+  const stepViews = new TrainingStepViews(procedureCatalog);
+  const visibility = new AssignmentVisibility(directory);
   const paths = new TrainingPathsUseCase(
     repo,
     access,
     runner,
     procedureCatalog,
-    userRepo,
+    stepViews,
+    directory,
     auditPort,
     clock
   );
+  const extension = options.extend?.({
+    prisma,
+    kv,
+    repo,
+    access,
+    runner,
+    directory,
+    visibility,
+    stepViews,
+    staff,
+    memberships,
+    authorizeWorkspace,
+    entitlements,
+    audit: auditPort,
+    clock,
+  });
 
-  const contextOf = (actor: LearningActor, workspaceId?: string): UseCaseContext => ({
+  /** A People staff profile, optionally linked to an actor's account and to a manager. */
+  async function addStaff(
+    displayName: string,
+    link: { actor?: Actor; managerStaffId?: string; workspaceId?: string } = {}
+  ) {
+    const at = clock.now().toISOString();
+    const workspaceId = link.workspaceId ?? workspaceA;
+    const profile = StaffProfileSchema.parse({
+      id: randomUUID(),
+      workspaceId,
+      displayName,
+      accountId: link.actor ? users[link.actor] : null,
+      managerStaffId: link.managerStaffId ?? null,
+      version: 1,
+      archivedAt: null,
+      createdAt: at,
+      updatedAt: at,
+    });
+    const scope = { tenantId: tenantA, workspaceId };
+    await staffRepo.transaction(scope, (tx) => staffRepo.save(scope, profile, tx));
+    return profile.id;
+  }
+  async function archiveStaff(id: string) {
+    const scope = { tenantId: tenantA, workspaceId: workspaceA };
+    await staffRepo.transaction(scope, async (tx) => {
+      const profile = await staffRepo.get(scope, id, tx);
+      if (!profile) {
+        throw new Error("Test staff missing");
+      }
+      await staffRepo.save(scope, { ...profile, archivedAt: clock.now().toISOString() }, tx);
+    });
+  }
+
+  const contextOf = (actor: Actor, workspaceId?: string): UseCaseContext => ({
     tenantId: actor === "outsider" ? tenantB : tenantA,
     workspaceId: workspaceId ?? (actor === "outsider" ? workspaceB : workspaceA),
     userId: users[actor],
@@ -283,7 +313,7 @@ export async function learningFixture(prisma: PrismaService, options: LearningFi
     content: { kind: "page", text: `${title}: synthetic procedure text.` },
   });
   /** A Knowledge draft that was never published. */
-  async function draftProcedure(title: string, actor: LearningActor = "owner") {
+  async function draftProcedure(title: string, actor: Actor = "owner") {
     const created = (await procedures.command(
       "create",
       undefined,
@@ -294,7 +324,7 @@ export async function learningFixture(prisma: PrismaService, options: LearningFi
     return created;
   }
   /** A published Knowledge procedure (version 1). */
-  async function publishedProcedure(title: string, actor: LearningActor = "owner") {
+  async function publishedProcedure(title: string, actor: Actor = "owner") {
     const draft = await draftProcedure(title, actor);
     await procedures.command(
       "publish",
@@ -306,7 +336,7 @@ export async function learningFixture(prisma: PrismaService, options: LearningFi
     return draft.id;
   }
   /** Edits and publishes again: the published version goes up by one. */
-  async function republishProcedure(id: string, title: string, actor: LearningActor = "owner") {
+  async function republishProcedure(id: string, title: string, actor: Actor = "owner") {
     const ctx = contextOf(actor);
     const current = (await procedures.detail(id, ctx)) as Revision;
     const edited = (await procedures.command(
@@ -318,24 +348,24 @@ export async function learningFixture(prisma: PrismaService, options: LearningFi
     )) as Revision;
     await procedures.command("publish", id, { revision: edited.revision }, randomUUID(), ctx);
   }
-  async function archiveProcedure(id: string, actor: LearningActor = "owner") {
+  async function archiveProcedure(id: string, actor: Actor = "owner") {
     const ctx = contextOf(actor);
     const current = (await procedures.detail(id, ctx)) as Revision;
     await procedures.command("archive", id, { revision: current.revision }, randomUUID(), ctx);
   }
 
   const tokens = Object.fromEntries(
-    (Object.keys(users) as LearningActor[]).map((actor) => [
+    (Object.keys(users) as Actor[]).map((actor) => [
       actor,
       { userId: users[actor], tenantId: actor === "outsider" ? tenantB : tenantA },
     ])
-  ) as Record<LearningActor, { userId: string; tenantId: string }>;
+  ) as Record<Actor, { userId: string; tenantId: string }>;
   const auth = new AuthGuard(
     {
       verifyAccessToken: async (token) =>
         token in tokens
           ? {
-              ...tokens[token as LearningActor],
+              ...tokens[token as Actor],
               roleIds: ["stale-admin"],
               email: "test@example.invalid",
               iat: 0,
@@ -349,10 +379,11 @@ export async function learningFixture(prisma: PrismaService, options: LearningFi
     new AuthorizeRequestContextUseCase(memberships, authorizeWorkspace, userRepo)
   );
   const module = await Test.createTestingModule({
-    controllers: [TrainingPathsController],
+    controllers: [TrainingPathsController, ...(extension?.controllers ?? [])],
     providers: [
       { provide: TrainingPathsUseCase, useValue: paths },
       { provide: AuthGuard, useValue: auth },
+      ...(extension?.providers ?? []),
     ],
   })
     .overrideGuard(AuthGuard)
@@ -367,7 +398,7 @@ export async function learningFixture(prisma: PrismaService, options: LearningFi
   const send = (
     method: "get" | "post" | "patch",
     path: string,
-    options: LearningSendOptions = {}
+    options: LearningSendOptions<Actor> = {}
   ) => {
     const actor = options.actor ?? "owner";
     const agent = request(app.getHttpServer());
@@ -403,6 +434,9 @@ export async function learningFixture(prisma: PrismaService, options: LearningFi
     send,
     setEnabled,
     setAppEnabled,
+    addStaff,
+    archiveStaff,
+    contextOf,
     draftProcedure,
     publishedProcedure,
     republishProcedure,
