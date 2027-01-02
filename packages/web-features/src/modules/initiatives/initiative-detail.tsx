@@ -64,9 +64,41 @@ export function InitiativeDetail({
     setLoadError(kind);
   };
 
+  /** Shows a newly read record. Edits stay, also while the initiative is completed or archived. */
+  const showLatest = (latest: InitiativeView, message: InitiativesErrorKind | "") => {
+    setInitiative(latest);
+    setOutdated(false);
+    if (!latest.access.canManage) {
+      setEditing(null);
+    }
+    setError(message);
+  };
+
+  /**
+   * A refused command does not say whether the record can still be read: a member may only have
+   * lost the permission to change it. The record is cleared unless reading it again succeeds.
+   */
+  async function recheckAccess(kind: "denied" | "notFound") {
+    const signal = load.current?.signal;
+    if (kind === "notFound" || !signal) {
+      loseAccess(kind);
+      return;
+    }
+    try {
+      const latest = await client.detail(initiativeId, signal);
+      if (!signal.aborted) {
+        showLatest(latest, "changeDenied");
+      }
+    } catch (failure: unknown) {
+      if (!signal.aborted) {
+        loseAccess(errorKind(failure) === "notFound" ? "notFound" : "denied");
+      }
+    }
+  }
+
   /**
    * Runs one command at the loaded version. A retry of the same command and input reuses its
-   * idempotency key; losing access clears the record from the screen.
+   * idempotency key. Edits are dropped only when they were saved.
    */
   async function run(method: "POST" | "PATCH", path: string, fields: object = {}) {
     if (!initiative) {
@@ -86,14 +118,17 @@ export function InitiativeDetail({
         keys.current.delete(signature);
         setInitiative(updated);
         setOutdated(false);
-        setEditing(null);
+        if (method === "PATCH") {
+          setEditing(null);
+        }
         setNotice(true);
       }
     } catch (failure: unknown) {
       if (!signal?.aborted) {
         const kind = errorKind(failure);
         if (kind === "denied" || kind === "notFound") {
-          loseAccess(kind);
+          await recheckAccess(kind);
+          return;
         }
         if (kind === "conflict" || kind === "closed") {
           setOutdated(true);
@@ -121,12 +156,8 @@ export function InitiativeDetail({
     try {
       const latest = await client.detail(initiativeId, controller.signal);
       if (!controller.signal.aborted) {
-        setInitiative(latest);
-        setError("");
-        setOutdated(false);
-        if (latest.archivedAt || latest.status === "COMPLETED") {
-          setEditing(null);
-        }
+        const closed = latest.archivedAt || latest.status === "COMPLETED";
+        showLatest(latest, !latest.access.canManage ? "changeDenied" : closed ? "closed" : "");
       }
     } catch (failure: unknown) {
       if (!controller.signal.aborted) {
@@ -171,6 +202,8 @@ export function InitiativeDetail({
 
   const archived = !!initiative.archivedAt;
   const completed = initiative.status === "COMPLETED";
+  // Edits made before someone closed the initiative wait until it is open again.
+  const edits = archived || completed ? null : editing;
   const loaded = initiativeFormValues(initiative);
   const date = (value: string | null) => (value ? formatCivilDate(value, locale) : t.notSet);
   const facts: [string, string][] = [
@@ -193,7 +226,7 @@ export function InitiativeDetail({
         subtitle={`${t.version} ${initiative.version}`}
         back={{ to: "/initiatives", label: t.back }}
         actions={
-          initiative.access.canManage && !editing ? (
+          initiative.access.canManage && !edits ? (
             archived ? (
               <Button variant="outline" disabled={busy} onClick={() => transition("restore")}>
                 {t.restore}
@@ -260,7 +293,7 @@ export function InitiativeDetail({
           {t.saved}
         </p>
       )}
-      {error && !editing && (
+      {error && !edits && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
           <p>{t[error]}</p>
           {outdated && (
@@ -270,12 +303,12 @@ export function InitiativeDetail({
           )}
         </div>
       )}
-      {editing ? (
+      {edits ? (
         <InitiativeForm
           t={t}
           client={client}
-          values={applyEdits(loaded, editing)}
-          onChange={(next) => setEditing(recordEdits(editing, loaded, next))}
+          values={applyEdits(loaded, edits)}
+          onChange={(next) => setEditing(recordEdits(edits, loaded, next))}
           current={[initiative.owner, ...initiative.members]}
           busy={busy}
           error={error}
@@ -316,7 +349,7 @@ export function InitiativeDetail({
           locale={locale}
           onChange={setInitiative}
           onReload={reloadKeepingInput}
-          onAccessLost={loseAccess}
+          onAccessLost={(kind) => void recheckAccess(kind)}
         />
         {canDraft && initiative.milestones.length > 0 && (
           <InitiativeProgressDraft

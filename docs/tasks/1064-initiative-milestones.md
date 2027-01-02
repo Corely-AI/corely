@@ -33,7 +33,7 @@ the checked-in migrations. Initiatives, browser, typecheck and lint rows were re
 | `vitest run src/modules/tasks` (API)                                  | 47 passed                                                            |
 | `vitest run src/modules/assets/__tests__/follow-up.int.test.ts`       | 18 passed (the other user of task sources)                           |
 | `vitest run src/__tests__/task-source.schema.spec.ts` (contracts)     | 2 passed: earlier source kinds still parse, and the new one is valid |
-| `vitest run src/modules/initiatives src/modules/tasks` (web-features) | 45 passed                                                            |
+| `vitest run src/modules/initiatives src/modules/tasks` (web-features) | 56 passed                                                            |
 | `vitest run src/__tests__/di-smoke.int.test.ts`                       | 10 passed                                                            |
 | `playwright test -c playwright.initiatives.config.ts`                 | 2 passed against a local API and the Vite dev server                 |
 | Typecheck of `@corely/api`, `@corely/web-features`, `@corely/web`     | Passed                                                               |
@@ -47,7 +47,8 @@ milestones, new-task form and removal question on desktop (EN); the assignee's D
 with the link back, and the milestones they see with one hidden task, on a 390 px phone
 (EN); milestones on a phone in German and Vietnamese. Phone initiative pages were checked
 for horizontal overflow. Loading, Tasks-unavailable, load-error, rejected-link and
-version-conflict states are covered by component tests only.
+version-conflict states are covered by component tests only. The time zone notes next to the
+due field and above the milestones were added after the screenshots.
 
 ## Impact and remaining work
 

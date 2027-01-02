@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { InitiativeDetail } from "./initiative-detail";
@@ -115,6 +115,10 @@ describe("Initiative milestones", () => {
     const form = await screen.findByRole("form", { name: "Add task" });
     fireEvent.change(within(form).getByLabelText("Task"), { target: { value: "Measure rooms" } });
     fireEvent.change(within(form).getByLabelText("Assignee"), { target: { value: mila.staffId } });
+    expect(within(form).getByLabelText("Due (optional)")).toHaveAccessibleDescription(
+      /time zone of your device/
+    );
+    expect(screen.getByText(/shown in the time zone of the workspace: UTC/)).toBeInTheDocument();
     fireEvent.submit(form);
     expect(await screen.findByRole("alert")).toHaveTextContent("Your input is kept");
     expect(within(form).getByLabelText("Task")).toHaveValue("Measure rooms");
@@ -127,6 +131,104 @@ describe("Initiative milestones", () => {
       { title: "Measure rooms", ownerStaffId: mila.staffId, dueAt: null },
     ]);
     expect(second[3]).toBe(first[3]);
+  });
+
+  it("keeps an open form when a task is unlinked or another milestone is reached", async () => {
+    const command = vi.fn<InitiativesClient["command"]>(async () => view({ version: 5 }));
+    const client = await setup({ command });
+    fireEvent.click(await card("Sign lease").findByRole("button", { name: "Add task" }));
+    fireEvent.change(await screen.findByLabelText("Task"), { target: { value: "Measure rooms" } });
+    fireEvent.click(screen.getByRole("button", { name: "Unlink: Call the landlord" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Call the landlord" })).not.toBeInTheDocument()
+    );
+    expect(client.unlinkTask).toHaveBeenCalled();
+    expect(screen.getByLabelText("Task")).toHaveValue("Measure rooms");
+    const reopen = card("Open doors").getByRole("button", { name: "Mark as open" });
+    await waitFor(() => expect(reopen).toBeEnabled());
+    fireEvent.click(reopen);
+    expect(screen.getByRole("button", { name: "Add milestone" })).toBeDisabled();
+    await waitFor(() => expect(client.tasks).toHaveBeenCalledTimes(2));
+    expect(screen.getByLabelText("Task")).toHaveValue("Measure rooms");
+  });
+
+  it("does not replace the answer to a command with an older read", async () => {
+    let answerRead: (tasks: ReturnType<typeof initiativeTasks>) => void = () => undefined;
+    const tasks = vi
+      .fn<InitiativesClient["tasks"]>()
+      .mockResolvedValueOnce(initiativeTasks())
+      .mockReturnValueOnce(new Promise((resolve) => (answerRead = resolve)));
+    await setup({ tasks, command: vi.fn(async () => view({ version: 5 })) });
+    await card("Sign lease").findByRole("link", { name: "Call the landlord" });
+    fireEvent.click(card("Open doors").getByRole("button", { name: "Mark as open" }));
+    await waitFor(() => expect(tasks).toHaveBeenCalledTimes(2));
+    const unlink = screen.getByRole("button", { name: "Unlink: Call the landlord" });
+    await waitFor(() => expect(unlink).toBeEnabled());
+    fireEvent.click(unlink);
+    await waitFor(() => expect(unlink).not.toBeInTheDocument());
+    await act(async () => answerRead(initiativeTasks()));
+    expect(screen.queryByRole("link", { name: "Call the landlord" })).not.toBeInTheDocument();
+  });
+
+  it("hides an open form while the initiative is completed and keeps its text", async () => {
+    const command = vi
+      .fn<InitiativesClient["command"]>()
+      .mockRejectedValueOnce({ status: 409 })
+      .mockResolvedValueOnce(view({ version: 6 }));
+    const detail = vi
+      .fn<InitiativesClient["detail"]>()
+      .mockResolvedValueOnce(view())
+      .mockResolvedValueOnce(view({ status: "COMPLETED", version: 5 }));
+    await setup({ command, detail });
+    fireEvent.click(screen.getByRole("button", { name: "Add milestone" }));
+    fireEvent.change(screen.getByLabelText("Milestone name"), { target: { value: "Paint" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Add milestone" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Load the current version" }));
+    expect(await screen.findByText(/Reopen or restore it to continue/)).toBeInTheDocument();
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    expect(await screen.findByRole("form", { name: "Add milestone" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Milestone name")).toHaveValue("Paint");
+  });
+
+  it("keeps the record readable when only the manage permission was withdrawn", async () => {
+    const detail = vi
+      .fn<InitiativesClient["detail"]>()
+      .mockResolvedValueOnce(view())
+      .mockResolvedValueOnce(view({ access: { canManage: false } }));
+    await setup({ detail, command: vi.fn().mockRejectedValue({ status: 403 }) });
+    fireEvent.click(screen.getByRole("button", { name: "Add milestone" }));
+    fireEvent.change(screen.getByLabelText("Milestone name"), { target: { value: "Paint" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Add milestone" }));
+    expect(await screen.findByText(/no longer have permission/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Milestone name")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Sign lease" })).toBeInTheDocument();
+  });
+
+  it("looks past linked tasks when it offers tasks to link", async () => {
+    const searchTasks = vi.fn<InitiativesClient["searchTasks"]>(async (_query, page) => ({
+      items: [
+        {
+          ...callTask,
+          id: page === 1 ? callTask.id : opening.id,
+          title: page === 1 ? "Call the landlord" : "Order paint",
+          workspaceId: "w",
+          ownerStaffId: mila.staffId,
+          version: 1,
+          createdAt: "2027-01-02T09:00:00.000Z",
+          updatedAt: "2027-01-02T09:00:00.000Z",
+          completedAt: null,
+        },
+      ],
+      total: 2,
+      page,
+      pageSize: 1,
+      capabilities: { manage: false, completeOwn: true },
+    }));
+    await setup({ searchTasks });
+    fireEvent.click(await card("Sign lease").findByRole("button", { name: "Link a task" }));
+    expect(await screen.findByRole("button", { name: "Link: Order paint" })).toBeInTheDocument();
+    expect(searchTasks.mock.calls.map(([, page]) => page)).toEqual([1, 2]);
   });
 
   it("links a task found in Tasks, leaves out linked ones and explains a rejection", async () => {

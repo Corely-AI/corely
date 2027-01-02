@@ -12,6 +12,7 @@ export function initiativesCopy(locale: string | undefined): InitiativesCopy {
 export type InitiativesErrorKind =
   | "invalid"
   | "denied"
+  | "changeDenied"
   | "notFound"
   | "conflict"
   | "closed"

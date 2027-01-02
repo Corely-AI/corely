@@ -108,8 +108,11 @@ export function createInitiativesClient(api: Pick<ApiClient, "request">, workspa
       );
     },
     /** Both read Tasks directly, so its own permissions decide what is offered. */
-    searchTasks: (q: string, signal: AbortSignal) =>
-      tasks.list(new URLSearchParams({ q: q.trim(), pageSize: "20" }).toString(), signal),
+    searchTasks: (q: string, page: number, signal: AbortSignal) =>
+      tasks.list(
+        new URLSearchParams({ q: q.trim(), page: String(page), pageSize: "50" }).toString(),
+        signal
+      ),
     taskAssignees: (signal: AbortSignal) => tasks.assignees(signal),
   };
 }
