@@ -6,6 +6,7 @@ import { applyEdits, noEdits, recordEdits, type InitiativeEdits } from "./initia
 import { InitiativeForm, initiativeFormValues } from "./initiative-form";
 import { InitiativeHistory } from "./initiative-history";
 import { InitiativeBadges } from "./initiative-list";
+import { InitiativeMilestones } from "./initiative-milestones";
 import type { InitiativesClient } from "./initiatives-client";
 import {
   errorKind,
@@ -336,7 +337,16 @@ export function InitiativeDetail({
           </dl>
         </section>
       )}
-      <div className="max-w-3xl">
+      <div className="max-w-3xl space-y-6">
+        <InitiativeMilestones
+          t={t}
+          client={client}
+          initiative={initiative}
+          locale={locale}
+          onChange={setInitiative}
+          onReload={reloadKeepingInput}
+          onAccessLost={(kind) => void recheckAccess(kind)}
+        />
         <InitiativeHistory
           t={t}
           client={client}

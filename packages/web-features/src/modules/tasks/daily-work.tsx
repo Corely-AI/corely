@@ -14,6 +14,7 @@ import type {
   TaskDueFilter,
 } from "@corely/contracts";
 import type { TasksClient } from "./tasks-client";
+import { deviceTimezone, localInstant, localValue } from "./local-time";
 import { tasksCopy } from "./tasks-copy";
 import { DailyWorkBoard, DailyWorkControls } from "./daily-work-controls";
 import { TaskContextPanel } from "./task-context-panel";
@@ -23,13 +24,6 @@ function statusOf(error: unknown) {
   return typeof error === "object" && error !== null && "status" in error
     ? Number(error.status)
     : 0;
-}
-function localValue(value: string | null) {
-  if (!value) {
-    return "";
-  }
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 export function DailyWork({
   client,
@@ -199,8 +193,8 @@ export function DailyWork({
     if (!editing) {
       return;
     }
-    const dueAt = due ? new Date(due) : null;
-    if (dueAt && (!Number.isFinite(dueAt.getTime()) || localValue(dueAt.toISOString()) !== due)) {
+    const dueAt = due ? localInstant(due) : null;
+    if (due && !dueAt) {
       setError("invalidTime");
       return;
     }
@@ -208,14 +202,11 @@ export function DailyWork({
       title,
       ownerStaffId: owner,
       // Preserve the stored instant when only other fields change (seconds and DST offset included).
-      dueAt:
-        editing !== "new" && due === localValue(editing.dueAt)
-          ? editing.dueAt
-          : (dueAt?.toISOString() ?? null),
+      dueAt: editing !== "new" && due === localValue(editing.dueAt) ? editing.dueAt : dueAt,
       ...(editing === "new" ? {} : { version: editing.version }),
     });
   }
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = deviceTimezone();
   const teamView = view === "team" || (view === "auto" && Boolean(data?.capabilities.manage));
   const workspaceTimezone = data?.timezone ?? "UTC";
   const renderTask = (task: EmployeeTask) => (

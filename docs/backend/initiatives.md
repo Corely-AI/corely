@@ -5,6 +5,8 @@
 `initiatives` domain module (catalog app #06, "Corely Projects"). It gives team
 leads one list of larger initiatives, each with an accountable owner, members, a
 start and target date, and a status.
+[PROJ-02 / #1064](https://github.com/Corely-AI/corely/issues/1064) adds ordered
+milestones whose work is the same employee task staff complete in Daily Work.
 
 Implementation proceeds under a bounded maintainer exception recorded in
 [P2 promotion criteria](../products/corely/p2-promotion-criteria.md#ep-projects--1062).
@@ -29,24 +31,29 @@ Portfolio.
 
 ## Ownership and references
 
-| Concern                                | Owner                                                                              | How Initiatives uses it                                              |
-| -------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Initiatives, members list, history     | Initiatives                                                                        | Owned here                                                           |
-| Staff profiles, names, departure       | People (`people/public` `StaffOperationsLookup`)                                   | Stores `staffId` only; names and archival are read on every response |
-| Permissions, app enablement, workspace | Identity (`GetWorkspacePermissionsUseCase`), Platform (`TenantEntitlementService`) | Checked on the server for every request                              |
-| Showcase projects                      | Portfolio                                                                          | Not touched                                                          |
-| Audit                                  | `AUDIT_PORT`                                                                       | Written in the same transaction as state                             |
+| Concern                                          | Owner                                                                              | How Initiatives uses it                                               |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Initiatives, members list, history               | Initiatives                                                                        | Owned here                                                            |
+| Staff profiles, names, departure                 | People (`people/public` `StaffOperationsLookup`)                                   | Stores `staffId` only; names and archival are read on every response  |
+| Permissions, app enablement, workspace           | Identity (`GetWorkspacePermissionsUseCase`), Platform (`TenantEntitlementService`) | Checked on the server for every request                               |
+| Showcase projects                                | Portfolio                                                                          | Not touched                                                           |
+| Employee tasks, their status, assignee, due date | Tasks (`tasks/public` `TaskContextUseCase`, `EmployeeTasksUseCase`)                | Creates tasks and reads visible ones on request; stores task ids only |
+| Audit                                            | `AUDIT_PORT`                                                                       | Written in the same transaction as state                              |
 
 No domain event is published: nothing consumes one. Add an outbox event together
 with its first consumer.
 
 ## Storage (`ext.kv`, moduleId `initiatives`)
 
-| Scope                        | Key                                    | Value                                                |
-| ---------------------------- | -------------------------------------- | ---------------------------------------------------- |
-| `workspace:<id>:initiatives` | initiative id                          | `Initiative` (current fields, version, `archivedAt`) |
-| `workspace:<id>:history`     | `<initiativeId>:<version padded to 8>` | immutable history entry; inserted with `create`      |
-| `workspace:<id>:replays`     | digest of user and Idempotency-Key     | command fingerprint and initiative id                |
+| Scope                        | Key                                    | Value                                                                      |
+| ---------------------------- | -------------------------------------- | -------------------------------------------------------------------------- |
+| `workspace:<id>:initiatives` | initiative id                          | `Initiative` (current fields, ordered `milestones`, version, `archivedAt`) |
+| `workspace:<id>:history`     | `<initiativeId>:<version padded to 8>` | immutable history entry; inserted with `create`                            |
+| `workspace:<id>:links`       | `<initiativeId>:<taskId>`              | `MilestoneTaskLink`: ids, who linked and when                              |
+| `workspace:<id>:replays`     | digest of user and Idempotency-Key     | command fingerprint and initiative id                                      |
+
+Records saved before #1064 have no `milestones` field and read as an empty list.
+Code from before #1064 rejects records that were saved with it.
 
 Writers of one workspace are serialized by a transaction-scoped advisory lock.
 A workspace holds at most 1,000 initiatives with up to 50 members each. Lists are
@@ -83,17 +90,56 @@ filtered in memory; reassess this before raising the limits.
 - History records field changes and added or removed members. Audit rows name the
   changed fields without their text.
 
+## Milestones and tasks
+
+- Milestones are part of the initiative record. Adding, changing, ordering, reaching,
+  reopening and removing one are commands at the initiative's version, with their
+  own history entries. An initiative has at most 50.
+- Reaching a milestone is a decision, not a calculation. It changes no task, and a
+  completed task does not reach a milestone.
+- **Create a task:** needs `initiatives.manage` and `tasks.manage`. Tasks creates it
+  in the same transaction as the link, with the task source kind `milestone` and the
+  id `<initiativeId>_<milestoneId>`. Task rules, notifications and audit are those of
+  any other task.
+- **Link an existing task:** needs `initiatives.manage` and that Tasks lets the caller
+  see the task. Missing and unreadable tasks give the same answer,
+  `Initiatives:TASK_UNAVAILABLE`. Nothing is written to Tasks, so an existing task
+  does not show a link back. A task is linked at most once per initiative, and an
+  initiative has at most 500 links.
+- **Read:** `GET /initiatives/:id/tasks` asks Tasks for the linked tasks the reader may
+  see. Others are only counted, without id or title. Status, assignee and due date
+  are never stored here and change only in Tasks.
+- **Link back:** Tasks asks `MilestoneSourceAccess` whether the reader may open the
+  milestone. An assignee who is not the owner or a member sees the source as unavailable.
+- Unlinking removes only the reference held here. A task created from a milestone
+  keeps its source in Tasks, so it still links back.
+- Removing a milestone deletes its links in the same transaction. Its tasks stay,
+  and their source then reads as unavailable. Archiving an initiative keeps links.
+- While Tasks is disabled, initiatives and milestones stay usable without tasks.
+
+`TasksModule` imports `InitiativesModule` to check sources. `InitiativesWorkModule`
+therefore holds everything that calls Tasks, so the imports form no cycle. Commands
+take the Initiatives lock first, then the Tasks and People locks.
+
 ## API
 
-| Route                                                        | Permission | Purpose                                           |
-| ------------------------------------------------------------ | ---------- | ------------------------------------------------- |
-| `GET /initiatives`                                           | read       | `q`, `status`, `archived`, `page`, `pageSize`     |
-| `POST /initiatives`                                          | manage     | Create                                            |
-| `GET /initiatives/staff-options`                             | manage     | Active staff to choose as owner or member         |
-| `GET /initiatives/:id`                                       | read       | Detail with current names                         |
-| `PATCH /initiatives/:id`                                     | manage     | Replace the editable fields at a version          |
-| `POST /initiatives/:id/{complete\|reopen\|archive\|restore}` | manage     | Lifecycle at a version                            |
-| `GET /initiatives/:id/history`                               | read       | Newest first, with the people the entries mention |
+| Route                                                                   | Permission | Purpose                                            |
+| ----------------------------------------------------------------------- | ---------- | -------------------------------------------------- |
+| `GET /initiatives`                                                      | read       | `q`, `status`, `archived`, `page`, `pageSize`      |
+| `POST /initiatives`                                                     | manage     | Create                                             |
+| `GET /initiatives/staff-options`                                        | manage     | Active staff to choose as owner or member          |
+| `GET /initiatives/:id`                                                  | read       | Detail with current names                          |
+| `PATCH /initiatives/:id`                                                | manage     | Replace the editable fields at a version           |
+| `POST /initiatives/:id/{complete\|reopen\|archive\|restore}`            | manage     | Lifecycle at a version                             |
+| `GET /initiatives/:id/history`                                          | read       | Newest first, with the people the entries mention  |
+| `POST /initiatives/:id/milestones`                                      | manage     | Add a milestone                                    |
+| `PATCH /initiatives/:id/milestones/:milestoneId`                        | manage     | Change name and target date                        |
+| `POST /initiatives/:id/milestones/order`                                | manage     | Set the order of all milestones                    |
+| `POST /initiatives/:id/milestones/:milestoneId/{reach\|reopen\|remove}` | manage     | Change state or remove                             |
+| `GET /initiatives/:id/tasks`                                            | read       | Linked tasks the reader may see, and hidden counts |
+| `POST /initiatives/:id/milestones/:milestoneId/tasks`                   | manage     | Create a task (also needs `tasks.manage`)          |
+| `POST /initiatives/:id/milestones/:milestoneId/task-links`              | manage     | Link a visible task                                |
+| `DELETE /initiatives/:id/task-links/:taskId`                            | manage     | Remove the link, not the task                      |
 
 ## Web
 

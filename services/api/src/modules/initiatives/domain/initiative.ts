@@ -4,6 +4,7 @@ import {
   type InitiativeHistoryEntry,
   type InitiativeOpenStatus,
   type ListInitiativesQuery,
+  type Milestone,
 } from "@corely/contracts";
 import { InitiativesRuleViolation } from "./initiatives-rule-violation";
 
@@ -63,7 +64,8 @@ function change(
   before: Initiative | null,
   after: Initiative,
   kind: InitiativeHistoryEntry["kind"],
-  context: InitiativeChangeContext
+  context: InitiativeChangeContext,
+  milestone: Milestone | null = null
 ): InitiativeChange {
   const previousMembers = before?.memberStaffIds ?? [];
   return {
@@ -79,21 +81,25 @@ function change(
         .filter(({ from, to }) => from !== to),
       membersAdded: after.memberStaffIds.filter((id) => !previousMembers.includes(id)),
       membersRemoved: previousMembers.filter((id) => !after.memberStaffIds.includes(id)),
+      milestone,
     },
   };
 }
 
-function next(
+/** The next version of a record, with the milestone the change is about, if any. */
+export function next(
   current: Initiative,
   patch: Partial<Initiative>,
   kind: InitiativeHistoryEntry["kind"],
-  context: InitiativeChangeContext
-) {
+  context: InitiativeChangeContext,
+  milestone: Milestone | null = null
+): InitiativeChange {
   return change(
     current,
     { ...current, ...patch, version: current.version + 1, updatedAt: context.now },
     kind,
-    context
+    context,
+    milestone
   );
 }
 
@@ -107,6 +113,7 @@ export function createInitiative(
       id: context.newId(),
       version: 1,
       ...normalize(fields),
+      milestones: [],
       createdAt: context.now,
       updatedAt: context.now,
       completedAt: null,

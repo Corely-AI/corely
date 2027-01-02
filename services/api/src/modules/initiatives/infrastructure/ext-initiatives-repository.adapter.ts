@@ -4,8 +4,10 @@ import {
   INITIATIVES_APP_ID,
   InitiativeHistoryEntrySchema,
   InitiativeSchema,
+  MilestoneTaskLinkSchema,
   type Initiative,
   type InitiativeHistoryEntry,
+  type MilestoneTaskLink,
 } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import { z } from "zod";
@@ -15,7 +17,7 @@ import type {
   InitiativesScope,
 } from "../application/ports/initiatives-repository.port";
 
-type RecordKind = "initiatives" | "history" | "replays";
+type RecordKind = "initiatives" | "history" | "links" | "replays";
 
 const replaySchema = z.object({ fingerprint: z.string(), initiativeId: z.string() }).strict();
 const namespace = (scope: InitiativesScope, kind: RecordKind) => ({
@@ -25,6 +27,8 @@ const namespace = (scope: InitiativesScope, kind: RecordKind) => ({
 });
 const historyKey = (initiativeId: string, version: number) =>
   `${initiativeId}:${String(version).padStart(8, "0")}`;
+
+const linkKey = (link: MilestoneTaskLink) => `${link.initiativeId}:${link.taskId}`;
 
 /** ext.kv persistence (moduleId `initiatives`); no tables or migrations. */
 @Injectable()
@@ -100,6 +104,36 @@ export class ExtInitiativesRepositoryAdapter implements InitiativesRepositoryPor
       orderBy: { key: "asc" },
     });
     return rows.map((row) => InitiativeHistoryEntrySchema.parse(row.value));
+  }
+
+  async listTaskLinks(scope: InitiativesScope, initiativeId: string, tx?: TransactionContext) {
+    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: { ...namespace(scope, "links"), key: { startsWith: `${initiativeId}:` } },
+      select: { value: true },
+    });
+    return rows
+      .map((row) => MilestoneTaskLinkSchema.parse(row.value))
+      .sort((a, b) => a.linkedAt.localeCompare(b.linkedAt) || a.taskId.localeCompare(b.taskId));
+  }
+
+  async addTaskLink(scope: InitiativesScope, link: MilestoneTaskLink, tx: TransactionContext) {
+    await getPrismaClient(this.prisma, tx).extKv.create({
+      data: {
+        ...namespace(scope, "links"),
+        key: linkKey(link),
+        value: MilestoneTaskLinkSchema.parse(link),
+      },
+    });
+  }
+
+  async removeTaskLinks(
+    scope: InitiativesScope,
+    links: MilestoneTaskLink[],
+    tx: TransactionContext
+  ) {
+    await getPrismaClient(this.prisma, tx).extKv.deleteMany({
+      where: { ...namespace(scope, "links"), key: { in: links.map(linkKey) } },
+    });
   }
 
   async getReplay(scope: InitiativesScope, key: string, tx: TransactionContext) {

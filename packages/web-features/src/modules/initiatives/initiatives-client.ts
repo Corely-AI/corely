@@ -1,10 +1,13 @@
 import type { ApiClient } from "@corely/auth-client";
 import {
+  InitiativeTasksSchema,
   InitiativeHistorySchema,
   InitiativeListSchema,
   InitiativeStaffOptionsSchema,
   InitiativeViewSchema,
+  type CreateMilestoneTask,
 } from "@corely/contracts";
+import { createTasksClient } from "../tasks/tasks-client";
 
 export interface InitiativeListFilter {
   q: string;
@@ -31,6 +34,20 @@ export function createInitiativesClient(api: Pick<ApiClient, "request">, workspa
     );
   }
   const id = encodeURIComponent;
+  const write = (method: string, path: string, body: unknown, key: string) =>
+    request(
+      path,
+      {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      },
+      undefined,
+      key
+    );
+  const tasks = createTasksClient(api, workspaceId);
+  const milestonePath = (initiativeId: string, milestoneId: string) =>
+    `/${id(initiativeId)}/milestones/${id(milestoneId)}`;
   return {
     list: async (filter: InitiativeListFilter, signal: AbortSignal) => {
       const params = new URLSearchParams({
@@ -50,18 +67,39 @@ export function createInitiativesClient(api: Pick<ApiClient, "request">, workspa
       InitiativeStaffOptionsSchema.parse(await request("/staff-options", {}, signal)),
     /** Creates (`POST ""`), updates (`PATCH /:id`) or changes the lifecycle (`POST /:id/…`). */
     command: async (method: "POST" | "PATCH", path: string, body: unknown, key: string) =>
-      InitiativeViewSchema.parse(
-        await request(
-          path,
-          {
-            method,
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          },
-          undefined,
+      InitiativeViewSchema.parse(await write(method, path, body, key)),
+    /** Linked tasks as Tasks returns them to this reader. */
+    tasks: async (initiativeId: string, signal: AbortSignal) =>
+      InitiativeTasksSchema.parse(await request(`/${id(initiativeId)}/tasks`, {}, signal)),
+    createTask: async (
+      initiativeId: string,
+      milestoneId: string,
+      task: CreateMilestoneTask,
+      key: string
+    ) =>
+      InitiativeTasksSchema.parse(
+        await write("POST", `${milestonePath(initiativeId, milestoneId)}/tasks`, task, key)
+      ),
+    linkTask: async (initiativeId: string, milestoneId: string, taskId: string, key: string) =>
+      InitiativeTasksSchema.parse(
+        await write(
+          "POST",
+          `${milestonePath(initiativeId, milestoneId)}/task-links`,
+          { taskId },
           key
         )
       ),
+    unlinkTask: async (initiativeId: string, taskId: string, key: string) =>
+      InitiativeTasksSchema.parse(
+        await write("DELETE", `/${id(initiativeId)}/task-links/${id(taskId)}`, undefined, key)
+      ),
+    /** Both read Tasks directly, so its own permissions decide what is offered. */
+    searchTasks: (q: string, page: number, signal: AbortSignal) =>
+      tasks.list(
+        new URLSearchParams({ q: q.trim(), page: String(page), pageSize: "50" }).toString(),
+        signal
+      ),
+    taskAssignees: (signal: AbortSignal) => tasks.assignees(signal),
   };
 }
 export type InitiativesClient = ReturnType<typeof createInitiativesClient>;

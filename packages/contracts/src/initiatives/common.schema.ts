@@ -22,6 +22,8 @@ export const INITIATIVES_LIMITS = {
   nameMax: 120,
   descriptionMax: 2000,
   pageSizeMax: 100,
+  milestonesPerInitiative: 50,
+  tasksPerInitiative: 500,
 } as const;
 
 /** Civil calendar date (`YYYY-MM-DD`). */

@@ -10,6 +10,13 @@ const kinds = {
   INITIATIVE_LIMIT_EXCEEDED: "invalid",
   INVALID_DATES: "invalid",
   STAFF_UNAVAILABLE: "invalid",
+  MILESTONE_NOT_FOUND: "conflict",
+  MILESTONE_LIMIT_EXCEEDED: "invalid",
+  MILESTONE_ORDER_INVALID: "invalid",
+  TASK_ALREADY_LINKED: "conflict",
+  TASK_LINK_LIMIT_EXCEEDED: "invalid",
+  TASK_UNAVAILABLE: "invalid",
+  TASK_CREATION_DENIED: "invalid",
 } as const satisfies Record<string, "invalid" | "conflict">;
 export type InitiativesRuleCode = keyof typeof kinds;
 

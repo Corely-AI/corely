@@ -18,6 +18,12 @@ export type InitiativesErrorKind =
   | "closed"
   | "staffUnavailable"
   | "limit"
+  | "milestoneMissing"
+  | "milestoneLimit"
+  | "taskUnavailable"
+  | "taskLinked"
+  | "taskLimit"
+  | "taskDenied"
   | "failed"
   | "loadError";
 
@@ -40,6 +46,12 @@ const codeKinds: Partial<Record<string, InitiativesErrorKind>> = {
   "Initiatives:INITIATIVE_COMPLETED": "closed",
   "Initiatives:STAFF_UNAVAILABLE": "staffUnavailable",
   "Initiatives:INITIATIVE_LIMIT_EXCEEDED": "limit",
+  "Initiatives:MILESTONE_NOT_FOUND": "milestoneMissing",
+  "Initiatives:MILESTONE_LIMIT_EXCEEDED": "milestoneLimit",
+  "Initiatives:TASK_UNAVAILABLE": "taskUnavailable",
+  "Initiatives:TASK_ALREADY_LINKED": "taskLinked",
+  "Initiatives:TASK_LINK_LIMIT_EXCEEDED": "taskLimit",
+  "Initiatives:TASK_CREATION_DENIED": "taskDenied",
 };
 const statusKinds: Partial<Record<number, InitiativesErrorKind>> = {
   400: "invalid",
@@ -67,8 +79,10 @@ export function formatCivilDate(date: string, locale: string): string {
   );
 }
 
-export function formatInstant(value: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(value)
-  );
+export function formatInstant(value: string, locale: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(new Date(value));
 }

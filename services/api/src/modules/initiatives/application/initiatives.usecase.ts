@@ -55,6 +55,19 @@ const lifecycle = {
 } as const;
 export type InitiativeLifecycleCommand = keyof typeof lifecycle;
 
+export interface InitiativeChangeCommand {
+  ctx: UseCaseContext;
+  idempotencyKey: string | undefined;
+  id: string;
+  version: number;
+  /** Audit action. */
+  action: string;
+  /** Command name and input; part of the replay fingerprint. */
+  input: unknown;
+  apply: (current: Initiative, context: InitiativeChangeContext) => InitiativeChange | null;
+  also?: (auth: InitiativesAuthorization, tx: TransactionContext) => Promise<void>;
+}
+
 /** The initiative register. People owns staff profiles; only their ids are stored here. */
 @Injectable()
 export class InitiativesUseCase {
@@ -193,14 +206,36 @@ export class InitiativesUseCase {
   ): Promise<InitiativeView> {
     const { version } = InitiativeVersionCommandSchema.parse(body);
     const { action, apply } = lifecycle[command];
-    return this.runner.execute({
+    return this.change({
       ctx,
       idempotencyKey: key,
-      fingerprint: [`initiative.${command}`, id, version],
+      id,
+      version,
+      action,
+      input: [`initiative.${command}`],
+      apply,
+    });
+  }
+
+  /**
+   * Applies one domain change to an initiative at the expected version. `apply` returns `null` for
+   * no change; `also` runs in the same transaction after the record was saved.
+   */
+  change(command: InitiativeChangeCommand): Promise<InitiativeView> {
+    const { ctx, idempotencyKey, id, version, action } = command;
+    return this.runner.execute({
+      ctx,
+      idempotencyKey,
+      fingerprint: [command.input, id, version],
       result: this.view,
       run: async (auth, tx) => {
         const current = await this.requireVersion(auth, id, version, tx);
-        return this.commit(auth, action, apply(current, this.context(auth)), tx);
+        const change = command.apply(current, this.context(auth));
+        if (change) {
+          await this.commit(auth, action, change, tx);
+          await command.also?.(auth, tx);
+        }
+        return id;
       },
     });
   }
@@ -256,6 +291,7 @@ export class InitiativesUseCase {
               ? ["memberStaffIds"]
               : []),
           ],
+          ...(history.milestone ? { milestoneId: history.milestone.id } : {}),
         },
       },
       tx
@@ -264,7 +300,7 @@ export class InitiativesUseCase {
   }
 
   /** Missing, foreign and unreadable initiatives give the same answer. */
-  private async require(auth: InitiativesAuthorization, id: string, tx?: TransactionContext) {
+  async require(auth: InitiativesAuthorization, id: string, tx?: TransactionContext) {
     const initiative = await this.repo.get(auth.scope, id, tx);
     if (!initiative || !auth.canRead(initiative)) {
       throw new NotFoundException("Initiative not found");

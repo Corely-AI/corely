@@ -1,5 +1,11 @@
 import { vi } from "vitest";
-import type { InitiativeHistory, InitiativeList, InitiativeView } from "@corely/contracts";
+import type {
+  InitiativeHistory,
+  InitiativeList,
+  InitiativeTasks,
+  InitiativeView,
+  Milestone,
+} from "@corely/contracts";
 import type { InitiativesClient } from "./initiatives-client";
 
 export const initiativeId = "6f1c5b3e-2a4d-4b8e-9c1f-0a2b3c4d5e6f";
@@ -34,6 +40,7 @@ export const initiativeView = (overrides: Partial<InitiativeView> = {}): Initiat
   updatedAt: "2027-01-03T09:00:00.000Z",
   completedAt: null,
   archivedAt: null,
+  milestones: [],
   owner: olivia,
   members: [mila],
   access: { canManage: true },
@@ -73,6 +80,7 @@ export const initiativeHistory = (): InitiativeHistory => ({
       changes: [{ field: "status", from: "PLANNED", to: "ACTIVE" }],
       membersAdded: [mila.staffId],
       membersRemoved: [],
+      milestone: null,
     },
     {
       initiativeId,
@@ -83,9 +91,40 @@ export const initiativeHistory = (): InitiativeHistory => ({
       changes: [],
       membersAdded: [],
       membersRemoved: [],
+      milestone: null,
     },
   ],
   people: [mila],
+});
+
+export const lease: Milestone = {
+  id: "44444444-2a4d-4b8e-9c1f-0a2b3c4d5e6f",
+  name: "Sign lease",
+  targetDate: "2027-02-01",
+  reachedAt: null,
+};
+export const opening: Milestone = {
+  id: "55555555-2a4d-4b8e-9c1f-0a2b3c4d5e6f",
+  name: "Open doors",
+  targetDate: null,
+  reachedAt: "2027-01-03T09:00:00.000Z",
+};
+export const callTask = {
+  id: "66666666-2a4d-4b8e-9c1f-0a2b3c4d5e6f",
+  milestoneId: lease.id,
+  title: "Call the landlord",
+  status: "OPEN",
+  dueAt: "2027-01-20T09:00:00.000Z",
+  ownerName: "Mila Member",
+  ownerArchived: false,
+} as const;
+export const initiativeTasks = (overrides: Partial<InitiativeTasks> = {}): InitiativeTasks => ({
+  available: true,
+  timezone: "UTC",
+  items: [callTask],
+  hidden: [],
+  access: { canCreate: true, canLink: true },
+  ...overrides,
 });
 
 export function mockClient(overrides: Partial<InitiativesClient> = {}): InitiativesClient {
@@ -97,6 +136,18 @@ export function mockClient(overrides: Partial<InitiativesClient> = {}): Initiati
       items: [olivia, mila].map(({ staffId, displayName }) => ({ staffId, displayName })),
     })),
     command: vi.fn(async () => initiativeView()),
+    tasks: vi.fn(async () => initiativeTasks()),
+    createTask: vi.fn(async () => initiativeTasks()),
+    linkTask: vi.fn(async () => initiativeTasks()),
+    unlinkTask: vi.fn(async () => initiativeTasks({ items: [] })),
+    searchTasks: vi.fn(async () => ({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 20,
+      capabilities: { manage: true, completeOwn: true },
+    })),
+    taskAssignees: vi.fn(async () => [{ id: mila.staffId, displayName: "Mila Member" }]),
     ...overrides,
   };
 }

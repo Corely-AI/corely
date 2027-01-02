@@ -61,6 +61,8 @@ async function retryWriteConflict<T>(action: () => Promise<T>, attempts = 5): Pr
 
 const roleKeys = {
   manager: ["initiatives.read", "initiatives.manage"],
+  /** A second manager, for tests that vary other permissions. */
+  coordinator: ["initiatives.read", "initiatives.manage"],
   /** Linked to the staff profile that tests add as a member. */
   member: ["initiatives.read"],
   /** May open the app but belongs to no initiative. */
@@ -218,11 +220,11 @@ export async function initiativesFixture(
   const repo = new ExtInitiativesRepositoryAdapter(prisma, kv);
   const access = new InitiativesAccessService(permissions, entitlements, staff);
   const runner = new InitiativesCommandRunner(repo, access);
-  let failNextAudit = false;
+  let failingAudit: string | null = null;
   const auditPort: AuditPort = {
     async log(entry, tx) {
-      if (failNextAudit) {
-        failNextAudit = false;
+      if (failingAudit !== null && entry.action.startsWith(failingAudit)) {
+        failingAudit = null;
         throw new Error("Synthetic audit failure");
       }
       await audit.log(entry, tx);
@@ -368,9 +370,9 @@ export async function initiativesFixture(
     workspaceA2,
     workspaceB,
     users,
-    /** Makes the next audit write fail inside the command transaction. */
-    failNextAuditWrite() {
-      failNextAudit = true;
+    /** Makes the next audit write, optionally of one action, fail inside its transaction. */
+    failNextAuditWrite(action = "") {
+      failingAudit = action;
     },
     cleanup,
   };
