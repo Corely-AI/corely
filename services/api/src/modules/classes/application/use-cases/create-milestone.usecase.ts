@@ -7,6 +7,7 @@ import type { IdGeneratorPort } from "../ports/id-generator.port";
 import type { ClockPort } from "../ports/clock.port";
 import type { AuditPort } from "../ports/audit.port";
 import { resolveTenantScope } from "../helpers/resolve-scope";
+import { workspaceRetryKey } from "../helpers/retry-key";
 import { assertCanCohortOutcomesManage } from "../../policies/assert-can-classes";
 import { CLASSES_MILESTONE_CREATED_EVENT } from "../../domain/events/monthly-invoices-generated.event";
 import type { ClassMilestoneEntity } from "../../domain/entities/classes.entities";
@@ -41,7 +42,11 @@ export class CreateMilestoneUseCase {
     }
 
     if (input.idempotencyKey) {
-      const cached = await this.idempotency.get(this.actionKey, tenantId, input.idempotencyKey);
+      const cached = await this.idempotency.get(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey)
+      );
       if (cached?.body) {
         return this.fromJson(cached.body);
       }
@@ -85,9 +90,14 @@ export class CreateMilestoneUseCase {
     });
 
     if (input.idempotencyKey) {
-      await this.idempotency.store(this.actionKey, tenantId, input.idempotencyKey, {
-        body: this.toJson(milestone),
-      });
+      await this.idempotency.store(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey),
+        {
+          body: this.toJson(milestone),
+        }
+      );
     }
 
     return milestone;

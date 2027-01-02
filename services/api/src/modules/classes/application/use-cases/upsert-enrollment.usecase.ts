@@ -7,6 +7,7 @@ import type { IdGeneratorPort } from "../ports/id-generator.port";
 import type { ClockPort } from "../ports/clock.port";
 import type { AuditPort } from "../ports/audit.port";
 import { resolveTenantScope } from "../helpers/resolve-scope";
+import { workspaceRetryKey } from "../helpers/retry-key";
 import { assertCanClasses, assertCanEnrollmentManage } from "../../policies/assert-can-classes";
 import type { ClassEnrollmentEntity } from "../../domain/entities/classes.entities";
 
@@ -44,7 +45,11 @@ export class UpsertEnrollmentUseCase {
     }
 
     if (input.idempotencyKey) {
-      const cached = await this.idempotency.get(this.actionKey, tenantId, input.idempotencyKey);
+      const cached = await this.idempotency.get(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey)
+      );
       if (cached?.body) {
         return this.fromJson(cached.body);
       }
@@ -99,9 +104,14 @@ export class UpsertEnrollmentUseCase {
     });
 
     if (input.idempotencyKey) {
-      await this.idempotency.store(this.actionKey, tenantId, input.idempotencyKey, {
-        body: this.toJson(saved),
-      });
+      await this.idempotency.store(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey),
+        {
+          body: this.toJson(saved),
+        }
+      );
     }
 
     return saved;

@@ -7,6 +7,7 @@ import type { ClockPort } from "../ports/clock.port";
 import type { AuditPort } from "../ports/audit.port";
 import type { IdempotencyStoragePort } from "../ports/idempotency.port";
 import { resolveTenantScope } from "../helpers/resolve-scope";
+import { workspaceRetryKey } from "../helpers/retry-key";
 import { assertCanCohortManage } from "../../policies/assert-can-classes";
 import type {
   ClassMilestoneEntity,
@@ -38,7 +39,11 @@ export class CreateCohortFromProgramUseCase {
     }
 
     if (input.idempotencyKey) {
-      const cached = await this.idempotency.get(this.actionKey, tenantId, input.idempotencyKey);
+      const cached = await this.idempotency.get(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey)
+      );
       if (cached?.body) {
         return cached.body as {
           classGroupId: string;
@@ -162,9 +167,14 @@ export class CreateCohortFromProgramUseCase {
     };
 
     if (input.idempotencyKey) {
-      await this.idempotency.store(this.actionKey, tenantId, input.idempotencyKey, {
-        body: output,
-      });
+      await this.idempotency.store(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey),
+        {
+          body: output,
+        }
+      );
     }
 
     return output;

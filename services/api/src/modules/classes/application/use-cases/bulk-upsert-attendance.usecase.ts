@@ -8,6 +8,7 @@ import type { ClockPort } from "../ports/clock.port";
 import type { AuditPort } from "../ports/audit.port";
 import type { ClassesSettingsRepositoryPort } from "../ports/classes-settings-repository.port";
 import { resolveTenantScope } from "../helpers/resolve-scope";
+import { workspaceRetryKey } from "../helpers/retry-key";
 import { assertCanClasses } from "../../policies/assert-can-classes";
 import { resolveBillableForStatus } from "../../domain/rules/attendance.rules";
 import { getMonthKeyForInstant } from "../helpers/billing-period";
@@ -77,7 +78,11 @@ export class BulkUpsertAttendanceUseCase {
     }
 
     if (input.idempotencyKey) {
-      const cached = await this.idempotency.get(this.actionKey, tenantId, input.idempotencyKey);
+      const cached = await this.idempotency.get(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey)
+      );
       if (cached?.body) {
         return this.fromJson(cached.body);
       }
@@ -114,9 +119,14 @@ export class BulkUpsertAttendanceUseCase {
     });
 
     if (input.idempotencyKey) {
-      await this.idempotency.store(this.actionKey, tenantId, input.idempotencyKey, {
-        body: this.toJson(saved),
-      });
+      await this.idempotency.store(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey),
+        {
+          body: this.toJson(saved),
+        }
+      );
     }
 
     return saved;
