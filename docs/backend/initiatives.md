@@ -131,6 +131,8 @@ take the Initiatives lock first, then the Tasks and People locks.
   states how many there are. Nothing is counted per person.
 - Tasks decides what is overdue: open, and due before today in the workspace timezone,
   the same rule as the overdue filter of Daily Work. Overdue tasks also count as open.
+- The workspace timezone comes from Booking, as in Tasks. Readers without Tasks get it too,
+  so a milestone counts as late on the same day for everyone.
 - `POST /copilot/initiatives/:id/progress-draft` drafts a summary. It belongs to
   `ai-copilot` and needs that app and read access to the initiative.
   1. Milestones and visible tasks become facts. At most 40 tasks are offered,

@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable } from "@nestjs/common";
 import { milestoneTaskSourceId } from "@corely/contracts";
 import type { TransactionContext, UseCaseContext } from "@corely/kernel";
+import { OpenBukTimezone } from "../../booking/public";
 import { EmployeeTasksUseCase, TaskContextUseCase } from "../../tasks/public";
 import type { MilestoneTasksPort } from "../application/ports/milestone-tasks.port";
 
@@ -9,8 +10,14 @@ import type { MilestoneTasksPort } from "../application/ports/milestone-tasks.po
 export class MilestoneTasksAdapter implements MilestoneTasksPort {
   constructor(
     private readonly tasks: EmployeeTasksUseCase,
-    private readonly context: TaskContextUseCase
+    private readonly context: TaskContextUseCase,
+    private readonly workspaceTimezone: OpenBukTimezone
   ) {}
+
+  /** The same source and fallback that Tasks uses, so both show the same day. */
+  async timezone(scope: Parameters<MilestoneTasksPort["timezone"]>[0]) {
+    return (await this.workspaceTimezone.forWorkspace(scope)) ?? "UTC";
+  }
 
   async access(ctx: UseCaseContext, tx?: TransactionContext) {
     const auth = await unlessForbidden(() => this.tasks.authorize(ctx, tx));

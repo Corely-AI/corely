@@ -175,7 +175,7 @@ export class InitiativeTasksUseCase {
         auth.canManage && !initiative.archivedAt && initiative.status !== "COMPLETED";
       return {
         available: visible !== null,
-        timezone: visible?.timezone ?? "UTC",
+        timezone: visible?.timezone ?? (await this.tasks.timezone(auth.scope)),
         items,
         progress: milestoneProgress(
           initiative.milestones.map(({ id }) => id),

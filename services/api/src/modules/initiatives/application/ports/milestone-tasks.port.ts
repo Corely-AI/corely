@@ -1,10 +1,13 @@
 import type { CreateMilestoneTask, EmployeeTask } from "@corely/contracts";
 import type { TransactionContext, UseCaseContext } from "@corely/kernel";
+import type { InitiativesScope } from "./initiatives-repository.port";
 
 /** What Initiatives needs from Tasks. Tasks applies its own permissions on every call. */
 export interface MilestoneTasksPort {
   /** Whether the caller may use Tasks and may create tasks; `null` without access to Tasks. */
   access(ctx: UseCaseContext, tx?: TransactionContext): Promise<{ canCreate: boolean } | null>;
+  /** The timezone of the workspace. Needs no access to Tasks. */
+  timezone(scope: InitiativesScope): Promise<string>;
   /**
    * The tasks among `taskIds` that the caller may see and the timezone Tasks shows due dates in;
    * `null` without access to Tasks.

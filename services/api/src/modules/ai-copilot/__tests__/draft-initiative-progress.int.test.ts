@@ -28,7 +28,7 @@ describe.skipIf(!url)(
       process.env.DATABASE_URL = url;
       prisma = new PrismaService();
       await prisma.$connect();
-      f = await milestoneTasksFixture(prisma);
+      f = await milestoneTasksFixture(prisma, { timezone: "Pacific/Auckland" });
       const member = await f.addStaff("Mila Member", { accountId: f.users.member });
       const other = await f.addStaff("Otto Other", { accountId: f.users.stranger });
       view = await f.create({ name: "Move the studio", ownerStaffId: member, memberStaffIds: [] });
@@ -47,13 +47,13 @@ describe.skipIf(!url)(
         );
         expect(created.status, created.text).toBe(201);
       }
-    });
+    }, 60000);
     afterAll(async () => {
       await f?.cleanup();
       await prisma?.$disconnect();
     });
 
-    const draft = (actor: InitiativesActor) =>
+    const draft = (actor: InitiativesActor, now = "2027-01-04T10:00:00.000Z") =>
       new DraftInitiativeProgressUseCase(
         f.initiatives,
         f.initiativeTasks,
@@ -66,7 +66,7 @@ describe.skipIf(!url)(
           },
         },
         { isAppEnabled: async () => true },
-        { now: () => new Date("2027-01-04T10:00:00.000Z") },
+        { now: () => new Date(now) },
         new PromptRegistry([new StaticPromptProvider(promptDefinitions)]),
         { APP_ENV: "test" } as EnvService
       ).execute(view.id, {
@@ -112,6 +112,20 @@ describe.skipIf(!url)(
       });
       expect(JSON.stringify(result)).not.toContain("Otto");
       expect(JSON.stringify(result)).not.toContain("Mila");
+    });
+
+    it("uses the day of the workspace for readers without Tasks", async () => {
+      await f.setAppEnabled("tasks", false);
+      try {
+        // 18:00 on 3 January in UTC is already 4 January in Auckland.
+        expect(await draft("member", "2027-01-03T18:00:00.000Z")).toMatchObject({
+          status: "drafted",
+          timezone: "Pacific/Auckland",
+          entries: [{ kind: "milestone", name: "Sign lease", late: true }],
+        });
+      } finally {
+        await f.setAppEnabled("tasks", true);
+      }
     });
 
     it("refuses people outside the initiative and the workspace", async () => {
