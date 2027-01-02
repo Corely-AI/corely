@@ -101,6 +101,7 @@ export function MeetingDetail({
     values: MeetingFormValues;
   } | null>(null);
   const [staff, setStaff] = useState<TeamMeetingStaffOptions["items"]>();
+  const [staffFailed, setStaffFailed] = useState(false);
   const [copying, setCopying] = useState<{ startsAt: string; title: string } | null>(null);
   const [copyInvalid, setCopyInvalid] = useState(false);
   const [actions, setActions] = useState<MeetingActionList>();
@@ -364,15 +365,23 @@ export function MeetingDetail({
   const clearError = (scope: Scope) =>
     setFailure((current) => (current?.scope === scope ? null : current));
 
-  /** Active staff, for the participants of the meeting and the assignee of a task. */
+  /**
+   * Active staff, for the participants of the meeting and the assignee of a task. Without the
+   * list the form still shows who attends, and offers to ask for it again.
+   */
   function loadStaff() {
-    // An empty list also means that the last request failed: ask again.
-    if (!staff?.length) {
-      void client
-        .staffOptions()
-        .then((result) => setStaff(result.items))
-        .catch(() => setStaff([]));
+    if (staff && !staffFailed) {
+      return;
     }
+    setStaff(undefined);
+    setStaffFailed(false);
+    void client
+      .staffOptions()
+      .then((result) => setStaff(result.items))
+      .catch(() => {
+        setStaff([]);
+        setStaffFailed(true);
+      });
   }
 
   function startEditing(current: TeamMeetingDetail) {
@@ -531,6 +540,7 @@ export function MeetingDetail({
           canChooseOrganizer={canManage}
           currentOrganizerId={meeting.organizer.staffId}
           currentStartsAt={editing.baseline.startsAt}
+          onRetryStaff={staffFailed ? loadStaff : undefined}
           busy={busy}
           error={detailsError}
           submitLabel={t.save}
