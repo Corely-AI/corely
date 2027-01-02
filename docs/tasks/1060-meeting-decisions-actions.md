@@ -32,11 +32,11 @@ Checked at the head of `1060-meeting-decisions-actions` on Windows 11, against a
 
 | Command or manual check                                                                                                                                                        | Result and limits                                                                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `npx vitest run src/modules/team-meetings src/modules/identity/permissions` in `services/api` with `TEAM_MEETINGS_TEST_DATABASE_URL` and `DATABASE_URL`                        | 6 files, 52 tests passed. The database tests use the real Tasks use cases and are skipped without the variable.             |
+| `npx vitest run src/modules/team-meetings src/modules/identity/permissions` in `services/api` with `TEAM_MEETINGS_TEST_DATABASE_URL` and `DATABASE_URL`                        | 6 files, 58 tests passed. The database tests use the real Tasks use cases and are skipped without the variable.             |
 | `npx vitest run src/modules/tasks` in `services/api` with `TASKS_TEST_DATABASE_URL`                                                                                            | Passed together with the Assets follow-up suite: 61 passed, 18 skipped (the Assets database tests need their own variable). |
 | `npx vitest run src/__tests__/task-source-kind.spec.ts` in `packages/contracts`                                                                                                | 4 tests passed.                                                                                                             |
 | `npx tsc --noEmit -p .` in `services/api`                                                                                                                                      | Passed.                                                                                                                     |
-| `npx vitest run src/modules/team-meetings src/modules/tasks` in `packages/web-features`                                                                                        | 8 files, 85 tests passed.                                                                                                   |
+| `npx vitest run src/modules/team-meetings src/modules/tasks` in `packages/web-features`                                                                                        | 8 files, 89 tests passed.                                                                                                   |
 | `pnpm --filter @corely/web-features typecheck`, `pnpm --filter @corely/web typecheck`                                                                                          | Passed.                                                                                                                     |
 | `npx eslint` on the team-meetings API module, the changed Tasks files, the web module and the Tasks panel; `npx prettier --check` on the changed files                         | No findings.                                                                                                                |
 | `pnpm exec playwright test -c playwright.team-meetings.config.ts` in `apps/e2e` against the API of this branch (`node build.mjs`, `node dist/main.js`) and the Vite dev server | 2 tests passed in 2.3 min.                                                                                                  |
@@ -52,6 +52,12 @@ Which test covers which criterion (`decisions-actions.int.test.ts` unless named)
 - An assignee outside the workspace, or a task the person may not read, is rejected: "rejects an assignee outside the workspace and creates nothing", "leaves creating and linking to what Tasks allows the person".
 - Deleting a meeting keeps its tasks and removes the link: "deletes a meeting, leaving its tasks in Tasks without the link".
 - Beyond the criteria: "tells a participant without Tasks access only that a task exists", "keeps meeting notes usable while the Tasks app is off", "applies workspace isolation and the meeting permission to the new endpoints", "rolls back the task when recording the link fails".
+
+A review of the finished branch led to these corrections, each with a test:
+
+- "Link existing task" was offered to people who may only read tasks, and the refusal by Tasks was shown as losing access to the meeting. The offer now follows the right to change tasks, and refusals by Tasks have codes of their own (`TASK_LINK_REFUSED`, `TASKS_UNAVAILABLE`).
+- The API accepted decisions and follow-up on a suggestion that was not accepted. It now answers `AGENDA_ITEM_NOT_ACCEPTED`.
+- Two people could correct the same entry, which left open which text holds. An entry now has one correction at most; the page moves an unsaved correction onto the latest entry.
 
 Not run: the full `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` and `pnpm test:int` across the repository, and `pnpm docs:check` (it crashes on this machine and covers `docs-site` only, which is unchanged).
 

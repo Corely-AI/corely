@@ -1,4 +1,9 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import type { TaskSource } from "@corely/contracts";
 import type { TransactionContext, UseCaseContext } from "@corely/kernel";
 import { EmployeeTasksUseCase, TaskContextUseCase } from "../../tasks/public";
@@ -6,6 +11,7 @@ import type {
   MeetingFollowUpTask,
   MeetingTasksPort,
 } from "../application/ports/meeting-tasks.port";
+import { TeamMeetingsRuleViolation } from "../domain/team-meetings-rule-violation";
 
 const sourceOf = (meetingId: string): TaskSource => ({ kind: "meeting", id: meetingId });
 
@@ -16,8 +22,9 @@ export class MeetingTasksAdapter implements MeetingTasksPort {
     private readonly context: TaskContextUseCase
   ) {}
 
-  async canUse(ctx: UseCaseContext, tx?: TransactionContext): Promise<boolean> {
-    return (await this.authorize(ctx, tx)) !== null;
+  async canLink(ctx: UseCaseContext, tx?: TransactionContext): Promise<boolean> {
+    const auth = await this.authorize(ctx, tx);
+    return Boolean(auth && (auth.manage || auth.completeOwn));
   }
 
   async canCreate(ctx: UseCaseContext, tx?: TransactionContext): Promise<boolean> {
@@ -45,26 +52,52 @@ export class MeetingTasksAdapter implements MeetingTasksPort {
     ctx: UseCaseContext,
     tx: TransactionContext
   ): Promise<string> {
-    const created = await this.context.createFollowUp(
-      {
-        task: { title: task.title, ownerStaffId: task.ownerStaffId, dueAt: task.dueAt },
-        source: sourceOf(task.meetingId),
-      },
-      task.idempotencyKey,
-      ctx,
-      tx
-    );
-    return created.id;
+    try {
+      const created = await this.context.createFollowUp(
+        {
+          task: { title: task.title, ownerStaffId: task.ownerStaffId, dueAt: task.dueAt },
+          source: sourceOf(task.meetingId),
+        },
+        task.idempotencyKey,
+        ctx,
+        tx
+      );
+      return created.id;
+    } catch (error) {
+      if (error instanceof ForbiddenException || error instanceof NotFoundException) {
+        throw new TeamMeetingsRuleViolation(
+          "TASKS_UNAVAILABLE",
+          "Tasks does not let you create this follow-up task"
+        );
+      }
+      throw error;
+    }
   }
 
-  link(
+  async link(
     meetingId: string,
     taskId: string,
     idempotencyKey: string,
     ctx: UseCaseContext,
     tx: TransactionContext
   ): Promise<void> {
-    return this.context.linkSource(taskId, sourceOf(meetingId), idempotencyKey, ctx, tx);
+    try {
+      await this.context.linkSource(taskId, sourceOf(meetingId), idempotencyKey, ctx, tx);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new TeamMeetingsRuleViolation(
+          "TASK_UNAVAILABLE",
+          "This task does not exist or you may not read it"
+        );
+      }
+      if (error instanceof ForbiddenException || error instanceof ConflictException) {
+        throw new TeamMeetingsRuleViolation(
+          "TASK_LINK_REFUSED",
+          "Tasks refused the link: you may not change this task, or it has too many links"
+        );
+      }
+      throw error;
+    }
   }
 
   summaries(

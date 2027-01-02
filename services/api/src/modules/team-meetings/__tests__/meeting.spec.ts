@@ -220,6 +220,7 @@ describe("meeting rules", () => {
       id: id(200),
       now: later,
       newItemId: () => id(next++),
+      activeStaffIds: new Set([ORGANIZER, ATTENDEE]),
     });
     expect(copy).toMatchObject({
       id: id(200),
@@ -241,9 +242,45 @@ describe("meeting rules", () => {
           id: id(201),
           now,
           newItemId: () => id(1),
+          activeStaffIds: new Set([ORGANIZER, ATTENDEE]),
         })
       )
     ).toBe("NOT_ALLOWED");
+  });
+
+  it("leaves people who were archived out of the next meeting", () => {
+    const current = addAgendaItem(
+      meeting(),
+      { ...item, title: "Led by someone who left", ownerStaffId: ATTENDEE },
+      organizer,
+      { id: id(10), now }
+    );
+    const copyWith = (actor: MeetingActor, active: string[]) =>
+      copyMeeting(current, { startsAt: later }, actor, {
+        id: id(200),
+        now: later,
+        newItemId: () => id(20),
+        activeStaffIds: new Set(active),
+      });
+    const withoutAttendee = copyWith(organizer, [ORGANIZER]);
+    expect(withoutAttendee.participantStaffIds).toEqual([ORGANIZER]);
+    expect(withoutAttendee.agenda[0]).toMatchObject({
+      title: "Led by someone who left",
+      ownerStaffId: null,
+    });
+    // The source keeps them: it records who attended.
+    expect(current.participantStaffIds).toEqual([ORGANIZER, ATTENDEE]);
+
+    // A manager who continues a meeting of an archived organizer organizes the next one.
+    const taken = copyWith({ userId: "manager", staffId: id(77), canManage: true }, [
+      ATTENDEE,
+      id(77),
+    ]);
+    expect(taken.organizerStaffId).toBe(id(77));
+    expect(taken.participantStaffIds).toEqual([id(77), ATTENDEE]);
+    expect(
+      code(() => copyWith({ userId: "manager", staffId: null, canManage: true }, [ATTENDEE]))
+    ).toBe("STAFF_UNAVAILABLE");
   });
 
   it("counts a meeting without a length as one hour when deciding whether it ended", () => {

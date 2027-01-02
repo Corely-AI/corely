@@ -233,14 +233,14 @@ export class MeetingActionsUseCase {
     ctx: UseCaseContext,
     tx?: TransactionContext
   ): Promise<MeetingActionList> {
-    const [summaries, canUse, canCreate, directory] = await Promise.all([
+    const [summaries, canLink, canCreate, directory] = await Promise.all([
       this.tasks.summaries(
         meeting.id,
         meeting.actions.map((action) => action.taskId),
         ctx,
         tx
       ),
-      this.tasks.canUse(ctx, tx),
+      this.tasks.canLink(ctx, tx),
       this.tasks.canCreate(ctx, tx),
       this.staff.list(auth.scope, tx),
     ]);
@@ -273,7 +273,7 @@ export class MeetingActionsUseCase {
             : { availability: "unavailable" as const },
         };
       }),
-      access: { canCreate, canLink: canUse },
+      access: { canCreate, canLink },
     };
   }
 }

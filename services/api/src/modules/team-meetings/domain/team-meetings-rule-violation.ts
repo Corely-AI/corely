@@ -20,11 +20,13 @@ export type TeamMeetingsRuleCode =
   | "AGENDA_ITEM_HAS_RECORDS"
   | "DECISION_NOT_FOUND"
   | "DECISION_LIMIT_EXCEEDED"
+  | "DECISION_ALREADY_CORRECTED"
   | "ACTION_LIMIT_EXCEEDED"
   | "ACTION_ALREADY_LINKED"
   | "ACTION_ORIGIN_NOT_FOUND"
   | "TASKS_UNAVAILABLE"
   | "TASK_UNAVAILABLE"
+  | "TASK_LINK_REFUSED"
   | "NOT_ALLOWED";
 
 const kinds: Record<TeamMeetingsRuleCode, "invalid" | "conflict" | "not-found" | "forbidden"> = {
@@ -45,11 +47,13 @@ const kinds: Record<TeamMeetingsRuleCode, "invalid" | "conflict" | "not-found" |
   AGENDA_ITEM_HAS_RECORDS: "conflict",
   DECISION_NOT_FOUND: "not-found",
   DECISION_LIMIT_EXCEEDED: "invalid",
+  DECISION_ALREADY_CORRECTED: "conflict",
   ACTION_LIMIT_EXCEEDED: "invalid",
   ACTION_ALREADY_LINKED: "conflict",
   ACTION_ORIGIN_NOT_FOUND: "invalid",
   TASKS_UNAVAILABLE: "forbidden",
   TASK_UNAVAILABLE: "invalid",
+  TASK_LINK_REFUSED: "conflict",
   NOT_ALLOWED: "forbidden",
 };
 

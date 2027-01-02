@@ -74,6 +74,7 @@ describe.skipIf(!url)("Team meetings against disposable PostgreSQL", { timeout: 
       "Staff attendee",
       "Staff colleague",
       "Staff organizer",
+      "Staff taskReader",
     ]);
     const audit = await prisma.auditLog.findMany({
       where: { tenantId: f.tenantA, entityId: meeting.id },
@@ -533,6 +534,65 @@ describe.skipIf(!url)("Team meetings against disposable PostgreSQL", { timeout: 
     const fresh = await f.send("post", "", { body: input({ participantStaffIds: [leaving] }) });
     expect(fresh.status).toBe(400);
     expect(fresh.body.code).toBe("TeamMeetings:STAFF_UNAVAILABLE");
+  });
+
+  it("leaves archived staff out of the next meeting", async () => {
+    const leaving = await f.addStaff("Left before the next one");
+    const source = await create({ participantStaffIds: [leaving, f.staffIds.attendee] });
+    await addItem(source.id, { title: "Handover", ownerStaffId: leaving });
+    await f.archiveStaff(leaving);
+    const copied = await f.send("post", `/${source.id}/copy`, {
+      body: { startsAt: "2027-01-12T09:00:00.000Z" },
+    });
+    expect(copied.status).toBe(201);
+    expect(copied.body.participants.map((person: { staffId: string }) => person.staffId)).toEqual([
+      f.staffIds.organizer,
+      f.staffIds.attendee,
+    ]);
+    expect(copied.body.agenda).toMatchObject([{ title: "Handover", owner: null }]);
+    expect((await stored(source.id))?.participantStaffIds).toContain(leaving);
+  });
+
+  it("names the previous meeting only while the reader can open it", async () => {
+    const first = await create({ title: "Series chain", participantStaffIds: [] });
+    const copied = await f.send("post", `/${first.id}/copy`, {
+      body: { startsAt: "2027-01-12T09:00:00.000Z" },
+    });
+    const next = copied.body as TeamMeetingDetail;
+    await f.send("patch", `/${next.id}`, {
+      body: {
+        ...input({ title: "Series chain", participantStaffIds: [f.staffIds.attendee] }),
+        expectedVersion: next.version,
+      },
+    });
+    const previousFor = async (actor: "organizer" | "attendee" | "manager") => {
+      const detail = await f.send("get", `/${next.id}`, { actor });
+      const list = await f.send("get", "?when=all&q=series chain", { actor });
+      const summary = list.body.items.find((item: { id: string }) => item.id === next.id);
+      expect(summary.previousMeetingId, actor).toBe(detail.body.previousMeetingId);
+      return detail.body.previousMeetingId;
+    };
+    expect(await previousFor("organizer")).toBe(first.id);
+    expect(await previousFor("manager")).toBe(first.id);
+    // Someone who did not attend it learns nothing about it.
+    expect(await previousFor("attendee")).toBeNull();
+    expect((await stored(next.id))?.previousMeetingId).toBe(first.id);
+  });
+
+  it("serves many writers at once on a meeting with linked records", async () => {
+    const meeting = await create();
+    const link = { kind: "procedure" as const, id: "busy-procedure" };
+    f.allowLink("organizer", link);
+    await addItem(meeting.id, { title: "Linked", link });
+    // More writers than the connection pool has connections: reading the linked titles while
+    // holding the workspace lock would leave the lock holder waiting for a connection.
+    const writers = await Promise.all(
+      Array.from({ length: 25 }, (_, index) =>
+        f.send("post", `/${meeting.id}/agenda`, { body: { title: `Topic ${index}`, link } })
+      )
+    );
+    expect(writers.map((response) => response.status)).toEqual(Array(25).fill(201));
+    expect((await stored(meeting.id))?.agenda).toHaveLength(26);
   });
 
   it("saves nothing when the audit record cannot be written", async () => {

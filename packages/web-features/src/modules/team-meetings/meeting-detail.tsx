@@ -216,7 +216,10 @@ export function MeetingDetail({
       if (kind === "closed") {
         // The change can no longer be made: show the meeting as it is now.
         void reload(true);
-      } else if (signal && (kind === "tasksUnavailable" || kind === "actionAlreadyLinked")) {
+      } else if (
+        signal &&
+        ["tasksUnavailable", "taskLinkRefused", "actionAlreadyLinked"].includes(kind)
+      ) {
         // What Tasks allows or holds differs from what is shown here.
         void loadActions(signal);
       }
@@ -344,7 +347,8 @@ export function MeetingDetail({
 
   /** Active staff, for the participants of the meeting and the assignee of a task. */
   function loadStaff() {
-    if (!staff) {
+    // An empty list also means that the last request failed: ask again.
+    if (!staff?.length) {
       void client
         .staffOptions()
         .then((result) => setStaff(result.items))
@@ -506,6 +510,7 @@ export function MeetingDetail({
           }}
           people={staff && meetingPeople(staff, meeting)}
           canChooseOrganizer={canManage}
+          currentOrganizerId={meeting.organizer.staffId}
           busy={busy}
           error={detailsError}
           submitLabel={t.save}

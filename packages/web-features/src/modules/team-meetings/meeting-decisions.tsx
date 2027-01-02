@@ -84,7 +84,12 @@ function rebaseDraft(draft: Draft, meeting: TeamMeetingDetail, item: AgendaItemV
     return null;
   }
   if (draft.mode === "correct") {
-    return meeting.access.canCorrectDecisions ? draft : null;
+    // Someone else may have corrected it meanwhile; a correction always follows the latest entry.
+    const thread = decisionThreads(meeting.decisions, item.id).find(({ root, corrections }) =>
+      [root, ...corrections].some((entry) => entry.id === draft.decisionId)
+    );
+    const latest = thread?.corrections.at(-1) ?? decision;
+    return meeting.access.canCorrectDecisions ? { ...draft, decisionId: latest.id } : null;
   }
   if (!decision.canEdit) {
     return null;

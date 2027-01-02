@@ -224,6 +224,23 @@ describe("Meeting follow-up tasks", () => {
     );
   });
 
+  it("keeps the meeting open when Tasks refuses a link", async () => {
+    const linkAction = vi.fn<TeamMeetingsClient["linkAction"]>().mockRejectedValueOnce({
+      status: 409,
+      body: { code: "TeamMeetings:TASK_LINK_REFUSED" },
+    });
+    setup(mockClient({ linkAction }));
+    const section = await followUps();
+    fireEvent.click(await section.findByRole("button", { name: "Link existing task" }));
+    const form = within(section.getByRole("form", { name: "Link existing task" }));
+    fill(form, "Task link or ID", taskId);
+    fill(form, "Belongs to", `item:${budgetItemId}`);
+    fireEvent.click(form.getByRole("button", { name: "Link task" }));
+    expect(await form.findByRole("alert")).toHaveTextContent("Tasks did not accept the link.");
+    // Nothing about the meeting is out of date.
+    expect(form.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+  });
+
   it("says when a task is already linked and reads the list again", async () => {
     const linkAction = vi.fn<TeamMeetingsClient["linkAction"]>().mockRejectedValueOnce({
       status: 409,
