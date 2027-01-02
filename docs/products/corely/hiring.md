@@ -51,7 +51,8 @@ An interview stores an instant, a location or meeting link and active workspace
 interviewers. Times display in the viewer's time zone. An interviewer without
 other access sees only their assigned candidates and meetings. Contact details,
 recruiter notes, private documents, decision history and other meetings stay
-hidden. Interviewer access ends when the application is decided.
+hidden. Schedule only future interviews. Interviewer access ends when the
+application is decided or the opening is closed or archived.
 
 The recruiter explicitly records hired, rejected or withdrawn. The last stage
 never selects a candidate automatically. The application cannot be changed after
