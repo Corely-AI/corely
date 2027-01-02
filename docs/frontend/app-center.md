@@ -58,6 +58,12 @@ authorized workspace menu in the sidebar and command palette. **All apps** stays
 available in the sidebar. Dashboard, workspace settings and subscription billing
 use the general menu. Class billing belongs to Classes.
 
+Accounting, Equipment, Shifts and Time use their own menus as well. Inventory,
+Restaurant and POS pages have no app menu in Backoffice and use the general menu;
+the POS host keeps its own. Tenants and the restaurant Directory add the host
+administration links to the general menu. A test checks that no menu route in an
+app manifest falls back to the menus of every app.
+
 Implemented-module entries reuse their owner's existing menu ID and route. The
 server resolves that exact entry from the app's permission/capability-filtered menu
 group and checks installed dependencies. Hidden or revoked entries do not grant a

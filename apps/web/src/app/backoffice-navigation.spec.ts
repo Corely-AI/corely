@@ -1,10 +1,14 @@
 import type { WorkspaceNavigationGroup } from "@corely/contracts";
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { settingsDestinations } from "../modules/settings/settings-navigation";
 import { resolveBackofficeNavigation } from "./backoffice-navigation";
 
 const groups: WorkspaceNavigationGroup[] = [
+  "accounting",
   "ai-copilot",
+  "assets",
   "booking",
   "catalog",
   "cash-management",
@@ -24,9 +28,11 @@ const groups: WorkspaceNavigationGroup[] = [
   "purchasing",
   "rentals",
   "sales",
+  "shifts",
   "sign",
   "tasks",
   "tax",
+  "time",
   "website",
 ].map((id, order) => ({ id, order, labelKey: id, defaultLabel: id, items: [] }));
 
@@ -80,6 +86,16 @@ describe("Backoffice app navigation", () => {
     ["/income-statement/child/2026", "tax"],
     ["/taxes", "tax"],
     ["/settings/tax", "tax"],
+    ["/accounting", "accounting"],
+    ["/accounting/setup", "accounting"],
+    ["/accounting/journal-entries/entry", "accounting"],
+    ["/equipment", "assets"],
+    ["/equipment/custody", "assets"],
+    ["/equipment/mine", "assets"],
+    ["/shifts/me", "shifts"],
+    ["/shifts/rosters/period", "shifts"],
+    ["/time/me", "time"],
+    ["/time/exports", "time"],
     ["/website/pages/page/edit", "website"],
   ])("selects the owning app group for %s", (pathname, appId) => {
     expect(resolveBackofficeNavigation(pathname, groups)).toEqual({
@@ -94,12 +110,6 @@ describe("Backoffice app navigation", () => {
     "/crm-tools",
     "/signature",
     "/openbuk",
-    "/pos/admin/registers",
-    "/restaurant/kitchen-queue",
-    "/directory/restaurants",
-    "/accounting/setup",
-    "/inventory/stock",
-    "/settings/tenants",
   ])("keeps workspace navigation on %s", (pathname) => {
     const navigation = resolveBackofficeNavigation(pathname, groups);
     expect(navigation.groups).toBe(groups);
@@ -109,6 +119,9 @@ describe("Backoffice app navigation", () => {
   it.each([
     ["pos", "/cash/registers/register"],
     ["pos", "/cash-registers/register"],
+    ["pos", "/restaurant/kitchen-queue"],
+    ["pos", "/pos/catalog"],
+    ["pos", "/inventory/stock"],
   ] as const)("keeps the %s host's menu on %s", (surface, pathname) => {
     expect(resolveBackofficeNavigation(pathname, groups, surface)).toEqual({
       groups,
@@ -157,6 +170,9 @@ describe("Backoffice app navigation", () => {
     "/notifications",
     "/notifications/send",
     "/cash/billing",
+    "/inventory/stock",
+    "/pos/admin/registers",
+    "/restaurant/kitchen-queue",
   ])("keeps general links on %s", (pathname) => {
     const item = (id: string, route: string) => ({
       id,
@@ -192,6 +208,46 @@ describe("Backoffice app navigation", () => {
     ]);
   });
 
+  it.each(["/directory/restaurants", "/directory/restaurants/id/edit", "/settings/tenants"])(
+    "shows the general menu on the host administration page %s",
+    (pathname) => {
+      const item = { label: "x", icon: "X", section: "x", order: 1 };
+      const withItems = groups.map((group) => ({
+        ...group,
+        items: [{ ...item, id: group.id, route: `/${group.id}` }],
+      }));
+      const platform = {
+        ...groups[0],
+        id: "platform",
+        items: [{ ...item, id: "platform-settings", route: "/settings/platform" }],
+      };
+      const navigation = resolveBackofficeNavigation(pathname, [...withItems, platform]);
+      expect(navigation.scope).toBe("host");
+      expect(navigation.groups.flatMap(({ items }) => items.map(({ route }) => route))).toEqual([
+        "/settings/platform",
+        "/settings",
+      ]);
+    }
+  );
+
+  it("never falls back to every app's menu on a route from an app manifest", () => {
+    const modules = resolve(__dirname, "../../../../services/api/src/modules");
+    const routes = readdirSync(modules, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .flatMap((entry) =>
+        readdirSync(resolve(modules, entry.name))
+          .filter((file) => file.endsWith(".manifest.ts"))
+          .map((file) => readFileSync(resolve(modules, entry.name, file), "utf8"))
+      )
+      .flatMap((source) =>
+        [...source.matchAll(/^\s*route: "([^"]+)"/gm)].map(([, route]) => route)
+      );
+    expect(routes).toContain("/tasks");
+    expect(
+      routes.filter((route) => resolveBackofficeNavigation(route, groups).scope === "workspace")
+    ).toEqual([]);
+  });
+
   it("does not add menu entries the workspace did not grant", () => {
     expect(
       resolveBackofficeNavigation(
@@ -204,7 +260,7 @@ describe("Backoffice app navigation", () => {
     });
   });
 
-  it.each(["/settings/workspace", "/accounting/setup"])(
+  it.each(["/settings/workspace", "/settings/tenants", "/openbuk"])(
     "shows one Settings entry on %s when the workspace menu already has settings links",
     (path) => {
       const group: WorkspaceNavigationGroup = {
