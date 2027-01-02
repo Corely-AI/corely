@@ -42,6 +42,7 @@ import {
   createSsoRecordedEventHandlers,
 } from "../identity/sso-email-code-requested.handler";
 import { createStaffLifecycleEventHandlers } from "../tasks/staff-lifecycle-recorded.handler";
+import { hiringRecordedHandlers } from "./hiring-recorded.handlers";
 import { createChecklistEventHandlers } from "../tasks/recurring-checklist-recorded.handler";
 import { createIdentityMergeHandlers } from "../crm/identity-merged.handler";
 import { createExpenseClaimEventHandlers } from "../expenses/expense-claim-recorded.handler";
@@ -135,6 +136,9 @@ import {
   PaidCoachingDeadlineHandler,
   PaidCoachingReleasedHandler,
 } from "../coaching/handlers/paid-coaching-booking.handler";
+import { HiringModule } from "../../../../hiring/hiring.module";
+import { HiringRetention } from "../../../../hiring/public";
+import { HiringRetentionHandler } from "./hiring-retention.handler";
 import { CoachingProgrammeScheduleHandler } from "../coaching/handlers/coaching-programme.handler";
 import { CoachingPaymentCapturedHandler } from "../coaching/handlers/coaching-payment-captured.handler";
 import { CoachingContractSignedHandler } from "../coaching/handlers/coaching-contract-signed.handler";
@@ -163,6 +167,7 @@ import {
 
 @Module({
   imports: [
+    HiringModule,
     CrmModule,
     CrmMailModule,
     IdentityModule,
@@ -347,6 +352,7 @@ import {
         coachingMeetingReady: CoachingMeetingReadyHandler,
         paymentHandoffDelivered: PaymentBatchHandoffDeliveredHandler,
         financeWorkspaceRule: FinanceWorkspaceRuleHandler,
+        retention: HiringRetention,
         coachingProgrammeSchedule: CoachingProgrammeScheduleHandler
       ) => {
         return new OutboxPollerService(repo, env, [
@@ -387,6 +393,7 @@ import {
           new CrmMeetingChangedHandler(),
           ...createTimeEventHandlers(),
           ...createProcedurePublicationHandlers(),
+          ...hiringRecordedHandlers,
           ...createChecklistEventHandlers(),
           ...createStaffLifecycleEventHandlers(),
           verified,
@@ -419,6 +426,7 @@ import {
           paidCoachingPreparationRescheduledHandler,
           coachingPrepFormSubmittedHandler,
           coachingMeetingReady,
+          new HiringRetentionHandler(retention),
           coachingProgrammeSchedule,
           paymentHandoffDelivered,
           financeWorkspaceRule,
@@ -502,6 +510,7 @@ import {
         CoachingMeetingReadyHandler,
         PaymentBatchHandoffDeliveredHandler,
         FinanceWorkspaceRuleHandler,
+        HiringRetention,
         CoachingProgrammeScheduleHandler,
       ],
     },

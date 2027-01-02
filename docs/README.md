@@ -148,6 +148,7 @@ Backend specific documentation.
 - [Private Knowledge procedures](./backend/knowledge-procedures.md) — owner and review metadata, publication history and authorized file access
 - [Published procedure discovery verification](./tasks/324-published-procedure-search.md)
 - [Operations Today](platform/operations-today.md) — local-day summaries and source availability.
+- [Hiring](./products/corely/hiring.md) — restricted openings and candidates, disabled by default
 - [People staff directory](./backend/people.md) — workspace profiles, identity links and private-field access
 - [Staff availability and Booking](./backend/people-availability.md) — effective working patterns, dated exceptions and Booking constraints
 - [Private absences](./backend/people-absences.md) — revision history, neutral availability and protected personnel files
