@@ -194,6 +194,14 @@ See [AI target policy and evidence](docs/ai/ai-copilot.md).
   inset, back control, title, and page actions. Align the header and content
   to the workspace edges, constrain width inside cards or field groups where
   needed, and let actions wrap below the title on narrow screens.
+- Inside an app, the Backoffice sidebar and command palette show only that
+  app's menu plus the shared entries (**All apps**, workspace switcher,
+  notifications, account and language controls), never the menus of other apps.
+  For every new app or route, add its paths under the app ID in
+  `apps/web/src/app/backoffice-navigation.ts` and cover them in
+  `backoffice-navigation.spec.ts`; an unlisted route falls back to all menus.
+  Check the sidebar in the screenshots before requesting review. See
+  [App Center](docs/frontend/app-center.md#directory-behavior).
 - Keep list/detail CRUD conventions; operational entry points may use calendars,
   boards, decision inboxes, daily views, or self-service where justified.
 - Separate current implementation, target design, and unvalidated hypotheses.
