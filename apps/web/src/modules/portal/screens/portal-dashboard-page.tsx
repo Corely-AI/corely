@@ -24,7 +24,8 @@ import {
 
 export const PortalDashboardPage = ({ workspaceSlug }: { workspaceSlug: string }) => {
   const { t } = useTranslation();
-  const { user, accessToken, logout } = usePortalSession();
+  const { session, accessToken, logout } = usePortalSession();
+  const user = session?.user;
   const [profile, setProfile] = useState<PortalProfile | null>(null);
   const [materials, setMaterials] = useState<PortalMaterial[]>([]);
   const [invoices, setInvoices] = useState<PortalInvoice[]>([]);

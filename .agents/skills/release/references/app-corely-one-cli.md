@@ -141,7 +141,8 @@ access for a protected candidate. [Vercel build](https://vercel.com/docs/cli/bui
 After both candidates pass and compatibility with the currently served web app is confirmed,
 move API traffic first. Smoke-test the stable API origin before assigning the exact web alias.
 `corely-web` also serves `pos.corely.one`. Use a hostname-specific alias assignment to keep the
-release scoped to `app.corely.one`. [Vercel alias](https://vercel.com/docs/cli/alias)
+release scoped to `app.corely.one`. For the student portal migration, follow the
+[web-first cutover](#student-portal-cutover). [Vercel alias](https://vercel.com/docs/cli/alias)
 
 ```bash
 gcloud run services update-traffic "$service" --project "$gcp_project" --region "$region" \
@@ -163,3 +164,15 @@ For a rollback, restore `app.corely.one` with `vercel alias set` and the recorde
 Restore Cloud Run traffic with `gcloud run services update-traffic --to-revisions` and the previous
 allocation once compatibility with the current database schema is verified. Check the restored
 paths again. Application rollback leaves database migrations in place.
+
+### Student portal cutover
+
+For [#1087](https://github.com/Corely-AI/corely/issues/1087), stage and verify both candidates, then
+switch `app.corely.one` before switching API traffic. Check that the portal sign-in page loads on the
+new web deployment before the new API starts putting that address in invitation emails. Switch API
+traffic immediately after the web check. The new portal sign-in requires the API candidate's
+session binding, so verify sign-in, reload and sign-out after both switches.
+
+Assign `*.portal.corely.one` and `portal.corely.one` to the new web deployment and check that a
+legacy invitation link redirects to its workspace. If rolling back both candidates, restore the API
+first so it stops issuing the new links before restoring the old web deployment.

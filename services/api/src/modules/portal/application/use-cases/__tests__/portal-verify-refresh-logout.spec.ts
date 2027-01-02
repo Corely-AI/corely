@@ -183,8 +183,7 @@ describe("PortalVerifyCodeUseCase", () => {
 // ─── Refresh Use Case ────────────────────────────────────
 
 describe("PortalRefreshUseCase", () => {
-  it("rotates tokens on valid refresh", async () => {
-    const refreshToken = randomUUID();
+  function setup() {
     const mocks = {
       sessionRepo: {
         findValidByHash: vi.fn().mockResolvedValue({
@@ -199,6 +198,10 @@ describe("PortalRefreshUseCase", () => {
         }),
         revoke: vi.fn(),
         create: vi.fn(),
+        rotate: vi.fn().mockResolvedValue(true),
+        revokeAllForUser: vi.fn(),
+        updateLastUsed: vi.fn(),
+        deleteExpiredAndRevoked: vi.fn(),
       },
       tokenService: {
         generateAccessToken: vi.fn().mockReturnValue("new-access"),
@@ -211,50 +214,104 @@ describe("PortalRefreshUseCase", () => {
         user: { findUnique: vi.fn().mockResolvedValue({ id: "u1", email: "user@example.com" }) },
         membership: { findFirst: vi.fn().mockResolvedValue({ id: "m1", roleId: "role-1" }) },
       },
-      idGenerator: { newId: vi.fn().mockReturnValue("new-session") },
     };
+    const useCase = new PortalRefreshUseCase(mocks.sessionRepo, mocks.tokenService, mocks.audit, {
+      findUserEmail: mocks.prisma.user.findUnique,
+      findMembership: mocks.prisma.membership.findFirst,
+    });
+    return { ...mocks, useCase };
+  }
 
-    const useCase = new PortalRefreshUseCase(
-      mocks.sessionRepo as any,
-      mocks.tokenService as any,
-      mocks.audit as any,
-      {
-        findUserEmail: mocks.prisma.user.findUnique,
-        findMembership: mocks.prisma.membership.findFirst,
-      },
-      mocks.idGenerator
-    );
+  const scope = { tenantId: "t1", workspaceId: "w1", userId: "u1", sessionId: "s1" };
 
-    const result = await useCase.execute({ refreshToken });
+  it("rotates the credential and keeps the login ID stable", async () => {
+    const { useCase, sessionRepo } = setup();
+    const refreshToken = randomUUID();
+    const result = await useCase.execute({ refreshToken, scope });
     expect(result.accessToken).toBe("new-access");
-    expect(result.refreshToken).toBeTruthy();
-    expect(mocks.sessionRepo.revoke).toHaveBeenCalledWith("s1");
-    expect(mocks.sessionRepo.create).toHaveBeenCalled();
+    expect(result.refreshToken).not.toBe(refreshToken);
+    expect(sessionRepo.rotate).toHaveBeenCalledWith(
+      "s1",
+      createHash("sha256").update(refreshToken).digest("hex"),
+      createHash("sha256").update(result.refreshToken).digest("hex"),
+      expect.any(Date),
+      expect.any(Date)
+    );
+    expect(sessionRepo.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { workspaceId: "other-workspace" },
+    { tenantId: "other-tenant" },
+    { userId: "other-student" },
+    { sessionId: "another-login" },
+  ])("rejects mismatched refresh scope %j before rotating or issuing a token", async (mismatch) => {
+    const { useCase, sessionRepo, tokenService } = setup();
+    await expect(
+      useCase.execute({ refreshToken: randomUUID(), scope: { ...scope, ...mismatch } })
+    ).rejects.toThrow("Invalid or expired session");
+    expect(sessionRepo.rotate).not.toHaveBeenCalled();
+    expect(tokenService.generateAccessToken).not.toHaveBeenCalled();
+  });
+
+  it("rejects a refresh if another request has already rotated or revoked the credential", async () => {
+    const { useCase, sessionRepo, tokenService } = setup();
+    sessionRepo.rotate.mockResolvedValue(false);
+    await expect(useCase.execute({ refreshToken: randomUUID(), scope })).rejects.toThrow(
+      "Invalid or expired session"
+    );
+    expect(tokenService.generateAccessToken).not.toHaveBeenCalled();
   });
 });
 
 // ─── Logout Use Case ─────────────────────────────────────
 
 describe("PortalLogoutUseCase", () => {
-  it("revokes session and audits", async () => {
-    const refreshToken = randomUUID();
+  const scope = { tenantId: "t1", workspaceId: "w1", userId: "u1", sessionId: "s1" };
+
+  function setup() {
     const mocks = {
       sessionRepo: {
         findValidByHash: vi
           .fn()
           .mockResolvedValue({ id: "s1", tenantId: "t1", workspaceId: "w1", userId: "u1" }),
         revoke: vi.fn(),
+        create: vi.fn(),
+        rotate: vi.fn(),
+        revokeAllForUser: vi.fn(),
+        updateLastUsed: vi.fn(),
+        deleteExpiredAndRevoked: vi.fn(),
       },
       audit: { write: vi.fn() },
     };
+    return {
+      ...mocks,
+      useCase: new PortalLogoutUseCase(mocks.sessionRepo, mocks.audit),
+    };
+  }
 
-    const useCase = new PortalLogoutUseCase(mocks.sessionRepo as any, mocks.audit as any);
-    const result = await useCase.execute({ refreshToken });
-
-    expect(result.message).toBe("Logged out");
+  it("revokes the matching session and audits", async () => {
+    const mocks = setup();
+    const result = await mocks.useCase.execute({ refreshToken: randomUUID(), scope });
+    expect(result.revoked).toBe(true);
     expect(mocks.sessionRepo.revoke).toHaveBeenCalledWith("s1");
     expect(mocks.audit.write).toHaveBeenCalledWith(
       expect.objectContaining({ action: "portal.logout" })
     );
+  });
+
+  it.each([
+    { workspaceId: "other-workspace" },
+    { userId: "other-student" },
+    { sessionId: "another-login" },
+  ])("leaves the active session alone for stale logout scope %j", async (mismatch) => {
+    const { useCase, sessionRepo, audit } = setup();
+    const result = await useCase.execute({
+      refreshToken: randomUUID(),
+      scope: { ...scope, ...mismatch },
+    });
+    expect(result.revoked).toBe(false);
+    expect(sessionRepo.revoke).not.toHaveBeenCalled();
+    expect(audit.write).not.toHaveBeenCalled();
   });
 });

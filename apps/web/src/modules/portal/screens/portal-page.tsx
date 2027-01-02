@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { usePortalSession } from "../portal-session";
+import { PORTAL_SESSION_STORAGE_KEY, usePortalSession } from "../portal-session";
 import { PortalDashboardPage } from "./portal-dashboard-page";
 import { PortalLoginPage } from "./portal-login-page";
 
@@ -13,15 +13,26 @@ export default function PortalPage() {
 
 function WorkspacePortal({ workspaceSlug }: { workspaceSlug: string }) {
   const { t } = useTranslation();
-  const { workspaceSlug: sessionSlug, accessToken, refreshSession } = usePortalSession();
-  const signedIn = sessionSlug === workspaceSlug;
-  const [restoring, setRestoring] = useState(signedIn && !accessToken);
+  const { session, accessToken, refreshSession, syncStorage } = usePortalSession();
+  const sessionMatches = session?.workspaceSlug === workspaceSlug;
+  const signedIn = sessionMatches && !!accessToken;
+  const [restoring, setRestoring] = useState(sessionMatches && !accessToken);
   const title = t("portal.login.title");
   const portalPath = `/w/${encodeURIComponent(workspaceSlug)}/portal`;
 
   useEffect(() => {
     document.title = title;
   }, [title]);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === PORTAL_SESSION_STORAGE_KEY || event.key === null) {
+        syncStorage();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [syncStorage]);
 
   useEffect(() => {
     if (restoring) {

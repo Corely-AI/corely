@@ -4,8 +4,9 @@ import { useTranslation } from "react-i18next";
 import { Button, Input, Card, CardHeader, CardTitle, CardContent, CardFooter } from "@corely/ui";
 import { LogIn, Loader2, ArrowLeft, Mail } from "lucide-react";
 import { HttpError } from "@corely/api-client";
+import { PortalVerifiedSessionSchema } from "@corely/contracts";
 import { portalApiRequest } from "../portal-api";
-import { usePortalSession, type PortalUser } from "../portal-session";
+import { usePortalSession } from "../portal-session";
 
 const RESEND_COOLDOWN = 60;
 
@@ -73,18 +74,12 @@ export const PortalLoginPage = ({ workspaceSlug }: { workspaceSlug: string }) =>
     setError(null);
 
     try {
-      const response = await portalApiRequest<{ accessToken: string; user: PortalUser }>(
-        workspaceSlug,
-        {
-          url: "/portal/auth/verify-code",
-          method: "POST",
-          body: { email, code },
-        }
-      );
-
-      // The server sets HttpOnly refresh cookie automatically.
-      // We receive the access token + user info in the response body.
-      login(workspaceSlug, response.accessToken, response.user);
+      const response = await portalApiRequest(workspaceSlug, {
+        url: "/portal/auth/verify-code",
+        method: "POST",
+        body: { email, code, scopedSession: true },
+      });
+      login(workspaceSlug, PortalVerifiedSessionSchema.parse(response));
     } catch (err) {
       setError(apiMessage(err) ?? t("portal.login.errors.verify_failed"));
     } finally {

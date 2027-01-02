@@ -11,6 +11,22 @@ export interface PortalSessionRecord {
   ip: string | null;
 }
 
+export type PortalSessionScope = Pick<
+  PortalSessionRecord,
+  "tenantId" | "workspaceId" | "userId"
+> & {
+  sessionId: string;
+};
+
+export function matchesPortalSession(session: PortalSessionRecord, scope: PortalSessionScope) {
+  return (
+    session.id === scope.sessionId &&
+    session.tenantId === scope.tenantId &&
+    session.workspaceId === scope.workspaceId &&
+    session.userId === scope.userId
+  );
+}
+
 export interface PortalSessionRepositoryPort {
   create(data: {
     id: string;
@@ -24,6 +40,14 @@ export interface PortalSessionRepositoryPort {
   }): Promise<void>;
 
   findValidByHash(hash: string): Promise<PortalSessionRecord | null>;
+
+  rotate(
+    id: string,
+    previousHash: string,
+    nextHash: string,
+    now: Date,
+    expiresAt: Date
+  ): Promise<boolean>;
 
   revoke(id: string): Promise<void>;
 

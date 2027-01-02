@@ -5,10 +5,10 @@ invoices. The screens are in `apps/web/src/modules/portal`. They use `/portal` r
 
 - **Sign-in** is a code sent by email. It is separate from the Backoffice sign-in, and the portal
   does not use the Backoffice layout.
-- **Session.** The API keeps the refresh token in the HttpOnly cookie `portal_refresh_token`. The
-  browser stores the user and the workspace, not the access token. All workspaces share one origin
-  and one cookie, so the portal accepts a session only on the address of the workspace it was opened
-  for. Signing in to another workspace's portal replaces the earlier session.
+- **Session.** Each login has its own HttpOnly refresh cookie. The browser stores the login ID,
+  user and workspace. The API checks that all three match the session before refreshing or signing
+  out. A new login on the same web origin replaces the earlier one and returns its other tabs to
+  sign-in.
 - **Links.** The Backoffice links to the portal on the host in use. Invitation emails use
   `WEB_BASE_URL`.
 - **Requirement.** The workspace must be published, as for other `/w/<workspace>` pages.
@@ -20,4 +20,4 @@ redirects that address and `https://portal.corely.one/w/<workspace>` to the new 
 work only for hostnames assigned to a `corely-web` deployment. `*.portal.corely.one` and
 `portal.corely.one` had no Vercel project on 2027-01-02, so assign both during a release, as
 described for aliases in the
-[release runbook](../../.agents/skills/release/references/app-corely-one-cli.md).
+[portal cutover instructions](../../.agents/skills/release/references/app-corely-one-cli.md#student-portal-cutover).

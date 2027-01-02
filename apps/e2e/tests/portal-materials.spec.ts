@@ -25,7 +25,7 @@ async function setupPortalSession(
   const seedResult = await apiClient.post<SeedPortalResult>("/test/portal/seed");
 
   // Get tokens
-  const tokens = await apiClient.post<{ accessToken: string; refreshToken: string }>(
+  const tokens = await apiClient.post<{ refreshToken: string; sessionId: string }>(
     "/test/portal/login",
     {
       email: seedResult.studentEmail,
@@ -39,7 +39,7 @@ async function setupPortalSession(
   // Set refresh token cookie
   await context.addCookies([
     {
-      name: "portal_refresh_token",
+      name: `portal_refresh_token_${tokens.sessionId}`,
       value: tokens.refreshToken,
       domain: "localhost",
       path: "/",
@@ -52,36 +52,22 @@ async function setupPortalSession(
   // Navigate to portal to establish origin for localStorage
   await page.goto(`${portalPath}/login`);
 
-  // Set Zustand persist state (workspaceSlug + user) so boot triggers refreshSession()
-  await page.evaluate(
-    (user) => {
-      localStorage.setItem(
-        "portal-auth",
-        JSON.stringify({
-          state: {
-            workspaceSlug: user.workspaceSlug,
-            user: {
-              userId: user.userId,
-              email: user.email,
-              displayName: "E2E Test Student",
-              role: "STUDENT",
-            },
-          },
-          version: 0,
-        })
-      );
-    },
-    {
-      workspaceSlug: seedResult.workspaceSlug,
+  // Store the login binding so boot refreshes its matching cookie.
+  await page.evaluate((session) => localStorage.setItem("portal-auth", JSON.stringify(session)), {
+    workspaceSlug: seedResult.workspaceSlug,
+    sessionId: tokens.sessionId,
+    user: {
       userId: seedResult.studentUserId,
       email: seedResult.studentEmail,
-    }
-  );
+      displayName: "E2E Test Student",
+      role: "STUDENT",
+    },
+  });
 
   // Navigate to dashboard (triggers boot → refresh → data fetch)
   await page.goto(portalPath);
 
-  return seedResult;
+  return { ...seedResult, sessionId: tokens.sessionId };
 }
 
 test.describe("Portal Materials", () => {
@@ -128,5 +114,46 @@ test.describe("Portal Materials", () => {
     const req = await downloadRequest;
     expect(req.url()).toContain(`/portal/invoices/${seedResult.invoiceId}/download-url`);
     expect(req.url()).not.toContain("/undefined/");
+  });
+
+  test("a stale portal cannot refresh or sign out a different workspace's login", async ({
+    page,
+    context,
+  }) => {
+    const older = await setupPortalSession(page, context);
+    const olderPortal = `/w/${older.workspaceSlug}/portal`;
+    await expect(page.getByText(older.documentTitle)).toBeVisible();
+    const olderState = await page.evaluate(() => localStorage.getItem("portal-auth")!);
+
+    const newerTab = await context.newPage();
+    const newer = await setupPortalSession(newerTab, context);
+    await expect(newerTab.getByText(newer.documentTitle)).toBeVisible();
+    await expect(page).toHaveURL(`${olderPortal}/login`);
+
+    const apiUrl = process.env.API_URL || "http://localhost:3000";
+    const newerBinding = { sessionId: newer.sessionId, userId: newer.studentUserId };
+    const wrongWorkspaceRefresh = await context.request.post(
+      `${apiUrl}${olderPortal}/auth/refresh`,
+      { data: newerBinding }
+    );
+    expect(wrongWorkspaceRefresh.status()).toBe(400);
+
+    const wrongWorkspaceLogout = await context.request.post(`${apiUrl}${olderPortal}/auth/logout`, {
+      data: newerBinding,
+    });
+    expect(wrongWorkspaceLogout.ok()).toBeTruthy();
+    expect(wrongWorkspaceLogout.headers()["set-cookie"]).toBeUndefined();
+    await newerTab.reload();
+    await expect(newerTab.getByText(newer.documentTitle)).toBeVisible();
+
+    // Simulate an older tab restoring from its own persisted state with only the newer cookie.
+    await context.clearCookies({ name: `portal_refresh_token_${older.sessionId}` });
+    await page.evaluate((state) => localStorage.setItem("portal-auth", state), olderState);
+    const refresh = page.waitForResponse((response) =>
+      response.url().endsWith(`${olderPortal}/auth/refresh`)
+    );
+    await page.goto(olderPortal);
+    expect((await refresh).status()).toBe(400);
+    await expect(page).toHaveURL(`${olderPortal}/login`);
   });
 });

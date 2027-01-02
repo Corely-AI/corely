@@ -161,15 +161,13 @@ import { DocumentsApplication } from "../documents/application/documents.applica
         sessionRepo: PrismaPortalSessionRepository,
         tokenService: TokenServicePort,
         audit: AuditPort,
-        identities: PortalIdentityQuery,
-        idGenerator: IdGeneratorPort
-      ) => new PortalRefreshUseCase(sessionRepo, tokenService, audit, identities, idGenerator),
+        identities: PortalIdentityQuery
+      ) => new PortalRefreshUseCase(sessionRepo, tokenService, audit, identities),
       inject: [
         PrismaPortalSessionRepository,
         TOKEN_SERVICE_TOKEN,
         AUDIT_PORT_TOKEN,
         PortalIdentityQuery,
-        ID_GENERATOR_TOKEN,
       ],
     },
     {

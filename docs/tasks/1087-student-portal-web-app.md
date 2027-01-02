@@ -14,8 +14,8 @@
 - The screens, session store and translations moved from `apps/portal`. The API is the same.
 - The path is `/w/<workspace>/portal` because `apps/web` already uses `/w/<workspace>/` for public
   pages.
-- The stored session names its workspace. Each workspace used to have its own origin and cookie. Now
-  they share one, and a session must not open under another workspace's address.
+- The stored session names its workspace, user and login ID. The API binds refresh and sign-out to
+  that login's cookie and checks all three values.
 - Invitation emails use `WEB_BASE_URL`, which production already sets to `https://app.corely.one`.
   `PORTAL_DOMAIN` and `PORTAL_URL` are no longer read.
 - Small corrections during the move: the header says Corely instead of Kerniflow, a background image
@@ -39,6 +39,12 @@ Windows 11, disposable PostgreSQL 17 with all migrations, API of this branch and
 
 The redirects are tested against the rules in `vercel.json`, not on Vercel.
 
+The review follow-up passed 40 focused web tests and 38 API tests. API checks backed by a disposable
+PostgreSQL database covered account binding, refresh rotation, sign-out and legacy cookie-only
+refresh. Playwright collection in public-web mode included the public-web smoke test and excluded
+the portal suite. The Chromium portal suite passed all four tests against the updated API and the
+disposable database, including the stale-tab and wrong-workspace regression.
+
 ## UI/UX evidence
 
 [Sign-in](1087-assets/login-desktop-en.png) ·
@@ -51,7 +57,8 @@ The redirects are tested against the rules in `vercel.json`, not on Vercel.
 
 - On 2027-01-02 the old hostnames returned `DEPLOYMENT_NOT_FOUND` and the `corely-portal` Vercel
   project did not exist. No hosting was left to delete.
-- Release the web app before or together with the API, so that new invitations find the page.
+- Follow the [web-first cutover](../../.agents/skills/release/references/app-corely-one-cli.md#student-portal-cutover)
+  so that new invitations find the page. Verify sign-in after the new API is live.
 - During the release assign `*.portal.corely.one` and `portal.corely.one` to the `corely-web`
   deployment. Until then old invitation links do not work.
 - Students sign in again, because the old cookie belongs to the old hostname.

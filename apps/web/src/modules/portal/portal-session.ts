@@ -1,73 +1,119 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { z } from "zod";
+import {
+  PortalSessionRefreshSchema,
+  PortalVerifiedSessionSchema,
+  type PortalSessionBinding,
+  type PortalVerifiedSession,
+} from "@corely/contracts";
 import { portalApiRequest } from "./portal-api";
 
-export interface PortalUser {
-  userId: string;
-  email: string;
-  displayName: string;
-  role: "GUARDIAN" | "STUDENT";
-}
+export const PORTAL_SESSION_STORAGE_KEY = "portal-auth";
+
+const StoredPortalSessionSchema = PortalVerifiedSessionSchema.omit({ accessToken: true }).extend({
+  workspaceSlug: z.string().min(1),
+});
+
+type StoredPortalSession = z.infer<typeof StoredPortalSessionSchema>;
 
 interface PortalSessionState {
-  /**
-   * The workspace this session was opened for. Every workspace portal shares one origin and one
-   * refresh cookie, so a session must not be used on another workspace's address.
-   */
-  workspaceSlug: string | null;
+  session: StoredPortalSession | null;
   accessToken: string | null;
-  user: PortalUser | null;
-  login: (workspaceSlug: string, accessToken: string, user: PortalUser) => void;
+  login: (workspaceSlug: string, verified: PortalVerifiedSession) => void;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
+  syncStorage: () => void;
 }
 
-const signedOut = { workspaceSlug: null, accessToken: null, user: null };
+function readStoredSession(): StoredPortalSession | null {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(PORTAL_SESSION_STORAGE_KEY) ?? "null");
+    const session = StoredPortalSessionSchema.safeParse(stored);
+    return session.success ? session.data : null;
+  } catch {
+    return null;
+  }
+}
 
-export const usePortalSession = create<PortalSessionState>()(
-  persist(
-    (set, get) => ({
-      ...signedOut,
+function storeSession(session: StoredPortalSession | null) {
+  try {
+    if (session) {
+      localStorage.setItem(PORTAL_SESSION_STORAGE_KEY, JSON.stringify(session));
+    } else {
+      localStorage.removeItem(PORTAL_SESSION_STORAGE_KEY);
+    }
+  } catch {
+    // The current tab can still use its in-memory session if storage is unavailable.
+  }
+}
 
-      login: (workspaceSlug, accessToken, user) => set({ workspaceSlug, accessToken, user }),
+function sessionRequest(session: StoredPortalSession, action: "refresh" | "logout") {
+  const body: PortalSessionBinding = { sessionId: session.sessionId, userId: session.user.userId };
+  return portalApiRequest(session.workspaceSlug, {
+    url: `/portal/auth/${action}`,
+    method: "POST",
+    body,
+  });
+}
 
-      logout: async () => {
-        const { workspaceSlug } = get();
-        if (workspaceSlug) {
-          try {
-            await portalApiRequest(workspaceSlug, {
-              url: "/portal/auth/logout",
-              method: "POST",
-              body: {},
-            });
-          } catch {
-            // Best effort logout
-          }
-        }
-        set(signedOut);
-      },
+const signedOut = { session: null, accessToken: null };
 
-      refreshSession: async () => {
-        const { workspaceSlug } = get();
-        if (!workspaceSlug) {
+export const usePortalSession = create<PortalSessionState>((set, get) => {
+  const clearSession = (session: StoredPortalSession) => {
+    if (get().session?.sessionId === session.sessionId) {
+      set(signedOut);
+    }
+    if (readStoredSession()?.sessionId === session.sessionId) {
+      storeSession(null);
+    }
+  };
+
+  return {
+    session: readStoredSession(),
+    accessToken: null,
+
+    login: (workspaceSlug, { sessionId, accessToken, user }) => {
+      const previousSession = readStoredSession() ?? get().session;
+      const session = { workspaceSlug, sessionId, user };
+      storeSession(session);
+      set({ session, accessToken });
+      if (previousSession && previousSession.sessionId !== sessionId) {
+        void sessionRequest(previousSession, "logout").catch(() => undefined);
+      }
+    },
+
+    logout: async () => {
+      const { session } = get();
+      if (session) {
+        clearSession(session);
+        await sessionRequest(session, "logout").catch(() => undefined);
+      }
+    },
+
+    refreshSession: async () => {
+      const { session } = get();
+      if (!session) {
+        return;
+      }
+      try {
+        const response = PortalSessionRefreshSchema.parse(await sessionRequest(session, "refresh"));
+        if (response.sessionId !== session.sessionId) {
+          clearSession(session);
           return;
         }
-        try {
-          const { accessToken } = await portalApiRequest<{ accessToken: string }>(workspaceSlug, {
-            url: "/portal/auth/refresh",
-            method: "POST",
-            body: {},
-          });
-          set({ accessToken });
-        } catch {
-          set(signedOut);
+        if (get().session?.sessionId === session.sessionId) {
+          set({ accessToken: response.accessToken });
         }
-      },
-    }),
-    {
-      name: "portal-auth",
-      // The access token is not persisted. It is refreshed through the HttpOnly cookie.
-      partialize: ({ workspaceSlug, user }) => ({ workspaceSlug, user }),
-    }
-  )
-);
+      } catch {
+        clearSession(session);
+      }
+    },
+
+    syncStorage: () => {
+      const { session } = get();
+      if (session && session.sessionId !== readStoredSession()?.sessionId) {
+        set(signedOut);
+      }
+    },
+  };
+});
