@@ -11,3 +11,4 @@ export {
   type StaffShiftAvailability,
   type StaffUnavailableBlock,
 } from "../application/staff-shift-availability-lookup";
+export { StaffDirectoryUseCase } from "../application/staff-directory.usecase";

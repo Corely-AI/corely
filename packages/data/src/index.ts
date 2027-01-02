@@ -6,6 +6,7 @@ export * from "./prisma/prisma.service";
 export * from "./prisma/expanded-money-columns";
 export * from "./prisma/reset-prisma";
 export * from "./uow/prisma-unit-of-work.adapter";
+export { withOutboxDispatch } from "./uow/outbox-after-commit";
 
 // Infrastructure adapters
 export * from "./adapters/prisma-outbox.adapter";

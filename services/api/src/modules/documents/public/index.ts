@@ -1,3 +1,4 @@
+export { CandidateDocuments } from "../application/ports/candidate-documents.port";
 export {
   PERSONNEL_DOCUMENTS,
   type PersonnelDocumentsPort,
