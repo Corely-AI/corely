@@ -17,11 +17,21 @@ import {
 import { assignmentStatus, followUpTaskTitle, utcDate } from "../domain/training-assignment";
 import { recordAssignment, type AssignmentActor as Actor } from "./assignment-audit";
 import { LearningAccessService, RecordPermissionSets } from "./learning-access.service";
+import { LearningDirectory } from "./learning-directory";
 import {
   TRAINING_FOLLOW_UP_TASKS,
   type TrainingFollowUpTasksPort,
 } from "./ports/follow-up-tasks.port";
 import { LEARNING_REPOSITORY, type LearningRepositoryPort } from "./ports/learning-repository.port";
+
+/**
+ * One task per assignment, and one more for each request to attest a changed step again: the
+ * first task may be long done by then.
+ */
+const followUpKey = ({ id, reattestation }: TrainingAssignment) =>
+  reattestation
+    ? `learning-due-${id}-${Date.parse(reattestation.requestedAt)}`
+    : `learning-due-${id}`;
 
 /** A follow-up for a later day is created from this time (UTC). */
 const FOLLOW_UP_TIME = "T06:00:00.000Z";
@@ -35,6 +45,7 @@ export class TrainingFollowUps {
   constructor(
     @Inject(LEARNING_REPOSITORY) private readonly repo: LearningRepositoryPort,
     private readonly access: LearningAccessService,
+    private readonly directory: LearningDirectory,
     @Inject(TRAINING_FOLLOW_UP_TASKS) private readonly tasks: TrainingFollowUpTasksPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
@@ -56,8 +67,13 @@ export class TrainingFollowUps {
       const actor = { scope, userId: assignment.assignedByUserId };
       const path = await this.repo.getPath(scope, assignment.pathId, tx);
       const status = path && assignmentStatus(assignment, path);
-      if (path?.status !== "published" || (status !== "notStarted" && status !== "inProgress")) {
-        // Nothing is expected of the person any more.
+      const staff = (await this.directory.staffById(scope, tx)).get(assignment.staffId);
+      if (
+        path?.status !== "published" ||
+        (status !== "notStarted" && status !== "inProgress") ||
+        staff?.archived !== false
+      ) {
+        // Nothing is expected of the person any more, also when they have left.
         return this.save(actor, assignment, "none", null, tx);
       }
       const ctx: UseCaseContext = { ...scope, userId: assignment.assignedByUserId };
@@ -121,7 +137,7 @@ export class TrainingFollowUps {
           title: followUpTaskTitle(assignment),
           ownerStaffId: assignment.staffId,
           dueDate: assignment.dueDate,
-          idempotencyKey: `learning-due-${assignment.id}`,
+          idempotencyKey: followUpKey(assignment),
         },
         ctx,
         tx

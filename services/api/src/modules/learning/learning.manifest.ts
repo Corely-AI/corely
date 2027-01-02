@@ -67,5 +67,17 @@ export const learningAppManifest: AppManifest = {
       requiresPermissions: ["learning.records.read"],
       requiresCapabilities: ["learning.assignments"],
     },
+    {
+      id: "learning-overview",
+      scope: "web",
+      section: "team",
+      labelKey: "nav.learningOverview",
+      defaultLabel: "Training overview",
+      route: "/learning/overview",
+      icon: "ClipboardCheck",
+      order: 14,
+      requiresPermissions: ["learning.records.read"],
+      requiresCapabilities: ["learning.assignments"],
+    },
   ],
 };

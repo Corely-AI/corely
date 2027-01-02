@@ -45,6 +45,23 @@ export class TrainingStepViews {
     });
   }
 
+  /** Title and published version of the procedures this reader may open, by procedure id. */
+  async published(
+    procedureIds: readonly string[],
+    ctx: UseCaseContext,
+    tx?: TransactionContext
+  ): Promise<Map<string, { title: string; version: number }>> {
+    const ids = [...new Set(procedureIds)];
+    return new Map(
+      ids.length
+        ? (await this.procedures.summarizePublished(ids, ctx, tx)).map(({ id, title, version }) => [
+            id,
+            { title, version },
+          ])
+        : []
+    );
+  }
+
   /** The published version of one procedure as this reader may see it, or null. */
   async publishedVersion(
     procedureId: string,

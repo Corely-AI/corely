@@ -18,18 +18,26 @@ export interface ItemBody {
   progress: { done: number; total: number };
   reviewer: { staffId: string; displayName: string } | null;
   completedAt: string | null;
+  reattestationOpen: boolean;
 }
 export interface DetailBody extends ItemBody {
   assignedBy: { userId: string; name: string | null };
   confirmation: { confirmedAt: string; confirmedBy: { userId: string } } | null;
   withdrawnAt: string | null;
+  reattestation: {
+    requestedAt: string;
+    requestedBy: { userId: string };
+    completedBefore: string | null;
+  } | null;
   steps: {
     step: { id: string; kind: string; available?: boolean; procedureVersion?: number | null };
     done: {
       attestedAt: string;
       attestedBy: { userId: string; name: string | null };
       procedureVersion: number | null;
+      olderVersion: boolean;
     } | null;
+    earlier: { attestedAt: string; procedureVersion: number | null; replacedAt: string }[];
   }[];
   followUp: { status: string; taskId: string | null };
   access: { canAttest: boolean; canConfirm: boolean; canWithdraw: boolean };

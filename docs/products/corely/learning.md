@@ -24,7 +24,7 @@ anything about a person.
 | ------ | ----------- | ----------------------------------------------------------------------------------------- |
 | #1055  | Implemented | Training paths: ordered steps that point at published procedures and approved web links   |
 | #1056  | Implemented | Assign a path to staff, record attested completion, optional reviewer, one follow-up task |
-| #1057  | Not built   | Show outstanding training and ask for re-attestation when material changes                |
+| #1057  | Implemented | Overview of outstanding training, re-attestation after a procedure changes, CSV export    |
 
 See the [Learning module](../../backend/learning.md) for routes, permissions,
 storage and rules.

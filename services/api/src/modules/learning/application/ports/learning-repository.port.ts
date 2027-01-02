@@ -12,7 +12,9 @@ export type LearningResultReference =
   | { kind: "path"; id: string }
   | { kind: "assignment"; id: string }
   /** An assign command: every chosen person's assignment and how many were new. */
-  | { kind: "assignments"; ids: string[]; created: number };
+  | { kind: "assignments"; ids: string[]; created: number }
+  /** A re-attestation request: how many records it reopened and how many it left. */
+  | { kind: "reattestation"; requested: number; remaining: number };
 
 export interface LearningReplay {
   fingerprint: string;

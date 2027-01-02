@@ -12,6 +12,7 @@ import {
   isOverdue,
   outstandingSteps,
 } from "../domain/training-assignment";
+import { isOlderVersion, reattestationOpen } from "../domain/training-reattestation";
 import { AssignmentVisibility, type RecordViewer } from "./assignment-visibility";
 import { RecordPermissionSets } from "./learning-access.service";
 import { LearningDirectory, type StaffDirectory } from "./learning-directory";
@@ -40,15 +41,17 @@ export class AssignmentViews {
     viewer: RecordViewer,
     today: string
   ): TrainingAssignmentListItem {
+    const person = staff.get(assignment.staffId) ?? unknownStaff(assignment.staffId);
     return {
       id: assignment.id,
       version: assignment.version,
       path: { id: path.id, name: path.name, status: path.status },
-      staff: staff.get(assignment.staffId) ?? unknownStaff(assignment.staffId),
+      staff: person,
       mine: viewer.staffId !== null && assignment.staffId === viewer.staffId,
       status: assignmentStatus(assignment, path),
       dueDate: assignment.dueDate,
-      overdue: isOverdue(assignment, path, today),
+      // Someone who has left owes nothing; their record is history.
+      overdue: isOverdue(assignment, path, today, !person.archived),
       progress: {
         done: countedCompletions(assignment, path).length,
         total: path.steps.length,
@@ -58,6 +61,7 @@ export class AssignmentViews {
         : null,
       assignedAt: assignment.assignedAt,
       completedAt: assignment.completedAt,
+      reattestationOpen: reattestationOpen(assignment),
     };
   }
 
@@ -75,6 +79,8 @@ export class AssignmentViews {
       [
         assignment.assignedByUserId,
         ...assignment.completions.map((completion) => completion.attestedByUserId),
+        ...assignment.earlierCompletions.map((completion) => completion.attestedByUserId),
+        ...(assignment.reattestation ? [assignment.reattestation.requestedByUserId] : []),
         ...(assignment.confirmation ? [assignment.confirmation.confirmedByUserId] : []),
       ],
       tx
@@ -93,6 +99,11 @@ export class AssignmentViews {
         confirmedBy: person(assignment.confirmation.confirmedByUserId),
       },
       withdrawnAt: assignment.withdrawnAt,
+      reattestation: assignment.reattestation && {
+        requestedAt: assignment.reattestation.requestedAt,
+        requestedBy: person(assignment.reattestation.requestedByUserId),
+        completedBefore: assignment.reattestation.completedBefore,
+      },
       steps: (await this.stepViews.resolve(path.steps, ctx, tx)).map((step) => {
         const completion = done.get(step.id);
         return {
@@ -102,8 +113,18 @@ export class AssignmentViews {
                 attestedAt: completion.attestedAt,
                 attestedBy: person(completion.attestedByUserId),
                 procedureVersion: completion.procedureVersion,
+                olderVersion:
+                  step.kind === "procedure" && isOlderVersion(completion, step.procedureVersion),
               }
             : null,
+          earlier: assignment.earlierCompletions
+            .filter((earlier) => earlier.stepId === step.id)
+            .map((earlier) => ({
+              attestedAt: earlier.attestedAt,
+              attestedBy: person(earlier.attestedByUserId),
+              procedureVersion: earlier.procedureVersion,
+              replacedAt: earlier.replacedAt,
+            })),
         };
       }),
       followUp: {

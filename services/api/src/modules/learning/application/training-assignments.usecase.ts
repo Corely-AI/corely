@@ -88,6 +88,8 @@ export class TrainingAssignmentsUseCase {
     } = ListTrainingAssignmentsQuerySchema.parse(query);
     const today = utcDate(this.clock.now());
     const paths = await this.pathsById(auth.scope);
+    const staff = await this.directory.staffById(auth.scope);
+    const isCurrent = (id: string) => staff.get(id)?.archived === false;
     const matches = (await this.repo.listAssignments(auth.scope))
       .filter((assignment) => {
         const path = paths.get(assignment.pathId);
@@ -96,11 +98,10 @@ export class TrainingAssignmentsUseCase {
           (viewer.canManage || viewer.reportIds.has(assignment.staffId)) &&
           (!pathId || assignment.pathId === pathId) &&
           (!staffId || assignment.staffId === staffId) &&
-          matchesAssignment(assignment, path, status, today)
+          matchesAssignment(assignment, path, status, today, isCurrent(assignment.staffId))
         );
       })
-      .sort(compareAssignments(today, paths));
-    const staff = await this.directory.staffById(auth.scope);
+      .sort(compareAssignments(today, paths, isCurrent));
     return {
       items: matches
         .slice((page - 1) * pageSize, page * pageSize)
@@ -141,6 +142,8 @@ export class TrainingAssignmentsUseCase {
         all.filter(
           (assignment) =>
             this.visibility.isReviewer(viewer, assignment) &&
+            // Nothing is confirmed for someone who has left.
+            staff.get(assignment.staffId)?.archived === false &&
             this.pathOf(paths, assignment).status !== "archived" &&
             assignmentStatus(assignment, this.pathOf(paths, assignment)) === "awaitingConfirmation"
         )

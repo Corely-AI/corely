@@ -21,7 +21,8 @@ export type LearningRuleCode =
   | "ASSIGNMENT_ACTIVE"
   | "STEP_UNAVAILABLE"
   | "STEPS_OUTSTANDING"
-  | "REVIEW_NOT_REQUIRED";
+  | "REVIEW_NOT_REQUIRED"
+  | "PROCEDURE_VERSION_CHANGED";
 
 const kinds: Record<LearningRuleCode, "invalid" | "conflict" | "not-found"> = {
   PATH_LIMIT_REACHED: "invalid",
@@ -43,6 +44,7 @@ const kinds: Record<LearningRuleCode, "invalid" | "conflict" | "not-found"> = {
   STEP_UNAVAILABLE: "conflict",
   STEPS_OUTSTANDING: "conflict",
   REVIEW_NOT_REQUIRED: "conflict",
+  PROCEDURE_VERSION_CHANGED: "conflict",
 };
 
 export class LearningRuleViolation extends Error {

@@ -39,6 +39,12 @@ export const TrainingStepCompletionSchema = z
   })
   .strict();
 
+/** A completion that a re-attestation request replaced. Kept as history and never counted. */
+export const TrainingEarlierCompletionSchema = TrainingStepCompletionSchema.extend({
+  replacedAt: z.string().datetime(),
+  replacedByUserId: z.string().min(1),
+}).strict();
+
 export const TrainingAssignmentSchema = z
   .object({
     id: z.string().uuid(),
@@ -52,6 +58,21 @@ export const TrainingAssignmentSchema = z
     assignedAt: z.string().datetime(),
     /** Kept when a step later leaves the path; only steps still in the path count. */
     completions: z.array(TrainingStepCompletionSchema).max(400),
+    /** Completions made on an older procedure version that a training owner asked to repeat. */
+    earlierCompletions: z.array(TrainingEarlierCompletionSchema).max(400).default([]),
+    /**
+     * The latest request to attest a changed step again. `completedBefore` is when the record
+     * was completed before that request reopened it.
+     */
+    reattestation: z
+      .object({
+        requestedAt: z.string().datetime(),
+        requestedByUserId: z.string().min(1),
+        completedBefore: z.string().datetime().nullable(),
+      })
+      .strict()
+      .nullable()
+      .default(null),
     confirmation: z
       .object({ confirmedByUserId: z.string().min(1), confirmedAt: z.string().datetime() })
       .strict()
@@ -96,9 +117,25 @@ export const TrainingAssignmentStepSchema = z
         attestedAt: z.string().datetime(),
         attestedBy: person,
         procedureVersion: z.number().int().positive().nullable(),
+        /**
+         * The procedure was published again since. False when the reader cannot see the
+         * procedure's current version.
+         */
+        olderVersion: z.boolean(),
       })
       .strict()
       .nullable(),
+    /** Earlier completions of this step that a re-attestation request replaced, oldest first. */
+    earlier: z.array(
+      z
+        .object({
+          attestedAt: z.string().datetime(),
+          attestedBy: person,
+          procedureVersion: z.number().int().positive().nullable(),
+          replacedAt: z.string().datetime(),
+        })
+        .strict()
+    ),
   })
   .strict();
 
@@ -132,6 +169,8 @@ const assignmentSummary = {
   reviewer: TrainingStaffSchema.nullable(),
   assignedAt: z.string().datetime(),
   completedAt: z.string().datetime().nullable(),
+  /** A training owner asked for a changed step to be attested again, and it is still open. */
+  reattestationOpen: z.boolean(),
 };
 
 export const TrainingAssignmentListItemSchema = z.object(assignmentSummary).strict();
@@ -145,6 +184,14 @@ export const TrainingAssignmentViewSchema = z
       .strict()
       .nullable(),
     withdrawnAt: z.string().datetime().nullable(),
+    reattestation: z
+      .object({
+        requestedAt: z.string().datetime(),
+        requestedBy: person,
+        completedBefore: z.string().datetime().nullable(),
+      })
+      .strict()
+      .nullable(),
     steps: z.array(TrainingAssignmentStepSchema),
     followUp: z
       .object({
@@ -186,7 +233,10 @@ export const TrainingAssignmentVersionCommandSchema = z
   .object({ version: LearningExpectedVersionSchema })
   .strict();
 
-/** `open` is everything not completed and not withdrawn. */
+/**
+ * `open` is everything not completed and not withdrawn. `open`, `overdue` and
+ * `awaitingConfirmation` leave out staff who have left; their records stay under the others.
+ */
 export const TrainingAssignmentFilterSchema = z.enum([
   "open",
   "overdue",
@@ -258,6 +308,7 @@ export const TrainingStaffOptionsSchema = z
 
 export type TrainingFollowUpStatus = z.infer<typeof TrainingFollowUpStatusSchema>;
 export type TrainingStepCompletion = z.infer<typeof TrainingStepCompletionSchema>;
+export type TrainingEarlierCompletion = z.infer<typeof TrainingEarlierCompletionSchema>;
 export type TrainingAssignment = z.infer<typeof TrainingAssignmentSchema>;
 export type TrainingAssignmentStatus = z.infer<typeof TrainingAssignmentStatusSchema>;
 export type TrainingAssignmentStep = z.infer<typeof TrainingAssignmentStepSchema>;

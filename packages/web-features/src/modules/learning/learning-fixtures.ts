@@ -5,7 +5,9 @@ import type {
   TrainingAssignmentList,
   TrainingAssignmentListItem,
   TrainingAssignmentView,
+  TrainingOverview,
   TrainingPathList,
+  TrainingPathOverview,
   TrainingPathView,
   TrainingProcedureOptions,
   TrainingStaff,
@@ -104,6 +106,7 @@ export const assignmentItem = (
   reviewer: null,
   assignedAt: "2027-01-04T10:00:00.000Z",
   completedAt: null,
+  reattestationOpen: false,
   ...overrides,
 });
 
@@ -115,6 +118,7 @@ export const assignmentView = (
   assignedBy: { userId: ownerId, name: "Olivia Owner" },
   confirmation: null,
   withdrawnAt: null,
+  reattestation: null,
   steps: [
     {
       step: pathView().steps[0],
@@ -122,9 +126,11 @@ export const assignmentView = (
         attestedAt: "2027-01-05T09:30:00.000Z",
         attestedBy: { userId: "user-lena", name: "Lena Example" },
         procedureVersion: 3,
+        olderVersion: true,
       },
+      earlier: [],
     },
-    { step: pathView().steps[1], done: null },
+    { step: pathView().steps[1], done: null, earlier: [] },
   ],
   followUp: { status: "none", taskId: null },
   access: { canAttest: true, canConfirm: false, canWithdraw: false },
@@ -157,6 +163,71 @@ export const recordList = (
   page: 1,
   pageSize: 25,
   total: 2,
+  asOf: "2027-01-06",
+  access: { canManage: true },
+  ...overrides,
+});
+
+export const overview = (overrides: Partial<TrainingOverview> = {}): TrainingOverview => ({
+  items: [
+    {
+      path: { id: pathId, name: "Opening the shop", stepCount: 2 },
+      counts: { assigned: 3, completed: 1, inProgress: 1, overdue: 1 },
+    },
+    {
+      path: { id: "7f1c5b3e-2a4d-4b8e-9c1f-0a2b3c4d5e6f", name: "Closing checklist", stepCount: 1 },
+      counts: { assigned: 0, completed: 0, inProgress: 0, overdue: 0 },
+    },
+  ],
+  asOf: "2027-01-06",
+  access: { canManage: true },
+  ...overrides,
+});
+
+const benId = "4a1c5b3e-2a4d-4b8e-9c1f-0a2b3c4d5e6f";
+const caraId = "5a1c5b3e-2a4d-4b8e-9c1f-0a2b3c4d5e6f";
+/** Lena is overdue, Ben was asked again, and Cara completed on an older procedure version. */
+export const pathOverview = (
+  overrides: Partial<TrainingPathOverview> = {}
+): TrainingPathOverview => ({
+  path: { id: pathId, name: "Opening the shop", stepCount: 2 },
+  counts: { assigned: 3, completed: 1, inProgress: 1, overdue: 1 },
+  overdue: [
+    {
+      assignment: assignmentItem({ mine: false, overdue: true, dueDate: "2027-01-02" }),
+      olderVersionSteps: 0,
+    },
+  ],
+  inProgress: [
+    {
+      assignment: assignmentItem({
+        id: benId,
+        mine: false,
+        staff: { staffId: "staff-ben", displayName: "Ben Example", archived: false },
+        dueDate: null,
+        reattestationOpen: true,
+      }),
+      olderVersionSteps: 0,
+    },
+  ],
+  completed: [
+    {
+      assignment: assignmentItem({
+        id: caraId,
+        mine: false,
+        staff: { staffId: "staff-cara", displayName: "Cara Example", archived: false },
+        status: "completed",
+        dueDate: null,
+        progress: { done: 2, total: 2 },
+        completedAt: "2027-01-05T10:00:00.000Z",
+      }),
+      olderVersionSteps: 1,
+    },
+  ],
+  changedSteps: [
+    { stepId: procedureStepId, title: "Open the till", publishedVersion: 4, olderCompletions: 1 },
+  ],
+  formerStaffRecords: 2,
   asOf: "2027-01-06",
   access: { canManage: true },
   ...overrides,
@@ -206,6 +277,10 @@ export function mockClient(overrides: Partial<LearningClient> = {}): LearningCli
     assignOptions: vi.fn(async () => assignOptions()),
     assign: vi.fn(async () => ({ items: [assignmentItem()], created: 1, existing: 0 })),
     assignmentCommand: vi.fn(async () => assignmentView()),
+    overview: vi.fn(async () => overview()),
+    pathOverview: vi.fn(async () => pathOverview()),
+    overviewCsv: vi.fn(async () => new Blob(["csv"])),
+    requestReattestation: vi.fn(async () => ({ requested: 1, remaining: 0 })),
     pathCommand: vi.fn(async () => pathView()),
     ...overrides,
   };
