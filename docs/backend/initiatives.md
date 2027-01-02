@@ -72,8 +72,10 @@ filtered in memory; reassess this before raising the limits.
   Archiving removes an initiative from the default list and keeps its status and
   history. Nothing is deleted.
 - New owners, including members who become the owner, and new members must be active
-  staff of the workspace. People who leave stay on the record, marked as no longer
-  active, and lose access.
+  staff of the workspace.
+- Archiving a staff profile keeps the person on the record, marked as no longer active,
+  and ends the access they had as owner or member. It does not end access through
+  `initiatives.manage`; revoke that workspace permission as well.
 - Every command except create carries the expected `version`; a stale one answers 409
   `Initiatives:STALE_VERSION` and changes nothing.
 - A retry with the same `Idempotency-Key` does not run the command again. It returns the
