@@ -247,7 +247,9 @@ describe("Candidate progress", () => {
         ...register,
         candidates: [{ ...candidate, version: 2, stage: "screening" }],
       });
-    const command = vi.fn<HiringClient["command"]>().mockRejectedValue({ status: 409 });
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:STALE_VERSION" } });
     setup("detail", { load, command });
     fireEvent.click(await screen.findByText("Casey Test"));
     expect(screen.queryByRole("button", { name: "Move to Interview" })).not.toBeInTheDocument();
@@ -285,6 +287,36 @@ describe("Candidate progress", () => {
       location: "Room One",
       interviewerIds: ["manager"],
     });
+  });
+  it("reports the interview limit without misleading reload advice", async () => {
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:INTERVIEW_LIMIT" } });
+    setup("detail", { command });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    fireEvent.click(screen.getByRole("button", { name: "Schedule interview" }));
+    fireEvent.change(screen.getByLabelText("Date and time"), {
+      target: { value: "2099-04-04T09:30" },
+    });
+    fireEvent.change(screen.getByLabelText("Location or meeting link"), {
+      target: { value: "Room One" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Kai Example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save interview" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("50 interviews");
+    expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+  });
+  it("distinguishes an existing human decision from a stale version", async () => {
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:ALREADY_DECIDED" } });
+    setup("detail", { command });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    fireEvent.click(screen.getByRole("button", { name: "Move to Screening" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "decision has already been recorded"
+    );
+    expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
   });
   it("requires a human choice and confirmation, and shows who decided", async () => {
     const decision = {

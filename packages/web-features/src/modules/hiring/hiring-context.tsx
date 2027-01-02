@@ -26,6 +26,10 @@ export function useHiring() {
 function conflictMessage(reason: unknown, t: HiringCopy) {
   const detail = reason as { code?: unknown; body?: { code?: unknown } };
   switch (detail?.body?.code ?? detail?.code) {
+    case "Hiring:ALREADY_DECIDED":
+      return t.decidedConflict;
+    case "Hiring:INTERVIEW_LIMIT":
+      return t.interviewLimit;
     case "Hiring:STALE_VERSION":
       return t.stale;
     case "Hiring:DUPLICATE_CONTACT":

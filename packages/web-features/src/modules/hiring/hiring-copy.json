@@ -1,5 +1,7 @@
 {
   "en": {
+    "interviewLimit": "This application already has the maximum of 50 interviews.",
+    "decidedConflict": "A decision has already been recorded for this application.",
     "closedConflict": "The opening is closed. No more applications or documents can be added.",
     "documentLimit": "This application already has the maximum of 30 documents.",
     "conflict": "This action is unavailable for the current record.",
@@ -78,6 +80,8 @@
     "decisionHint": "This closes the application and records your name and the time. No message is sent."
   },
   "de": {
+    "interviewLimit": "Diese Bewerbung enthält bereits die maximal zulässigen 50 Gespräche.",
+    "decidedConflict": "Für diese Bewerbung wurde bereits eine Entscheidung erfasst.",
     "closedConflict": "Die Stelle ist geschlossen. Es können keine Bewerbungen oder Dokumente mehr hinzugefügt werden.",
     "documentLimit": "Diese Bewerbung enthält bereits die maximal zulässigen 30 Dokumente.",
     "conflict": "Diese Aktion ist für den aktuellen Eintrag nicht verfügbar.",
@@ -156,6 +160,8 @@
     "decisionHint": "Damit schließen Sie die Bewerbung ab. Ihr Name und die Uhrzeit werden gespeichert. Es wird keine Nachricht gesendet."
   },
   "vi": {
+    "interviewLimit": "Hồ sơ này đã đạt giới hạn 50 cuộc phỏng vấn.",
+    "decidedConflict": "Hồ sơ này đã có quyết định.",
     "closedConflict": "Vị trí đã đóng. Không thể thêm ứng viên hoặc tài liệu.",
     "documentLimit": "Hồ sơ này đã đạt giới hạn 30 tài liệu.",
     "conflict": "Thao tác này không khả dụng cho hồ sơ hiện tại.",
