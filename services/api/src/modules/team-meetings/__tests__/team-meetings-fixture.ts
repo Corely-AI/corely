@@ -219,10 +219,15 @@ export async function teamMeetingsFixture(
   /** Targets each user may open, as Knowledge and Documents would answer. */
   const readableLinks = new Map<string, Set<string>>();
   const linkKey = (link: AgendaLink) => `${link.kind}:${link.id}`;
+  const isReadable = async (link: AgendaLink, userId = "") => {
+    // Like Knowledge and Documents, this read takes a connection of its own.
+    await prisma.$queryRaw`SELECT 1`;
+    return readableLinks.get(userId)?.has(linkKey(link)) ?? false;
+  };
   const links: AgendaLinksPort = {
-    canRead: async (link, ctx) => readableLinks.get(ctx.userId ?? "")?.has(linkKey(link)) ?? false,
+    canRead: (link, ctx) => isReadable(link, ctx.userId),
     titleOf: async (link, ctx) =>
-      readableLinks.get(ctx.userId ?? "")?.has(linkKey(link)) ? `Title of ${link.id}` : null,
+      (await isReadable(link, ctx.userId)) ? `Title of ${link.id}` : null,
   };
   const meetings = new TeamMeetingsUseCase(repo, access, runner, staff, links, auditPort, clock);
 

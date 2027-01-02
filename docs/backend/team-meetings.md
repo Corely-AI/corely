@@ -38,6 +38,12 @@ transaction that first takes a per-workspace advisory lock
 record, the audit row and the replay row commit or roll back together. A
 command that validates staff then takes the People lock, in that order.
 
+Linked procedures and documents are read through connections of their own, so
+they are never read inside that transaction: whether a link may be added is
+checked before it starts, and the titles in the response are read after it
+commits. Otherwise a command could hold the workspace lock while it waits for a
+connection that the commands queued behind it are using.
+
 A workspace keeps at most 2,000 meetings, a meeting at most 50 participants and
 50 agenda items (`TEAM_MEETINGS_LIMITS`). List reads the workspace's meetings
 and filters in memory.
@@ -92,7 +98,12 @@ Menu visibility is not relied on.
   command that changes nothing spends no version and writes no audit row.
 - **Copy.** Copying starts the next meeting with the same organizer,
   participants and length, every item that is not finished, and
-  `previousMeetingId` set to the source. The source is unchanged.
+  `previousMeetingId` set to the source. The source is unchanged. Archived
+  staff are left out, and items they led lose their owner. If the organizer is
+  archived, the manager who copies the meeting organizes the next one; a
+  manager without a staff profile gets `TeamMeetings:STAFF_UNAVAILABLE`.
+- **Previous meeting.** A response names the previous meeting only while it
+  exists and the reader may open it; otherwise `previousMeetingId` is `null`.
 - **Idempotency.** Every command requires an `Idempotency-Key`. A retry with
   the same key and input is not executed again and returns the meeting as it is
   now. Reusing the key with different input returns

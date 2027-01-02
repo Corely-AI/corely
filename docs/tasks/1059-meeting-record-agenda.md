@@ -28,9 +28,9 @@ Checked at the head of `1059-meeting-record-agenda` on Windows 11 with Node and 
 
 | Command or manual check                                                                                                                                           | Result and limits                                                                                                                         |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `npx vitest run src/modules/team-meetings` in `services/api` with `TEAM_MEETINGS_TEST_DATABASE_URL` and `DATABASE_URL`                                            | 3 files, 27 tests passed: 12 domain, 3 link checks, 12 against PostgreSQL. Without the variable the 12 PostgreSQL tests are skipped.      |
+| `npx vitest run src/modules/team-meetings` in `services/api` with `TEAM_MEETINGS_TEST_DATABASE_URL` and `DATABASE_URL`                                            | 3 files, 31 tests passed: 13 domain, 3 link checks, 15 against PostgreSQL. Without the variable the 15 PostgreSQL tests are skipped.      |
 | `npx tsc --noEmit -p .` in `services/api`                                                                                                                         | Passed.                                                                                                                                   |
-| `npx vitest run src/modules/team-meetings` in `packages/web-features`                                                                                             | 3 files, 36 tests passed.                                                                                                                 |
+| `npx vitest run src/modules/team-meetings` in `packages/web-features`                                                                                             | 3 files, 38 tests passed.                                                                                                                 |
 | `pnpm --filter @corely/web-features typecheck`, `pnpm --filter @corely/web typecheck`                                                                             | Passed.                                                                                                                                   |
 | `npx eslint` on the new API module, contracts, web module and route file                                                                                          | No errors or warnings.                                                                                                                    |
 | `npx prettier --check` on the same files and the new documents                                                                                                    | Passed.                                                                                                                                   |
@@ -50,6 +50,14 @@ Which test covers which criterion:
 - Concurrent edits are reported: "reports concurrent edits instead of overwriting them" and "runs a retried command once and refuses a reused key with other input".
 
 The permissions were first named `team-meetings.participate` and `team-meetings.manage`. The shared catalog allows no hyphen in a key, so the API refused to start; the module tests build the use cases directly and did not notice. The keys are now `meetings.participate` and `meetings.manage`, and a test validates the whole catalog.
+
+A review of the finished branch led to these corrections, each with a test:
+
+- Linked titles were read inside the locked transaction on connections of their own. With more writers than the pool has connections, commands timed out with 500. The link check now runs before the transaction and the response is built after it commits. "serves many writers at once on a meeting with linked records" fails on the earlier code.
+- A copied meeting took over archived participants. They are now left out.
+- `previousMeetingId` was returned for a meeting that was deleted or that the reader may not open. It is now `null` then.
+- Naming another organizer took the previous one off the meeting. The form now keeps them as a participant, and the manager can untick them.
+- A staff list that failed to load was never requested again.
 
 Not run: the full `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` and `pnpm test:int` across the repository, and `pnpm docs:check`.
 

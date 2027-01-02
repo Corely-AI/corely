@@ -51,6 +51,12 @@ export interface TeamMeetingsCommand<T> {
   idempotencyKey: string | undefined;
   /** JSON-serializable command identity: name, target ids and the parsed input. */
   fingerprint: unknown;
+  /**
+   * Reads other apps before the transaction starts. Their read paths take connections of their
+   * own, and a command that waits for one while it holds the workspace lock can stall every
+   * other writer. It must not fail the command: a retry has to reach its recorded result.
+   */
+  prepare?: () => Promise<void>;
   run: (
     auth: TeamMeetingsAuthorization,
     tx: TransactionContext
@@ -82,6 +88,7 @@ export class TeamMeetingsCommandRunner {
     const initial = await this.access.authorize(command.ctx);
     const fingerprint = digest(command.fingerprint);
     const commandKey = digest([initial.actor.userId, key]);
+    await command.prepare?.();
     try {
       return await this.repo.transaction(initial.scope, async (tx) => {
         const auth = await this.access.authorize(command.ctx, tx);

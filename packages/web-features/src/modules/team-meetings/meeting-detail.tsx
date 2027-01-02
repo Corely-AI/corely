@@ -242,7 +242,8 @@ export function MeetingDetail({
     setFailure(null);
     setNotice(false);
     setEditing({ baseline: current, values: meetingFormValues(current) });
-    if (!staff) {
+    // An empty list also means that the last request failed: ask again.
+    if (!staff?.length) {
       void client
         .staffOptions()
         .then((result) => setStaff(result.items))
@@ -337,6 +338,7 @@ export function MeetingDetail({
           }}
           people={staff && meetingPeople(staff, meeting)}
           canChooseOrganizer={canManage}
+          currentOrganizerId={meeting.organizer.staffId}
           busy={busy}
           error={detailsError}
           submitLabel={t.save}

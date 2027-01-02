@@ -295,16 +295,32 @@ export function copyMeeting(
   source: TeamMeeting,
   input: CopyTeamMeeting,
   actor: MeetingActor,
-  seed: { id: string; now: string; newItemId: () => string }
+  seed: {
+    id: string;
+    now: string;
+    newItemId: () => string;
+    activeStaffIds: ReadonlySet<string>;
+  }
 ): TeamMeeting {
   requireEditor(source, actor);
+  const isActive = (staffId: string | null): staffId is string =>
+    staffId !== null && seed.activeStaffIds.has(staffId);
+  // An archived organizer cannot take on another meeting: whoever starts it organizes it.
+  const organizerStaffId = [source.organizerStaffId, actor.staffId].find(isActive);
+  if (!organizerStaffId) {
+    throw new TeamMeetingsRuleViolation(
+      "STAFF_UNAVAILABLE",
+      "The organizer is no longer active; create the next meeting with another organizer"
+    );
+  }
+  const participantStaffIds = source.participantStaffIds.filter(isActive);
   return createMeeting(
     {
       title: input.title ?? source.title,
       startsAt: input.startsAt,
       durationMinutes: source.durationMinutes,
-      organizerStaffId: source.organizerStaffId,
-      participantStaffIds: source.participantStaffIds,
+      organizerStaffId,
+      participantStaffIds,
     },
     // Copying keeps the organizer, so the organizer rule is the source's edit rule above.
     { ...actor, canManage: true },
@@ -315,7 +331,12 @@ export function copyMeeting(
       previousMeetingId: source.id,
       agenda: source.agenda
         .filter((item) => !item.done)
-        .map((item) => ({ ...item, id: seed.newItemId(), createdAt: seed.now })),
+        .map((item) => ({
+          ...item,
+          id: seed.newItemId(),
+          ownerStaffId: isActive(item.ownerStaffId) ? item.ownerStaffId : null,
+          createdAt: seed.now,
+        })),
     }
   );
 }

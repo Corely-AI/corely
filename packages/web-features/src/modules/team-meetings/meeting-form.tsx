@@ -125,6 +125,7 @@ export function MeetingForm({
   onChange,
   people,
   canChooseOrganizer,
+  currentOrganizerId,
   busy,
   error,
   submitLabel,
@@ -139,6 +140,8 @@ export function MeetingForm({
   people: TeamMeetingPerson[] | undefined;
   /** Only meeting managers may name another organizer. */
   canChooseOrganizer: boolean;
+  /** Who organizes the meeting being edited; they keep attending when someone else takes over. */
+  currentOrganizerId?: string;
   busy: boolean;
   error: TeamMeetingsErrorKind | "";
   submitLabel: string;
@@ -152,6 +155,19 @@ export function MeetingForm({
     setInvalid(false);
     onChange({ ...values, ...patch });
   };
+  function changeOrganizer(organizerStaffId: string) {
+    let participantStaffIds = values.participantStaffIds;
+    if (currentOrganizerId && organizerStaffId !== values.organizerStaffId) {
+      const others = participantStaffIds.filter((id) => id !== currentOrganizerId);
+      if (organizerStaffId === currentOrganizerId) {
+        participantStaffIds = others;
+      } else if (values.organizerStaffId === currentOrganizerId) {
+        // Otherwise handing the meeting over would take them off it without a word.
+        participantStaffIds = [...others, currentOrganizerId];
+      }
+    }
+    change({ organizerStaffId, participantStaffIds });
+  }
   function submit(event: FormEvent) {
     event.preventDefault();
     const fields = meetingFields(values);
@@ -214,7 +230,7 @@ export function MeetingForm({
               className={selectClass}
               value={values.organizerStaffId}
               disabled={!people}
-              onChange={(event) => change({ organizerStaffId: event.target.value })}
+              onChange={(event) => changeOrganizer(event.target.value)}
             >
               <option value="">{t.chooseOrganizer}</option>
               {(people ?? []).map((person) => (
