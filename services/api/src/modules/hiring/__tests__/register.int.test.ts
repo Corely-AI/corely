@@ -156,6 +156,42 @@ describe.skipIf(!database)("Hiring register", { timeout: 60000 }, () => {
       spy.mockRestore();
     }
   });
+  it("retains a cleanup marker if a timed-out write lands after cleanup", async () => {
+    const openingId = (await f.send(f.opening).expect(201)).body.id;
+    const { id } = (await f.send({ ...f.person, openingId }).expect(201)).body;
+    const put = f.objects.putObject.bind(f.objects);
+    const spy = vi
+      .spyOn(f.objects, "putObject")
+      .mockRejectedValueOnce(new Error("storage timeout"));
+    const remove = vi.spyOn(f.objects, "deleteObjectsByPrefix");
+    try {
+      await f
+        .send({
+          type: "uploadDocument",
+          version: 1,
+          id,
+          filename: "cv.pdf",
+          base64: Buffer.from("%PDF-1.6 test").toString("base64"),
+        })
+        .expect(500);
+      expect(remove).toHaveBeenCalledTimes(1);
+      const [args] = spy.mock.calls[0];
+      expect(f.objects.objects.has(args.objectKey)).toBe(false);
+      await put(args);
+      const marker = await f.prisma.extKv.findFirstOrThrow({
+        where: {
+          tenantId: f.tenantA,
+          moduleId: "hiring",
+          scope: "workspace:" + f.workspaceA + ":staged",
+          value: { path: ["candidateId"], equals: id },
+        },
+      });
+      expect(args.objectKey).toContain("/" + marker.key + "/");
+    } finally {
+      spy.mockRestore();
+      remove.mockRestore();
+    }
+  });
   it("rolls back changes and receipts on audit failure", async () => {
     const key = randomUUID();
     const before = (await f.send()).body.openings.length;
