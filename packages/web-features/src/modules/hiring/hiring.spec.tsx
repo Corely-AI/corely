@@ -200,7 +200,11 @@ describe("Hiring", () => {
     fireEvent.change(input, {
       target: { files: [new File(["%PDF-1.4"], "example.pdf", { type: "application/pdf" })] },
     });
-    const submit = () => fireEvent.submit(input.closest("form")!);
+    const form = input.closest("form");
+    if (!form) {
+      throw new Error("Missing PDF upload form");
+    }
+    const submit = () => fireEvent.submit(form);
     submit();
     expect(await screen.findByRole("alert")).toHaveTextContent("try again");
     act(() => {
