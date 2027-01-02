@@ -148,6 +148,50 @@ test("creates sessions from a schedule with an empty body when no data is given"
   assert.deepEqual(calls[0].options?.body, {});
 });
 
+test("adds, finds and updates students on the student routes of the customer API", async (t) => {
+  quiet(t);
+  const { calls, api } = recorder({ id: "student-1" });
+  const data = '{"displayName":"Mai Tran","email":"mai@example.test"}';
+  const create = parseClassesCommand(["classes", "students", "create"], { workspace, data });
+  await runClassesCommand(create, { data }, "ws-1", api);
+  assert.equal(calls[0].path, "customers/students");
+  assert.equal(calls[0].options?.method, "POST");
+  assert.deepEqual(calls[0].options?.body, JSON.parse(data));
+  // The API deduplicates on the header, so a retry does not add a second student.
+  assert.match(String(calls[0].options?.idempotencyKey), /^[0-9a-f-]{36}$/);
+
+  const query = ["q=mai"];
+  const list = parseClassesCommand(["classes", "students", "list"], { workspace, query });
+  await runClassesCommand(list, { query }, "ws-1", api);
+  assert.equal(calls[1].path, "customers/students?q=mai");
+
+  const get = parseClassesCommand(["classes", "students", "get", "student-1"], { workspace });
+  await runClassesCommand(get, {}, "ws-1", api);
+  assert.equal(calls[2].path, "customers/students/student-1");
+
+  const patch = '{"phone":"+49 30 000000"}';
+  const update = parseClassesCommand(["classes", "students", "update", "student-1"], {
+    workspace,
+    data: patch,
+  });
+  await runClassesCommand(update, { data: patch }, "ws-1", api);
+  assert.equal(calls[3].path, "customers/students/student-1");
+  assert.equal(calls[3].options?.method, "PATCH");
+  assert.equal(calls[3].options?.idempotencyKey, undefined);
+
+  // No other customer action is offered.
+  for (const action of ["delete", "archive", "guardians", "search"]) {
+    assert.throws(
+      () => parseClassesCommand(["classes", "students", action, "student-1"], { workspace }),
+      /Unknown Classes command/
+    );
+  }
+  assert.throws(
+    () => parseClassesCommand(["classes", "students", "get", "../search"], { workspace }),
+    /record identifier/
+  );
+});
+
 test("rejects billing, applications, unsafe identifiers and a missing workspace", () => {
   for (const args of [
     ["classes", "billing", "preview"],
@@ -183,9 +227,13 @@ test("lists every action in help and keeps every path on a teaching route", () =
   for (const [resource, actions] of Object.entries(classesRoutes)) {
     for (const [action, route] of Object.entries(actions)) {
       assert.ok(help.includes(`corely classes ${resource} ${action}`), `${resource} ${action}`);
+      // Students are the only routes outside the classes API, and only its student routes.
+      assert.equal(route.base, resource === "students" ? "customers" : undefined);
       assert.match(
         route.path,
-        /^(programs|class-groups|sessions|enrollments|milestones|resources)(\/|$)/
+        resource === "students"
+          ? /^students(\/:studentId)?$/
+          : /^(programs|class-groups|sessions|enrollments|milestones|resources)(\/|$)/
       );
       assert.doesNotMatch(route.path, /billing|invoice|settings|applications|approve|\.\./);
       // Only creates the API deduplicates may be retried.

@@ -14,6 +14,8 @@ import {
 /** The API takes the retry key from the X-Idempotency-Key header on these creates. */
 const deduplicated: Partial<CrmRoute> = { idempotency: "header" };
 const remove: Partial<CrmRoute> = { body: undefined, confirm: true };
+/** Students are customer records with the student role, which the API fixes on these routes. */
+const student: Partial<CrmRoute> = { base: "customers" };
 
 /**
  * Teaching routes a signed-in tutor can use. Billing settings, billing runs, month locks,
@@ -87,6 +89,20 @@ export const classesRoutes: Record<string, Record<string, CrmRoute>> = {
       "sessions/:sessionId",
       "Update a session, such as topic, notes or status"
     ),
+  },
+  students: {
+    list: get(
+      "students",
+      "List students (--query q=... --query includeArchived=true)",
+      true,
+      student
+    ),
+    get: get("students/:studentId", "Show a student", undefined, student),
+    create: send("POST", "students", "Add a student (displayName, and email or phone if known)", {
+      ...deduplicated,
+      ...student,
+    }),
+    update: send("PATCH", "students/:studentId", "Update a student's details", student),
   },
   enrollments: {
     list: get("enrollments", "List enrolments (--query classGroupId=...)", true),

@@ -72,9 +72,20 @@ const cliClassesRoutes = Object.fromEntries(
   }).map(([method, paths]) => [method, new RegExp(`^/classes/(?:${paths.join("|")})$`)])
 );
 
+// Students are customer records with the student role. Only the student routes are forwarded;
+// every other customer route stays in the web app.
+const cliStudentRoutes = {
+  GET: new RegExp(`^/customers/students(?:/${cliClassesId})?$`),
+  POST: /^\/customers\/students$/,
+  PATCH: new RegExp(`^/customers/students/${cliClassesId}$`),
+};
+const cliClassesRoots = ["/classes", "/customers"];
+
 /** @param {string} path @param {string} method */
 function includeCliClassesRoute(path, method) {
-  return Object.hasOwn(cliClassesRoutes, method) && cliClassesRoutes[method].test(path);
+  return [cliClassesRoutes, cliStudentRoutes].some(
+    (routes) => Object.hasOwn(routes, method) && routes[method].test(path)
+  );
 }
 
 /** @param {string} path @param {string} method */
@@ -173,7 +184,10 @@ export default async function middleware(request) {
   }
   const classesPath =
     isCli && includeCliClassesRoute(cliPath, request.method) ? cliPath : undefined;
-  if (isCli && (cliPath === "/classes" || cliPath.startsWith("/classes/")) && !classesPath) {
+  const isClassesNamespace = cliClassesRoots.some(
+    (root) => cliPath === root || cliPath.startsWith(root + "/")
+  );
+  if (isCli && isClassesNamespace && !classesPath) {
     return new Response(null, { status: 404, headers });
   }
   const resourceRoute = financePath ?? classesPath ?? cliResourcePath.exec(url.pathname)?.[1];
