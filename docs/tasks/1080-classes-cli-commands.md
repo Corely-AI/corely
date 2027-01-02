@@ -3,7 +3,7 @@
 ## Tracking and outcome
 
 - Issue: [#1080](https://github.com/Corely-AI/corely/issues/1080). No parent or dependency.
-- Branch and intended PR base: `1080-classes-cli-commands`, cut from `development` at `1ec6076e5`.
+- Branch and intended PR base: `1080-classes-cli-commands`, cut from `development` at `404715283`.
 - PR: not opened yet.
 - Goal: a signed-in tutor sets up a program and runs a class from the CLI with the same
   permissions and validation as Backoffice.
@@ -44,7 +44,7 @@ Checked on the branch with Node 22.21.1 and Docker 29.9.2 on Windows.
 
 | Command or manual check                                                                                                         | Result and limits                                                                                                         |
 | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm exec tsx --test "apps/cli/src/*.test.ts"`                                                                                 | 92 passed, 8 of them new in `classes-commands.test.ts`. The existing CRM cases pass unchanged.                            |
+| `pnpm exec tsx --test "apps/cli/src/*.test.ts"`                                                                                 | 91 passed, 8 of them new in `classes-commands.test.ts`. The existing CRM cases pass unchanged.                            |
 | `pnpm exec vitest run --config vitest.config.ts src/app/corely-sso-ingress.spec.ts` in `apps/web`                               | 19 passed, 2 of them new: every forwarded classes route, and billing, applications and unlisted paths refused.            |
 | `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__/classes-cli-access.int.test.ts` in `services/api` | 1 passed against a PostgreSQL container: ingress required, program created and retried, workspace isolation, permissions. |
 | `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__ --exclude "**/*.int.test.ts"` in `services/api`   | 26 passed in 12 files.                                                                                                    |
