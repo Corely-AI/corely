@@ -32,11 +32,14 @@ it.runIf(port)(
       const pdf = Buffer.from("%PDF-1.7 synthetic");
       await files.put(first, candidateId, id, pdf);
       await expect(files.read(first, candidateId, id)).resolves.toEqual(pdf);
-      await expect(files.read(second, candidateId, id)).rejects.toMatchObject({ code: 404 });
+      await expect(files.read(second, candidateId, id)).rejects.toMatchObject({ status: 404 });
       await files.put(second, candidateId, id, pdf);
+      await Promise.all([
+        files.remove(first, candidateId, id),
+        files.remove(first, candidateId, id),
+      ]);
       await files.remove(first, candidateId, id);
-      await files.remove(first, candidateId, id);
-      await expect(files.read(first, candidateId, id)).rejects.toMatchObject({ code: 404 });
+      await expect(files.read(first, candidateId, id)).rejects.toMatchObject({ status: 404 });
       await expect(files.read(second, candidateId, id)).resolves.toEqual(pdf);
       await files.remove(second, candidateId, id);
       const [remaining] = await bucket.getFiles();

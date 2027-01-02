@@ -55,10 +55,12 @@ describe.skipIf(!database)("Hiring interviews and decisions", { timeout: 60000 }
       type: "schedule",
       id,
       version: 1,
-      at: "2027-04-02T10:00:00Z",
+      at: new Date(Date.now() + 86400000).toISOString(),
       location: "Room 3",
       interviewerIds: [f.users.bystander],
     };
+    await f.send({ ...schedule, at: new Date(Date.now() - 60000).toISOString() }).expect(400);
+    await f.send(undefined, "bystander").expect(403);
     await f.send({ ...schedule, interviewerIds: [f.users.outsider] }).expect(400);
     await f.send({ ...schedule, send: true, text: "unconfirmed" }).expect(400);
     await f.send(schedule, "viewer").expect(403);
@@ -96,6 +98,10 @@ describe.skipIf(!database)("Hiring interviews and decisions", { timeout: 60000 }
       "hiring.schedule",
       "hiring.schedule",
     ]);
+    await f
+      .send({ ...f.opening, id: openingId, type: "editOpening", version: 1, status: "closed" })
+      .expect(201);
+    await f.send(undefined, "bystander").expect(403);
   });
   it.each(["hired", "rejected", "withdrawn"])(
     "records an explicit %s by the authenticated actor",

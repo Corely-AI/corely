@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { HiringRegisterSchema } from "@corely/contracts";
 import { database, hiringFixture, type HiringFixture } from "./hiring-fixture";
@@ -97,6 +97,63 @@ describe.skipIf(!database)("Hiring register", { timeout: 60000 }, () => {
     expect(events).toHaveLength(2);
     for (const value of [add.name, add.email, add.notes, upload.filename]) {
       expect(JSON.stringify({ logs, events })).not.toContain(value);
+    }
+  });
+  it("lets a retry commit during storage I/O and discards the duplicate bytes", async () => {
+    const openingId = (await f.send(f.opening).expect(201)).body.id;
+    const { id } = (await f.send({ ...f.person, openingId }).expect(201)).body;
+    const input = {
+      type: "uploadDocument",
+      version: 1,
+      id,
+      filename: "cv.pdf",
+      base64: Buffer.from("%PDF-1.6 test").toString("base64"),
+    };
+    const key = randomUUID();
+    const before = f.objects.objects.size;
+    const put = f.objects.putObject.bind(f.objects);
+    const spy = vi.spyOn(f.objects, "putObject").mockImplementationOnce(async (args) => {
+      await f.send(input, "manager", undefined, key).timeout(10000).expect(201);
+      return put(args);
+    });
+    try {
+      await f.send(input, "manager", undefined, key).expect(201);
+      await f.send(input, "manager", undefined, key).expect(201);
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(f.objects.objects.size).toBe(before + 1);
+      const view = HiringRegisterSchema.parse((await f.send().expect(200)).body);
+      expect(view.candidates.find((c) => c.id === id)?.documents).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it("rejects a PDF if the opening closes while storage is busy", async () => {
+    const openingId = (await f.send(f.opening).expect(201)).body.id;
+    const { id } = (await f.send({ ...f.person, openingId }).expect(201)).body;
+    const before = f.objects.objects.size;
+    const put = f.objects.putObject.bind(f.objects);
+    const spy = vi.spyOn(f.objects, "putObject").mockImplementationOnce(async (args) => {
+      await f
+        .send({ ...f.opening, id: openingId, type: "editOpening", version: 1, status: "closed" })
+        .timeout(10000)
+        .expect(201);
+      return put(args);
+    });
+    try {
+      await f
+        .send({
+          type: "uploadDocument",
+          version: 1,
+          id,
+          filename: "cv.pdf",
+          base64: Buffer.from("%PDF-1.6 test").toString("base64"),
+        })
+        .expect(409);
+      expect(f.objects.objects.size).toBe(before);
+      const view = HiringRegisterSchema.parse((await f.send().expect(200)).body);
+      expect(view.candidates.find((c) => c.id === id)?.documents).toEqual([]);
+    } finally {
+      spy.mockRestore();
     }
   });
   it("rolls back changes and receipts on audit failure", async () => {
