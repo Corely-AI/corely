@@ -90,7 +90,7 @@ navigation, and upgrade behavior.
 - **AI/approval target:** Draft milestones and summarize progress; owner reviews creation and confirms consequential work changes.
 - **Ownership/connections target:** Proposed initiative records link shared Tasks and documents; existing portfolio projects are not equivalent.
 - **Current implementation:** [Evidence/status row 06](repository-alignment.md#app-06); status is separate from priority.
-- **Recommendation:** Defer; extend after Tasks and initiative demand are demonstrated.
+- **Recommendation:** Defer; extend after Tasks and initiative demand are demonstrated. A [bounded exception](p2-promotion-criteria.md#ep-projects--1062) covers #1063–#1065, disabled by default.
 - **Customer evidence needed:** Recurring initiatives exceeding daily checklists and evidence milestone coordination improves outcomes.
 
 ### 07. Corely Goals

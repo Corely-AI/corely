@@ -22,6 +22,26 @@ export const copilotPrompts: PromptDefinition[] = [
     tags: ["system", "copilot", "operations"],
   },
   {
+    id: "initiatives.copilot.progress",
+    description: "Choose the facts of a progress summary for one initiative.",
+    defaultVersion: "v1",
+    versions: [
+      {
+        version: "v1",
+        description: "Select source ordinals only.",
+        template:
+          "Choose the facts that best explain the current progress of an initiative to its team. " +
+          "Each fact is a milestone or a task with its state, dates and task counts. " +
+          "Prefer late milestones and overdue tasks, then reached milestones, then the next open milestone and its next tasks. " +
+          "Use only the listed facts. Do not infer causes or judge people. " +
+          'Return only JSON such as {"ids":[2,1]}, most important first. Select at most eight IDs. Return {"ids":[]} when no fact is useful.',
+        variablesSchema: z.object({}),
+        variables: [],
+      },
+    ],
+    tags: ["system", "copilot", "initiatives"],
+  },
+  {
     id: "knowledge.copilot.select-passages",
     description: "Select verbatim evidence for a published Knowledge question.",
     defaultVersion: "v1",
