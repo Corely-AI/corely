@@ -53,7 +53,7 @@ describe("LearningAccessService", () => {
     });
     expect(
       (await service(["learning.paths.read"]).authorize(ctx, PathPermissionSets.read)).access
-    ).toEqual({ canManage: false });
+    ).toEqual({ canManage: false, canAssign: false });
   });
 
   it("gives staff read access only and keeps path changes to owners and admins", () => {
@@ -63,8 +63,26 @@ describe("LearningAccessService", () => {
       expect(keys).toContain("learning.paths.read");
       expect(keys).not.toContain("learning.paths.manage");
     }
+    // Staff see and attest their own training; other people's records need an explicit grant.
+    const staff = defaults.STAFF.map((grant) => grant.key);
+    expect(staff).toEqual(expect.arrayContaining(["learning.own.read", "learning.own.attest"]));
+    expect(staff).not.toContain("learning.records.read");
+    expect(staff).not.toContain("learning.records.manage");
+    const readOnly = defaults.READ_ONLY.map((grant) => grant.key);
+    expect(readOnly).toContain("learning.own.read");
+    expect(readOnly).not.toContain("learning.own.attest");
+    expect(readOnly).not.toContain("learning.records.read");
     expect(defaults.ACCOUNTANT.some((grant) => grant.key.startsWith("learning."))).toBe(false);
     expect(defaults.OWNER.map((grant) => grant.key)).toEqual(expect.arrayContaining(all));
+  });
+
+  it("shows training records in the menu to managers and to training owners", () => {
+    const item = learningAppManifest.menu.find(({ id }) => id === "learning-records");
+    expect(item?.requiresPermissions).toBeUndefined();
+    expect(item?.accessAnyOf).toEqual([
+      { permission: "learning.records.read" },
+      { permission: "learning.records.manage" },
+    ]);
   });
 
   it("ships disabled by default with a catalog entry for each manifest permission", () => {

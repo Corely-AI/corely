@@ -59,7 +59,10 @@ export class LearningAccessService {
       scope: { tenantId, workspaceId },
       userId,
       can,
-      access: { canManage: PathPermissionSets.manage.every(can) },
+      access: {
+        canManage: PathPermissionSets.manage.every(can),
+        canAssign: RecordPermissionSets.manage.every(can),
+      },
     };
   }
 }
@@ -68,4 +71,17 @@ export class LearningAccessService {
 export const PathPermissionSets = {
   read: [LearningPermissions.pathsRead],
   manage: [LearningPermissions.pathsRead, LearningPermissions.pathsManage],
+} as const satisfies Record<string, readonly LearningPermission[]>;
+
+/**
+ * Permission sets used by assignment endpoints. Seeing one's own training, a report's record or
+ * a record to confirm is decided per record in `AssignmentVisibility`.
+ */
+export const RecordPermissionSets = {
+  /** App enabled and workspace membership only; the use case narrows by record. */
+  member: [],
+  own: [LearningPermissions.ownRead],
+  attestOwn: [LearningPermissions.ownRead, LearningPermissions.ownAttest],
+  team: [LearningPermissions.recordsRead],
+  manage: [LearningPermissions.pathsRead, LearningPermissions.recordsManage],
 } as const satisfies Record<string, readonly LearningPermission[]>;

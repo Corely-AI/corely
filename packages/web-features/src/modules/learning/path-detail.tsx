@@ -12,6 +12,7 @@ import {
   type LearningErrorKind,
 } from "./learning-copy";
 import { PathStatusBadge } from "./path-list";
+import { PathReviewer } from "./path-reviewer";
 import { StepSummary } from "./path-steps";
 
 /** One training path: its steps as this reader may see them, and the owner's approval actions. */
@@ -134,6 +135,7 @@ export function PathDetail({
   }
 
   const editable = path.access.canManage && path.status !== "archived";
+  const assignable = path.access.canAssign && path.status === "published";
   return (
     <PageLayout aria-busy={busy}>
       <PageHeader
@@ -141,19 +143,34 @@ export function PathDetail({
         subtitle={`${t.owner}: ${path.ownerName ?? t.ownerUnknown} · ${t.version} ${path.version}`}
         back={{ to: basePath, label: t.back }}
         actions={
-          editable ? (
+          editable || assignable ? (
             <>
-              <Button asChild variant={path.status === "draft" ? "outline" : "default"}>
-                <Link to={`${basePath}/${path.id}/edit`}>{t.edit}</Link>
-              </Button>
-              {path.status === "draft" && (
-                <Button disabled={busy} onClick={() => setConfirming("publish")}>
-                  {t.publish}
+              {assignable && (
+                <Button asChild>
+                  <Link to={`/learning/records/assign?pathId=${encodeURIComponent(path.id)}`}>
+                    {t.assignAction}
+                  </Link>
                 </Button>
               )}
-              <Button variant="outline" disabled={busy} onClick={() => setConfirming("archive")}>
-                {t.archive}
-              </Button>
+              {editable && (
+                <>
+                  <Button asChild variant="outline">
+                    <Link to={`${basePath}/${path.id}/edit`}>{t.edit}</Link>
+                  </Button>
+                  {path.status === "draft" && (
+                    <Button disabled={busy} onClick={() => setConfirming("publish")}>
+                      {t.publish}
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setConfirming("archive")}
+                  >
+                    {t.archive}
+                  </Button>
+                </>
+              )}
             </>
           ) : null
         }
@@ -237,6 +254,19 @@ export function PathDetail({
           </ol>
         )}
       </section>
+      <PathReviewer
+        client={client}
+        t={t}
+        path={path}
+        onChanged={(updated) => {
+          setPath(updated);
+          setError("");
+        }}
+        onLostAccess={(kind) => {
+          setPath(undefined);
+          setLoadError(kind);
+        }}
+      />
     </PageLayout>
   );
 }

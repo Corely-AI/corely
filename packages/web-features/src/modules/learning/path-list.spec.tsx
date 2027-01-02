@@ -60,7 +60,11 @@ describe("Training path list", () => {
     setup(
       mockClient({
         listPaths: vi.fn(async () =>
-          pathList({ items: [pathList().items[1]], total: 1, access: { canManage: false } })
+          pathList({
+            items: [pathList().items[1]],
+            total: 1,
+            access: { canManage: false, canAssign: false },
+          })
         ),
       })
     );

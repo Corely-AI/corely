@@ -39,6 +39,11 @@ export class TrainingPathsController {
     return this.paths.procedureOptions(query, toUseCaseContext(req));
   }
 
+  @Get("staff-options")
+  staffOptions(@Req() req: ContextAwareRequest) {
+    return this.paths.staffOptions(toUseCaseContext(req));
+  }
+
   @Get("paths/:pathId")
   detail(@Param("pathId") id: string, @Req() req: ContextAwareRequest) {
     return this.paths.detail(id, toUseCaseContext(req));
@@ -52,6 +57,11 @@ export class TrainingPathsController {
   @Post("paths/:pathId/publish")
   publish(@Param("pathId") id: string, @Body() body: unknown, @Req() req: ContextAwareRequest) {
     return this.paths.publish(id, body, resolveIdempotencyKey(req), toUseCaseContext(req));
+  }
+
+  @Post("paths/:pathId/reviewer")
+  setReviewer(@Param("pathId") id: string, @Body() body: unknown, @Req() req: ContextAwareRequest) {
+    return this.paths.setReviewer(id, body, resolveIdempotencyKey(req), toUseCaseContext(req));
   }
 
   @Post("paths/:pathId/archive")

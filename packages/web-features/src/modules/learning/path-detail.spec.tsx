@@ -51,7 +51,7 @@ describe("Training path detail", () => {
   it("shows no title or link for a procedure the reader cannot open", async () => {
     const view = pathView({
       status: "published",
-      access: { canManage: false },
+      access: { canManage: false, canAssign: false },
       steps: [
         {
           id: procedureStepId,
