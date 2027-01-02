@@ -58,7 +58,7 @@ function current<T extends HiringOpening | HiringCandidate>(
 
 type Upload = { id: string; expiresAt: number };
 function uploadTarget(
-  input: { id: string; version: number },
+  input: Extract<HiringCommand, { type?: "uploadDocument" }>,
   { openings, candidates }: RegisterData
 ) {
   const candidate = current(
