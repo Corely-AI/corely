@@ -8,18 +8,28 @@ function localDay(instant: Date, format: Intl.DateTimeFormat) {
   return component("year") + "-" + component("month") + "-" + component("day");
 }
 
-export function filterTaskList(
-  tasks: readonly TaskRecord[],
-  criteria: EmployeeTasksQuery,
-  timezone: string,
-  at: Date
-) {
-  const clock = new Intl.DateTimeFormat("en-CA", {
+function dayFormat(timezone: string) {
+  return new Intl.DateTimeFormat("en-CA", {
     timeZone: timezone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   });
+}
+
+/** Open tasks due before today in `timezone`, as the "overdue" filter of Daily Work shows them. */
+export function overdueTaskIds(tasks: readonly TaskRecord[], timezone: string, at: Date) {
+  const criteria = { q: "", status: "all", due: "overdue" } as const;
+  return new Set(filterTaskList(tasks, criteria, timezone, at).map(({ id }) => id));
+}
+
+export function filterTaskList(
+  tasks: readonly TaskRecord[],
+  criteria: Pick<EmployeeTasksQuery, "q" | "status" | "due">,
+  timezone: string,
+  at: Date
+) {
+  const clock = dayFormat(timezone);
   const today = localDay(at, clock);
   const search = criteria.q.toLowerCase();
   return tasks.filter((task) => {

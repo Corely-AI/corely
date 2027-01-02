@@ -154,6 +154,23 @@ export const identityPermissions: PermissionGroup[] = [
     ],
   },
   {
+    id: "initiatives",
+    label: "Initiatives",
+    permissions: [
+      {
+        key: "initiatives.read",
+        group: "initiatives",
+        label: "Open initiatives as owner or member",
+      },
+      {
+        key: "initiatives.manage",
+        group: "initiatives",
+        label: "Create, change and read all initiatives",
+        danger: true,
+      },
+    ],
+  },
+  {
     id: "helpdesk",
     label: "Helpdesk",
     permissions: [
