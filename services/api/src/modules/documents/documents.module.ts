@@ -3,6 +3,8 @@ import {
   FINANCE_PRIVATE_ORIGINALS,
   documentObjectStorage,
 } from "../../shared/infrastructure/document-object-storage";
+import { CandidateDocuments } from "./application/ports/candidate-documents.port";
+import { CandidateDocumentsAdapter } from "./infrastructure/candidate-documents.adapter";
 import { SupportTicketDocuments } from "./application/ports/support-ticket-documents.port";
 import { SupportTicketDocumentsAdapter } from "./infrastructure/prisma/support-ticket-documents.adapter";
 import { CRM_TABULAR_DOCUMENTS } from "./application/ports/crm-tabular-documents.port";
@@ -114,6 +116,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     { provide: PERSONNEL_DOCUMENTS, useExisting: PersonnelDocumentsAdapter },
     { provide: OperationalRequestDocuments, useClass: OperationalRequestDocumentsAdapter },
     { provide: SupportTicketDocuments, useClass: SupportTicketDocumentsAdapter },
+    { provide: CandidateDocuments, useClass: CandidateDocumentsAdapter },
     { provide: PROCEDURE_DOCUMENTS, useClass: ProcedureDocumentsAdapter },
     { provide: TemplateDocuments, useClass: PrismaTemplateDocuments },
     PrismaDocumentRepoAdapter,
@@ -441,6 +444,7 @@ import { PrismaInvoicePdfPublicationAdapter } from "./infrastructure/prisma/pris
     TemplateDocuments,
     OperationalRequestDocuments,
     SupportTicketDocuments,
+    CandidateDocuments,
     DocumentsApplication,
     GcsObjectStorageAdapter,
     ListLinkedDocumentsUseCase,

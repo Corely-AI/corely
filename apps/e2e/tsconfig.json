@@ -19,6 +19,8 @@
     "playwright.shifts.config.ts",
     "playwright.assets.config.ts",
     "playwright.learning.config.ts",
+    "playwright.initiatives.config.ts",
+    "playwright.hiring.config.ts",
     "playwright.helpdesk.config.ts",
     "playwright.expense-claims.config.ts",
     "playwright.payment-batches.config.ts",
