@@ -67,7 +67,7 @@ Host-only Directory administration, POS-only screens, infrastructure and specula
 apps are excluded. The demo COMPANY workspace shows 21 module entries; other roles,
 installations and capabilities can produce fewer.
 
-Accounting, Equipment, Shifts and Time pages show their own app menu. Inventory,
+Accounting, Equipment, Hiring, Shifts and Time pages show their own app menu. Inventory,
 Restaurant and POS pages have no app menu in Backoffice and show the general menu;
 the POS host keeps its own. Tenants and the restaurant Directory add the host
 administration links to the general menu. A test checks that no menu route in an

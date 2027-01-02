@@ -42,18 +42,18 @@ The existing resolver uses app IDs from the registered workspace menu. The audit
 
 Equipment, Shifts and Time were added after the first change and had no entry in the resolver, so their pages showed the menus of every app. Accounting, Inventory, Restaurant, POS and Directory had been left on the full menu on purpose. They now follow the same rule:
 
-| Pages                                           | Menu                                                      |
-| ----------------------------------------------- | --------------------------------------------------------- |
-| `/accounting`, `/equipment`, `/shifts`, `/time` | The app's own menu                                        |
-| `/inventory`, `/restaurant`, `/pos`             | General menu, because they have no app menu in Backoffice |
-| `/directory`, `/settings/tenants`               | General menu with the host administration links           |
+| Pages                                                      | Menu                                                      |
+| ---------------------------------------------------------- | --------------------------------------------------------- |
+| `/accounting`, `/equipment`, `/hiring`, `/shifts`, `/time` | The app's own menu                                        |
+| `/inventory`, `/restaurant`, `/pos`                        | General menu, because they have no app menu in Backoffice |
+| `/directory`, `/settings/tenants`                          | General menu with the host administration links           |
 
-The POS and CRM hosts keep their menus. A test reads the menu routes from the app manifests and fails when one falls back to the menus of every app.
+The POS and CRM hosts keep their menus. A test reads the menu routes from the app manifests and fails when one falls back to the menus of every app. It caught Hiring, which reached `development` while this change was in review.
 
 Verification:
 
-- `backoffice-navigation.spec.ts` and `AppSidebar.spec.tsx` passed 124 tests. Web typecheck, ESLint, Prettier and the architecture check passed.
-- Chromium compared the sidebar links of eight Accounting, Equipment, Shifts, Time, Inventory and Restaurant pages at 1440 × 900 and 390 × 844 in an English synthetic workspace. The API was a build of the #1059 branch, which does not change these apps.
+- `backoffice-navigation.spec.ts` and `AppSidebar.spec.tsx` passed 126 tests. Web typecheck, ESLint, Prettier and the architecture check passed.
+- Chromium compared the sidebar links of ten Accounting, Equipment, Hiring, Shifts, Time, Inventory and Restaurant pages at 1440 × 900 and 390 × 844 in an English synthetic workspace. The API was a build of the #1059 branch, which does not change these apps.
 - The host administration pages and the POS host were checked with component and resolver tests only.
 
-Screenshots: [Accounting](511-assets/remaining-desktop-accounting.png), [Equipment](511-assets/remaining-desktop-equipment.png), [Shifts](511-assets/remaining-desktop-shifts-rosters.png), [Time](511-assets/remaining-desktop-time-review.png), [Inventory](511-assets/remaining-desktop-inventory-stock.png), [Equipment on a phone](511-assets/remaining-mobile-equipment.png), [Time on a phone](511-assets/remaining-mobile-time-review.png).
+Screenshots: [Accounting](511-assets/remaining-desktop-accounting.png), [Equipment](511-assets/remaining-desktop-equipment.png), [Hiring](511-assets/remaining-desktop-hiring.png), [Shifts](511-assets/remaining-desktop-shifts-rosters.png), [Time](511-assets/remaining-desktop-time-review.png), [Inventory](511-assets/remaining-desktop-inventory-stock.png), [Equipment on a phone](511-assets/remaining-mobile-equipment.png), [Time on a phone](511-assets/remaining-mobile-time-review.png).
