@@ -39,7 +39,7 @@ Checked at the head of `1060-meeting-decisions-actions` on Windows 11, against a
 | `npx vitest run src/modules/team-meetings src/modules/tasks` in `packages/web-features`                                                                                        | 8 files, 89 tests passed.                                                                                                   |
 | `pnpm --filter @corely/web-features typecheck`, `pnpm --filter @corely/web typecheck`                                                                                          | Passed.                                                                                                                     |
 | `npx eslint` on the team-meetings API module, the changed Tasks files, the web module and the Tasks panel; `npx prettier --check` on the changed files                         | No findings.                                                                                                                |
-| `pnpm exec playwright test -c playwright.team-meetings.config.ts` in `apps/e2e` against the API of this branch (`node build.mjs`, `node dist/main.js`) and the Vite dev server | 2 tests passed in 2.3 min.                                                                                                  |
+| `pnpm exec playwright test -c playwright.team-meetings.config.ts` in `apps/e2e` against the API of this branch (`node build.mjs`, `node dist/main.js`) and the Vite dev server | 2 tests passed.                                                                                                             |
 | `pnpm arch:check`                                                                                                                                                              | Passed.                                                                                                                     |
 
 Which test covers which criterion (`decisions-actions.int.test.ts` unless named):
@@ -63,7 +63,7 @@ Not run: the full `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` and `pnpm test
 
 ## UI/UX evidence
 
-Captured by `apps/e2e/tests/team-meetings/meeting-decisions.e2e.spec.ts` against the API built from this branch, a disposable PostgreSQL database and the Backoffice dev server. Both browser specs passed in that run (2 tests, 2.3 min). Accounts, staff profiles, meetings and tasks are synthetic. Desktop is 1440×900 in English, the phone is 390×844; the theme is the dark one.
+Captured by `apps/e2e/tests/team-meetings/meeting-decisions.e2e.spec.ts` against the API built from this branch, a disposable PostgreSQL database and the Backoffice dev server. Both browser specs passed in that run (2 tests). Accounts, staff profiles, meetings and tasks are synthetic. Desktop is 1440×900 in English, the phone is 390×844; the theme is the dark one.
 
 - Organizer, open meeting: [decisions under their agenda items](./assets/1060/desktop-en-detail-decisions.png), [creating a task from a decision](./assets/1060/desktop-en-follow-up-create.png), [follow-up with and without a due date](./assets/1060/desktop-en-follow-ups.png), [linking an existing task](./assets/1060/desktop-en-follow-up-link.png).
 - Assignee in Tasks: [the task in Daily Work with the meeting as its source](./assets/1060/desktop-en-tasks-assignee.png), [completed in Tasks](./assets/1060/desktop-en-tasks-completed.png). Back on the meeting: [the task shown as done](./assets/1060/desktop-en-follow-up-completed.png).
