@@ -55,6 +55,7 @@ import { TeamMeetingsRuleViolation } from "../domain/team-meetings-rule-violatio
 import { AGENDA_LINKS, type AgendaLinksPort } from "./ports/agenda-links.port";
 import {
   TEAM_MEETINGS_REPOSITORY,
+  type TeamMeetingOverview,
   type TeamMeetingsRepositoryPort,
   type TeamMeetingsResultReference,
   type TeamMeetingsScope,
@@ -102,7 +103,7 @@ export class TeamMeetingsUseCase {
     const { scope, actor } = await this.access.authorize(ctx);
     const now = this.clock.now();
     const needle = q.toLocaleLowerCase();
-    const readable = (await this.repo.listMeetings(scope)).filter((meeting) =>
+    const readable = (await this.repo.listOverviews(scope)).filter((meeting) =>
       canReadMeeting(meeting, actor)
     );
     const readableIds = new Set(readable.map((meeting) => meeting.id));
@@ -532,15 +533,25 @@ export class TeamMeetingsUseCase {
   /**
    * Whether this person may open the record an item links to: `prepare` asks the owning app
    * before the transaction, `require` refuses inside it. Access lost in between is harmless,
-   * because every reader of the item is checked again when it is shown.
+   * because every reader of the item is checked again when it is shown. When the owning app
+   * cannot answer, only a command that needs the answer fails: a retry of a command that was
+   * already applied still gets its recorded result.
    */
   private linkCheck(link: AgendaLink | null | undefined, ctx: UseCaseContext) {
     let readable = false;
+    let failure: { error: unknown } | undefined;
     return {
       prepare: async () => {
-        readable = !link || (await this.links.canRead(link, ctx));
+        try {
+          readable = !link || (await this.links.canRead(link, ctx));
+        } catch (error: unknown) {
+          failure = { error };
+        }
       },
       require: () => {
+        if (failure) {
+          throw failure.error;
+        }
         if (link && !readable) {
           throw new TeamMeetingsRuleViolation(
             "LINK_UNAVAILABLE",
@@ -658,7 +669,7 @@ function personOf(staffId: string, directory: StaffDirectory): TeamMeetingPerson
 }
 
 function summaryOf(
-  meeting: TeamMeeting,
+  meeting: TeamMeetingOverview,
   directory: StaffDirectory,
   readableIds: ReadonlySet<string>
 ): TeamMeetingSummary {
@@ -671,12 +682,12 @@ function summaryOf(
     durationMinutes: meeting.durationMinutes,
     organizer: personOf(meeting.organizerStaffId, directory),
     participantCount: meeting.participantStaffIds.length,
-    agendaItemCount: meeting.agenda.length,
-    openAgendaItemCount: meeting.agenda.filter((item) => !item.done).length,
+    agendaItemCount: meeting.agendaItemCount,
+    openAgendaItemCount: meeting.openAgendaItemCount,
     previousMeetingId:
       previousMeetingId && readableIds.has(previousMeetingId) ? previousMeetingId : null,
     status: meeting.status,
-    decisionCount: meeting.decisions.length,
-    actionCount: meeting.actions.length,
+    decisionCount: meeting.decisionCount,
+    actionCount: meeting.actionCount,
   };
 }

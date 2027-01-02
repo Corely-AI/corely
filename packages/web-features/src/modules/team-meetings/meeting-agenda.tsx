@@ -18,7 +18,7 @@ import {
   type TeamMeetingsCopy,
   type TeamMeetingsErrorKind,
 } from "./team-meetings-copy";
-import { personName } from "./meeting-form";
+import { FormFields, personName } from "./meeting-form";
 
 /** Runs one command; a retry of the same signature reuses its idempotency key. */
 export type RunMeetingCommand = (
@@ -122,10 +122,16 @@ function rebaseDraft(draft: ItemDraft, meeting: TeamMeetingDetail): ItemDraft | 
   }
   const latest = itemFormValues(item);
   const values = { ...latest };
-  for (const field of Object.keys(latest) as (keyof ItemFormValues)[]) {
-    if (draft.values[field] !== draft.baseline[field]) {
-      Object.assign(values, { [field]: draft.values[field] });
+  const edited = (field: keyof ItemFormValues) => draft.values[field] !== draft.baseline[field];
+  for (const field of ["title", "ownerStaffId", "notes"] as const) {
+    if (edited(field)) {
+      values[field] = draft.values[field];
     }
+  }
+  // An id means nothing without its kind: a link is kept or taken over as a whole.
+  if (edited("linkKind") || edited("linkRef")) {
+    values.linkKind = draft.values.linkKind;
+    values.linkRef = draft.values.linkRef;
   }
   if (!attends(values.ownerStaffId)) {
     values.ownerStaffId = latest.ownerStaffId;
@@ -317,96 +323,98 @@ export function MeetingAgenda({
       onSubmit={(event) => void save(event)}
       noValidate
     >
-      <div className="grid gap-1 sm:col-span-2">
-        <Label htmlFor="agenda-item-title">{t.itemTitle}</Label>
-        <Input
-          id="agenda-item-title"
-          ref={titleField}
-          maxLength={TEAM_MEETINGS_LIMITS.itemTitleMax}
-          value={draft.values.title}
-          onChange={(event) => edit({ title: event.target.value })}
-        />
-      </div>
-      <div className="grid content-start gap-1 sm:col-span-2">
-        <Label htmlFor="agenda-item-owner">{t.itemOwner}</Label>
-        <select
-          id="agenda-item-owner"
-          className={selectClass}
-          aria-describedby="agenda-item-owner-hint"
-          value={draft.values.ownerStaffId}
-          onChange={(event) => edit({ ownerStaffId: event.target.value })}
-        >
-          <option value="">{t.noOwner}</option>
-          {meeting.participants.map((person) => (
-            <option key={person.staffId} value={person.staffId}>
-              {personName(t, person)}
-              {person.archived ? ` (${t.archived})` : ""}
-            </option>
-          ))}
-        </select>
-        <p id="agenda-item-owner-hint" className="text-xs text-muted-foreground">
-          {t.itemOwnerHint}
-        </p>
-      </div>
-      <div className="grid gap-1 sm:col-span-2">
-        <Label htmlFor="agenda-item-notes">{t.itemNotes}</Label>
-        <Textarea
-          id="agenda-item-notes"
-          maxLength={TEAM_MEETINGS_LIMITS.notesMax}
-          value={draft.values.notes}
-          onChange={(event) => edit({ notes: event.target.value })}
-        />
-      </div>
-      <div className="grid content-start gap-1">
-        <Label htmlFor="agenda-item-link-kind">{t.itemLink}</Label>
-        <select
-          id="agenda-item-link-kind"
-          className={selectClass}
-          value={draft.values.linkKind}
-          onChange={(event) =>
-            edit({ linkKind: event.target.value as ItemFormValues["linkKind"], linkRef: "" })
-          }
-        >
-          <option value="">{t.linkNone}</option>
-          <option value="procedure">{t.linkProcedure}</option>
-          <option value="document">{t.linkDocument}</option>
-        </select>
-      </div>
-      {draft.values.linkKind && (
-        <div className="grid content-start gap-1">
-          <Label htmlFor="agenda-item-link-ref">
-            {draft.values.linkKind === "procedure" ? t.linkProcedureRef : t.linkDocumentRef}
-          </Label>
+      <FormFields saving={busy}>
+        <div className="grid gap-1 sm:col-span-2">
+          <Label htmlFor="agenda-item-title">{t.itemTitle}</Label>
           <Input
-            id="agenda-item-link-ref"
-            maxLength={500}
-            aria-describedby="agenda-item-link-hint"
-            value={draft.values.linkRef}
-            onChange={(event) => edit({ linkRef: event.target.value })}
+            id="agenda-item-title"
+            ref={titleField}
+            maxLength={TEAM_MEETINGS_LIMITS.itemTitleMax}
+            value={draft.values.title}
+            onChange={(event) => edit({ title: event.target.value })}
           />
-          <p id="agenda-item-link-hint" className="text-xs text-muted-foreground">
-            {draft.values.linkKind === "procedure" ? t.linkProcedureHint : t.linkDocumentHint}
+        </div>
+        <div className="grid content-start gap-1 sm:col-span-2">
+          <Label htmlFor="agenda-item-owner">{t.itemOwner}</Label>
+          <select
+            id="agenda-item-owner"
+            className={selectClass}
+            aria-describedby="agenda-item-owner-hint"
+            value={draft.values.ownerStaffId}
+            onChange={(event) => edit({ ownerStaffId: event.target.value })}
+          >
+            <option value="">{t.noOwner}</option>
+            {meeting.participants.map((person) => (
+              <option key={person.staffId} value={person.staffId}>
+                {personName(t, person)}
+                {person.archived ? ` (${t.archived})` : ""}
+              </option>
+            ))}
+          </select>
+          <p id="agenda-item-owner-hint" className="text-xs text-muted-foreground">
+            {t.itemOwnerHint}
           </p>
         </div>
-      )}
-      {!draft.itemId && !canEdit && (
-        <p className="text-sm text-muted-foreground sm:col-span-2">{t.suggestHint}</p>
-      )}
-      {invalid ? (
-        <p role="alert" className="text-sm text-destructive sm:col-span-2">
-          {t.invalidItem}
-        </p>
-      ) : (
-        failure && <div className="sm:col-span-2">{failure}</div>
-      )}
-      <div className="flex flex-wrap gap-2 sm:col-span-2">
-        <Button type="submit" disabled={busy}>
-          {draft.itemId ? t.saveItem : canEdit ? t.addItem : t.suggestItem}
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => open(null)}>
-          {t.cancel}
-        </Button>
-      </div>
+        <div className="grid gap-1 sm:col-span-2">
+          <Label htmlFor="agenda-item-notes">{t.itemNotes}</Label>
+          <Textarea
+            id="agenda-item-notes"
+            maxLength={TEAM_MEETINGS_LIMITS.notesMax}
+            value={draft.values.notes}
+            onChange={(event) => edit({ notes: event.target.value })}
+          />
+        </div>
+        <div className="grid content-start gap-1">
+          <Label htmlFor="agenda-item-link-kind">{t.itemLink}</Label>
+          <select
+            id="agenda-item-link-kind"
+            className={selectClass}
+            value={draft.values.linkKind}
+            onChange={(event) =>
+              edit({ linkKind: event.target.value as ItemFormValues["linkKind"], linkRef: "" })
+            }
+          >
+            <option value="">{t.linkNone}</option>
+            <option value="procedure">{t.linkProcedure}</option>
+            <option value="document">{t.linkDocument}</option>
+          </select>
+        </div>
+        {draft.values.linkKind && (
+          <div className="grid content-start gap-1">
+            <Label htmlFor="agenda-item-link-ref">
+              {draft.values.linkKind === "procedure" ? t.linkProcedureRef : t.linkDocumentRef}
+            </Label>
+            <Input
+              id="agenda-item-link-ref"
+              maxLength={500}
+              aria-describedby="agenda-item-link-hint"
+              value={draft.values.linkRef}
+              onChange={(event) => edit({ linkRef: event.target.value })}
+            />
+            <p id="agenda-item-link-hint" className="text-xs text-muted-foreground">
+              {draft.values.linkKind === "procedure" ? t.linkProcedureHint : t.linkDocumentHint}
+            </p>
+          </div>
+        )}
+        {!draft.itemId && !canEdit && (
+          <p className="text-sm text-muted-foreground sm:col-span-2">{t.suggestHint}</p>
+        )}
+        {invalid ? (
+          <p role="alert" className="text-sm text-destructive sm:col-span-2">
+            {t.invalidItem}
+          </p>
+        ) : (
+          failure && <div className="sm:col-span-2">{failure}</div>
+        )}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Button type="submit" disabled={busy}>
+            {draft.itemId ? t.saveItem : canEdit ? t.addItem : t.suggestItem}
+          </Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => open(null)}>
+            {t.cancel}
+          </Button>
+        </div>
+      </FormFields>
     </form>
   );
 

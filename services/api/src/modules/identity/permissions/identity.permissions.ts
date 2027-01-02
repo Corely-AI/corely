@@ -154,6 +154,42 @@ export const identityPermissions: PermissionGroup[] = [
     ],
   },
   {
+    id: "learning",
+    label: "Training",
+    permissions: [
+      {
+        key: "learning.paths.read",
+        group: "learning",
+        label: "See published training paths",
+      },
+      {
+        key: "learning.paths.manage",
+        group: "learning",
+        label: "Build, publish and archive training paths",
+        danger: true,
+      },
+      { key: "learning.own.read", group: "learning", label: "See your own assigned training" },
+      {
+        key: "learning.own.attest",
+        group: "learning",
+        label: "Mark steps of your own training as done",
+      },
+      // Completion records are about named people: grant both explicitly.
+      {
+        key: "learning.records.read",
+        group: "learning",
+        label: "See training records of staff who report to you",
+        danger: true,
+      },
+      {
+        key: "learning.records.manage",
+        group: "learning",
+        label: "Assign training, see every record and confirm completion",
+        danger: true,
+      },
+    ],
+  },
+  {
     id: "initiatives",
     label: "Initiatives",
     permissions: [

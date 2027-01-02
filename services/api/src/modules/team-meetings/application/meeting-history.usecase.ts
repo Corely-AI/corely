@@ -27,7 +27,7 @@ export class MeetingHistoryUseCase {
   async searchDecisions(query: unknown, ctx: UseCaseContext): Promise<MeetingDecisionSearch> {
     const { page, pageSize, ...filter } = SearchMeetingDecisionsQuerySchema.parse(query);
     const { scope, actor } = await this.access.authorize(ctx);
-    const readable = (await this.repo.listMeetings(scope)).filter(
+    const readable = (await this.repo.listDecisionRecords(scope)).filter(
       (meeting) => meeting.workspaceId === scope.workspaceId && canReadMeeting(meeting, actor)
     );
     const matches = searchDecisions(readable, filter);

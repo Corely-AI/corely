@@ -180,7 +180,7 @@ navigation, and upgrade behavior.
 - **AI/approval target:** Suggest material and reminders; owner approves paths, staff/authorized reviewer attests completion.
 - **Ownership/connections target:** Proposed completion owner reuses Knowledge; classes/attendance is adjacent vertical code, not automatic ownership.
 - **Current implementation:** [Evidence/status row 14](repository-alignment.md#app-14); status is separate from priority.
-- **Recommendation:** Defer; reuse approved Knowledge.
+- **Recommendation:** Defer; reuse approved Knowledge. Training paths are built under a [bounded maintainer exception](learning.md) and stay disabled by default.
 - **Customer evidence needed:** Repeated onboarding/training gaps, required evidence and sustainable content maintenance.
 
 ### 15. Corely Feedback

@@ -83,6 +83,25 @@ describe.skipIf(!url)(
       await prisma?.$disconnect();
     });
 
+    it("lists a record written before decisions existed", async () => {
+      const { id } = await meetingWithItem();
+      const where = { tenantId: f.tenantA, moduleId: "team-meetings", key: id };
+      const row = await f.prisma.extKv.findFirstOrThrow({ where });
+      const older = { ...(row.value as Record<string, string>) };
+      for (const field of ["status", "closedAt", "decisions", "actions", "minutes"]) {
+        delete older[field];
+      }
+      await f.prisma.extKv.update({ where: { id: row.id }, data: { value: older } });
+      const listed = await f.send("get", "?when=all");
+      expect(listed.status).toBe(200);
+      expect(listed.body.items.find((item: { id: string }) => item.id === id)).toMatchObject({
+        status: "OPEN",
+        agendaItemCount: 1,
+        decisionCount: 0,
+        actionCount: 0,
+      });
+    });
+
     it("records a decision with who, what and when, and lets it be edited while open", async () => {
       const { id, itemId } = await meetingWithItem();
       const recorded = await decide(id, itemId, "Hire one temp for Friday", { actor: "attendee" });

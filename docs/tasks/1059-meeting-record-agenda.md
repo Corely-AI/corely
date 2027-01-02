@@ -60,6 +60,15 @@ A review of the finished branch led to these corrections, each with a test:
 - A staff list that failed to load was never requested again.
 - Meetings pages showed the menus of all apps. The routes are now registered in `apps/web/src/app/backoffice-navigation.ts`, so the sidebar shows only the Meetings menu and the shared entries. The unit tests (`backoffice-navigation.spec.ts` and `AppSidebar.spec.tsx`, 110 passed) and the browser spec check this, and `AGENTS.md` states the rule for future apps.
 
+The CodeRabbit review led to these further corrections:
+
+- An organizer could hand a meeting to someone else, although only a manager can create one for another organizer. Both now need `meetings.manage`.
+- A retry of an applied command failed when Knowledge or Documents could not answer. The failure now counts only for a command that needs the answer.
+- The list loaded every meeting with its agenda notes. It now reads the agenda counts from the database.
+- Fields could still be changed while they were being saved, and those changes were lost. They are now disabled meanwhile.
+- After a conflict, a participant added by someone else could be dropped, and a link could combine one person's type with the other's id. Participants are now combined, and a link is kept whole.
+- Saving unrelated details could move a start that the date field cannot show exactly (seconds, or the repeated hour when clocks go back). The stored start is now sent unless the time was changed.
+
 Not run: the full `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` and `pnpm test:int` across the repository, and `pnpm docs:check`.
 
 ## UI/UX evidence

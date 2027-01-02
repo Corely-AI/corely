@@ -1,4 +1,10 @@
-import type { SearchMeetingDecisionsQuery, TeamMeeting } from "@corely/contracts";
+import type { AgendaItem, SearchMeetingDecisionsQuery, TeamMeeting } from "@corely/contracts";
+
+/** What a search needs of a meeting: its decisions, and the titles they are listed under. */
+export type MeetingDecisionRecord = Pick<
+  TeamMeeting,
+  "id" | "workspaceId" | "title" | "startsAt" | "status" | "participantStaffIds" | "decisions"
+> & { agenda: Pick<AgendaItem, "id" | "title">[] };
 
 /** One decision entry with the meeting and agenda item it belongs to. */
 export interface DecisionMatch {
@@ -49,7 +55,7 @@ function replacements(decisions: TeamMeeting["decisions"]): Map<string, string> 
  * title. A correction and the entry it corrects are separate results that point at each other.
  */
 export function searchDecisions(
-  meetings: readonly TeamMeeting[],
+  meetings: readonly MeetingDecisionRecord[],
   filter: DecisionFilter
 ): DecisionMatch[] {
   const terms = (filter.q ?? "").toLocaleLowerCase().split(/\s+/).filter(Boolean);

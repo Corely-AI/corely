@@ -1,9 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaExtKvAdapter, PrismaService, getPrismaClient } from "@corely/data";
+import type { Prisma } from "@prisma/client";
 import { TeamMeetingSchema, type TeamMeeting } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
 import { z } from "zod";
+import type { MeetingDecisionRecord } from "../domain/decision-search";
 import type {
+  TeamMeetingOverview,
   TeamMeetingsReplay,
   TeamMeetingsRepositoryPort,
   TeamMeetingsScope,
@@ -12,6 +15,30 @@ import type {
 export const TEAM_MEETINGS_MODULE_ID = "team-meetings";
 type TeamMeetingsKind = "meetings" | "replays";
 
+const overviewSchema = TeamMeetingSchema.omit({
+  agenda: true,
+  decisions: true,
+  actions: true,
+  minutes: true,
+})
+  .extend({
+    agendaItemCount: z.number().int(),
+    openAgendaItemCount: z.number().int(),
+    decisionCount: z.number().int(),
+    actionCount: z.number().int(),
+  })
+  .strict();
+const decisionRecordSchema = TeamMeetingSchema.pick({
+  id: true,
+  workspaceId: true,
+  title: true,
+  startsAt: true,
+  status: true,
+  participantStaffIds: true,
+  decisions: true,
+})
+  .extend({ agenda: z.array(z.object({ id: z.string(), title: z.string() }).strict()) })
+  .strict();
 const replaySchema = z
   .object({
     fingerprint: z.string(),
@@ -60,13 +87,50 @@ export class ExtTeamMeetingsRepositoryAdapter implements TeamMeetingsRepositoryP
     };
   }
 
-  async listMeetings(scope: TeamMeetingsScope, tx?: TransactionContext): Promise<TeamMeeting[]> {
-    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
-      where: this.where(scope, "meetings"),
-      select: { value: true },
-      orderBy: { key: "asc" },
-    });
-    return rows.map((row) => TeamMeetingSchema.parse(row.value));
+  async listOverviews(scope: TeamMeetingsScope): Promise<TeamMeetingOverview[]> {
+    const { tenantId, moduleId, scope: kvScope } = this.where(scope, "meetings");
+    // The database counts the contents, so a list never transfers every meeting's notes,
+    // decisions and minutes. Records written before decisions existed have none of those fields.
+    const rows = await this.prisma.$queryRaw<Array<{ value: Prisma.JsonObject }>>`
+      SELECT (meeting.value - 'agenda' - 'decisions' - 'actions' - 'minutes') || jsonb_build_object(
+        'agendaItemCount', jsonb_array_length(meeting.value->'agenda'),
+        'openAgendaItemCount', (
+          SELECT count(*) FROM jsonb_array_elements(meeting.value->'agenda') item
+          WHERE item->'done' = 'false'::jsonb
+        ),
+        'decisionCount', jsonb_array_length(COALESCE(meeting.value->'decisions', '[]'::jsonb)),
+        'actionCount', jsonb_array_length(COALESCE(meeting.value->'actions', '[]'::jsonb))
+      ) AS value
+      FROM ext."ExtKv" meeting
+      WHERE meeting."tenantId" = ${tenantId} AND meeting."moduleId" = ${moduleId}
+        AND meeting.scope = ${kvScope}`;
+    return rows.map((row) => overviewSchema.parse(row.value) as TeamMeetingOverview);
+  }
+
+  async listDecisionRecords(scope: TeamMeetingsScope): Promise<MeetingDecisionRecord[]> {
+    const { tenantId, moduleId, scope: kvScope } = this.where(scope, "meetings");
+    const rows = await this.prisma.$queryRaw<Array<{ value: Prisma.JsonObject }>>`
+      SELECT jsonb_build_object(
+        'id', meeting.value->'id',
+        'workspaceId', meeting.value->'workspaceId',
+        'title', meeting.value->'title',
+        'startsAt', meeting.value->'startsAt',
+        'status', meeting.value->'status',
+        'participantStaffIds', meeting.value->'participantStaffIds',
+        'decisions', meeting.value->'decisions',
+        'agenda', (
+          SELECT COALESCE(
+            jsonb_agg(jsonb_build_object('id', item->'id', 'title', item->'title')),
+            '[]'::jsonb
+          )
+          FROM jsonb_array_elements(meeting.value->'agenda') item
+        )
+      ) AS value
+      FROM ext."ExtKv" meeting
+      WHERE meeting."tenantId" = ${tenantId} AND meeting."moduleId" = ${moduleId}
+        AND meeting.scope = ${kvScope}
+        AND jsonb_array_length(COALESCE(meeting.value->'decisions', '[]'::jsonb)) > 0`;
+    return rows.map((row) => decisionRecordSchema.parse(row.value) as MeetingDecisionRecord);
   }
 
   countMeetings(scope: TeamMeetingsScope, tx?: TransactionContext): Promise<number> {

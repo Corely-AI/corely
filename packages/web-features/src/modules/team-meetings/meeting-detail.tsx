@@ -43,6 +43,7 @@ import { MeetingFollowUps, type TaskRequest } from "./meeting-follow-ups";
 import { MeetingMinutes } from "./meeting-minutes";
 import { MeetingPreviousActions } from "./meeting-previous-actions";
 import {
+  FormFields,
   MeetingForm,
   afterMeetingFieldEdit,
   meetingFormValues,
@@ -529,6 +530,7 @@ export function MeetingDetail({
           people={staff && meetingPeople(staff, meeting)}
           canChooseOrganizer={canManage}
           currentOrganizerId={meeting.organizer.staffId}
+          currentStartsAt={editing.baseline.startsAt}
           busy={busy}
           error={detailsError}
           submitLabel={t.save}
@@ -724,46 +726,48 @@ export function MeetingDetail({
           </DialogHeader>
           {copying && (
             <form className="grid gap-4" onSubmit={(event) => void copy(event)} noValidate>
-              <div className="grid gap-1">
-                <Label htmlFor="meeting-copy-starts-at">{t.copyStartsAt}</Label>
-                <Input
-                  id="meeting-copy-starts-at"
-                  type="datetime-local"
-                  value={copying.startsAt}
-                  onChange={(event) => {
-                    setCopyInvalid(false);
-                    setCopying({ ...copying, startsAt: event.target.value });
-                  }}
-                />
-              </div>
-              <div className="grid gap-1">
-                <Label htmlFor="meeting-copy-title">{t.copyTitle}</Label>
-                <Input
-                  id="meeting-copy-title"
-                  maxLength={TEAM_MEETINGS_LIMITS.titleMax}
-                  placeholder={meeting.title}
-                  value={copying.title}
-                  onChange={(event) => setCopying({ ...copying, title: event.target.value })}
-                />
-              </div>
-              {copyError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {copyError}
-                </p>
-              )}
-              <DialogFooter className="gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setCopying(null)}
-                >
-                  {t.cancel}
-                </Button>
-                <Button type="submit" disabled={busy}>
-                  {t.startNext}
-                </Button>
-              </DialogFooter>
+              <FormFields saving={busy}>
+                <div className="grid gap-1">
+                  <Label htmlFor="meeting-copy-starts-at">{t.copyStartsAt}</Label>
+                  <Input
+                    id="meeting-copy-starts-at"
+                    type="datetime-local"
+                    value={copying.startsAt}
+                    onChange={(event) => {
+                      setCopyInvalid(false);
+                      setCopying({ ...copying, startsAt: event.target.value });
+                    }}
+                  />
+                </div>
+                <div className="grid gap-1">
+                  <Label htmlFor="meeting-copy-title">{t.copyTitle}</Label>
+                  <Input
+                    id="meeting-copy-title"
+                    maxLength={TEAM_MEETINGS_LIMITS.titleMax}
+                    placeholder={meeting.title}
+                    value={copying.title}
+                    onChange={(event) => setCopying({ ...copying, title: event.target.value })}
+                  />
+                </div>
+                {copyError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {copyError}
+                  </p>
+                )}
+                <DialogFooter className="gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setCopying(null)}
+                  >
+                    {t.cancel}
+                  </Button>
+                  <Button type="submit" disabled={busy}>
+                    {t.startNext}
+                  </Button>
+                </DialogFooter>
+              </FormFields>
             </form>
           )}
         </DialogContent>

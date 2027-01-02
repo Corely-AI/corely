@@ -72,7 +72,8 @@ is marked as sensitive in the role editor.
   a meeting for another organizer. An account without a staff profile and
   without `manage` cannot create one.
 - **Edit.** The organizer and managers change the details, the participants and
-  the agenda, and can copy the meeting.
+  the agenda, and can copy the meeting. Only a manager can name another
+  organizer.
 - **Suggest.** Any participant can add an agenda item. It is stored as
   `PROPOSED` until the organizer accepts it; its author can still change or
   withdraw it until then.
@@ -307,12 +308,13 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
 - The list separates upcoming, past and all meetings and searches by title.
 - The detail page edits the meeting, its participants and the agenda, and
   starts the next meeting as a copy.
-- A procedure or document is linked by pasting its address or id. There is no
-  picker, as in Tasks and Requests.
+- A procedure is linked by pasting its address or id, a document by its id.
+  There is no picker, as in Tasks and Requests.
 - An item whose linked record the reader may not open can be marked as done
   and removed, but not edited in the form.
 - After a conflict the page reloads the meeting and keeps what the person had
-  typed.
+  typed. People added or removed by both sides are combined.
+- Fields cannot be changed while they are being saved.
 - Decisions are recorded under their agenda item. A correction is shown with
   the entry it corrects. A closed meeting is read-only.
 - Follow-up tasks are listed with the state Tasks reports, and link to Tasks.

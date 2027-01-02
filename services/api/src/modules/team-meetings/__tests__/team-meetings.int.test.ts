@@ -459,6 +459,73 @@ describe.skipIf(!url)("Team meetings against disposable PostgreSQL", { timeout: 
     expect(missing.status).toBe(400);
   });
 
+  it("answers a retry from its record when the linked app cannot answer", async () => {
+    const meeting = await create();
+    const link = { kind: "procedure" as const, id: "retried-procedure" };
+    f.allowLink("organizer", link);
+    const key = randomUUID();
+    const body = { title: "Retried", link };
+    expect((await f.send("post", `/${meeting.id}/agenda`, { body, key })).status).toBe(201);
+    f.setLinksDown(true);
+    try {
+      const retried = await f.send("post", `/${meeting.id}/agenda`, { body, key });
+      expect(retried.status).toBe(201);
+      expect(retried.body.agenda).toHaveLength(1);
+      // A new command needs the answer, so it fails and stores nothing.
+      expect((await f.send("post", `/${meeting.id}/agenda`, { body })).status).toBe(500);
+      // Without a link there is nothing to ask for.
+      expect(
+        (await f.send("post", `/${meeting.id}/agenda`, { body: { title: "No link" } })).status
+      ).toBe(201);
+    } finally {
+      f.setLinksDown(false);
+    }
+    expect((await stored(meeting.id))?.agenda.map((item) => item.title)).toEqual([
+      "Retried",
+      "No link",
+    ]);
+  });
+
+  it("lets only a manager hand a meeting to another organizer", async () => {
+    const meeting = await create();
+    const body = {
+      ...input({
+        organizerStaffId: f.staffIds.attendee,
+        participantStaffIds: [f.staffIds.organizer, f.staffIds.attendee],
+      }),
+      expectedVersion: meeting.version,
+    };
+    const refused = await f.send("patch", `/${meeting.id}`, { body });
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe("TeamMeetings:ORGANIZER_REQUIRED");
+    const handedOver = await f.send("patch", `/${meeting.id}`, { actor: "manager", body });
+    expect(handedOver.status).toBe(200);
+    expect(handedOver.body.organizer.staffId).toBe(f.staffIds.attendee);
+  });
+
+  it("counts the agenda for a list without loading its notes", async () => {
+    const meeting = await create({ title: "Counted kappa" });
+    await addItem(meeting.id, { title: "Open", notes: "Long notes" });
+    const current = await addItem(meeting.id, { title: "Finished" });
+    await f.send("patch", `/${meeting.id}/agenda/${current.agenda[1].id}`, {
+      body: {
+        title: "Finished",
+        ownerStaffId: null,
+        notes: null,
+        done: true,
+        expectedVersion: current.version,
+      },
+    });
+    const listed = await f.send("get", "?q=kappa&when=all");
+    expect(listed.body.items).toMatchObject([{ agendaItemCount: 2, openAgendaItemCount: 1 }]);
+    const overviews = await f.repo.listOverviews({
+      tenantId: f.tenantA,
+      workspaceId: f.workspaceA,
+    });
+    expect(overviews.find((entry) => entry.id === meeting.id)).not.toHaveProperty("agenda");
+    expect(JSON.stringify(overviews)).not.toContain("Long notes");
+  });
+
   it("copies a meeting with the same participants and the unfinished agenda items", async () => {
     const source = await create({ title: "Monday stand-up" });
     let current = await addItem(source.id, { title: "Finished topic" });

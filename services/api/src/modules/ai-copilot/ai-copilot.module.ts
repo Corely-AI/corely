@@ -64,6 +64,7 @@ import { PlatformModule } from "../platform/platform.module";
 import { copilotToolsProvider } from "./ai-copilot.tools.provider";
 import { TasksModule } from "../tasks/tasks.module";
 import { AssetsFollowUpModule } from "../assets/assets-follow-up.module";
+import { LearningAssignmentsModule } from "../learning/learning-assignments.module";
 import { BudgetsModule } from "../budgets/budgets.module";
 import { AI_TEXT_PORT } from "../../shared/ai/ai-text.port";
 import { AiSdkTextAdapter } from "../../shared/ai/ai-sdk-text.adapter";
@@ -103,6 +104,7 @@ import { DraftInitiativeProgressUseCase } from "./application/use-cases/draft-in
     TaxModule,
     TasksModule,
     AssetsFollowUpModule,
+    LearningAssignmentsModule,
     BudgetsModule,
     PlatformEntitlementsModule,
     PlatformModule,

@@ -20,7 +20,7 @@ import {
   type TeamMeetingsCopy,
   type TeamMeetingsErrorKind,
 } from "./team-meetings-copy";
-import { personName } from "./meeting-form";
+import { FormFields, personName } from "./meeting-form";
 import { replacedDecisions, type ActionOrigin } from "./meeting-decisions";
 
 /** Tasks opens one task on its daily-work page. */
@@ -323,115 +323,117 @@ export function MeetingFollowUps({
       onSubmit={(event) => void save(event)}
       noValidate
     >
-      {creating ? (
-        <div className="grid gap-1 sm:col-span-2">
-          <Label htmlFor="follow-up-title">{t.taskTitle}</Label>
-          <Input
-            id="follow-up-title"
-            ref={firstField}
-            maxLength={240}
-            value={draft.title}
-            onChange={(event) => edit({ title: event.target.value })}
-          />
-        </div>
-      ) : (
-        <div className="grid gap-1 sm:col-span-2">
-          <Label htmlFor="follow-up-task-ref">{t.taskRef}</Label>
-          <Input
-            id="follow-up-task-ref"
-            ref={firstField}
-            maxLength={500}
-            aria-describedby="follow-up-task-ref-hint"
-            value={draft.taskRef}
-            onChange={(event) => edit({ taskRef: event.target.value })}
-          />
-          <p id="follow-up-task-ref-hint" className="text-xs text-muted-foreground">
-            {t.taskRefHint}
-          </p>
-        </div>
-      )}
-      <div className="grid content-start gap-1 sm:col-span-2">
-        <Label htmlFor="follow-up-origin">{t.taskOrigin}</Label>
-        <select
-          id="follow-up-origin"
-          className={selectClass}
-          value={draft.origin}
-          onChange={(event) => edit({ origin: event.target.value })}
-        >
-          <option value="">{t.chooseOrigin}</option>
-          {items.length > 0 && (
-            <optgroup label={t.originItems}>
-              {items.map((item) => (
-                <option key={item.id} value={`item:${item.id}`}>
-                  {item.title}
-                </option>
-              ))}
-            </optgroup>
-          )}
-          {decisions.length > 0 && (
-            <optgroup label={t.decisions}>
-              {decisions.map((decision) => (
-                <option key={decision.id} value={`decision:${decision.id}`}>
-                  {excerpt(decision.text, 60)}
-                  {corrected.has(decision.id) ? ` (${t.corrected})` : ""}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-      </div>
-      {creating && (
-        <>
-          <div className="grid content-start gap-1">
-            <Label htmlFor="follow-up-owner">{t.taskOwner}</Label>
-            <select
-              id="follow-up-owner"
-              className={selectClass}
-              disabled={!staff}
-              value={draft.ownerStaffId}
-              onChange={(event) => edit({ ownerStaffId: event.target.value })}
-            >
-              <option value="">{staff ? t.chooseOwner : t.loadingStaff}</option>
-              {staff?.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.displayName || t.unknownPerson}
-                </option>
-              ))}
-            </select>
-            {staff?.length === 0 && (
-              <p className="text-xs text-muted-foreground">{t.noAssignees}</p>
-            )}
-          </div>
-          <div className="grid content-start gap-1">
-            <Label htmlFor="follow-up-due">{t.taskDue}</Label>
+      <FormFields saving={busy}>
+        {creating ? (
+          <div className="grid gap-1 sm:col-span-2">
+            <Label htmlFor="follow-up-title">{t.taskTitle}</Label>
             <Input
-              id="follow-up-due"
-              type="datetime-local"
-              aria-describedby="follow-up-due-hint"
-              value={draft.dueAt}
-              onChange={(event) => edit({ dueAt: event.target.value })}
+              id="follow-up-title"
+              ref={firstField}
+              maxLength={240}
+              value={draft.title}
+              onChange={(event) => edit({ title: event.target.value })}
             />
-            <p id="follow-up-due-hint" className="text-xs text-muted-foreground">
-              {t.startsAtHint}
+          </div>
+        ) : (
+          <div className="grid gap-1 sm:col-span-2">
+            <Label htmlFor="follow-up-task-ref">{t.taskRef}</Label>
+            <Input
+              id="follow-up-task-ref"
+              ref={firstField}
+              maxLength={500}
+              aria-describedby="follow-up-task-ref-hint"
+              value={draft.taskRef}
+              onChange={(event) => edit({ taskRef: event.target.value })}
+            />
+            <p id="follow-up-task-ref-hint" className="text-xs text-muted-foreground">
+              {t.taskRefHint}
             </p>
           </div>
-        </>
-      )}
-      {invalid ? (
-        <p role="alert" className="text-sm text-destructive sm:col-span-2">
-          {creating ? t.invalidTask : t.invalidTaskLink}
-        </p>
-      ) : (
-        failure && <div className="sm:col-span-2">{failure}</div>
-      )}
-      <div className="flex flex-wrap gap-2 sm:col-span-2">
-        <Button type="submit" disabled={busy}>
-          {creating ? t.createTask : t.linkTaskSubmit}
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={close}>
-          {t.cancel}
-        </Button>
-      </div>
+        )}
+        <div className="grid content-start gap-1 sm:col-span-2">
+          <Label htmlFor="follow-up-origin">{t.taskOrigin}</Label>
+          <select
+            id="follow-up-origin"
+            className={selectClass}
+            value={draft.origin}
+            onChange={(event) => edit({ origin: event.target.value })}
+          >
+            <option value="">{t.chooseOrigin}</option>
+            {items.length > 0 && (
+              <optgroup label={t.originItems}>
+                {items.map((item) => (
+                  <option key={item.id} value={`item:${item.id}`}>
+                    {item.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {decisions.length > 0 && (
+              <optgroup label={t.decisions}>
+                {decisions.map((decision) => (
+                  <option key={decision.id} value={`decision:${decision.id}`}>
+                    {excerpt(decision.text, 60)}
+                    {corrected.has(decision.id) ? ` (${t.corrected})` : ""}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </div>
+        {creating && (
+          <>
+            <div className="grid content-start gap-1">
+              <Label htmlFor="follow-up-owner">{t.taskOwner}</Label>
+              <select
+                id="follow-up-owner"
+                className={selectClass}
+                disabled={!staff}
+                value={draft.ownerStaffId}
+                onChange={(event) => edit({ ownerStaffId: event.target.value })}
+              >
+                <option value="">{staff ? t.chooseOwner : t.loadingStaff}</option>
+                {staff?.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.displayName || t.unknownPerson}
+                  </option>
+                ))}
+              </select>
+              {staff?.length === 0 && (
+                <p className="text-xs text-muted-foreground">{t.noAssignees}</p>
+              )}
+            </div>
+            <div className="grid content-start gap-1">
+              <Label htmlFor="follow-up-due">{t.taskDue}</Label>
+              <Input
+                id="follow-up-due"
+                type="datetime-local"
+                aria-describedby="follow-up-due-hint"
+                value={draft.dueAt}
+                onChange={(event) => edit({ dueAt: event.target.value })}
+              />
+              <p id="follow-up-due-hint" className="text-xs text-muted-foreground">
+                {t.startsAtHint}
+              </p>
+            </div>
+          </>
+        )}
+        {invalid ? (
+          <p role="alert" className="text-sm text-destructive sm:col-span-2">
+            {creating ? t.invalidTask : t.invalidTaskLink}
+          </p>
+        ) : (
+          failure && <div className="sm:col-span-2">{failure}</div>
+        )}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Button type="submit" disabled={busy}>
+            {creating ? t.createTask : t.linkTaskSubmit}
+          </Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={close}>
+            {t.cancel}
+          </Button>
+        </div>
+      </FormFields>
     </form>
   );
 

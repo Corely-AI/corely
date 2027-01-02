@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import type { TeamMeetingDetail } from "@corely/contracts";
 import { MeetingDetail } from "./meeting-detail";
 import {
   agendaItem,
@@ -20,7 +21,8 @@ import {
   previousMeetingId,
 } from "./team-meetings-fixtures";
 import type { TeamMeetingsClient } from "./team-meetings-client";
-import { formatInstant } from "./team-meetings-copy";
+import { formatInstant, toLocalInput } from "./team-meetings-copy";
+import { meetingFields, meetingFormValues, rebaseMeetingValues } from "./meeting-form";
 
 function Opened({ client, locale }: { client: TeamMeetingsClient; locale: string }) {
   return (
@@ -475,6 +477,127 @@ describe("Meeting detail", () => {
       durationMinutes: 30,
       expectedVersion: 6,
     });
+  });
+
+  it("keeps the details as they are sent while they are being saved", async () => {
+    let finish: (meeting: TeamMeetingDetail) => void = () => undefined;
+    const update = vi
+      .fn<TeamMeetingsClient["update"]>()
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+      .mockRejectedValueOnce(stale);
+    setup(mockClient({ update }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit details" }));
+    await screen.findByRole("checkbox", { name: "Ben" });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.getByLabelText("Title")).toBeDisabled());
+    expect(screen.getByLabelText("Date and time")).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: "Ben" })).toBeDisabled();
+    finish(meetingDetail({ version: 5 }));
+    await waitFor(() => expect(screen.queryByLabelText("Title")).not.toBeInTheDocument());
+
+    // After a refused save the fields can be used again.
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toBeEnabled();
+  });
+
+  it("keeps an agenda item as it is sent, and the keyboard in it after a refusal", async () => {
+    let refuse: (reason: unknown) => void = () => undefined;
+    const updateItem = vi
+      .fn<TeamMeetingsClient["updateItem"]>()
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = reject)));
+    setup(mockClient({ updateItem }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit: Budget review" }));
+    const form = within(screen.getByRole("form", { name: "Edit item" }));
+    const title = form.getByLabelText("Item");
+    title.focus();
+    fireEvent.submit(screen.getByRole("form", { name: "Edit item" }));
+    await waitFor(() => expect(title).toBeDisabled());
+    expect(form.getByLabelText("Notes (optional)")).toBeDisabled();
+    refuse(new Error("offline"));
+    expect(await form.findByRole("alert")).toBeInTheDocument();
+    expect(title).toBeEnabled();
+    expect(title).toHaveFocus();
+  });
+
+  it("keeps an edited link whole when someone else changed its kind", async () => {
+    const latest = meetingDetail({
+      version: 7,
+      agenda: [
+        agendaItem({
+          link: { kind: "document", id: "doc-9", status: "available", title: "Handbook" },
+        }),
+      ],
+    });
+    const updateItem = vi
+      .fn<TeamMeetingsClient["updateItem"]>()
+      .mockRejectedValueOnce(stale)
+      .mockResolvedValueOnce(latest);
+    const detail = vi
+      .fn<TeamMeetingsClient["detail"]>()
+      .mockResolvedValueOnce(meetingDetail())
+      .mockResolvedValueOnce(latest);
+    setup(mockClient({ updateItem, detail }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit: Budget review" }));
+    const form = () => within(screen.getByRole("form", { name: "Edit item" }));
+    fireEvent.change(form().getByDisplayValue("procedure-budget"), {
+      target: { value: "procedure-travel" },
+    });
+    fireEvent.click(form().getByRole("button", { name: "Save item" }));
+    await form().findByRole("alert");
+    fireEvent.click(form().getByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(form().queryByRole("alert")).not.toBeInTheDocument());
+    fireEvent.click(form().getByRole("button", { name: "Save item" }));
+    await waitFor(() => expect(updateItem).toHaveBeenCalledTimes(2));
+    expect(updateItem.mock.calls[1][2].link).toEqual({
+      kind: "procedure",
+      id: "procedure-travel",
+    });
+  });
+
+  it("combines the people both sides added and removed", () => {
+    const noor = { staffId: nextMeetingId, displayName: "Noor", archived: false };
+    const baseline = meetingDetail();
+    const values = { ...meetingFormValues(baseline), participantStaffIds: [benId, officeItemId] };
+    const latest = meetingDetail({ participants: [lena, ben, baseline.participants[2], noor] });
+    expect(rebaseMeetingValues(baseline, values, latest).participantStaffIds).toEqual([
+      benId,
+      nextMeetingId,
+      officeItemId,
+    ]);
+    // Someone the other side took off stays off.
+    const withoutBen = meetingDetail({ participants: [lena, baseline.participants[2]] });
+    expect(rebaseMeetingValues(baseline, values, withoutBen).participantStaffIds).toEqual([
+      officeItemId,
+    ]);
+  });
+
+  it("keeps both organizers on the meeting when a handover meets another edit", () => {
+    const baseline = meetingDetail();
+    const handedOver = meetingDetail({ organizer: ben });
+    const renamed = { ...meetingFormValues(baseline), title: "Renamed" };
+    expect(rebaseMeetingValues(baseline, renamed, handedOver)).toMatchObject({
+      title: "Renamed",
+      organizerStaffId: benId,
+      participantStaffIds: [lenaId, miraId],
+    });
+    const handingOver = {
+      ...meetingFormValues(baseline),
+      organizerStaffId: benId,
+      participantStaffIds: [miraId, lenaId],
+    };
+    expect(rebaseMeetingValues(baseline, handingOver, meetingDetail({ version: 9 }))).toMatchObject(
+      { organizerStaffId: benId, participantStaffIds: [lenaId, miraId] }
+    );
+  });
+
+  it("sends the stored start while the shown time is unchanged", () => {
+    const startsAt = "2027-10-31T01:30:45.000Z";
+    const values = meetingFormValues(meetingDetail({ startsAt }));
+    expect(meetingFields(values, startsAt)?.startsAt).toBe(startsAt);
+    const moved = { ...values, startsAt: toLocalInput("2027-11-02T10:00:00.000Z") };
+    expect(meetingFields(moved, startsAt)?.startsAt).toBe("2027-11-02T10:00:00.000Z");
   });
 
   it("starts the next meeting and opens it", async () => {

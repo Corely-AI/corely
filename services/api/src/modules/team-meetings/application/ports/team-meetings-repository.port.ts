@@ -1,5 +1,6 @@
 import type { TeamMeeting } from "@corely/contracts";
 import type { TransactionContext } from "@corely/kernel";
+import type { MeetingDecisionRecord } from "../../domain/decision-search";
 
 /** Trusted tenant/workspace scope resolved from the authenticated request context. */
 export interface TeamMeetingsScope {
@@ -15,6 +16,17 @@ export interface TeamMeetingsReplay {
   reference: TeamMeetingsResultReference;
 }
 
+/** What a list shows of a meeting. Its contents are counted, not loaded: they can be long. */
+export type TeamMeetingOverview = Omit<
+  TeamMeeting,
+  "agenda" | "decisions" | "actions" | "minutes"
+> & {
+  agendaItemCount: number;
+  openAgendaItemCount: number;
+  decisionCount: number;
+  actionCount: number;
+};
+
 /**
  * Persistence for meeting records and command replays. Every write must run inside
  * `transaction`, which serializes all meeting writers of a workspace.
@@ -25,7 +37,9 @@ export interface TeamMeetingsRepositoryPort {
     work: (tx: TransactionContext) => Promise<T>
   ): Promise<T>;
 
-  listMeetings(scope: TeamMeetingsScope, tx?: TransactionContext): Promise<TeamMeeting[]>;
+  listOverviews(scope: TeamMeetingsScope): Promise<TeamMeetingOverview[]>;
+  /** The meetings with at least one decision. */
+  listDecisionRecords(scope: TeamMeetingsScope): Promise<MeetingDecisionRecord[]>;
   countMeetings(scope: TeamMeetingsScope, tx?: TransactionContext): Promise<number>;
   getMeeting(
     scope: TeamMeetingsScope,

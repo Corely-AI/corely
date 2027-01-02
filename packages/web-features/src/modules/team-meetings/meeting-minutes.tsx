@@ -29,7 +29,7 @@ import {
   type TeamMeetingsCopy,
   type TeamMeetingsErrorKind,
 } from "./team-meetings-copy";
-import { personName } from "./meeting-form";
+import { FormFields, personName } from "./meeting-form";
 import { composeMinutesText } from "./minutes-text";
 
 /** Sends the minutes; a retry of the same signature reuses its idempotency key. */
@@ -238,81 +238,83 @@ export function MeetingMinutes({
       onSubmit={review}
       noValidate
     >
-      <p className="text-sm text-muted-foreground">{t.minutesPrepareHint}</p>
-      {draft.withoutTasks && <p className="text-sm">{t.minutesTasksMissing}</p>}
-      {draft.hiddenTasks && <p className="text-sm">{t.minutesTasksHidden}</p>}
-      <div className="grid gap-1">
-        <Label htmlFor="minutes-text">{t.minutesText}</Label>
-        <Textarea
-          id="minutes-text"
-          ref={field}
-          rows={16}
-          maxLength={maxLength}
-          aria-describedby="minutes-text-length"
-          className="min-h-64"
-          value={draft.text}
-          onChange={(event) => {
-            setInvalid(false);
-            if (error && !needsReload(error)) {
-              onClearError();
-            }
-            setDraft({ ...draft, text: event.target.value });
-          }}
-        />
-        <p id="minutes-text-length" className="text-xs text-muted-foreground">
-          {fill(t.minutesLength, { count: text.length, max: maxLength })}
-        </p>
-      </div>
-      <div className="grid gap-4 rounded-lg border bg-muted/40 p-4 text-sm sm:grid-cols-2">
-        <div className="min-w-0 space-y-1">
-          <h3 id="minutes-recipients" className="font-medium">
-            {fill(t.minutesRecipients, { count: recipients.length })}
-          </h3>
-          <ul aria-labelledby="minutes-recipients" className="space-y-1 break-words">
-            {recipients.map((person) => (
-              <li key={person.staffId}>{name(person)}</li>
-            ))}
-          </ul>
+      <FormFields saving={busy}>
+        <p className="text-sm text-muted-foreground">{t.minutesPrepareHint}</p>
+        {draft.withoutTasks && <p className="text-sm">{t.minutesTasksMissing}</p>}
+        {draft.hiddenTasks && <p className="text-sm">{t.minutesTasksHidden}</p>}
+        <div className="grid gap-1">
+          <Label htmlFor="minutes-text">{t.minutesText}</Label>
+          <Textarea
+            id="minutes-text"
+            ref={field}
+            rows={16}
+            maxLength={maxLength}
+            aria-describedby="minutes-text-length"
+            className="min-h-64"
+            value={draft.text}
+            onChange={(event) => {
+              setInvalid(false);
+              if (error && !needsReload(error)) {
+                onClearError();
+              }
+              setDraft({ ...draft, text: event.target.value });
+            }}
+          />
+          <p id="minutes-text-length" className="text-xs text-muted-foreground">
+            {fill(t.minutesLength, { count: text.length, max: maxLength })}
+          </p>
         </div>
-        {notReached.length > 0 && (
+        <div className="grid gap-4 rounded-lg border bg-muted/40 p-4 text-sm sm:grid-cols-2">
           <div className="min-w-0 space-y-1">
-            <h3 id="minutes-not-reached" className="font-medium">
-              {fill(t.minutesNotReached, { count: notReached.length })}
+            <h3 id="minutes-recipients" className="font-medium">
+              {fill(t.minutesRecipients, { count: recipients.length })}
             </h3>
-            <ul aria-labelledby="minutes-not-reached" className="space-y-1 break-words">
-              {notReached.map(({ person, reason }) => (
-                <li key={person.staffId}>
-                  {personName(t, person)} — {reasons[reason]}
-                </li>
+            <ul aria-labelledby="minutes-recipients" className="space-y-1 break-words">
+              {recipients.map((person) => (
+                <li key={person.staffId}>{name(person)}</li>
               ))}
             </ul>
           </div>
-        )}
-        <p className="text-xs text-muted-foreground sm:col-span-2">
-          {recipients.length > 0 ? t.minutesDeliveryHint : t.noMinutesRecipients}
-        </p>
-      </div>
-      {(invalid || tooLong || stale || refused) && (
-        <div role="alert" className="space-y-2 text-sm text-destructive">
-          {invalid && <p>{t.invalidMinutes}</p>}
-          {tooLong && <p>{fill(t.minutesTooLong, { max: maxLength })}</p>}
-          {stale && <p>{t.minutesStale}</p>}
-          {refused && <p>{refused === "notClosed" ? t.minutesNotClosed : t[refused]}</p>}
-          {refused && needsReload(refused) && (
-            <Button type="button" variant="outline" disabled={busy} onClick={onReload}>
-              {t.reload}
-            </Button>
+          {notReached.length > 0 && (
+            <div className="min-w-0 space-y-1">
+              <h3 id="minutes-not-reached" className="font-medium">
+                {fill(t.minutesNotReached, { count: notReached.length })}
+              </h3>
+              <ul aria-labelledby="minutes-not-reached" className="space-y-1 break-words">
+                {notReached.map(({ person, reason }) => (
+                  <li key={person.staffId}>
+                    {personName(t, person)} — {reasons[reason]}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            {recipients.length > 0 ? t.minutesDeliveryHint : t.noMinutesRecipients}
+          </p>
         </div>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || tooLong || !inSync || recipients.length === 0}>
-          {t.sendMinutes}
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={cancel}>
-          {t.cancel}
-        </Button>
-      </div>
+        {(invalid || tooLong || stale || refused) && (
+          <div role="alert" className="space-y-2 text-sm text-destructive">
+            {invalid && <p>{t.invalidMinutes}</p>}
+            {tooLong && <p>{fill(t.minutesTooLong, { max: maxLength })}</p>}
+            {stale && <p>{t.minutesStale}</p>}
+            {refused && <p>{refused === "notClosed" ? t.minutesNotClosed : t[refused]}</p>}
+            {refused && needsReload(refused) && (
+              <Button type="button" variant="outline" disabled={busy} onClick={onReload}>
+                {t.reload}
+              </Button>
+            )}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={busy || tooLong || !inSync || recipients.length === 0}>
+            {t.sendMinutes}
+          </Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={cancel}>
+            {t.cancel}
+          </Button>
+        </div>
+      </FormFields>
     </form>
   );
 

@@ -26,8 +26,10 @@ switch for tenant enablement, permissions and the menu. That entry is
 **Name: `team-meetings`.** "Meeting" already means three other things in the
 repository: Booking's appointment meeting links, CRM meeting facts and the
 OpenBuk day agenda. The shared UI folder `packages/web-features/src/modules/meetings/`
-holds the appointment cards. The module, its contracts, routes, permissions and
-storage therefore use `team-meetings`, and none of those three is changed.
+holds the appointment cards. The module, its contracts, routes and storage
+therefore use `team-meetings`, and none of those three is changed. The permission
+keys are `meetings.participate` and `meetings.manage`, because the shared catalog
+allows no hyphen in a key.
 
 **Storage: extension storage.** Meeting records live in tenant-scoped `ext.kv`
 (moduleId `team-meetings`) through `@corely/data`, following the
