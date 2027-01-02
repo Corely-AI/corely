@@ -18,6 +18,7 @@
     "playwright.time.config.ts",
     "playwright.shifts.config.ts",
     "playwright.assets.config.ts",
+    "playwright.learning.config.ts",
     "playwright.initiatives.config.ts",
     "playwright.hiring.config.ts",
     "playwright.helpdesk.config.ts",

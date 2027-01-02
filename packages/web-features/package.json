@@ -15,6 +15,7 @@
     "./modules/shifts": "./src/modules/shifts/index.ts",
     "./modules/hiring": "./src/modules/hiring/index.ts",
     "./modules/assets": "./src/modules/assets/index.ts",
+    "./modules/learning": "./src/modules/learning/index.ts",
     "./modules/initiatives": "./src/modules/initiatives/index.ts",
     "./modules/helpdesk": "./src/modules/helpdesk/index.ts",
     "./modules/meetings/appointment-meeting-card": "./src/modules/meetings/appointment-meeting-card.tsx",

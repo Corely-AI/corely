@@ -154,6 +154,7 @@ Backend specific documentation.
 - [Private absences](./backend/people-absences.md) — revision history, neutral availability and protected personnel files
 - [Shifts roster model](./backend/shifts.md) — versioned roster periods, templates, immutable publications, coverage requirements and conflict-checked assignment, change notifications, own schedule, the published-shifts booking policy, and open-shift claims and manager-reviewed swaps through Requests (disabled by default; demand not validated)
 - [Assets equipment register, custody and follow-up](./backend/assets.md) — equipment identity, identifiers, condition, location, warranty dates, private documents and change history (disabled by default; demand not validated)
+- [Learning training paths](./backend/learning.md) — ordered steps over published Knowledge procedures and approved links, with the [implementation decision](./products/corely/learning.md) (disabled by default; demand not validated)
 - [Helpdesk](./backend/helpdesk.md) — internal IT support and a separate [opt-in customer queue](./backend/helpdesk.md#customer-support-queue) in Issues.
 - [Asynchronous website support chat](./tasks/997-async-customer-support-chat.md) — published-site intake, anonymous history, private screenshots, and confirmed replies.
 - [Authenticated mobile support](./backend/mobile-support.md) — trusted product registration, session lifecycle, offline delivery, and the synthetic device journey.
