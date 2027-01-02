@@ -30,7 +30,8 @@ const indent = (text: string) => text.trim().replace(/\s*\n\s*/g, "\n  ");
  * - A corrected decision is given in its latest wording and marked as corrected. The wording it
  *   replaces follows, marked as no longer valid, so it cannot be read as the decision.
  * - Tasks appear with the assignee, due date and status Tasks reports now. A task the sender
- *   cannot see in Tasks is left out, and so is every task when `actions` is not loaded.
+ *   cannot see in Tasks is left out, and so is every task when `actions` is not loaded. The text
+ *   then does not claim that an item has no follow-up task.
  * - Suggested items that were never accepted are not part of the minutes.
  *
  * The result is a starting point: the sender reads and edits it, and only what they send counts.
@@ -52,6 +53,10 @@ export function composeMinutesText({
 }): string {
   const when = (value: string) => formatMinutesInstant(value, locale, timeZone);
   const decisionsById = new Map(meeting.decisions.map((decision) => [decision.id, decision]));
+  // A task belongs to the item it names, or to the item of the decision it names.
+  const itemOf = (action: MeetingActionList["items"][number]) =>
+    (action.decisionId && decisionsById.get(action.decisionId)?.agendaItemId) ||
+    action.agendaItemId;
   const visible = (actions?.items ?? []).flatMap((action) =>
     action.task.availability === "available" ? [{ action, task: action.task }] : []
   );
@@ -93,11 +98,10 @@ export function composeMinutesText({
   const items = meeting.agenda.filter((item) => item.state === "ACCEPTED");
   items.forEach((item, index) => {
     const threads = decisionThreads(meeting.decisions, item.id);
-    // A task belongs to the item it names, or to the item of the decision it names.
-    const tasks = visible.filter(({ action }) => {
-      const decision = action.decisionId ? decisionsById.get(action.decisionId) : undefined;
-      return (decision?.agendaItemId ?? action.agendaItemId) === item.id;
-    });
+    const tasks = visible.filter(({ action }) => itemOf(action) === item.id);
+    const tasksKnown = actions?.items.every(
+      (action) => action.task.availability === "available" || itemOf(action) !== item.id
+    );
     tasks.forEach(({ action }) => listed.add(action.id));
     const records = [
       ...threads.flatMap(({ root, corrections }) => decisionLines(root, corrections)),
@@ -106,7 +110,9 @@ export function composeMinutesText({
     lines.push(
       "",
       `${index + 1}. ${item.title}`,
-      ...(records.length ? records : [`- ${t.minutesTextNoRecords}`])
+      ...(records.length
+        ? records
+        : [`- ${tasksKnown ? t.minutesTextNoRecords : t.minutesTextNoDecision}`])
     );
   });
 

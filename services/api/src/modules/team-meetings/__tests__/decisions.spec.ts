@@ -12,6 +12,7 @@ import {
   recordDecision,
   removeAgendaItem,
   reorderAgenda,
+  requireActionOrigin,
   updateAgendaItem,
   updateDecision,
   updateMeeting,
@@ -190,12 +191,39 @@ describe("decisions", () => {
       DECISION,
       id(23),
     ]);
+    // An entry has one correction at most, so the last one is what holds.
+    for (const correctedId of [DECISION, id(23)]) {
+      expect(
+        code(() => correctDecision(again, correctedId, "Four", attendee, { id: id(25), now }))
+      ).toBe("DECISION_ALREADY_CORRECTED");
+    }
     expect(code(() => correctDecision(closed, id(99), "x", organizer, { id: id(25), now }))).toBe(
       "DECISION_NOT_FOUND"
     );
     expect(code(() => correctDecision(closed, DECISION, "x", colleague, { id: id(25), now }))).toBe(
       "NOT_ALLOWED"
     );
+  });
+
+  it("records nothing about a suggestion before it is accepted", () => {
+    const suggested = addAgendaItem(
+      meeting(),
+      { title: "Suggested", ownerStaffId: null, notes: null, link: null },
+      attendee,
+      { id: id(11), now }
+    );
+    const origin = { agendaItemId: id(11), decisionId: null };
+    expect(
+      code(() =>
+        recordDecision(suggested, { agendaItemId: id(11), text: "x" }, attendee, {
+          id: id(22),
+          now,
+        })
+      )
+    ).toBe("AGENDA_ITEM_NOT_ACCEPTED");
+    expect(code(() => requireActionOrigin(suggested, origin))).toBe("AGENDA_ITEM_NOT_ACCEPTED");
+    const accepted = acceptAgendaItem(suggested, id(11), organizer, now);
+    expect(code(() => requireActionOrigin(accepted, origin))).toBe("no error");
   });
 
   it("links a task to an agenda item or a decision of the meeting, once", () => {
@@ -284,6 +312,7 @@ describe("decisions", () => {
       id: id(200),
       now: later,
       newItemId: () => id(40),
+      activeStaffIds: new Set([ORGANIZER, ATTENDEE]),
     });
     expect(next).toMatchObject({ status: "OPEN", closedAt: null, decisions: [], actions: [] });
     expect(next.agenda).toHaveLength(1);

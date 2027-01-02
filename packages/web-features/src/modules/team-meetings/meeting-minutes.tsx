@@ -44,6 +44,8 @@ interface MinutesDraft {
   composedVersion: number;
   /** The follow-up tasks could not be loaded when the text was put together. */
   withoutTasks: boolean;
+  /** Some follow-up tasks are left out because this person cannot see them in Tasks. */
+  hiddenTasks: boolean;
 }
 
 const maxLength = TEAM_MEETINGS_LIMITS.minutesTextMax;
@@ -182,6 +184,9 @@ export function MeetingMinutes({
       text: composeMinutesText({ t, locale, meeting, actions }),
       composedVersion: version,
       withoutTasks: !actions,
+      hiddenTasks: Boolean(
+        actions?.items.some((action) => action.task.availability === "unavailable")
+      ),
     });
   }
 
@@ -235,6 +240,7 @@ export function MeetingMinutes({
     >
       <p className="text-sm text-muted-foreground">{t.minutesPrepareHint}</p>
       {draft.withoutTasks && <p className="text-sm">{t.minutesTasksMissing}</p>}
+      {draft.hiddenTasks && <p className="text-sm">{t.minutesTasksHidden}</p>}
       <div className="grid gap-1">
         <Label htmlFor="minutes-text">{t.minutesText}</Label>
         <Textarea

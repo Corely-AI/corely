@@ -69,6 +69,20 @@ export function decisionThreads(
   return [...threads.values()];
 }
 
+/** Entries that a later entry of their thread replaced: only the last one holds. */
+export function replacedDecisions(
+  decisions: readonly MeetingDecisionView[],
+  agendaItemIds: Iterable<string>
+): Set<string> {
+  return new Set(
+    [...agendaItemIds].flatMap((agendaItemId) =>
+      decisionThreads(decisions, agendaItemId).flatMap(({ root, corrections }) =>
+        [root, ...corrections].slice(0, -1).map((entry) => entry.id)
+      )
+    )
+  );
+}
+
 type Draft =
   | { mode: "record"; text: string }
   | { mode: "edit"; decisionId: string; baseline: string; text: string }
@@ -84,7 +98,12 @@ function rebaseDraft(draft: Draft, meeting: TeamMeetingDetail, item: AgendaItemV
     return null;
   }
   if (draft.mode === "correct") {
-    return meeting.access.canCorrectDecisions ? draft : null;
+    // Someone else may have corrected it meanwhile; a correction always follows the latest entry.
+    const thread = decisionThreads(meeting.decisions, item.id).find(({ root, corrections }) =>
+      [root, ...corrections].some((entry) => entry.id === draft.decisionId)
+    );
+    const latest = thread?.corrections.at(-1) ?? decision;
+    return meeting.access.canCorrectDecisions ? { ...draft, decisionId: latest.id } : null;
   }
   if (!decision.canEdit) {
     return null;
@@ -261,7 +280,7 @@ export function ItemDecisions({
     </form>
   );
 
-  const corrected = new Set(meeting.decisions.map((decision) => decision.correctsDecisionId));
+  const corrected = replacedDecisions(meeting.decisions, [item.id]);
   const entry = (decision: MeetingDecisionView) => {
     const isCorrection = decision.correctsDecisionId !== null;
     const isCorrected = corrected.has(decision.id);

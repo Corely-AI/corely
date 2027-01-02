@@ -34,6 +34,7 @@ export type TeamMeetingsErrorKind =
   | "actionOriginGone"
   | "tasksUnavailable"
   | "taskUnavailable"
+  | "taskLinkRefused"
   | "noMinutesRecipients"
   | "minutesLimit"
   | "failed";
@@ -77,12 +78,14 @@ const codeKinds: Partial<Record<string, TeamMeetingsErrorKind>> = {
   // A 404 about one decision, not about the meeting: the meeting stays on screen.
   "TeamMeetings:DECISION_NOT_FOUND": "decisionGone",
   "TeamMeetings:DECISION_LIMIT_EXCEEDED": "decisionLimit",
+  "TeamMeetings:DECISION_ALREADY_CORRECTED": "conflict",
   "TeamMeetings:ACTION_LIMIT_EXCEEDED": "actionLimit",
   "TeamMeetings:ACTION_ALREADY_LINKED": "actionAlreadyLinked",
   "TeamMeetings:ACTION_ORIGIN_NOT_FOUND": "actionOriginGone",
   // A 403 about Tasks, not about Meetings: the meeting stays on screen.
   "TeamMeetings:TASKS_UNAVAILABLE": "tasksUnavailable",
   "TeamMeetings:TASK_UNAVAILABLE": "taskUnavailable",
+  "TeamMeetings:TASK_LINK_REFUSED": "taskLinkRefused",
   // Both are conflicts about sending minutes, not about the version of the meeting.
   "TeamMeetings:NO_MINUTES_RECIPIENTS": "noMinutesRecipients",
   "TeamMeetings:MINUTES_LIMIT_EXCEEDED": "minutesLimit",

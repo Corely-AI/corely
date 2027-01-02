@@ -407,6 +407,48 @@ describe("Meeting detail", () => {
     expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
   });
 
+  it("keeps the previous organizer on the meeting when a manager names another one", async () => {
+    const update = vi.fn<TeamMeetingsClient["update"]>(async () => meetingDetail({ version: 5 }));
+    const managed = meetingDetail({
+      access: { ...meetingDetail().access, canManage: true },
+    });
+    setup(mockClient({ update, detail: vi.fn(async () => managed) }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit details" }));
+    expect(await screen.findByRole("checkbox", { name: "Ben" })).toBeChecked();
+    const organizer = screen.getByLabelText("Organizer");
+    fireEvent.change(organizer, { target: { value: benId } });
+    expect(screen.getByRole("checkbox", { name: "Lena" })).toBeChecked();
+    // Changing one's mind restores what was there.
+    fireEvent.change(organizer, { target: { value: lenaId } });
+    expect(screen.getByRole("checkbox", { name: "Ben" })).toBeChecked();
+    fireEvent.change(organizer, { target: { value: benId } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(
+        meetingId,
+        expect.objectContaining({
+          organizerStaffId: benId,
+          participantStaffIds: [benId, miraId, lenaId],
+        }),
+        expect.any(String)
+      )
+    );
+  });
+
+  it("asks for the staff list again after it could not be loaded", async () => {
+    const staffOptions = vi
+      .fn<TeamMeetingsClient["staffOptions"]>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ items: [{ id: nextMeetingId, displayName: "Noor" }] });
+    setup(mockClient({ staffOptions }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit details" }));
+    expect(await screen.findByRole("checkbox", { name: "Ben" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "Noor" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    expect(await screen.findByRole("checkbox", { name: "Noor" })).toBeInTheDocument();
+  });
+
   it("keeps edited details and takes over other changes after a stale save", async () => {
     const update = vi
       .fn<TeamMeetingsClient["update"]>()

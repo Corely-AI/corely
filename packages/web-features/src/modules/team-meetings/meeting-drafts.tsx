@@ -45,8 +45,9 @@ type MinutesState =
       actions: Entry<DraftedAction>[];
     };
 
+/** Never reused, so a task form opened from an earlier draft cannot remove an entry of a new one. */
 const keyed = <T,>(prefix: string, values: readonly T[]): Entry<T>[] =>
-  values.map((value, index) => ({ key: `${prefix}-${index}`, value }));
+  values.map((value) => ({ key: `${prefix}-${crypto.randomUUID()}`, value }));
 const without = <T,>(entries: Entry<T>[], key: string) =>
   entries.filter((entry) => entry.key !== key);
 

@@ -78,7 +78,7 @@ describe("agenda links", () => {
     const readable = adapter({ procedure: "readable" });
     expect(await readable.links.canRead(procedure, ctx)).toBe(true);
     expect(await readable.links.titleOf(procedure, ctx)).toBe("Opening checklist");
-    expect(readable.procedures.canRead).toHaveBeenCalledWith("proc-1", ctx, undefined);
+    expect(readable.procedures.canRead).toHaveBeenCalledWith("proc-1", ctx);
 
     for (const state of ["forbidden", "missing"] as const) {
       const refused = adapter({ procedure: state });

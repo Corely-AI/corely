@@ -334,16 +334,32 @@ export function copyMeeting(
   source: TeamMeeting,
   input: CopyTeamMeeting,
   actor: MeetingActor,
-  seed: { id: string; now: string; newItemId: () => string }
+  seed: {
+    id: string;
+    now: string;
+    newItemId: () => string;
+    activeStaffIds: ReadonlySet<string>;
+  }
 ): TeamMeeting {
   requireEditor(source, actor);
+  const isActive = (staffId: string | null): staffId is string =>
+    staffId !== null && seed.activeStaffIds.has(staffId);
+  // An archived organizer cannot take on another meeting: whoever starts it organizes it.
+  const organizerStaffId = [source.organizerStaffId, actor.staffId].find(isActive);
+  if (!organizerStaffId) {
+    throw new TeamMeetingsRuleViolation(
+      "STAFF_UNAVAILABLE",
+      "The organizer is no longer active; create the next meeting with another organizer"
+    );
+  }
+  const participantStaffIds = source.participantStaffIds.filter(isActive);
   return createMeeting(
     {
       title: input.title ?? source.title,
       startsAt: input.startsAt,
       durationMinutes: source.durationMinutes,
-      organizerStaffId: source.organizerStaffId,
-      participantStaffIds: source.participantStaffIds,
+      organizerStaffId,
+      participantStaffIds,
     },
     // Copying keeps the organizer, so the organizer rule is the source's edit rule above.
     { ...actor, canManage: true },
@@ -354,7 +370,12 @@ export function copyMeeting(
       previousMeetingId: source.id,
       agenda: source.agenda
         .filter((item) => !item.done)
-        .map((item) => ({ ...item, id: seed.newItemId(), createdAt: seed.now })),
+        .map((item) => ({
+          ...item,
+          id: seed.newItemId(),
+          ownerStaffId: isActive(item.ownerStaffId) ? item.ownerStaffId : null,
+          createdAt: seed.now,
+        })),
     }
   );
 }
@@ -406,7 +427,17 @@ function appendDecision(
   return bump(meeting, { decisions: [...meeting.decisions, decision] }, seed.now);
 }
 
-/** Any participant writes down what was decided about an agenda item. */
+/** A suggestion is not on the agenda yet, so nothing can be recorded about it. */
+function requireAccepted(item: AgendaItem) {
+  if (item.state !== "ACCEPTED") {
+    throw new TeamMeetingsRuleViolation(
+      "AGENDA_ITEM_NOT_ACCEPTED",
+      "Accept this suggestion before recording anything about it"
+    );
+  }
+}
+
+/** Any participant writes down what was decided about an accepted agenda item. */
 export function recordDecision(
   meeting: TeamMeeting,
   input: RecordDecision,
@@ -415,7 +446,7 @@ export function recordDecision(
 ): TeamMeeting {
   requireReader(meeting, actor);
   requireOpen(meeting);
-  findAgendaItem(meeting, input.agendaItemId);
+  requireAccepted(findAgendaItem(meeting, input.agendaItemId));
   return appendDecision(
     meeting,
     { agendaItemId: input.agendaItemId, text: input.text, correctsDecisionId: null },
@@ -470,6 +501,13 @@ export function correctDecision(
     throw new TeamMeetingsRuleViolation(
       "MEETING_NOT_CLOSED",
       "This meeting is still open: change the decision instead of correcting it"
+    );
+  }
+  // Two corrections of one entry would leave open which of them holds.
+  if (meeting.decisions.some((entry) => entry.correctsDecisionId === original.id)) {
+    throw new TeamMeetingsRuleViolation(
+      "DECISION_ALREADY_CORRECTED",
+      "This entry was already corrected: correct the latest entry instead"
     );
   }
   return appendDecision(
@@ -528,14 +566,18 @@ export function addAction(
   return bump(meeting, { actions: [...meeting.actions, action] }, seed.now);
 }
 
-/** An action names an agenda item or a decision of this meeting. */
+/** An action names an accepted agenda item or a decision of this meeting. */
 export function requireActionOrigin(
   meeting: TeamMeeting,
   origin: Pick<LinkMeetingAction, "agendaItemId" | "decisionId">
 ) {
+  const item = meeting.agenda.find((entry) => entry.id === origin.agendaItemId);
   const found = origin.decisionId
     ? meeting.decisions.some((decision) => decision.id === origin.decisionId)
-    : meeting.agenda.some((item) => item.id === origin.agendaItemId);
+    : Boolean(item);
+  if (!origin.decisionId && item) {
+    requireAccepted(item);
+  }
   if (!found) {
     throw new TeamMeetingsRuleViolation(
       "ACTION_ORIGIN_NOT_FOUND",

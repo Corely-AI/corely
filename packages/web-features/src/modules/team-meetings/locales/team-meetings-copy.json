@@ -63,7 +63,7 @@
     "series": "Series",
     "previousMeeting": "Previous meeting",
     "startNext": "Start next meeting",
-    "startNextHint": "The next meeting gets the same organizer and participants and every agenda item that is not done.",
+    "startNextHint": "The next meeting gets the same organizer and participants and every agenda item that is not done. Archived staff are left out.",
     "copyStartsAt": "Date and time of the next meeting",
     "copyTitle": "Title (optional, otherwise the same as this meeting)",
     "invalidCopy": "Enter the date and time of the next meeting.",
@@ -200,6 +200,7 @@
     "actionOriginGone": "The agenda item or decision this task belongs to no longer exists. Reload the meeting and choose again.",
     "tasksUnavailable": "To create a follow-up task you need access to Tasks and permission to manage tasks. Nothing was created.",
     "taskUnavailable": "This task does not exist or you cannot see it in Tasks. Check the link or ID.",
+    "taskLinkRefused": "Tasks did not accept the link. You may no longer be allowed to change this task, or it is already linked to too many records. Nothing was changed.",
     "findDecision": "Find a decision",
     "decisionSearchIntro": "Search the decisions of the meetings you can open. A corrected decision points to its correction.",
     "decisionSearchText": "Search text",
@@ -269,6 +270,7 @@
     "minutesTooLong": "The text is too long. Shorten it to at most {max} characters.",
     "invalidMinutes": "Enter the text of the minutes.",
     "minutesTasksMissing": "The follow-up tasks could not be loaded, so they are not in this text.",
+    "minutesTasksHidden": "Some follow-up tasks are left out of the text because you cannot see them in Tasks.",
     "minutesRecipients": "Will be notified ({count})",
     "minutesNotReached": "Will not be notified ({count})",
     "minutesReasonArchived": "staff profile archived",
@@ -293,6 +295,7 @@
     "minutesTextReplaced": "Earlier wording, no longer valid: {text}",
     "minutesTextTask": "Follow-up task: {title} · {owner} · {due} · {status}",
     "minutesTextNoRecords": "No decision or follow-up task recorded.",
+    "minutesTextNoDecision": "No decision recorded.",
     "minutesTextOtherTasks": "Further follow-up tasks"
   },
   "de": {
@@ -359,7 +362,7 @@
     "series": "Reihe",
     "previousMeeting": "Vorherige Besprechung",
     "startNext": "Nächste Besprechung starten",
-    "startNextHint": "Die nächste Besprechung übernimmt Organisation, Teilnehmende und alle Tagesordnungspunkte, die noch nicht erledigt sind.",
+    "startNextHint": "Die nächste Besprechung übernimmt Organisation, Teilnehmende und alle Tagesordnungspunkte, die noch nicht erledigt sind. Archivierte Personen werden nicht übernommen.",
     "copyStartsAt": "Datum und Uhrzeit der nächsten Besprechung",
     "copyTitle": "Titel (optional, sonst wie bei dieser Besprechung)",
     "invalidCopy": "Geben Sie Datum und Uhrzeit der nächsten Besprechung an.",
@@ -496,6 +499,7 @@
     "actionOriginGone": "Der Tagesordnungspunkt oder Beschluss, zu dem diese Aufgabe gehört, existiert nicht mehr. Laden Sie die Besprechung neu und wählen Sie erneut.",
     "tasksUnavailable": "Um eine Folgeaufgabe anzulegen, brauchen Sie Zugriff auf Aufgaben und das Recht, Aufgaben zu verwalten. Es wurde nichts angelegt.",
     "taskUnavailable": "Diese Aufgabe existiert nicht, oder Sie können sie in Aufgaben nicht sehen. Prüfen Sie Link oder ID.",
+    "taskLinkRefused": "Aufgaben hat die Verknüpfung nicht angenommen. Möglicherweise dürfen Sie diese Aufgabe nicht mehr ändern, oder sie ist bereits mit zu vielen Einträgen verknüpft. Es wurde nichts geändert.",
     "findDecision": "Beschluss suchen",
     "decisionSearchIntro": "Durchsuchen Sie die Beschlüsse der Besprechungen, die Sie öffnen können. Ein korrigierter Beschluss verweist auf seine Korrektur.",
     "decisionSearchText": "Suchtext",
@@ -565,6 +569,7 @@
     "minutesTooLong": "Der Text ist zu lang. Kürzen Sie ihn auf höchstens {max} Zeichen.",
     "invalidMinutes": "Geben Sie den Text des Protokolls ein.",
     "minutesTasksMissing": "Die Folgeaufgaben konnten nicht geladen werden und fehlen deshalb in diesem Text.",
+    "minutesTasksHidden": "Einige Folgeaufgaben fehlen im Text, weil Sie sie in Aufgaben nicht sehen können.",
     "minutesRecipients": "Werden benachrichtigt ({count})",
     "minutesNotReached": "Werden nicht benachrichtigt ({count})",
     "minutesReasonArchived": "Personalprofil archiviert",
@@ -589,6 +594,7 @@
     "minutesTextReplaced": "Frühere Fassung, nicht mehr gültig: {text}",
     "minutesTextTask": "Folgeaufgabe: {title} · {owner} · {due} · {status}",
     "minutesTextNoRecords": "Kein Beschluss und keine Folgeaufgabe festgehalten.",
+    "minutesTextNoDecision": "Kein Beschluss festgehalten.",
     "minutesTextOtherTasks": "Weitere Folgeaufgaben"
   },
   "vi": {
@@ -655,7 +661,7 @@
     "series": "Chuỗi cuộc họp",
     "previousMeeting": "Cuộc họp trước",
     "startNext": "Bắt đầu cuộc họp tiếp theo",
-    "startNextHint": "Cuộc họp tiếp theo giữ nguyên người tổ chức, người tham gia và mọi mục chưa hoàn thành.",
+    "startNextHint": "Cuộc họp tiếp theo giữ nguyên người tổ chức, người tham gia và mọi mục chưa hoàn thành. Nhân viên đã lưu trữ sẽ không được đưa vào.",
     "copyStartsAt": "Ngày và giờ của cuộc họp tiếp theo",
     "copyTitle": "Tiêu đề (không bắt buộc, nếu trống sẽ giống cuộc họp này)",
     "invalidCopy": "Nhập ngày và giờ của cuộc họp tiếp theo.",
@@ -792,6 +798,7 @@
     "actionOriginGone": "Mục hoặc quyết định mà công việc này thuộc về không còn tồn tại. Hãy tải lại cuộc họp và chọn lại.",
     "tasksUnavailable": "Để tạo công việc theo dõi, bạn cần có quyền truy cập Công việc và quyền quản lý công việc. Chưa có gì được tạo.",
     "taskUnavailable": "Công việc này không tồn tại hoặc bạn không xem được trong Công việc. Hãy kiểm tra đường dẫn hoặc ID.",
+    "taskLinkRefused": "Công việc không chấp nhận liên kết này. Có thể bạn không còn quyền thay đổi công việc này, hoặc công việc đã được liên kết với quá nhiều bản ghi. Chưa có gì thay đổi.",
     "findDecision": "Tìm quyết định",
     "decisionSearchIntro": "Tìm trong các quyết định của những cuộc họp bạn có thể mở. Quyết định đã được đính chính có chỉ dẫn đến nội dung đính chính.",
     "decisionSearchText": "Nội dung tìm",
@@ -861,6 +868,7 @@
     "minutesTooLong": "Nội dung quá dài. Hãy rút gọn còn tối đa {max} ký tự.",
     "invalidMinutes": "Hãy nhập nội dung biên bản.",
     "minutesTasksMissing": "Không thể tải các công việc theo dõi nên chúng không có trong nội dung này.",
+    "minutesTasksHidden": "Một số công việc theo dõi không có trong nội dung vì bạn không xem được chúng trong Công việc.",
     "minutesRecipients": "Sẽ được thông báo ({count})",
     "minutesNotReached": "Sẽ không được thông báo ({count})",
     "minutesReasonArchived": "hồ sơ nhân viên đã lưu trữ",
@@ -885,6 +893,7 @@
     "minutesTextReplaced": "Nội dung trước đây, không còn hiệu lực: {text}",
     "minutesTextTask": "Công việc theo dõi: {title} · {owner} · {due} · {status}",
     "minutesTextNoRecords": "Không có quyết định hay công việc theo dõi nào được ghi.",
+    "minutesTextNoDecision": "Không có quyết định nào được ghi.",
     "minutesTextOtherTasks": "Công việc theo dõi khác"
   }
 }

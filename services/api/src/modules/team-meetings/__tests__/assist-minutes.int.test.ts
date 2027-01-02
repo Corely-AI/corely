@@ -420,7 +420,12 @@ describe.skipIf(!url)(
       ]);
       expect(overview).toMatchObject({ sent: [], access: { canSend: true } });
       const asAttendee = await f.send("get", `/${meeting.id}/minutes`, { actor: "attendee" });
-      expect(asAttendee.body.access).toEqual({ canSend: false });
+      // Who has no account or no access to meeting notes is not for every participant to see.
+      expect(asAttendee.body).toMatchObject({
+        recipients: [],
+        notReached: [],
+        access: { canSend: false },
+      });
 
       // The request has no field for recipients, and only the organizer or a manager sends.
       for (const extra of [
@@ -489,6 +494,7 @@ describe.skipIf(!url)(
       // Participants read the sent text on the meeting; others do not reach it.
       const read = await f.send("get", `/${meeting.id}/minutes`, { actor: "colleague" });
       expect(read.body.sent[0].text).toBe(text);
+      expect(read.body.notReached).toEqual([]);
       for (const options of [
         { actor: "noProfile" },
         { actor: "outsider" },

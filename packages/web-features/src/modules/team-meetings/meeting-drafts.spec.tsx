@@ -361,6 +361,35 @@ describe("Drafts from assistance", () => {
     expect(createAction).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a new draft whole when a task form from an earlier draft is saved", async () => {
+    const first = { ...minutesDraft(), decisions: [] };
+    const second = {
+      ...first,
+      actions: first.actions.map((entry) => ({ ...entry, title: "Something else" })),
+    };
+    const draftMinutes = vi
+      .fn<TeamMeetingsClient["draftMinutes"]>()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second);
+    const createAction = vi.fn<TeamMeetingsClient["createAction"]>(async () => actionList());
+    setup(mockClient({ detail: vi.fn(async () => assisted()), draftMinutes, createAction }));
+    fireEvent.click((await drafts()).getByRole("button", { name: "Draft decisions and tasks" }));
+    fireEvent.click(
+      within(await minutesPanel()).getByRole("button", { name: "Create task: Collect the numbers" })
+    );
+    const form = within(await screen.findByRole("form", { name: "Create task" }));
+    // The form stays open while the draft it came from is discarded and a new one is made.
+    fireEvent.click(within(await minutesPanel()).getByRole("button", { name: "Close draft" }));
+    fireEvent.click((await drafts()).getByRole("button", { name: "Draft decisions and tasks" }));
+    expect(await screen.findByText("Something else")).toBeInTheDocument();
+    await form.findByRole("option", { name: "Ben" });
+    fireEvent.change(form.getByLabelText("Assigned to"), { target: { value: benId } });
+    fireEvent.click(form.getByRole("button", { name: "Create task" }));
+    await waitFor(() => expect(screen.queryByRole("form")).not.toBeInTheDocument());
+    expect(createAction).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Something else")).toBeInTheDocument();
+  });
+
   it("shows a drafted task without a way to create it when Tasks does not allow it", async () => {
     setup(
       mockClient({

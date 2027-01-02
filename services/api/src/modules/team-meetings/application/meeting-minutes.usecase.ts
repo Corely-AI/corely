@@ -20,7 +20,7 @@ import {
   type UseCaseContext,
 } from "@corely/kernel";
 import { StaffOperationsLookup } from "../../people/public";
-import { canReadMeeting, canSendMinutes, recordMinutes } from "../domain/meeting";
+import { canEditMeeting, canReadMeeting, canSendMinutes, recordMinutes } from "../domain/meeting";
 import {
   TEAM_MEETINGS_REPOSITORY,
   type TeamMeetingsRepositoryPort,
@@ -230,7 +230,11 @@ export class MeetingMinutesUseCase {
         archived: !profile || Boolean(profile.archivedAt),
       };
     };
-    const audience = await this.audience(auth, meeting, tx);
+    // Who has an account and who may use meeting notes is for the person who sends, not for
+    // every participant.
+    const audience: Audience = canEditMeeting(meeting, auth.actor)
+      ? await this.audience(auth, meeting, tx)
+      : { recipients: [], notReached: [] };
     return {
       meetingVersion: meeting.version,
       recipients: audience.recipients.map((recipient) => recipient.person),

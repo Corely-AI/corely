@@ -407,6 +407,28 @@ describe.skipIf(!url)(
       expect(twice.body.code).toBe("TeamMeetings:ACTION_ALREADY_LINKED");
     });
 
+    it("offers and allows linking only to people who may change tasks", async () => {
+      const { id, itemId } = await meetingWithItem(["taskReader"]);
+      const own = (await f.tasks.command(
+        "create",
+        null,
+        { title: "Read only", ownerStaffId: f.staffIds.taskReader, dueAt: null },
+        randomUUID(),
+        f.ctxOf("organizer")
+      )) as EmployeeTask;
+      const list = await f.send("get", `/${id}/actions`, { actor: "taskReader" });
+      expect(list.body.access).toEqual({ canCreate: false, canLink: false });
+      // They can read the task, but a refusal by Tasks is not a loss of access to the meeting.
+      const refused = await f.send("post", `/${id}/actions/link`, {
+        actor: "taskReader",
+        body: { taskId: own.id, agendaItemId: itemId },
+      });
+      expect(refused.status).toBe(409);
+      expect(refused.body.code).toBe("TeamMeetings:TASK_LINK_REFUSED");
+      expect((await stored(id))?.actions).toEqual([]);
+      expect(await sourcesOf(own.id)).toEqual([]);
+    });
+
     it("reads the task status from Tasks each time and keeps no copy", async () => {
       const { id, itemId } = await meetingWithItem();
       const created = await f.send("post", `/${id}/actions`, { body: action(itemId) });

@@ -136,6 +136,20 @@ describe("decision search", () => {
     expect(original).toMatchObject({ correctsDecisionId: null, correctedByDecisionId: id(302) });
   });
 
+  it("marks every entry of a thread but the last as corrected", () => {
+    const [original, correction] = january.decisions.filter((entry) =>
+      [id(301), id(302)].includes(entry.id)
+    );
+    // Written before an entry could have only one correction.
+    const later = { ...correction, id: id(309), text: "Corrected again" };
+    const found = searchDecisions([{ ...january, decisions: [original, correction, later] }], {
+      q: "",
+    });
+    expect(
+      Object.fromEntries(found.map((match) => [match.decisionId, match.correctedByDecisionId]))
+    ).toEqual({ [id(301)]: id(302), [id(302)]: id(309), [id(309)]: null });
+  });
+
   it("returns nothing beyond what is recorded: no score, count or ranking per person", () => {
     const [match] = searchDecisions([february], { q: "" });
     expect(Object.keys(match).sort()).toEqual([

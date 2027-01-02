@@ -160,6 +160,28 @@ describe("composeMinutesText", () => {
     expect(withoutTasks).toContain("Two temps, not one");
   });
 
+  it("does not claim that an item has no follow-up when its tasks are not visible", () => {
+    const empty = closedMeeting({ decisions: [] });
+    const hidden = actionList({
+      items: [action({ id: thirdActionId, task: { availability: "unavailable" } })],
+    });
+    const lines = (actions: Parameters<typeof composeMinutesText>[0]["actions"]) =>
+      compose("en", { meeting: empty, actions })
+        .split("\n")
+        .filter((line) => line.startsWith("- No decision"));
+    const count = lines(actionList({ items: [] })).length;
+    const [none, unknown] = [
+      "- No decision or follow-up task recorded.",
+      "- No decision recorded.",
+    ];
+    expect(count).toBeGreaterThan(1);
+    expect(lines(actionList({ items: [] }))).toEqual(Array(count).fill(none));
+    // One item has a task this person cannot see; the others really have none.
+    expect(lines(hidden).filter((line) => line === unknown)).toHaveLength(1);
+    expect(lines(hidden).filter((line) => line === none)).toHaveLength(count - 1);
+    expect(lines(undefined)).toEqual(Array(count).fill(unknown));
+  });
+
   it("lists only accepted agenda items and names a former staff member neutrally", () => {
     const text = compose("en", {
       meeting: closedMeeting({

@@ -342,6 +342,56 @@ describe("Closing a meeting", () => {
     expect(within(thread).getByText("Hire one temp for Friday")).toBeVisible();
   });
 
+  it("marks every entry but the last as corrected, also when one was corrected twice", async () => {
+    const later = correction({ id: secondCorrectionId, text: "Three temps" });
+    setup(
+      mockClient({
+        detail: vi.fn(async () =>
+          closedMeeting({ decisions: [decision({ canEdit: false }), correction(), later] })
+        ),
+      })
+    );
+    const budget = await item("Budget review");
+    expect(budget.getAllByText("Corrected")).toHaveLength(2);
+    expect(budget.getByText("Three temps")).not.toHaveClass("text-muted-foreground");
+    expect(budget.getByText("Two temps, not one")).toHaveClass("text-muted-foreground");
+  });
+
+  it("moves an unsaved correction onto the entry that holds after someone else corrected", async () => {
+    const original = decision({ canEdit: false });
+    const correctDecision = vi
+      .fn<TeamMeetingsClient["correctDecision"]>()
+      .mockRejectedValueOnce({
+        status: 409,
+        body: { code: "TeamMeetings:DECISION_ALREADY_CORRECTED" },
+      })
+      .mockResolvedValueOnce(closedMeeting({ version: 8, decisions: [original, correction()] }));
+    const detail = vi
+      .fn<TeamMeetingsClient["detail"]>()
+      .mockResolvedValueOnce(closedMeeting({ decisions: [original] }))
+      .mockResolvedValue(closedMeeting({ version: 7, decisions: [original, correction()] }));
+    setup(mockClient({ detail, correctDecision }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add correction: Hire one temp for Friday" })
+    );
+    const form = within(screen.getByRole("form", { name: "Add correction: Budget review" }));
+    fireEvent.change(form.getByLabelText("Correction"), { target: { value: "My text" } });
+    fireEvent.click(form.getByRole("button", { name: "Add correction" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Reload" }));
+    expect(await screen.findByText("Two temps, not one")).toBeInTheDocument();
+    const moved = within(screen.getByRole("form", { name: "Add correction: Budget review" }));
+    expect(moved.getByLabelText("Correction")).toHaveValue("My text");
+    fireEvent.click(moved.getByRole("button", { name: "Add correction" }));
+    await waitFor(() =>
+      expect(correctDecision).toHaveBeenLastCalledWith(
+        meetingId,
+        correctionId,
+        "My text",
+        expect.any(String)
+      )
+    );
+  });
+
   it("reloads and explains when the meeting was closed by someone else", async () => {
     const recordDecision = vi
       .fn<TeamMeetingsClient["recordDecision"]>()

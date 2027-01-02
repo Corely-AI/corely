@@ -45,9 +45,16 @@ transaction that first takes a per-workspace advisory lock
 record, the audit row and the replay row commit or roll back together. A
 command that validates staff then takes the People lock, in that order.
 
+Linked procedures and documents are read through connections of their own, so
+they are never read inside that transaction: whether a link may be added is
+checked before it starts, and the titles in the response are read after it
+commits. Otherwise a command could hold the workspace lock while it waits for a
+connection that the commands queued behind it are using.
+
 A workspace keeps at most 2,000 meetings, a meeting at most 50 participants,
 50 agenda items, 200 decisions and 100 links to tasks (`TEAM_MEETINGS_LIMITS`).
-Records written before decisions existed are read as open meetings with none. List reads the workspace's meetings
+Records written before decisions existed are read as open meetings with none.
+List reads the workspace's meetings
 and filters in memory.
 
 ## Access
@@ -109,7 +116,12 @@ Menu visibility is not relied on.
   command that changes nothing spends no version and writes no audit row.
 - **Copy.** Copying starts the next meeting with the same organizer,
   participants and length, every item that is not finished, and
-  `previousMeetingId` set to the source. The source is unchanged.
+  `previousMeetingId` set to the source. The source is unchanged. Archived
+  staff are left out, and items they led lose their owner. If the organizer is
+  archived, the manager who copies the meeting organizes the next one; a
+  manager without a staff profile gets `TeamMeetings:STAFF_UNAVAILABLE`.
+- **Previous meeting.** A response names the previous meeting only while it
+  exists and the reader may open it; otherwise `previousMeetingId` is `null`.
 - **Idempotency.** Every command requires an `Idempotency-Key`. A retry with
   the same key and input is not executed again and returns the meeting as it is
   now. Reusing the key with different input returns
@@ -117,15 +129,19 @@ Menu visibility is not relied on.
 
 ## Decisions and closing
 
-- **Decisions.** A decision belongs to one agenda item and records its text,
-  who recorded it and when. An agenda item that has decisions or follow-up
+- **Decisions.** A decision belongs to one accepted agenda item and records
+  its text, who recorded it and when. A suggestion answers
+  `409 TeamMeetings:AGENDA_ITEM_NOT_ACCEPTED`, also for a follow-up task. An agenda item that has decisions or follow-up
   tasks cannot be removed.
 - **Closing.** Closing is one-way. A closed meeting refuses every change to its
   details, participants, agenda and decisions with
   `409 TeamMeetings:MEETING_CLOSED`, for managers as well.
 - **Corrections.** On a closed meeting a participant adds a correction. It is a
   new decision entry that names the entry it corrects. The original entry is
-  never rewritten, and both are returned.
+  never rewritten, and both are returned. An entry has at most one correction;
+  a second one corrects the correction, so the last entry is what holds.
+  Correcting an entry that already has one answers
+  `409 TeamMeetings:DECISION_ALREADY_CORRECTED`.
 - **Deleting.** Deleting removes the meeting record. Its follow-up tasks stay
   in Tasks unchanged; only their link to the meeting is removed, in the same
   transaction.
@@ -142,7 +158,10 @@ meeting: `{ taskId, agendaItemId | decisionId }`.
   the assignee's Daily Work like any other. A retried request creates one task.
   The due date is optional, as in Tasks.
 - **Link.** An existing task can be attached if the person may read it in
-  Tasks. A missing task and an unreadable one get the same answer.
+  Tasks and may change tasks there. A missing task and an unreadable one get the
+  same answer, `TeamMeetings:TASK_UNAVAILABLE`. When Tasks refuses the change
+  itself, or the task has too many links, the answer is
+  `409 TeamMeetings:TASK_LINK_REFUSED`.
 - **Read.** Title, assignee, due date and status are read from Tasks on every
   request and are never stored with the meeting. They change only in Tasks.
 - **Who sees what.** A reader of the meeting who has access to Tasks sees that
@@ -227,8 +246,10 @@ The organizer or a manager sends minutes of a **closed** meeting.
 - The request has no field for recipients. The server notifies the
   participants of that meeting who have an active staff profile with a linked
   account that may still use meeting notes, and nobody else. The sender is
-  left out. `GET /:meetingId/minutes` shows both lists beforehand, with the
-  reason for each participant who cannot be reached.
+  left out. `GET /:meetingId/minutes` shows the organizer and managers both
+  lists beforehand, with the reason for each participant who cannot be
+  reached. For every other reader both lists are empty, because the reasons
+  tell who has no account or no access.
 - The text is kept with the meeting, together with who sent it, when and to
   whom. Only readers of the meeting can read it. A meeting keeps at most ten
   sent versions of up to 8,000 characters.
@@ -304,7 +325,9 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
   the title filled in, and the person chooses the assignee.
 - Minutes: the text is composed in the reader's language from the accepted
   agenda items, the decisions (a corrected wording is marked as no longer
-  valid) and the follow-up the sender can see. The sender edits it, sees who
+  valid) and the follow-up the sender can see. Tasks the sender cannot see are
+  left out, the sender is told so, and the text does not say that such an item
+  has no follow-up. The sender edits it, sees who
   will and who will not be notified, and confirms. Sent minutes are listed
   for every reader of the meeting.
 

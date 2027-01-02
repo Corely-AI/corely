@@ -102,8 +102,11 @@ export class TeamMeetingsUseCase {
     const { scope, actor } = await this.access.authorize(ctx);
     const now = this.clock.now();
     const needle = q.toLocaleLowerCase();
-    const visible = (await this.repo.listMeetings(scope))
-      .filter((meeting) => canReadMeeting(meeting, actor))
+    const readable = (await this.repo.listMeetings(scope)).filter((meeting) =>
+      canReadMeeting(meeting, actor)
+    );
+    const readableIds = new Set(readable.map((meeting) => meeting.id));
+    const visible = readable
       .filter((meeting) => when === "all" || hasEnded(meeting, now) === (when === "past"))
       .filter((meeting) => !needle || meeting.title.toLocaleLowerCase().includes(needle))
       .sort((left, right) => {
@@ -115,7 +118,7 @@ export class TeamMeetingsUseCase {
     return {
       items: visible
         .slice((page - 1) * pageSize, page * pageSize)
-        .map((meeting) => summaryOf(meeting, directory)),
+        .map((meeting) => summaryOf(meeting, directory, readableIds)),
       total: visible.length,
       page,
       pageSize,
@@ -199,11 +202,16 @@ export class TeamMeetingsUseCase {
         );
       }
       const source = await this.readable(auth, id, tx);
-      const now = this.clock.now().toISOString();
+      // Coordinate with People archival before reading who is still active.
+      await this.staff.lock(auth.scope, tx);
+      const active = (await this.staff.list(auth.scope, tx)).filter(
+        (profile) => !profile.archivedAt
+      );
       const next = copyMeeting(source, input, auth.actor, {
         id: randomUUID(),
-        now,
+        now: this.clock.now().toISOString(),
         newItemId: randomUUID,
+        activeStaffIds: new Set(active.map((profile) => profile.id)),
       });
       return this.save(auth, next, "meeting.copied", tx, undefined, { sourceMeetingId: id });
     });
@@ -211,24 +219,31 @@ export class TeamMeetingsUseCase {
 
   addAgendaItem(id: string, body: unknown, key: string | undefined, ctx: UseCaseContext) {
     const input = AddAgendaItemSchema.parse(body);
-    return this.command(["agenda.add", id, input], key, ctx, async (auth, tx) => {
-      const previous = await this.readable(auth, id, tx);
-      await this.requireLink(input.link, ctx, tx);
-      const itemId = randomUUID();
-      const next = addAgendaItem(previous, input, auth.actor, {
-        id: itemId,
-        now: this.clock.now().toISOString(),
-      });
-      const proposed = next.agenda.at(-1)?.state === "PROPOSED";
-      return this.save(
-        auth,
-        next,
-        proposed ? "agenda.item-proposed" : "agenda.item-added",
-        tx,
-        previous,
-        { itemId }
-      );
-    });
+    const link = this.linkCheck(input.link, ctx);
+    return this.command(
+      ["agenda.add", id, input],
+      key,
+      ctx,
+      async (auth, tx) => {
+        const previous = await this.readable(auth, id, tx);
+        link.require();
+        const itemId = randomUUID();
+        const next = addAgendaItem(previous, input, auth.actor, {
+          id: itemId,
+          now: this.clock.now().toISOString(),
+        });
+        const proposed = next.agenda.at(-1)?.state === "PROPOSED";
+        return this.save(
+          auth,
+          next,
+          proposed ? "agenda.item-proposed" : "agenda.item-added",
+          tx,
+          previous,
+          { itemId }
+        );
+      },
+      link.prepare
+    );
   }
 
   updateAgendaItem(
@@ -239,6 +254,7 @@ export class TeamMeetingsUseCase {
     ctx: UseCaseContext
   ) {
     const { expectedVersion, ...input } = UpdateAgendaItemSchema.parse(body);
+    const link = this.linkCheck(input.link, ctx);
     return this.command(
       ["agenda.update", id, itemId, input, expectedVersion],
       key,
@@ -248,7 +264,7 @@ export class TeamMeetingsUseCase {
         const before = previous.agenda.find((item) => item.id === itemId)?.link ?? null;
         // A link that stays as it was is not checked again: its reader is checked on every read.
         if (input.link && (before?.kind !== input.link.kind || before.id !== input.link.id)) {
-          await this.requireLink(input.link, ctx, tx);
+          link.require();
         }
         const next = updateAgendaItem(
           previous,
@@ -258,7 +274,8 @@ export class TeamMeetingsUseCase {
           this.clock.now().toISOString()
         );
         return this.save(auth, next, "agenda.item-updated", tx, previous, { itemId });
-      }
+      },
+      link.prepare
     );
   }
 
@@ -389,25 +406,49 @@ export class TeamMeetingsUseCase {
     });
   }
 
-  private command(
+  private async command(
     fingerprint: unknown,
     key: string | undefined,
     ctx: UseCaseContext,
-    run: (auth: TeamMeetingsAuthorization, tx: TransactionContext) => Promise<TeamMeeting>
+    run: (auth: TeamMeetingsAuthorization, tx: TransactionContext) => Promise<TeamMeeting>,
+    prepare?: () => Promise<void>
   ): Promise<TeamMeetingDetail> {
-    return this.runner.execute<TeamMeetingDetail>({
+    const { auth, meeting } = await this.runner.execute<{
+      auth: TeamMeetingsAuthorization;
+      meeting: TeamMeeting;
+    }>({
       ctx,
       idempotencyKey: key,
       fingerprint,
+      prepare,
       run: async (auth, tx) => {
         const meeting = await run(auth, tx);
         const reference: TeamMeetingsResultReference = { kind: "meeting", id: meeting.id };
-        return { result: await this.view(auth, meeting, ctx, tx), reference };
+        return { result: { auth, meeting }, reference };
       },
       // A retry reads the meeting as it is now; it may be newer than the first response.
-      replay: async (auth, reference, tx) =>
-        this.view(auth, await this.readable(auth, reference.id, tx), ctx, tx),
+      replay: async (auth, reference, tx) => ({
+        auth,
+        meeting: await this.readable(auth, reference.id, tx),
+      }),
     });
+    // After the commit: the titles of linked records come from other apps, which must not be
+    // asked while this command holds the workspace lock.
+    return this.view(auth, meeting, ctx);
+  }
+
+  /** The meeting when this person may open it, otherwise null. */
+  private async find(
+    auth: TeamMeetingsAuthorization,
+    id: string,
+    tx?: TransactionContext
+  ): Promise<TeamMeeting | null> {
+    const meeting = await this.repo.getMeeting(auth.scope, id, tx);
+    return meeting &&
+      meeting.workspaceId === auth.scope.workspaceId &&
+      canReadMeeting(meeting, auth.actor)
+      ? meeting
+      : null;
   }
 
   /** The meeting, or the same "not found" for a missing one and one the reader may not see. */
@@ -416,12 +457,8 @@ export class TeamMeetingsUseCase {
     id: string,
     tx?: TransactionContext
   ): Promise<TeamMeeting> {
-    const meeting = await this.repo.getMeeting(auth.scope, id, tx);
-    if (
-      !meeting ||
-      meeting.workspaceId !== auth.scope.workspaceId ||
-      !canReadMeeting(meeting, auth.actor)
-    ) {
+    const meeting = await this.find(auth, id, tx);
+    if (!meeting) {
       throw new NotFoundException({
         message: "Meeting not found",
         code: "TeamMeetings:MEETING_NOT_FOUND",
@@ -492,28 +529,44 @@ export class TeamMeetingsUseCase {
     }
   }
 
-  private async requireLink(link: AgendaLink | null, ctx: UseCaseContext, tx: TransactionContext) {
-    if (link && !(await this.links.canRead(link, ctx, tx))) {
-      throw new TeamMeetingsRuleViolation(
-        "LINK_UNAVAILABLE",
-        link.kind === "procedure"
-          ? "This procedure does not exist or you may not read it"
-          : "This document does not exist or you may not read it"
-      );
-    }
+  /**
+   * Whether this person may open the record an item links to: `prepare` asks the owning app
+   * before the transaction, `require` refuses inside it. Access lost in between is harmless,
+   * because every reader of the item is checked again when it is shown.
+   */
+  private linkCheck(link: AgendaLink | null | undefined, ctx: UseCaseContext) {
+    let readable = false;
+    return {
+      prepare: async () => {
+        readable = !link || (await this.links.canRead(link, ctx));
+      },
+      require: () => {
+        if (link && !readable) {
+          throw new TeamMeetingsRuleViolation(
+            "LINK_UNAVAILABLE",
+            link.kind === "procedure"
+              ? "This procedure does not exist or you may not read it"
+              : "This document does not exist or you may not read it"
+          );
+        }
+      },
+    };
   }
 
-  private async directory(scope: TeamMeetingsScope, tx?: TransactionContext) {
-    return new Map((await this.staff.list(scope, tx)).map((profile) => [profile.id, profile]));
+  private async directory(scope: TeamMeetingsScope) {
+    return new Map((await this.staff.list(scope)).map((profile) => [profile.id, profile]));
   }
 
   private async view(
     auth: TeamMeetingsAuthorization,
     meeting: TeamMeeting,
-    ctx: UseCaseContext,
-    tx?: TransactionContext
+    ctx: UseCaseContext
   ): Promise<TeamMeetingDetail> {
-    const directory = await this.directory(auth.scope, tx);
+    const directory = await this.directory(auth.scope);
+    // The earlier meeting may be deleted, or may be one this reader did not attend.
+    const previous = meeting.previousMeetingId
+      ? await this.find(auth, meeting.previousMeetingId)
+      : null;
     const {
       agenda,
       participantStaffIds,
@@ -530,6 +583,7 @@ export class TeamMeetingsUseCase {
     const fields = omitCreator(stored);
     return {
       ...fields,
+      previousMeetingId: previous?.id ?? null,
       organizer: personOf(organizerStaffId, directory),
       participants: participantStaffIds.map((staffId) => personOf(staffId, directory)),
       agenda: await Promise.all(
@@ -603,7 +657,12 @@ function personOf(staffId: string, directory: StaffDirectory): TeamMeetingPerson
   };
 }
 
-function summaryOf(meeting: TeamMeeting, directory: StaffDirectory): TeamMeetingSummary {
+function summaryOf(
+  meeting: TeamMeeting,
+  directory: StaffDirectory,
+  readableIds: ReadonlySet<string>
+): TeamMeetingSummary {
+  const { previousMeetingId } = meeting;
   return {
     id: meeting.id,
     version: meeting.version,
@@ -614,7 +673,8 @@ function summaryOf(meeting: TeamMeeting, directory: StaffDirectory): TeamMeeting
     participantCount: meeting.participantStaffIds.length,
     agendaItemCount: meeting.agenda.length,
     openAgendaItemCount: meeting.agenda.filter((item) => !item.done).length,
-    previousMeetingId: meeting.previousMeetingId,
+    previousMeetingId:
+      previousMeetingId && readableIds.has(previousMeetingId) ? previousMeetingId : null,
     status: meeting.status,
     decisionCount: meeting.decisions.length,
     actionCount: meeting.actions.length,

@@ -370,6 +370,16 @@ describe("Meeting minutes", () => {
     expect(textOf(form).value).toContain("Two temps, not one");
   });
 
+  it("tells the sender that tasks they cannot see are left out", async () => {
+    const hidden = action({ task: { availability: "unavailable" } });
+    setup(sender({ actions: vi.fn(async () => actionList({ items: [hidden] })) }));
+    const form = await prepare();
+    expect(
+      form.getByText(/left out of the text because you cannot see them in Tasks/)
+    ).toBeInTheDocument();
+    expect(textOf(form).value).not.toContain("Follow-up task:");
+  });
+
   it("discards the text on cancel and returns to the button", async () => {
     const client = sender();
     setup(client);

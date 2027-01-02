@@ -104,6 +104,8 @@ const roleKeys = {
   organizer: [...participate, ...taskManager],
   /** Sees and completes only their own tasks. */
   attendee: [...participate, "tasks.read", "tasks.own.update"],
+  /** Sees their own tasks in Tasks but may change none. */
+  taskReader: [...participate, "tasks.read"],
   /** Holds the meeting permission but attends nothing and has no access to Tasks. */
   colleague: participate,
   /** Holds the permission but has no staff profile. */
@@ -114,7 +116,7 @@ const roleKeys = {
   outsider: [...participate, "meetings.manage", ...taskManager],
 } as const;
 export type MeetingsActor = keyof typeof roleKeys;
-const withProfile: MeetingsActor[] = ["organizer", "attendee", "colleague"];
+const withProfile: MeetingsActor[] = ["organizer", "attendee", "colleague", "taskReader"];
 
 export interface MeetingsSendOptions {
   actor?: MeetingsActor;
@@ -140,7 +142,16 @@ export async function teamMeetingsFixture(
     [
       tenantA,
       [workspaceA, workspaceA2],
-      ["manager", "organizer", "attendee", "colleague", "noProfile", "manageOnly", "bystander"],
+      [
+        "manager",
+        "organizer",
+        "attendee",
+        "colleague",
+        "noProfile",
+        "manageOnly",
+        "bystander",
+        "taskReader",
+      ],
     ],
     [tenantB, [workspaceB], ["outsider"]],
   ] as const) {
@@ -263,10 +274,15 @@ export async function teamMeetingsFixture(
   /** Targets each user may open, as Knowledge and Documents would answer. */
   const readableLinks = new Map<string, Set<string>>();
   const linkKey = (link: AgendaLink) => `${link.kind}:${link.id}`;
+  const isReadable = async (link: AgendaLink, userId = "") => {
+    // Like Knowledge and Documents, this read takes a connection of its own.
+    await prisma.$queryRaw`SELECT 1`;
+    return readableLinks.get(userId)?.has(linkKey(link)) ?? false;
+  };
   const links: AgendaLinksPort = {
-    canRead: async (link, ctx) => readableLinks.get(ctx.userId ?? "")?.has(linkKey(link)) ?? false,
+    canRead: (link, ctx) => isReadable(link, ctx.userId),
     titleOf: async (link, ctx) =>
-      readableLinks.get(ctx.userId ?? "")?.has(linkKey(link)) ? `Title of ${link.id}` : null,
+      (await isReadable(link, ctx.userId)) ? `Title of ${link.id}` : null,
   };
   const meetings = new TeamMeetingsUseCase(repo, access, runner, staff, links, auditPort, clock);
 
@@ -366,7 +382,7 @@ export async function teamMeetingsFixture(
       await staffRepo.save(scope, { ...profile, archivedAt: clock.now().toISOString() }, tx);
     });
   }
-  const staffIds = {} as Record<"organizer" | "attendee" | "colleague", string>;
+  const staffIds = {} as Record<"organizer" | "attendee" | "colleague" | "taskReader", string>;
   for (const actor of withProfile) {
     staffIds[actor as keyof typeof staffIds] = await addStaff(`Staff ${actor}`, {
       accountId: users[actor],

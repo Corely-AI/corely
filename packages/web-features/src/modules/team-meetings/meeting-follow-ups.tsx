@@ -21,7 +21,7 @@ import {
   type TeamMeetingsErrorKind,
 } from "./team-meetings-copy";
 import { personName } from "./meeting-form";
-import type { ActionOrigin } from "./meeting-decisions";
+import { replacedDecisions, type ActionOrigin } from "./meeting-decisions";
 
 /** Tasks opens one task on its daily-work page. */
 const taskRoute = "/tasks";
@@ -174,7 +174,10 @@ export function MeetingFollowUps({
   const canLink = Boolean(actions?.access.canLink);
   const items = meeting.agenda.filter((item) => item.state === "ACCEPTED");
   const decisions = meeting.decisions;
-  const corrected = new Set(decisions.map((decision) => decision.correctsDecisionId));
+  const corrected = replacedDecisions(
+    decisions,
+    new Set(decisions.map((decision) => decision.agendaItemId))
+  );
   const origins = new Set([
     ...items.map((item) => `item:${item.id}`),
     ...decisions.map((decision) => `decision:${decision.id}`),

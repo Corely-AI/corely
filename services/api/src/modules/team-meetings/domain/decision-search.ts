@@ -22,6 +22,26 @@ export type DecisionFilter = Pick<
 >;
 
 /**
+ * The entry that replaced each corrected one. Only the last entry of a thread holds, also in a
+ * record in which one entry was corrected twice: the earlier correction gave way to the later.
+ */
+function replacements(decisions: TeamMeeting["decisions"]): Map<string, string> {
+  const rootOf = new Map<string, string>();
+  const latest = new Map<string, string>();
+  const replacedBy = new Map<string, string>();
+  for (const { id, correctsDecisionId } of decisions) {
+    const root = (correctsDecisionId && rootOf.get(correctsDecisionId)) || id;
+    rootOf.set(id, root);
+    const before = latest.get(root);
+    if (before) {
+      replacedBy.set(before, id);
+    }
+    latest.set(root, id);
+  }
+  return replacedBy;
+}
+
+/**
  * Finds decisions in the given meetings, newest meeting first. The caller passes only meetings
  * the reader may open: this function filters by content, never by permission.
  *
@@ -44,12 +64,7 @@ export function searchDecisions(
     ) {
       continue;
     }
-    const correctedBy = new Map<string, string>();
-    for (const decision of meeting.decisions) {
-      if (decision.correctsDecisionId) {
-        correctedBy.set(decision.correctsDecisionId, decision.id);
-      }
-    }
+    const correctedBy = replacements(meeting.decisions);
     for (const [position, decision] of meeting.decisions.entries()) {
       const itemTitle =
         meeting.agenda.find((item) => item.id === decision.agendaItemId)?.title ?? "";
