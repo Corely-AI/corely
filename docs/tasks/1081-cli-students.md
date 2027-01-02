@@ -6,7 +6,8 @@
   [#1080](https://github.com/Corely-AI/corely/issues/1080).
 - Branch and intended PR base: `1081-cli-students`, cut from `1080-classes-cli-commands` at
   `41f56df2e` because #1080 is not merged. Retarget to `development` once #1080 is merged.
-- PR: not opened yet.
+- PR: [#1083](https://github.com/Corely-AI/corely/pull/1083) (Draft), based on
+  [#1082](https://github.com/Corely-AI/corely/pull/1082).
 - Goal: a signed-in tutor adds, finds and updates students from the CLI, so a class can be
   filled without opening Backoffice.
 - Scope exclusions: other customer roles, archiving, lifecycle status, guardians, the primary
