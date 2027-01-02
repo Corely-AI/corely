@@ -106,6 +106,12 @@ describe.skipIf(!database)("Hiring handoff and erasure", { timeout: 90000 }, () 
     const candidate = await view(id);
     const profiles = await f.prisma.extKv.findMany({ where });
     expect(profiles).toHaveLength(1);
+    expect(candidate?.staffId).toBeTruthy();
+    const assigned = HiringRegisterSchema.parse(
+      (await f.send(undefined, "viewer").expect(200)).body
+    );
+    expect(assigned.candidates.find((c) => c.id === id)).toMatchObject({ staffId: null });
+    expect(JSON.stringify(assigned)).not.toContain(candidate?.staffId);
     expect(profiles[0].value).toMatchObject({
       id: candidate?.staffId,
       displayName: action.displayName,

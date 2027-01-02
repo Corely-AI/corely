@@ -139,7 +139,10 @@ export class HiringUseCase {
       throw new ForbiddenException();
     }
     return {
-      ...visible,
+      openings: visible.openings,
+      candidates: access.canHandoff
+        ? visible.candidates
+        : visible.candidates.map((c) => ({ ...c, staffId: null })),
       serverNow: new Date(now).toISOString(),
       canHandoff: access.canHandoff,
       retentionDays: await this.store.days(access, tx),
