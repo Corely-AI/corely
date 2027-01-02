@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Input, LoadingSkeleton } from "@corely/ui";
 import {
   MAX_TASK_ATTACHMENT_BYTES,
+  parseMilestoneTaskSourceId,
   type TaskAttachment,
   type TaskContext,
   type TaskSource,
 } from "@corely/contracts";
 import type { TaskContextClient } from "./tasks-client";
 
+/** Records a person can link by pasting their URL. Milestones link tasks themselves. */
 const sourceRoutes = {
   booking: "/booking/bookings/",
   request: "/requests/",
@@ -39,6 +41,7 @@ const text = {
     request: "Request",
     procedure: "Procedure",
     equipment: "Equipment",
+    milestone: "Milestone",
   },
   de: {
     context: "Aufgabenkontext",
@@ -63,6 +66,7 @@ const text = {
     request: "Anfrage",
     procedure: "Anleitung",
     equipment: "Ausstattung",
+    milestone: "Meilenstein",
   },
   vi: {
     context: "Bối cảnh công việc",
@@ -87,6 +91,7 @@ const text = {
     request: "Yêu cầu",
     procedure: "Quy trình",
     equipment: "Thiết bị",
+    milestone: "Cột mốc",
   },
 } as const;
 
@@ -96,7 +101,7 @@ function parseRecordUrl(raw: string): TaskSource | null {
     if (url.origin !== window.location.origin) {
       return null;
     }
-    const kind = (Object.keys(sourceRoutes) as TaskSource["kind"][]).find((key) =>
+    const kind = (Object.keys(sourceRoutes) as (keyof typeof sourceRoutes)[]).find((key) =>
       url.pathname.startsWith(sourceRoutes[key])
     );
     if (!kind) {
@@ -107,6 +112,17 @@ function parseRecordUrl(raw: string): TaskSource | null {
   } catch {
     return null;
   }
+}
+
+function sourceHref(source: TaskSource, workspaceId: string) {
+  const query = "?workspaceId=" + encodeURIComponent(workspaceId);
+  if (source.kind !== "milestone") {
+    return sourceRoutes[source.kind] + encodeURIComponent(source.id) + query;
+  }
+  const milestone = parseMilestoneTaskSourceId(source.id);
+  return milestone
+    ? `/initiatives/${milestone.initiativeId}${query}#milestone-${milestone.milestoneId}`
+    : "/initiatives" + query;
 }
 
 const asBase64 = async (file: File) => {
@@ -373,16 +389,7 @@ export function TaskContextPanel({
                     {data.sources.map((source, index) => (
                       <li key={source.kind + ":" + index}>
                         {source.status === "available" ? (
-                          <a
-                            href={
-                              sourceRoutes[source.kind] +
-                              encodeURIComponent(source.id) +
-                              "?workspaceId=" +
-                              encodeURIComponent(workspaceId)
-                            }
-                          >
-                            {translations[source.kind]}
-                          </a>
+                          <a href={sourceHref(source, workspaceId)}>{translations[source.kind]}</a>
                         ) : (
                           <span>
                             {translations[source.kind]} · {translations.unavailable}

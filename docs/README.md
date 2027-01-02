@@ -148,6 +148,7 @@ Backend specific documentation.
 - [Private Knowledge procedures](./backend/knowledge-procedures.md) — owner and review metadata, publication history and authorized file access
 - [Published procedure discovery verification](./tasks/324-published-procedure-search.md)
 - [Operations Today](platform/operations-today.md) — local-day summaries and source availability.
+- [Hiring](./products/corely/hiring.md) — restricted openings and candidates, disabled by default
 - [People staff directory](./backend/people.md) — workspace profiles, identity links and private-field access
 - [Staff availability and Booking](./backend/people-availability.md) — effective working patterns, dated exceptions and Booking constraints
 - [Private absences](./backend/people-absences.md) — revision history, neutral availability and protected personnel files
@@ -158,6 +159,7 @@ Backend specific documentation.
 - [Asynchronous website support chat](./tasks/997-async-customer-support-chat.md) — published-site intake, anonymous history, private screenshots, and confirmed replies.
 - [Authenticated mobile support](./backend/mobile-support.md) — trusted product registration, session lifecycle, offline delivery, and the synthetic device journey.
 - [Helpdesk function decision and intake](./tasks/349-helpdesk-support-function-intake.md), [queue and notes](./tasks/350-helpdesk-queue-replies.md), [response target](./tasks/351-helpdesk-response-targets.md), [Knowledge drafts](./tasks/352-helpdesk-knowledge-drafts.md)
+- [Initiatives register](./backend/initiatives.md) — larger initiatives with an accountable owner, members, dates, status, change history, milestones over shared Tasks and their progress (disabled by default; demand not validated)
 - [Focused app launch catalog](./backend/app-launch-catalog.md) — additive descriptors, scoped product contexts and validated deployment origins
 - [Auth and tenant admin sessions](./backend/AUTH.md)
 - [Central SSO login and callbacks](./backend/sso.md) — passwordless email codes, password fallback, registered handoffs and isolated verification

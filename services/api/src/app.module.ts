@@ -48,6 +48,7 @@ import { WebsiteModule } from "./modules/website";
 import { ClassesModule } from "./modules/classes";
 import { BookingModule } from "./modules/booking";
 import { OperationsTodayModule } from "./modules/operations-today/operations-today.module";
+import { HiringModule } from "./modules/hiring/hiring.module";
 import { TasksModule } from "./modules/tasks/tasks.module";
 import { RemoteMcpModule } from "./modules/remote-mcp/remote-mcp.module";
 import { KnowledgeModule } from "./modules/knowledge/knowledge.module";
@@ -56,6 +57,7 @@ import { OperationalRequestsModule } from "./modules/requests/requests.module";
 import { ShiftsModule } from "./modules/shifts/shifts.module";
 import { AssetsFollowUpModule } from "./modules/assets/assets-follow-up.module";
 import { LearningModule } from "./modules/learning/learning.module";
+import { InitiativesWorkModule } from "./modules/initiatives/initiatives-work.module";
 import { BudgetsModule } from "./modules/budgets/budgets.module";
 import { TimeModule } from "./modules/time/time.module";
 import { PortalModule } from "./modules/portal/portal.module";
@@ -143,6 +145,7 @@ import { FinanceInboxModule } from "./modules/finance-inbox/finance-inbox.module
     ClassesModule,
     BookingModule,
     PeopleModule,
+    HiringModule,
     TasksModule,
     RemoteMcpModule,
     OperationsTodayModule,
@@ -151,6 +154,7 @@ import { FinanceInboxModule } from "./modules/finance-inbox/finance-inbox.module
     TimeModule,
     AssetsFollowUpModule,
     LearningModule,
+    InitiativesWorkModule,
     BudgetsModule,
     KnowledgeModule,
     CoachingEngagementsModule,
