@@ -1,4 +1,6 @@
 import type { PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
+import { joinTransaction } from "./classes.repository.utils";
 import type { ClassAttendanceEntity } from "../../domain/entities/classes.entities";
 import { toClassAttendance } from "./prisma.mappers";
 
@@ -19,11 +21,13 @@ export const bulkUpsertAttendance = async (
   tenantId: string,
   workspaceId: string,
   sessionId: string,
-  items: ClassAttendanceEntity[]
+  items: ClassAttendanceEntity[],
+  joined?: TransactionContext
 ): Promise<ClassAttendanceEntity[]> => {
-  const rows = await prisma.$transaction(
-    items.map((item) =>
-      prisma.classAttendance.upsert({
+  return joinTransaction(prisma, joined, async (tx) => {
+    const saved: ClassAttendanceEntity[] = [];
+    for (const item of items) {
+      const row = await tx.classAttendance.upsert({
         where: {
           tenantId_sessionId_enrollmentId: {
             tenantId,
@@ -49,9 +53,9 @@ export const bulkUpsertAttendance = async (
           createdAt: item.createdAt,
           updatedAt: item.updatedAt,
         },
-      })
-    )
-  );
-
-  return rows.map(toClassAttendance);
+      });
+      saved.push(toClassAttendance(row));
+    }
+    return saved;
+  });
 };

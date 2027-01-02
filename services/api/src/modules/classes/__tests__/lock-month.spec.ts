@@ -6,6 +6,7 @@ import type { IdGeneratorPort } from "../application/ports/id-generator.port";
 import type { ClockPort } from "../application/ports/clock.port";
 import type { AuditPort } from "../application/ports/audit.port";
 import { ForbiddenError } from "@corely/domain";
+import type { TransactionContext, UnitOfWorkPort } from "@corely/kernel";
 import type { ClassesSettingsRepositoryPort } from "../application/ports/classes-settings-repository.port";
 
 const ctx = {
@@ -236,6 +237,10 @@ class FakeAudit implements AuditPort {
   }
 }
 
+const fakeUow: UnitOfWorkPort = {
+  withinTransaction: (fn) => fn({} as TransactionContext),
+};
+
 describe("classes billing lock", () => {
   it("blocks attendance edits when month is locked", async () => {
     const useCase = new BulkUpsertAttendanceUseCase(
@@ -244,7 +249,8 @@ describe("classes billing lock", () => {
       new FakeAudit(),
       new FakeIdempotency(),
       new FakeIdGen(),
-      new FakeClock()
+      new FakeClock(),
+      fakeUow
     );
 
     await expect(

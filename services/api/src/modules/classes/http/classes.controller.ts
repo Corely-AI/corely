@@ -2,22 +2,17 @@ import {
   Body,
   Controller,
   Get,
-  MessageEvent,
   Param,
   Patch,
   Post,
   Put,
   Query,
   Req,
-  Sse,
   UseGuards,
 } from "@nestjs/common";
 import type { Request } from "express";
-import type { Observable } from "rxjs";
-import type { BillingInvoiceSendProgressEvent } from "@corely/contracts";
 import {
   BulkUpsertAttendanceInputSchema,
-  CreateBillingRunInputSchema,
   CreateClassGroupInputSchema,
   CreateClassSessionInputSchema,
   CreateRecurringSessionsInputSchema,
@@ -31,17 +26,15 @@ import {
   UpdateClassSessionInputSchema,
   UpsertEnrollmentInputSchema,
   UpdateEnrollmentInputSchema,
-  BillingPreviewOutputSchema,
   CreateRecurringSessionsOutputSchema,
   GenerateClassGroupSessionsOutputSchema,
-  GetClassesBillingSettingsOutputSchema,
-  UpdateClassesBillingSettingsInputSchema,
-  UpdateClassesBillingSettingsOutputSchema,
 } from "@corely/contracts";
 import { parseListQuery } from "../../../shared/http/pagination";
 import { buildUseCaseContext, resolveIdempotencyKey } from "../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "@/modules/identity/adapters/http/cli-session.guard";
 import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
+import { EntitlementGuard, RequireApp } from "../../platform";
 import { CreateClassGroupUseCase } from "../application/use-cases/create-class-group.usecase";
 import { UpdateClassGroupUseCase } from "../application/use-cases/update-class-group.usecase";
 import { ListClassGroupsUseCase } from "../application/use-cases/list-class-groups.usecase";
@@ -57,24 +50,18 @@ import { UpdateEnrollmentUseCase } from "../application/use-cases/update-enrollm
 import { ListEnrollmentsUseCase } from "../application/use-cases/list-enrollments.usecase";
 import { BulkUpsertAttendanceUseCase } from "../application/use-cases/bulk-upsert-attendance.usecase";
 import { GetSessionAttendanceUseCase } from "../application/use-cases/get-session-attendance.usecase";
-import { GetMonthlyBillingPreviewUseCase } from "../application/use-cases/get-monthly-billing-preview.usecase";
-import { CreateMonthlyBillingRunUseCase } from "../application/use-cases/create-monthly-billing-run.usecase";
-import { LockMonthUseCase } from "../application/use-cases/lock-month.usecase";
-import { GetClassesBillingSettingsUseCase } from "../application/use-cases/get-classes-billing-settings.usecase";
-import { UpdateClassesBillingSettingsUseCase } from "../application/use-cases/update-classes-billing-settings.usecase";
-import { GetBillingRunSendProgressUseCase } from "../application/use-cases/get-billing-run-send-progress.usecase";
-import { SseStreamFactory } from "@/shared/sse";
 import {
   toAttendanceDto,
-  toBillingPreviewOutput,
-  toBillingRunDto,
   toClassGroupDto,
   toClassSessionDto,
   toEnrollmentDto,
 } from "./mappers/classes.mappers";
 
 @Controller("classes")
-@UseGuards(AuthGuard, RbacGuard)
+// Teaching routes, which a signed-in CLI session may also use. Billing and applications are in
+// their own controllers, which take a web sign-in only.
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard, EntitlementGuard)
+@RequireApp("classes")
 export class ClassesController {
   constructor(
     private readonly createClassGroupUseCase: CreateClassGroupUseCase,
@@ -91,14 +78,7 @@ export class ClassesController {
     private readonly updateEnrollmentUseCase: UpdateEnrollmentUseCase,
     private readonly listEnrollmentsUseCase: ListEnrollmentsUseCase,
     private readonly bulkUpsertAttendanceUseCase: BulkUpsertAttendanceUseCase,
-    private readonly getSessionAttendanceUseCase: GetSessionAttendanceUseCase,
-    private readonly getMonthlyBillingPreviewUseCase: GetMonthlyBillingPreviewUseCase,
-    private readonly getBillingRunSendProgressUseCase: GetBillingRunSendProgressUseCase,
-    private readonly createMonthlyBillingRunUseCase: CreateMonthlyBillingRunUseCase,
-    private readonly lockMonthUseCase: LockMonthUseCase,
-    private readonly getClassesBillingSettingsUseCase: GetClassesBillingSettingsUseCase,
-    private readonly updateClassesBillingSettingsUseCase: UpdateClassesBillingSettingsUseCase,
-    private readonly sseStreamFactory: SseStreamFactory
+    private readonly getSessionAttendanceUseCase: GetSessionAttendanceUseCase
   ) {}
 
   // Class Groups
@@ -314,84 +294,5 @@ export class ClassesController {
       ctx
     );
     return { items: items.map(toAttendanceDto) };
-  }
-
-  // Settings
-  @Get("settings")
-  @RequirePermission("classes.billing")
-  async getSettings(@Req() req: Request) {
-    const ctx = buildUseCaseContext(req);
-    const result = await this.getClassesBillingSettingsUseCase.execute(ctx);
-    return GetClassesBillingSettingsOutputSchema.parse(result);
-  }
-
-  @Patch("settings")
-  @RequirePermission("classes.billing")
-  async updateSettings(@Body() body: unknown, @Req() req: Request) {
-    const input = UpdateClassesBillingSettingsInputSchema.parse(body);
-    const ctx = buildUseCaseContext(req);
-    const result = await this.updateClassesBillingSettingsUseCase.execute(input, ctx);
-    return UpdateClassesBillingSettingsOutputSchema.parse(result);
-  }
-
-  // Billing
-  @Get("billing/preview")
-  @RequirePermission("classes.billing")
-  async previewBilling(@Query() query: Record<string, unknown>, @Req() req: Request) {
-    const month = typeof query.month === "string" ? query.month : "";
-    const classGroupId = typeof query.classGroupId === "string" ? query.classGroupId : undefined;
-    const payerClientId = typeof query.payerClientId === "string" ? query.payerClientId : undefined;
-    const ctx = buildUseCaseContext(req);
-    const preview = await this.getMonthlyBillingPreviewUseCase.execute(
-      { month, classGroupId, payerClientId },
-      ctx
-    );
-    return BillingPreviewOutputSchema.parse(toBillingPreviewOutput(preview));
-  }
-
-  @Post("billing/runs")
-  @RequirePermission("classes.billing")
-  async createBillingRun(@Body() body: unknown, @Req() req: Request) {
-    const input = CreateBillingRunInputSchema.parse(body);
-    const ctx = buildUseCaseContext(req);
-    const result = await this.createMonthlyBillingRunUseCase.execute(
-      { ...input, idempotencyKey: resolveIdempotencyKey(req) ?? input.idempotencyKey },
-      ctx
-    );
-    return {
-      billingRun: toBillingRunDto(result.billingRun),
-      invoiceIds: result.invoiceIds,
-    };
-  }
-
-  @Post("billing/runs/:id/lock")
-  @RequirePermission("classes.billing")
-  async lockBilling(@Param("id") id: string, @Req() req: Request) {
-    const ctx = buildUseCaseContext(req);
-    const run = await this.lockMonthUseCase.execute({ billingRunId: id }, ctx);
-    return { billingRun: toBillingRunDto(run) };
-  }
-
-  @Sse("billing/runs/:billingRunId/send-progress/stream")
-  @RequirePermission("classes.billing")
-  streamBillingSendProgress(
-    @Param("billingRunId") billingRunId: string,
-    @Req() req: Request
-  ): Observable<MessageEvent> {
-    const ctx = buildUseCaseContext(req);
-    return this.sseStreamFactory.createPollingStream<BillingInvoiceSendProgressEvent>(req, {
-      event: "billing.invoice-send-progress",
-      intervalMs: 1_500,
-      timeoutMs: 90_000,
-      fetchSnapshot: () => this.getBillingRunSendProgressUseCase.execute({ billingRunId }, ctx),
-      isComplete: (snapshot) => snapshot.isComplete,
-      toEnvelope: (payload) => payload,
-      emitOnChangeOnly: true,
-      hash: (snapshot) =>
-        JSON.stringify({
-          progress: snapshot.progress,
-          isComplete: snapshot.isComplete,
-        }),
-    });
   }
 }

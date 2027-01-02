@@ -5,6 +5,7 @@ import {
   parseLocalDate,
   compareLocalDate,
   addDays,
+  type UnitOfWorkPort,
 } from "@corely/kernel";
 import type { CreateRecurringSessionsInput } from "@corely/contracts";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
@@ -15,6 +16,7 @@ import type { ClockPort } from "../ports/clock.port";
 import type { AuditPort } from "../ports/audit.port";
 import type { ClassesSettingsRepositoryPort } from "../ports/classes-settings-repository.port";
 import { resolveTenantScope } from "../helpers/resolve-scope";
+import { runKeyedWrite } from "../helpers/keyed-write";
 import { assertCanClasses, assertCanSessionManage } from "../../policies/assert-can-classes";
 import type { ClassSessionEntity } from "../../domain/entities/classes.entities";
 import {
@@ -35,7 +37,8 @@ export class CreateRecurringSessionsUseCase {
     private readonly audit: AuditPort,
     private readonly idempotency: IdempotencyStoragePort,
     private readonly idGenerator: IdGeneratorPort,
-    private readonly clock: ClockPort
+    private readonly clock: ClockPort,
+    private readonly uow: UnitOfWorkPort
   ) {}
 
   async execute(
@@ -57,86 +60,92 @@ export class CreateRecurringSessionsUseCase {
       throw new NotFoundError("Class group not found", { code: "Classes:ClassGroupNotFound" });
     }
 
-    if (input.idempotencyKey) {
-      const cached = await this.idempotency.get(this.actionKey, tenantId, input.idempotencyKey);
-      if (cached?.body) {
-        const cachedSessions = this.fromJson(cached.body);
-        return attachBillingStatusToSessions(this.repo, tenantId, workspaceId, cachedSessions);
-      }
-    }
-
-    const tz = input.timezone ?? "Europe/Berlin";
-    let current = parseLocalDate(input.startDate);
-    const end = parseLocalDate(input.endDate);
-    const sessions: ClassSessionEntity[] = [];
-    const now = this.clock.now();
-
-    while (compareLocalDate(current, end) <= 0) {
-      const weekday = this.getWeekday(current, tz);
-      if (input.weekdays.includes(weekday)) {
-        const startsAt = fromZonedTime(`${current}T${input.time}:00`, tz);
-        const endsAt = new Date(startsAt.getTime() + input.durationMinutes * 60_000);
-
-        sessions.push({
-          id: this.idGenerator.newId(),
-          tenantId,
-          workspaceId,
-          classGroupId: input.classGroupId,
-          startsAt,
-          endsAt,
-          topic: null,
-          notes: null,
-          status: "PLANNED",
-          type: "LECTURE",
-          meetingProvider: null,
-          meetingJoinUrl: null,
-          meetingExternalId: null,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-      current = addDays(current, 1, tz as any);
-    }
-
     const settings = normalizeBillingSettings(
       (await this.settingsRepo.getSettings(tenantId, workspaceId)) ?? DEFAULT_PREPAID_SETTINGS
     );
 
-    if (settings.billingBasis === "SCHEDULED_SESSIONS") {
-      const monthsToCheck = new Set(
-        sessions.map((session) => getMonthKeyForInstant(session.startsAt))
-      );
-      for (const month of monthsToCheck) {
-        const locked = await this.repo.isMonthLocked(tenantId, workspaceId, month);
-        if (locked) {
-          const detail = monthLockedDetail(settings.billingMonthStrategy);
-          throw new ForbiddenError(detail, "Classes:MonthLocked", { publicMessage: detail });
-        }
+    const saved = await runKeyedWrite<ClassSessionEntity[]>(
+      { uow: this.uow, idempotency: this.idempotency },
+      {
+        actionKey: this.actionKey,
+        tenantId,
+        workspaceId,
+        key: input.idempotencyKey,
+        toJson: (result) => this.toJson(result),
+        fromJson: (body) => this.fromJson(body),
+        isOwn: (result) =>
+          result.length > 0 && result.every((item) => item.workspaceId === workspaceId),
+        write: async (tx) => {
+          const tz = input.timezone ?? "Europe/Berlin";
+          let current = parseLocalDate(input.startDate);
+          const end = parseLocalDate(input.endDate);
+          const sessions: ClassSessionEntity[] = [];
+          const now = this.clock.now();
+
+          while (compareLocalDate(current, end) <= 0) {
+            const weekday = this.getWeekday(current, tz);
+            if (input.weekdays.includes(weekday)) {
+              const startsAt = fromZonedTime(`${current}T${input.time}:00`, tz);
+              const endsAt = new Date(startsAt.getTime() + input.durationMinutes * 60_000);
+
+              sessions.push({
+                id: this.idGenerator.newId(),
+                tenantId,
+                workspaceId,
+                classGroupId: input.classGroupId,
+                startsAt,
+                endsAt,
+                topic: null,
+                notes: null,
+                status: "PLANNED",
+                type: "LECTURE",
+                meetingProvider: null,
+                meetingJoinUrl: null,
+                meetingExternalId: null,
+                createdAt: now,
+                updatedAt: now,
+              });
+            }
+            current = addDays(current, 1, tz as any);
+          }
+
+          if (settings.billingBasis === "SCHEDULED_SESSIONS") {
+            const monthsToCheck = new Set(
+              sessions.map((session) => getMonthKeyForInstant(session.startsAt))
+            );
+            for (const month of monthsToCheck) {
+              const locked = await this.repo.isMonthLocked(tenantId, workspaceId, month, tx);
+              if (locked) {
+                const detail = monthLockedDetail(settings.billingMonthStrategy);
+                throw new ForbiddenError(detail, "Classes:MonthLocked", { publicMessage: detail });
+              }
+            }
+          }
+
+          const created: ClassSessionEntity[] = [];
+          for (const session of sessions) {
+            const saved = await this.repo.upsertSession(session, tx);
+            created.push(saved);
+          }
+
+          await this.audit.log(
+            {
+              tenantId,
+              userId: ctx.userId ?? "system",
+              action: "classes.session.recurring_created",
+              entityType: "ClassGroup",
+              entityId: input.classGroupId,
+              metadata: { count: created.length },
+            },
+            tx
+          );
+
+          return created;
+        },
       }
-    }
+    );
 
-    const created: ClassSessionEntity[] = [];
-    for (const session of sessions) {
-      const saved = await this.repo.upsertSession(session);
-      created.push(saved);
-    }
-
-    await this.audit.log({
-      tenantId,
-      userId: ctx.userId ?? "system",
-      action: "classes.session.recurring_created",
-      entityType: "ClassGroup",
-      entityId: input.classGroupId,
-      metadata: { count: created.length },
-    });
-
-    if (input.idempotencyKey) {
-      await this.idempotency.store(this.actionKey, tenantId, input.idempotencyKey, {
-        body: this.toJson(created),
-      });
-    }
-
-    return attachBillingStatusToSessions(this.repo, tenantId, workspaceId, created);
+    return attachBillingStatusToSessions(this.repo, tenantId, workspaceId, saved);
   }
 
   private getWeekday(localDate: string, tz: string): number {

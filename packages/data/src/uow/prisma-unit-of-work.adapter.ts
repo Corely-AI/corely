@@ -12,9 +12,16 @@ import { PrismaService } from "../prisma/prisma.service";
 export class PrismaUnitOfWork implements UnitOfWorkPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async withinTransaction<T>(fn: (tx: TransactionContext) => Promise<T>): Promise<T> {
+  async withinTransaction<T>(
+    fn: (tx: TransactionContext) => Promise<T>,
+    options?: { timeoutMs?: number }
+  ): Promise<T> {
     return withOutboxDispatch(
-      (run) => this.prisma.$transaction((client) => run(client as unknown as TransactionContext)),
+      (run) =>
+        this.prisma.$transaction(
+          (client) => run(client as unknown as TransactionContext),
+          options?.timeoutMs === undefined ? undefined : { timeout: options.timeoutMs }
+        ),
       fn
     );
   }

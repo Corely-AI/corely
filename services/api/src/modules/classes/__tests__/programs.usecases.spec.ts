@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ValidationFailedError } from "@corely/domain";
-import type { UseCaseContext } from "@corely/kernel";
+import type { TransactionContext, UnitOfWorkPort, UseCaseContext } from "@corely/kernel";
 import { CreateProgramUseCase } from "../application/use-cases/create-program.usecase";
 import { ReplaceProgramSessionTemplatesUseCase } from "../application/use-cases/replace-program-session-templates.usecase";
 import { ListProgramsUseCase } from "../application/use-cases/list-programs.usecase";
@@ -60,6 +60,10 @@ class FakeClock implements ClockPort {
   }
 }
 
+const fakeUow: UnitOfWorkPort = {
+  withinTransaction: (fn) => fn({} as TransactionContext),
+};
+
 describe("Programs use-cases", () => {
   it("create program validates title and is idempotent", async () => {
     const created: ClassProgramEntity[] = [];
@@ -91,7 +95,8 @@ describe("Programs use-cases", () => {
       new FakeAudit(),
       new FakeIdempotency(),
       new FakeIdGenerator(),
-      new FakeClock()
+      new FakeClock(),
+      fakeUow
     );
 
     await expect(

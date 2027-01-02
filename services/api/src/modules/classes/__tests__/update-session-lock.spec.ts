@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ForbiddenError } from "@corely/domain";
+import type { TransactionContext } from "@corely/kernel";
 import type { ClassesRepositoryPort } from "../application/ports/classes-repository.port";
 import { UpdateSessionUseCase } from "../application/use-cases/update-session.usecase";
 import type {
@@ -253,7 +254,8 @@ describe("UpdateSessionUseCase month lock rules", () => {
       new FakeSettingsRepo(),
       new FakeAudit() as any,
       new FakeClock() as any,
-      { newId: () => "id-1" }
+      { newId: () => "id-1" },
+      { withinTransaction: (fn) => fn({} as TransactionContext) }
     );
 
     await expect(
@@ -268,7 +270,8 @@ describe("UpdateSessionUseCase month lock rules", () => {
       new FakeSettingsRepo(),
       new FakeAudit() as any,
       new FakeClock() as any,
-      { newId: () => "id-1" }
+      { newId: () => "id-1" },
+      { withinTransaction: (fn) => fn({} as TransactionContext) }
     );
 
     const result = await useCase.execute(

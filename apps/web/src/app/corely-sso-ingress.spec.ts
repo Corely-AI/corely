@@ -303,6 +303,137 @@ describe("Corely production CLI sign-in ingress", () => {
     expect(response?.status).toBe(200);
   });
 
+  it("forwards the CLI teaching routes for classes with the retry key and workspace", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const forwarded: string[] = [];
+    const fetchUpstream = vi.fn(async (url: URL, options: RequestInit) => {
+      forwarded.push(`${options.method} ${url.pathname}${url.search}`);
+      const headers = new Headers(options.headers);
+      expect(headers.get("authorization")).toBe("Bearer cli-fixture");
+      expect(headers.get("x-tenant-id")).toBe("test-tenant");
+      expect(headers.get("x-workspace-id")).toBe("test-workspace");
+      expect(headers.get("x-idempotency-key")).toBe("retry-key-1");
+      expect(headers.get("x-corely-sso-proxy-key")).toBe(proxyKey);
+      expect(headers.get("cookie")).toBeNull();
+      expect(headers.get("origin")).toBeNull();
+      return Response.json({});
+    });
+    vi.stubGlobal("fetch", fetchUpstream);
+
+    const routes = [
+      "GET /classes/programs?levelTag=B1",
+      "GET /classes/programs/program-1",
+      "POST /classes/programs",
+      "PATCH /classes/programs/program-1",
+      "PUT /classes/programs/program-1/session-templates",
+      "PUT /classes/programs/program-1/milestone-templates",
+      "DELETE /classes/programs/program-1",
+      "POST /classes/programs/program-1/create-cohort",
+      "GET /classes/class-groups",
+      "GET /classes/class-groups/group-1",
+      "POST /classes/class-groups",
+      "PATCH /classes/class-groups/group-1",
+      "POST /classes/class-groups/group-1/lifecycle",
+      "GET /classes/class-groups/group-1/team",
+      "PUT /classes/class-groups/group-1/team",
+      "GET /classes/class-groups/group-1/outcomes-summary",
+      "POST /classes/class-groups/group-1/sessions/generate",
+      "GET /classes/sessions?classGroupId=group-1",
+      "GET /classes/sessions/session-1",
+      "POST /classes/sessions",
+      "POST /classes/sessions/recurring",
+      "PATCH /classes/sessions/session-1",
+      "GET /classes/enrollments",
+      "POST /classes/enrollments",
+      "PATCH /classes/enrollments/enrollment-1",
+      "GET /classes/sessions/session-1/attendance",
+      "PUT /classes/sessions/session-1/attendance",
+      "GET /classes/class-groups/group-1/milestones",
+      "POST /classes/class-groups/group-1/milestones",
+      "PATCH /classes/milestones/milestone-1",
+      "DELETE /classes/milestones/milestone-1",
+      "PUT /classes/milestones/milestone-1/completions/enrollment-1",
+      "GET /classes/class-groups/group-1/resources",
+      "POST /classes/class-groups/group-1/resources",
+      "PATCH /classes/resources/resource-1",
+      "DELETE /classes/resources/resource-1",
+      "PUT /classes/class-groups/group-1/resources/reorder",
+    ];
+    for (const route of routes) {
+      const [method, path] = route.split(" ");
+      const response = await middleware(
+        new Request(`${origin}/sso/cli${path}`, {
+          method,
+          headers: {
+            authorization: "Bearer cli-fixture",
+            "content-type": "application/json",
+            "x-idempotency-key": "retry-key-1",
+            "x-tenant-id": "test-tenant",
+            "x-workspace-id": "test-workspace",
+            "x-corely-sso-proxy-key": "caller-controlled",
+            origin: "https://attacker.example",
+            cookie: "test-cookie=browser-session",
+          },
+          ...(["GET", "DELETE"].includes(method) ? {} : { body: "{}" }),
+        })
+      );
+      expect(response?.status, route).toBe(200);
+    }
+    expect(forwarded).toEqual(routes);
+  });
+
+  it("keeps class billing, applications and unlisted class paths out of the CLI ingress", async () => {
+    vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
+    const targets: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: URL) => {
+        targets.push(url.pathname);
+        return Response.json({});
+      })
+    );
+
+    for (const route of [
+      "GET /classes",
+      "GET /classes/settings",
+      "PATCH /classes/settings",
+      "GET /classes/billing/preview?month=2027-02",
+      "POST /classes/billing/runs",
+      "POST /classes/billing/runs/run-1/lock",
+      "GET /classes/billing/runs/run-1/send-progress/stream",
+      "GET /classes/enrollments/enrollment-1/billing-plan",
+      "PUT /classes/enrollments/enrollment-1/billing-plan",
+      "POST /classes/enrollments/enrollment-1/billing-plan/generate-invoices",
+      "POST /classes/enrollments/enrollment-1/approve",
+      "POST /classes/class-groups/group-1/applications",
+      "GET /classes/teacher/dashboard/summary",
+      // A listed path with a method the API route does not take.
+      "DELETE /classes/sessions/session-1",
+      "DELETE /classes/enrollments/enrollment-1",
+      "POST /classes/sessions/session-1/attendance",
+      "PUT /classes/programs/program-1",
+      // Paths that try to leave the listed routes.
+      "GET /classes/programs/..%2Fbilling%2Fpreview",
+      "GET /classes/programs/program-1.json",
+      "GET /classes/sessions/session-1/attendance/extra",
+      "GET /classesx/programs",
+    ]) {
+      const [method, path] = route.split(" ");
+      const response = await middleware(
+        new Request(`${origin}/sso/cli${path}`, {
+          method,
+          headers: { authorization: "Bearer cli-fixture", "x-workspace-id": "test-workspace" },
+        })
+      );
+      if (!path.startsWith("/classesx")) {
+        expect(response?.status, route).toBe(404);
+      }
+    }
+    // Only the path outside /classes reaches the API, and it stays under /sso/cli, where only
+    // the SSO controllers live.
+    expect(targets).toEqual(["/sso/cli/classesx/programs"]);
+  });
+
   it("gives CRM AI routes a longer upstream timeout than other CRM routes", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);
     vi.stubGlobal(
