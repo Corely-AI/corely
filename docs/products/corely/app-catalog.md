@@ -167,9 +167,9 @@ navigation, and upgrade behavior.
 - **Smallest scope:** Candidate administration, interview scheduling and explicit human decisions.
 - **Non-goals:** Automated candidate ranking, employment decisions or broad applicant-tracking replacement.
 - **AI/approval target:** Draft interview logistics and communications; authorized humans approve sends and all decisions.
-- **Ownership/connections target:** Proposed/integrated recruitment records with restricted access; share identity/contact interfaces only where authorized.
-- **Current implementation:** [Evidence/status row 13](repository-alignment.md#app-13); status is separate from priority.
-- **Recommendation:** Defer or integrate.
+- **Ownership:** Hiring owns restricted workspace records and retention. Documents stores private PDFs. People creates staff on confirmation.
+- **Current implementation:** [Evidence/status row 13](repository-alignment.md#app-13).
+- **Recommendation:** Keep disabled by default under the [bounded implementation decision](hiring.md). Validate demand and obtain specialist review before a pilot.
 - **Customer evidence needed:** Recruitment volume, current-system gaps, consent/retention needs and willingness to adopt.
 
 ### 14. Corely Learning
