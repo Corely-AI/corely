@@ -1,5 +1,10 @@
 import { Injectable } from "@nestjs/common";
-import { getPrismaClient, PrismaExtKvAdapter, PrismaService } from "@corely/data";
+import {
+  withOutboxDispatch,
+  getPrismaClient,
+  PrismaExtKvAdapter,
+  PrismaService,
+} from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import {
   HiringOpeningSchema,
@@ -26,14 +31,18 @@ export class ExtHiringStore implements HiringStore {
     private readonly kv: PrismaExtKvAdapter
   ) {}
   transaction<T>(scope: HiringScope, work: (tx: TransactionContext) => Promise<T>) {
-    return this.prisma.$transaction(
-      async (client) => {
-        const tx = client as unknown as TransactionContext;
-        // Serialize the assignment check, duplicate detection, version and receipt in this workspace.
-        await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["hiring", scope.tenantId, scope.workspaceId])}, 0))::text`;
-        return work(tx);
-      },
-      { timeout: 20000 }
+    return withOutboxDispatch<T>(
+      (run) =>
+        this.prisma.$transaction(
+          async (client) => {
+            const tx = client as unknown as TransactionContext;
+            // Serialize the assignment check, duplicate detection, version and receipt in this workspace.
+            await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["hiring", scope.tenantId, scope.workspaceId])}, 0))::text`;
+            return run(tx);
+          },
+          { timeout: 20000 }
+        ),
+      work
     );
   }
   async candidate(scope: HiringScope, key: string, tx: TransactionContext) {
@@ -70,15 +79,33 @@ export class ExtHiringStore implements HiringStore {
       await this.kv.set({ ...partition(scope, "staged"), key, value: { candidateId: id } }, tx);
     }
   }
-  async pending(scope: HiringScope, id: string, tx: TransactionContext) {
+  async pending(scope: HiringScope, id: string, now: number, tx: TransactionContext) {
     const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
       where: { ...partition(scope, "staged"), value: { path: ["candidateId"], equals: id } },
-      select: { key: true },
+      select: { key: true, value: true },
     });
-    return rows.map((row) => row.key);
+    // A previous cleanup job for this candidate must not take an in-flight upload.
+    return rows
+      .filter((row) => {
+        const { expiresAt } = z.object({ expiresAt: z.number().optional() }).parse(row.value);
+        return expiresAt === undefined || expiresAt <= now;
+      })
+      .map((row) => row.key);
   }
-  async stageFile(scope: HiringScope, candidateId: string, key: string) {
-    await this.kv.set({ ...partition(scope, "staged"), key, value: { candidateId } });
+  async staged(scope: HiringScope, key: string, tx: TransactionContext) {
+    return Boolean(await this.kv.get({ ...partition(scope, "staged"), key }, tx));
+  }
+  async stageFile(
+    scope: HiringScope,
+    candidateId: string,
+    key: string,
+    expiresAt: number,
+    tx: TransactionContext
+  ) {
+    await this.kv.set(
+      { ...partition(scope, "staged"), key, value: { candidateId, expiresAt } },
+      tx
+    );
   }
   async clearStagedFile(scope: HiringScope, key: string, tx: TransactionContext) {
     await getPrismaClient(this.prisma, tx).extKv.deleteMany({

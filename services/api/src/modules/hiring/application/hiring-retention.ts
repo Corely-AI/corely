@@ -34,6 +34,7 @@ export class HiringRetention {
         eventType: "hiring.retention.due",
         payload: { workspaceId: scope.workspaceId, id },
         availableAt,
+        dispatch: "outbox-only",
       },
       tx
     );
@@ -81,7 +82,7 @@ export class HiringRetention {
       if (candidate?.retentionAt && Date.parse(candidate.retentionAt) <= now.getTime()) {
         await this.erase(scope, candidate, "system:hiring-retention", tx);
       }
-      return this.store.pending(scope, id, tx);
+      return this.store.pending(scope, id, now.getTime(), tx);
     });
     // Network I/O is outside the transaction. Missing bytes are an idempotent success.
     for (const key of pending) {

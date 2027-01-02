@@ -16,20 +16,31 @@ export function visibleRegister(
   openings: HiringOpening[],
   candidates: HiringCandidate[],
   userId: string,
-  canManage: boolean
+  canManage: boolean,
+  now: number
 ) {
   const managed = new Set(
     openings.filter((o) => canManage || o.managerId === userId).map((o) => o.id)
   );
+  const openIds = new Set(openings.filter((o) => o.status === "open").map((o) => o.id));
   const visible = new Set(managed);
   const result: HiringCandidate[] = [];
   for (const candidate of candidates) {
+    // A delayed worker must not extend the read or download window.
+    if (candidate.retentionAt && Date.parse(candidate.retentionAt) <= now) {
+      continue;
+    }
     if (managed.has(candidate.openingId)) {
       result.push(candidate);
       continue;
     }
     const interviews = candidate.interviews.filter((i) => i.interviewerIds.includes(userId));
-    if (!interviews.length || candidate.decision || candidate.retentionAt) {
+    if (
+      !openIds.has(candidate.openingId) ||
+      !interviews.length ||
+      candidate.decision ||
+      candidate.retentionAt
+    ) {
       continue;
     }
     visible.add(candidate.openingId);

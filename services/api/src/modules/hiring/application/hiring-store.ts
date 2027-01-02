@@ -18,8 +18,20 @@ export abstract class HiringStore {
     documents: string[],
     tx: TransactionContext
   ): Promise<void>;
-  abstract pending(scope: HiringScope, id: string, tx: TransactionContext): Promise<string[]>;
-  abstract stageFile(scope: HiringScope, candidateId: string, id: string): Promise<void>;
+  abstract pending(
+    scope: HiringScope,
+    id: string,
+    now: number,
+    tx: TransactionContext
+  ): Promise<string[]>;
+  abstract stageFile(
+    scope: HiringScope,
+    candidateId: string,
+    id: string,
+    expiresAt: number,
+    tx: TransactionContext
+  ): Promise<void>;
+  abstract staged(scope: HiringScope, id: string, tx: TransactionContext): Promise<boolean>;
   abstract clearStagedFile(scope: HiringScope, id: string, tx: TransactionContext): Promise<void>;
   abstract transaction<T>(
     scope: HiringScope,

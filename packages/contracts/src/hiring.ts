@@ -69,6 +69,7 @@ export const HiringCandidateSchema = z
   })
   .strict();
 export const HiringRegisterSchema = z.object({
+  serverNow: z.string().datetime().optional(),
   canManage: z.boolean(),
   canHandoff: z.boolean().default(false),
   retentionDays: z.number().int().min(1).max(3650).default(30),

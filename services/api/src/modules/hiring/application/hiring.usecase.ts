@@ -56,6 +56,33 @@ function current<T extends HiringOpening | HiringCandidate>(
   return record;
 }
 
+type Upload = { id: string; expiresAt: number };
+function uploadTarget(
+  input: { id: string; version: number },
+  { openings, candidates }: RegisterData
+) {
+  const candidate = current(
+    candidates.find((c) => c.id === input.id),
+    input.version
+  );
+  if (!openings.some((o) => o.id === candidate.openingId && o.status === "open")) {
+    throw new ConflictException({ code: "Hiring:OPENING_CLOSED", message: "Opening closed" });
+  }
+  if (candidate.decision) {
+    throw new ConflictException({
+      code: "Hiring:ALREADY_DECIDED",
+      message: "Decision already recorded",
+    });
+  }
+  if (candidate.documents.length >= 30) {
+    throw new ConflictException({
+      code: "Hiring:DOCUMENT_LIMIT",
+      message: "Document limit reached",
+    });
+  }
+  return candidate;
+}
+
 @Injectable()
 export class HiringUseCase {
   constructor(
@@ -106,12 +133,14 @@ export class HiringUseCase {
   private async view(access: Access, tx: TransactionContext): Promise<HiringRegister> {
     const { userId, canManage, members } = access;
     const { openings, candidates } = await this.store.load(access, tx);
-    const visible = visibleRegister(openings, candidates, userId, canManage);
+    const now = Date.now();
+    const visible = visibleRegister(openings, candidates, userId, canManage, now);
     if (!canManage && !visible.openings.length) {
       throw new ForbiddenException();
     }
     return {
       ...visible,
+      serverNow: new Date(now).toISOString(),
       canHandoff: access.canHandoff,
       retentionDays: await this.store.days(access, tx),
       canManage,
@@ -167,10 +196,7 @@ export class HiringUseCase {
     const input = parsed.data;
     const receiptKey = hash([ctx.userId, key]);
     const fingerprint = hash(input);
-    const result = await this.authorized(ctx, true, async (access, tx) => {
-      if (input.type === "handoff" && !access.canHandoff) {
-        throw new ForbiddenException();
-      }
+    const replay = async (access: Access, tx: TransactionContext) => {
       const receipt = await this.store.replay(access, receiptKey, tx);
       if (receipt) {
         if (receipt.fingerprint !== fingerprint) {
@@ -178,61 +204,127 @@ export class HiringUseCase {
         }
         return { id: receipt.id };
       }
-      if (input.type === "erase") {
-        const candidate = current(await this.store.candidate(access, input.id, tx), input.version);
-        await this.retention.erase(access, candidate, access.userId, tx);
-        await this.store.remember(access, receiptKey, { id: candidate.id, fingerprint }, tx);
-        return { id: candidate.id };
+      return null;
+    };
+    const commit = (upload?: Upload) =>
+      this.authorized(ctx, true, async (access, tx) => {
+        if (input.type === "handoff" && !access.canHandoff) {
+          throw new ForbiddenException();
+        }
+        const previous = await replay(access, tx);
+        if (previous) {
+          return { ...previous, replayed: true };
+        }
+        if (input.type === "erase") {
+          const candidate = current(
+            await this.store.candidate(access, input.id, tx),
+            input.version
+          );
+          await this.retention.erase(access, candidate, access.userId, tx);
+          await this.store.remember(access, receiptKey, { id: candidate.id, fingerprint }, tx);
+          return { id: candidate.id, replayed: false };
+        }
+        const next =
+          input.type === "setRetention"
+            ? {
+                id: access.workspaceId,
+                version: await this.store.configure(access, input.days, tx),
+              }
+            : await this.apply(input, access, await this.store.load(access, tx), tx, upload);
+        if ("title" in next || "openingId" in next) {
+          await this.store.save(access, next, tx);
+        }
+        const { tenantId, userId, workspaceId } = access;
+        const { id, version } = next;
+        const action = "hiring." + input.type;
+        await this.audit.log(
+          {
+            tenantId,
+            userId,
+            action,
+            entityType:
+              input.type === "setRetention"
+                ? "HiringPolicy"
+                : "openingId" in next
+                  ? "HiringCandidate"
+                  : "HiringOpening",
+            entityId: id,
+            metadata: { workspaceId, version },
+          },
+          tx
+        );
+        await this.outbox.enqueue(
+          {
+            tenantId,
+            eventType: action,
+            payload: { workspaceId, id, version },
+            correlationId: ctx.correlationId,
+          },
+          tx
+        );
+        await this.store.remember(access, receiptKey, { id, fingerprint }, tx);
+        return { id, replayed: false };
+      });
+
+    if (input.type === "uploadDocument") {
+      const prepared = await this.authorized(ctx, true, async (access, tx) => {
+        const previous = await replay(access, tx);
+        if (previous) {
+          return previous;
+        }
+        uploadTarget(input, await this.store.load(access, tx));
+        const content = Buffer.from(input.base64, "base64");
+        if (content.toString("base64") !== input.base64) {
+          throw new BadRequestException("Invalid content");
+        }
+        const scope = { tenantId: access.tenantId, workspaceId: access.workspaceId };
+        const upload = { id: this.files.newId(), expiresAt: Date.now() + 3600000 };
+        await this.store.stageFile(scope, input.id, upload.id, upload.expiresAt, tx);
+        await this.retention.enqueue(scope, input.id, new Date(upload.expiresAt), tx);
+        return { scope, upload, content };
+      });
+      if ("id" in prepared) {
+        return prepared;
       }
-      const next =
-        input.type === "setRetention"
-          ? { id: access.workspaceId, version: await this.store.configure(access, input.days, tx) }
-          : await this.apply(input, access, await this.store.load(access, tx), tx);
-      if ("title" in next || "openingId" in next) {
-        await this.store.save(access, next, tx);
+      const { scope, upload, content } = prepared;
+      // No database transaction spans storage I/O. Recheck access, replay and state after put.
+      let committed = false;
+      try {
+        await this.files.put(scope, input.id, upload.id, content);
+        const result = await commit(upload);
+        committed = !result.replayed;
+        return { id: result.id };
+      } finally {
+        if (!committed) {
+          await this.discardUpload(scope, input.id, upload.id);
+        }
       }
-      const { tenantId, userId, workspaceId } = access;
-      const { id, version } = next;
-      const action = "hiring." + input.type;
-      await this.audit.log(
-        {
-          tenantId,
-          userId,
-          action,
-          entityType:
-            input.type === "setRetention"
-              ? "HiringPolicy"
-              : "openingId" in next
-                ? "HiringCandidate"
-                : "HiringOpening",
-          entityId: id,
-          metadata: { workspaceId, version },
-        },
-        tx
-      );
-      await this.outbox.enqueue(
-        {
-          tenantId,
-          eventType: action,
-          payload: { workspaceId, id, version },
-          correlationId: ctx.correlationId,
-        },
-        tx
-      );
-      await this.store.remember(access, receiptKey, { id, fingerprint }, tx);
-      return { id };
-    });
+    }
+    const result = await commit();
     if (input.type === "erase" && ctx.tenantId && ctx.workspaceId) {
       await this.retention.run({ tenantId: ctx.tenantId, workspaceId: ctx.workspaceId }, input.id);
     }
-    return result;
+    return { id: result.id };
+  }
+
+  private async discardUpload(scope: HiringScope, candidateId: string, id: string) {
+    // A lost commit acknowledgement must never delete a referenced document.
+    try {
+      if (await this.store.transaction(scope, (tx) => this.store.staged(scope, id, tx))) {
+        await this.files.remove(scope, candidateId, id);
+        await this.store.transaction(scope, (tx) => this.store.clearStagedFile(scope, id, tx));
+      }
+    } catch {
+      // Preserve the marker for cleanup and keep the original command outcome.
+    }
   }
 
   private async apply(
     input: Exclude<HiringCommand, { type?: "erase" | "setRetention" }>,
     access: Access,
     { openings, candidates }: RegisterData,
-    tx: TransactionContext
+    tx: TransactionContext,
+    upload?: Upload
   ): Promise<HiringOpening | HiringCandidate> {
     if (input.type === "createOpening" || input.type === "editOpening") {
       const { title, ownerId, managerId } = input;
@@ -291,7 +383,7 @@ export class HiringUseCase {
         throw new NotFoundException();
       }
       if (opening.status !== "open") {
-        throw new ConflictException("Opening closed");
+        throw new ConflictException({ code: "Hiring:OPENING_CLOSED", message: "Opening closed" });
       }
       if (isDuplicate(candidates, input)) {
         throw new ConflictException({
@@ -315,6 +407,22 @@ export class HiringUseCase {
         interviews: [],
         history: [],
         decision: null,
+      };
+    }
+    if (input.type === "uploadDocument") {
+      const candidate = uploadTarget(input, { openings, candidates });
+      if (
+        !upload ||
+        Date.now() >= upload.expiresAt ||
+        !(await this.store.staged(access, upload.id, tx))
+      ) {
+        throw new ConflictException("Upload expired");
+      }
+      await this.store.clearStagedFile(access, upload.id, tx);
+      return {
+        ...candidate,
+        version: candidate.version + 1,
+        documents: [...candidate.documents, { id: upload.id, filename: input.filename }],
       };
     }
     const candidate = current(
@@ -342,10 +450,13 @@ export class HiringUseCase {
       return { ...candidate, version: candidate.version + 1, staffId: staff.id };
     }
     if (!opening || opening.status !== "open") {
-      throw new ConflictException("Opening closed");
+      throw new ConflictException({ code: "Hiring:OPENING_CLOSED", message: "Opening closed" });
     }
     if (candidate.decision) {
-      throw new ConflictException("Decision already recorded");
+      throw new ConflictException({
+        code: "Hiring:ALREADY_DECIDED",
+        message: "Decision already recorded",
+      });
     }
     const actorMember = access.members.find((m) => m.id === access.userId);
     if (!actorMember) {
@@ -377,34 +488,23 @@ export class HiringUseCase {
     }
     if (input.type === "schedule") {
       const { interviewerIds, location, at } = input;
+      if (!Number.isFinite(Date.parse(at)) || Date.parse(at) <= Date.now()) {
+        throw new BadRequestException("Choose a future interview time");
+      }
       if (!interviewerIds.every((id) => access.members.some((m) => m.id === id))) {
         throw new BadRequestException("Choose active interviewers");
       }
       if (candidate.interviews.length >= 50) {
-        throw new ConflictException("Interview limit reached");
+        throw new ConflictException({
+          code: "Hiring:INTERVIEW_LIMIT",
+          message: "Interview limit reached",
+        });
       }
       return {
         ...updated,
         interviews: [...candidate.interviews, { id: randomUUID(), at, location, interviewerIds }],
       };
     }
-    if (candidate.documents.length >= 30) {
-      throw new ConflictException("Document limit reached");
-    }
-    const content = Buffer.from(input.base64, "base64");
-    if (content.toString("base64") !== input.base64) {
-      throw new BadRequestException("Invalid content");
-    }
-    const document = { id: this.files.newId(), filename: input.filename };
-    // Keep an independent cleanup record until the transaction referencing these bytes commits.
-    await this.store.stageFile(access, candidate.id, document.id);
-    await this.retention.enqueue(access, candidate.id, new Date(Date.now() + 3600000));
-    await this.files.put(access, candidate.id, document.id, content);
-    await this.store.clearStagedFile(access, document.id, tx);
-    return {
-      ...candidate,
-      version: candidate.version + 1,
-      documents: [...candidate.documents, document],
-    };
+    throw new BadRequestException("Invalid hiring command");
   }
 }

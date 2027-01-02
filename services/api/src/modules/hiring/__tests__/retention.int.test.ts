@@ -36,6 +36,9 @@ describe.skipIf(!database)("Hiring handoff and erasure", { timeout: 90000 }, () 
   it("reclaims bytes left by a failed upload without erasing the application", async () => {
     const { id } = await create();
     f.failNextAuditWrite();
+    vi.spyOn(f.objects, "deleteObjectsByPrefix").mockRejectedValueOnce(
+      new Error("cleanup offline")
+    );
     await f
       .send({
         type: "uploadDocument",
@@ -60,6 +63,9 @@ describe.skipIf(!database)("Hiring handoff and erasure", { timeout: 90000 }, () 
       eventType: job.eventType,
       payload: JSON.parse(job.payloadJson),
     });
+    // An early (or unrelated) cleanup must leave live upload leases alone.
+    expect(f.objects.objects.size).toBe(1);
+    await f.retention.run(scope(), id, new Date(Date.now() + 3601000));
     expect(f.objects.objects.size).toBe(0);
     expect(await view(id)).toMatchObject({ version: 1, documents: [], decision: null });
   });
@@ -121,8 +127,11 @@ describe.skipIf(!database)("Hiring handoff and erasure", { timeout: 90000 }, () 
     expect((await f.send(undefined, "manager", f.workspaceA2)).body.retentionDays).toBe(30);
     await f.send({ type: "decide", id, version: 2, outcome: "rejected" }).expect(201);
     const closed = await view(id);
-    const due = new Date(closed!.retentionAt!);
-    expect(due.getTime() - Date.parse(closed!.decision!.at)).toBe(2 * 86400000);
+    if (!closed?.decision || !closed.retentionAt) {
+      throw new Error("Missing retention deadline");
+    }
+    const due = new Date(closed.retentionAt);
+    expect(due.getTime() - Date.parse(closed.decision.at)).toBe(2 * 86400000);
     const job = await f.prisma.outboxEvent.findFirstOrThrow({
       where: { tenantId: f.tenantA, eventType: "hiring.retention.due", availableAt: due },
     });
@@ -136,6 +145,20 @@ describe.skipIf(!database)("Hiring handoff and erasure", { timeout: 90000 }, () 
     });
     await f.retention.run({ ...scope(), workspaceId: f.workspaceA2 }, id, due);
     expect(await view(id)).toEqual(closed);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(due.getTime());
+    try {
+      expect(await view(id)).toBeUndefined();
+      const path = "/candidates/" + id + "/documents/" + closed.documents[0].id;
+      for (const actor of ["manager", "viewer"] as const) {
+        await f.send(undefined, actor, undefined, undefined, path).expect(404);
+        expect((await f.send(undefined, actor).expect(200)).body.candidates).not.toContainEqual(
+          expect.objectContaining({ id })
+        );
+      }
+      expect(f.objects.objects.size).toBe(1);
+    } finally {
+      clock.mockRestore();
+    }
     await f.setAppEnabled("hiring", f.tenantA, false);
     try {
       vi.spyOn(f.objects, "deleteObjectsByPrefix").mockRejectedValueOnce(
