@@ -399,7 +399,8 @@ never retried automatically.
 
 ## Classes
 
-A tutor can set up a program and run a class from the terminal. Each command requires
+A tutor can set up a program and run a class from the terminal. The Classes app must be enabled
+for the organization; otherwise the commands answer that it is not enabled. Each command requires
 `--workspace <id-or-slug>` and supports `--json`. Run `corely classes --help` for the full list.
 
 ```sh

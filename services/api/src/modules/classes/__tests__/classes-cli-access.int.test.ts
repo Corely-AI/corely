@@ -14,6 +14,7 @@ import {
 import { SsoSessionService } from "../../identity/application/services/sso-session.service";
 import { SignUpUseCase } from "../../identity/application/use-cases/sign-up.usecase";
 import { buildSignUpInput } from "../../identity/testkit/builders/build-signup-input";
+import { TenantEntitlementsService } from "../../platform-entitlements";
 import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/create-workspace.usecase";
 import { ClassesModule } from "../classes.module";
 
@@ -26,6 +27,22 @@ const readRoutes = [
   "/classes/sessions",
   "/classes/enrollments",
 ];
+
+/** Billing and applications: a CLI session is refused even behind the trusted ingress. */
+const webOnlyRoutes = [
+  ["get", "/classes/settings"],
+  ["patch", "/classes/settings"],
+  ["get", "/classes/billing/preview?month=2027-01"],
+  ["post", "/classes/billing/runs"],
+  ["post", "/classes/billing/runs/run-1/lock"],
+  ["get", "/classes/billing/runs/run-1/send-progress/stream"],
+  ["get", "/classes/enrollments/enrollment-1/billing-plan"],
+  ["put", "/classes/enrollments/enrollment-1/billing-plan"],
+  ["post", "/classes/enrollments/enrollment-1/billing-plan/generate-invoices"],
+  ["post", "/classes/class-groups/group-1/applications"],
+  ["post", "/classes/enrollments/enrollment-1/approve"],
+  ["get", "/classes/teacher/dashboard/summary"],
+] as const;
 
 describe("Classes CLI session access (PostgreSQL)", () => {
   let db: PostgresTestDb;
@@ -50,10 +67,16 @@ describe("Classes CLI session access (PostgreSQL)", () => {
     await stopSharedContainer();
   });
 
+  const setClassesApp = (owner: { tenantId: string; userId: string }, enabled: boolean) =>
+    module
+      .get(TenantEntitlementsService)
+      .updateAppEnablement(owner.tenantId, "classes", enabled, owner.userId);
+
   async function org(label: string) {
     const owner = await module
       .get(SignUpUseCase)
       .execute(buildSignUpInput({ email: `${label}@example.test`, idempotencyKey: label }));
+    await setClassesApp(owner, true);
     const { workspace } = await module
       .get(CreateWorkspaceUseCase)
       .execute({ tenantId: owner.tenantId, userId: owner.userId, name: label, kind: "COMPANY" });
@@ -86,6 +109,30 @@ describe("Classes CLI session access (PostgreSQL)", () => {
       }
       expect(authenticate).toHaveBeenCalledWith(token);
       expect(origin).toHaveBeenCalledWith(expect.anything(), true);
+
+      const web = {
+        Authorization: `Bearer ${owner.accessToken}`,
+        "X-Workspace-Id": owner.workspaceId,
+      };
+      for (const [method, route] of webOnlyRoutes) {
+        const response = await api[method](route).set(auth);
+        expect({ method, route, status: response.status }).toEqual({ method, route, status: 401 });
+      }
+      await api.get("/classes/settings").set(web).expect(200);
+
+      // With the app turned off, neither sign-in reaches a classes route.
+      await setClassesApp(owner, false);
+      for (const headers of [auth, web]) {
+        for (const route of readRoutes) {
+          const response = await api.get(route).set(headers);
+          expect({ route, status: response.status }).toEqual({ route, status: 403 });
+        }
+      }
+      for (const [method, route] of webOnlyRoutes) {
+        const response = await api[method](route).set(web);
+        expect({ method, route, status: response.status }).toEqual({ method, route, status: 403 });
+      }
+      await setClassesApp(owner, true);
 
       const outline = {
         title: "Exam preparation B1",
