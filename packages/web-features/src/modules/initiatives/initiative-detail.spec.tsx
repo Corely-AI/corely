@@ -195,6 +195,65 @@ describe("Initiative detail", () => {
     expect(screen.queryByText("Members added: Mila Member")).not.toBeInTheDocument();
   });
 
+  it("keeps edits while someone else has the initiative completed", async () => {
+    const command = await editWithConflicts(
+      initiativeView(),
+      initiativeView({ status: "COMPLETED", completedAt: "2027-01-05T09:00:00.000Z", version: 5 })
+    );
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "My name" } });
+    click("Save changes");
+    fireEvent.click(await screen.findByRole("button", { name: "Load the current version" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Reopen or restore"));
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+    command.mockResolvedValueOnce(initiativeView({ version: 6 }));
+    click("Reopen");
+    expect(await screen.findByLabelText("Name")).toHaveValue("My name");
+  });
+
+  it("shows the record read-only when only the manage permission was withdrawn", async () => {
+    const readOnly = initiativeView({ name: "Current name", access: { canManage: false } });
+    const command = vi.fn<InitiativesClient["command"]>().mockRejectedValue({ status: 403 });
+    const detail = vi
+      .fn<InitiativesClient["detail"]>()
+      .mockResolvedValueOnce(initiativeView())
+      .mockResolvedValueOnce(readOnly);
+    setup(mockClient({ command, detail }));
+    await screen.findByRole("heading", { level: 1 });
+    click("Edit");
+    await screen.findByLabelText("Name");
+    click("Save changes");
+    expect(await screen.findByRole("alert")).toHaveTextContent("no longer have permission");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Current name");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("closes the form when the reload shows that the permission was withdrawn", async () => {
+    await editWithConflicts(
+      initiativeView(),
+      initiativeView({ access: { canManage: false }, version: 5 })
+    );
+    click("Save changes");
+    fireEvent.click(await screen.findByRole("button", { name: "Load the current version" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("no longer have permission")
+    );
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+  });
+
+  it("clears the record when a refused change also ends reading", async () => {
+    const command = vi.fn<InitiativesClient["command"]>().mockRejectedValue({ status: 403 });
+    const detail = vi
+      .fn<InitiativesClient["detail"]>()
+      .mockResolvedValueOnce(initiativeView())
+      .mockRejectedValueOnce({ status: 403 });
+    setup(mockClient({ command, detail }));
+    await screen.findByRole("heading", { level: 1 });
+    click("Archive");
+    click("Confirm");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("do not have access"));
+    expect(screen.queryByText("Lease ends in summer")).not.toBeInTheDocument();
+  });
+
   it("locks the form while a save is pending", async () => {
     let finish: (view: InitiativeView) => void = () => undefined;
     const command = vi.fn<InitiativesClient["command"]>(
