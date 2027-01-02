@@ -55,9 +55,13 @@ export function HiringScreen({
   const [revoked, setRevoked] = useState(false);
   const queryClient = useQueryClient();
   // Never include candidate data in the offline query snapshot.
+  const queryKey = useMemo(() => ["hiring", scope, view, openingId], [scope, view, openingId]);
   const { data, error, refetch } = useQuery({
-    queryKey: ["hiring", scope, view, openingId],
-    queryFn: ({ signal }) => client.load(signal),
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const readAt = performance.now();
+      return { ...(await client.load(signal)), readAt };
+    },
     retry: false,
     meta: { persist: false },
     gcTime: 0,
@@ -65,6 +69,42 @@ export function HiringScreen({
     enabled: !revoked,
     refetchOnWindowFocus: "always",
   });
+  // An open tab may outlive a candidate's retention period. Use elapsed time
+  // from the server snapshot so an incorrect device clock cannot change the deadline.
+  useEffect(() => {
+    if (!data?.serverNow || revoked) {
+      return;
+    }
+    const origin = Date.parse(data.serverNow);
+    const due = data.candidates.reduce(
+      (first, c) => (c.retentionAt ? Math.min(first, Date.parse(c.retentionAt)) : first),
+      Infinity
+    );
+    if (!Number.isFinite(due)) {
+      return;
+    }
+    const snapshot = data;
+    let timer: number;
+    function expire() {
+      const now = origin + performance.now() - snapshot.readAt;
+      if (due > now) {
+        timer = window.setTimeout(expire, Math.min(2147483647, Math.ceil(due - now)));
+        return;
+      }
+      queryClient.setQueryData<typeof snapshot>(queryKey, (current) =>
+        current === snapshot
+          ? {
+              ...snapshot,
+              candidates: snapshot.candidates.filter(
+                (c) => !c.retentionAt || Date.parse(c.retentionAt) > now
+              ),
+            }
+          : undefined
+      );
+    }
+    expire();
+    return () => window.clearTimeout(timer);
+  }, [data, revoked, queryClient, queryKey]);
   // A 403 after a successful read must also evict previously loaded private data.
   useEffect(() => {
     if (revoked || denied(error)) {

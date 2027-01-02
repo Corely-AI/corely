@@ -20,6 +20,7 @@ import {
   PageHeader,
   PageLayout,
 } from "@corely/web-shared/shared/crud";
+import { RetentionSettings } from "./candidate-retention";
 import type { HiringOpening } from "@corely/contracts";
 import { field, memberName, selectClass, useHiring, useHiringCommand } from "./hiring-context";
 
@@ -57,7 +58,14 @@ export function OpeningList() {
     <CrudListPageLayout
       title={t.title}
       subtitle={register.canManage ? t.intro : t.assignedOnly}
-      primaryAction={!empty && create}
+      primaryAction={
+        register.canManage && (
+          <div className="flex flex-wrap gap-2">
+            <RetentionSettings />
+            {!empty && create}
+          </div>
+        )
+      }
       toolbar={
         !empty && (
           <>
@@ -248,6 +256,11 @@ export function OpeningForm({ opening: latest }: { opening?: HiringOpening }) {
                 <StatusOptions closed={opening.status === "closed"} />
               </select>
             </div>
+          )}
+          {opening?.status === "open" && (
+            <p className="text-sm text-muted-foreground sm:col-span-2">
+              {t.closure} · {register.retentionDays}
+            </p>
           )}
           <div className="space-y-3 sm:col-span-2">
             {changed ? (

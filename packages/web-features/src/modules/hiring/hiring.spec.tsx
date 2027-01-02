@@ -9,6 +9,8 @@ import type { HiringClient } from "./hiring-client";
 
 const register: HiringRegister = {
   canManage: true,
+  canHandoff: true,
+  retentionDays: 30,
   members: [
     { id: "manager", name: "Kai Example" },
     { id: "owner", name: "Taylor Example" },
@@ -30,6 +32,8 @@ const register: HiringRegister = {
       version: 1,
       openingId: "one",
       name: "Casey Test",
+      retentionAt: null,
+      staffId: null,
       stage: "applied",
       interviews: [],
       history: [],
@@ -372,5 +376,127 @@ describe("Candidate progress", () => {
       version: 1,
       outcome: "hired",
     });
+  });
+});
+
+describe("Hiring retention and People", () => {
+  it("creates a prefilled staff profile only after confirmation and sends no application details", async () => {
+    const candidate = {
+      ...register.candidates[0],
+      decision: {
+        outcome: "hired" as const,
+        actorId: "owner",
+        actorName: "Taylor Example",
+        at: "2027-01-01T10:00:00.000Z",
+      },
+      retentionAt: "2027-01-31T10:00:00.000Z",
+    };
+    const load = vi
+      .fn<HiringClient["load"]>()
+      .mockResolvedValueOnce({
+        ...register,
+        openings: [{ ...register.openings[0], status: "archived" }],
+        candidates: [candidate],
+      })
+      .mockResolvedValue({
+        ...register,
+        candidates: [{ ...candidate, staffId: "staff123", version: 2 }],
+      });
+    const command = vi.fn<HiringClient["command"]>().mockResolvedValue({ id: "candidate" });
+    setup("detail", { load, command });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+    expect(screen.getByLabelText("Display name")).toHaveValue("Casey Test");
+    expect(screen.getByLabelText("Job title")).toHaveValue("Team lead");
+    expect(command).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Casey Example" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm creation" }));
+    expect(await screen.findByRole("link", { name: "View staff profile" })).toHaveAttribute(
+      "href",
+      "/people/staff/staff123"
+    );
+    expect(JSON.parse(command.mock.calls[0][0])).toEqual({
+      type: "handoff",
+      id: "candidate",
+      version: 1,
+      displayName: "Casey Example",
+      jobTitle: "Team lead",
+      confirmed: true,
+    });
+  });
+  it("requires explicit confirmation to erase an active application", async () => {
+    const command = vi.fn<HiringClient["command"]>().mockResolvedValue({ id: "candidate" });
+    const load = vi
+      .fn<HiringClient["load"]>()
+      .mockResolvedValueOnce(register)
+      .mockResolvedValue({ ...register, candidates: [] });
+    setup("detail", { load, command });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    expect(screen.queryByRole("button", { name: "Create staff profile" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete candidate data" }));
+    expect(command).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+    expect(await screen.findByText("No candidates yet")).toBeInTheDocument();
+    expect(screen.queryByText("Private note")).not.toBeInTheDocument();
+    expect(JSON.parse(command.mock.calls[0][0])).toEqual({
+      type: "erase",
+      id: "candidate",
+      version: 1,
+      confirmed: true,
+    });
+  });
+  it("evicts expired private data from an open screen on the server clock", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      const client = setup("detail", {
+        load: async () => ({
+          ...register,
+          serverNow: "2099-01-01T10:00:00.000Z",
+          candidates: [{ ...register.candidates[0], retentionAt: "2099-01-01T10:00:02.000Z" }],
+        }),
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(screen.getByText("Casey Test")).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+      expect(screen.queryByText("Casey Test")).not.toBeInTheDocument();
+      expect(JSON.stringify(client.getQueriesData({ queryKey: ["hiring"] }))).not.toContain(
+        "Private note"
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("withholds People links and reloads after an uncertain erasure", async () => {
+    const command = vi.fn<HiringClient["command"]>().mockRejectedValue({ status: 503 });
+    const load = vi
+      .fn<HiringClient["load"]>()
+      .mockResolvedValueOnce({
+        ...register,
+        canHandoff: false,
+        candidates: [{ ...register.candidates[0], staffId: "staff123" }],
+      })
+      .mockResolvedValue({ ...register, candidates: [] });
+    setup("detail", { load, command });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    expect(screen.queryByRole("link", { name: "View staff profile" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete candidate data" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+    expect(await screen.findByText("No candidates yet")).toBeInTheDocument();
+    expect(screen.queryByText("Private note")).not.toBeInTheDocument();
+    expect(command).toHaveBeenCalledTimes(1);
+  });
+  it("shows and updates the workspace retention period", async () => {
+    const command = vi.fn<HiringClient["command"]>().mockResolvedValue({ id: "setting" });
+    setup("list", { command });
+    fireEvent.click(await screen.findByRole("button", { name: "Retention settings" }));
+    expect(screen.getByLabelText("Retention days")).toHaveValue(30);
+    fireEvent.change(screen.getByLabelText("Retention days"), { target: { value: "90" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(command).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(command.mock.calls[0][0])).toEqual({ type: "setRetention", days: 90 });
   });
 });

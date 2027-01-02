@@ -62,3 +62,45 @@ The recruiter explicitly records hired, rejected or withdrawn. The last stage
 never selects a candidate automatically. The application cannot be changed after
 a decision. This flow has no ranking, recommendations, automated messages or
 calendar invitation delivery.
+
+## Confirming a hire
+
+A hiring decision alone creates no staff profile. With People enabled, a
+recruiter who also has `people.directory.read` and `people.profile.manage`
+can check the prefilled display name and job title, edit them and confirm.
+The People create command and the staff ID reference commit together. Contact
+details, notes, PDFs and interview history stay in Hiring. No account is created.
+
+## Retention and deletion
+
+Recruiters choose 1–3650 days per workspace. The initial 30 days are an
+engineering default. Legal suitability has not been established. Review the
+policy with employment and privacy specialists before any pilot.
+
+- A decision starts retention immediately. Closing or archiving a position
+  also starts retention for remaining applications without assigning an
+  employment outcome. The deadline is the closure instant plus the configured
+  number of 24-hour days. Later policy changes apply to future closures.
+- A recruiter can confirm erasure earlier, including for a still-open
+  application. The candidate record, decision, contact data, notes, interview
+  history and document references are removed. Replay records lose their
+  original fingerprints. Opaque identifiers, audit records and outbox facts
+  remain. People retains its independent staff profile.
+- The API outbox delivers `hiring.retention.due` at or after the deadline,
+  even if Hiring was later disabled. It locks and rechecks the candidate.
+  Erasure commits before file removal. Opaque cleanup keys survive a storage
+  outage so retries can finish. Failed uploads have a cleanup check after one
+  hour. Monitor delayed or failed outbox deliveries and replay failed jobs
+  after correcting storage access. Delivery delays can postpone physical erasure.
+  At the deadline the API excludes the application from the register and denies
+  document downloads even if erasure is delayed. The browser uses server time
+  to remove expired rows from the open register. The outbox schedules its
+  wakeup after commit and uses checkpoints for long retention periods.
+- This controls live application data. Review database backups, bucket
+  versioning and provider retention separately. The account-oriented Privacy
+  eraser cannot identify a candidate without an account. Use the candidate's
+  explicit erasure action for these requests.
+
+Keep Hiring disabled across intermediate deployments. Records closed on the
+register-only or interviews-only branch have no scheduled job. Remove any
+synthetic test records from those branches before enabling the full stack.

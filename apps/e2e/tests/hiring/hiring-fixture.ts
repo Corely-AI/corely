@@ -6,6 +6,8 @@ import { shellConfig } from "../../../../packages/web-shared/testkit/workspace-c
 export function register(): HiringRegister {
   return {
     canManage: true,
+    canHandoff: false,
+    retentionDays: 30,
     members: [
       { id: "user-a", name: "Alex Example" },
       { id: "user-b", name: "Kim Nguyen" },
@@ -36,6 +38,8 @@ export function register(): HiringRegister {
         interviews: [],
         history: [],
         decision: null,
+        retentionAt: null,
+        staffId: null,
       },
     ],
   };

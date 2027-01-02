@@ -1,5 +1,10 @@
 import { Injectable } from "@nestjs/common";
-import { getPrismaClient, PrismaExtKvAdapter, PrismaService } from "@corely/data";
+import {
+  withOutboxDispatch,
+  getPrismaClient,
+  PrismaExtKvAdapter,
+  PrismaService,
+} from "@corely/data";
 import type { TransactionContext } from "@corely/kernel";
 import {
   HiringOpeningSchema,
@@ -12,7 +17,7 @@ import type { HiringScope, HiringStore, Receipt } from "../application/hiring-st
 
 const partition = (
   { tenantId, workspaceId }: HiringScope,
-  kind: "openings" | "candidates" | "receipts" | "staged"
+  kind: "openings" | "candidates" | "receipts" | "staged" | "policy"
 ) => ({
   tenantId,
   moduleId: "hiring",
@@ -26,15 +31,66 @@ export class ExtHiringStore implements HiringStore {
     private readonly kv: PrismaExtKvAdapter
   ) {}
   transaction<T>(scope: HiringScope, work: (tx: TransactionContext) => Promise<T>) {
-    return this.prisma.$transaction(
-      async (client) => {
-        const tx = client as unknown as TransactionContext;
-        // Serialize the assignment check, duplicate detection, version and receipt in this workspace.
-        await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["hiring", scope.tenantId, scope.workspaceId])}, 0))::text`;
-        return work(tx);
-      },
-      { timeout: 20000 }
+    return withOutboxDispatch<T>(
+      (run) =>
+        this.prisma.$transaction(
+          async (client) => {
+            const tx = client as unknown as TransactionContext;
+            // Serialize the assignment check, duplicate detection, version and receipt in this workspace.
+            await client.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["hiring", scope.tenantId, scope.workspaceId])}, 0))::text`;
+            return run(tx);
+          },
+          { timeout: 20000 }
+        ),
+      work
     );
+  }
+  async candidate(scope: HiringScope, key: string, tx: TransactionContext) {
+    const row = await this.kv.get({ ...partition(scope, "candidates"), key }, tx);
+    return row ? HiringCandidateSchema.parse(row.value) : null;
+  }
+  private async policy(scope: HiringScope, tx: TransactionContext) {
+    const row = await this.kv.get({ ...partition(scope, "policy"), key: "retention" }, tx);
+    return row
+      ? z
+          .object({ days: z.number().int().min(1).max(3650), version: z.number().int().positive() })
+          .parse(row.value)
+      : { days: 30, version: 0 };
+  }
+  async days(scope: HiringScope, tx: TransactionContext) {
+    return (await this.policy(scope, tx)).days;
+  }
+  async configure(scope: HiringScope, days: number, tx: TransactionContext) {
+    const version = (await this.policy(scope, tx)).version + 1;
+    await this.kv.set(
+      { ...partition(scope, "policy"), key: "retention", value: { days, version } },
+      tx
+    );
+    return version;
+  }
+  async erase(scope: HiringScope, id: string, documents: string[], tx: TransactionContext) {
+    const db = getPrismaClient(this.prisma, tx);
+    await db.extKv.deleteMany({ where: { ...partition(scope, "candidates"), key: id } });
+    await db.extKv.updateMany({
+      where: { ...partition(scope, "receipts"), value: { path: ["id"], equals: id } },
+      data: { value: { id, fingerprint: "erased" } },
+    });
+    for (const key of documents) {
+      await this.kv.set({ ...partition(scope, "staged"), key, value: { candidateId: id } }, tx);
+    }
+  }
+  async pending(scope: HiringScope, id: string, now: number, tx: TransactionContext) {
+    const rows = await getPrismaClient(this.prisma, tx).extKv.findMany({
+      where: { ...partition(scope, "staged"), value: { path: ["candidateId"], equals: id } },
+      select: { key: true, value: true },
+    });
+    // A previous cleanup job for this candidate must not take an in-flight upload.
+    return rows
+      .filter((row) => {
+        const { expiresAt } = z.object({ expiresAt: z.number().optional() }).parse(row.value);
+        return expiresAt === undefined || expiresAt <= now;
+      })
+      .map((row) => row.key);
   }
   async staged(scope: HiringScope, key: string, tx: TransactionContext) {
     return Boolean(await this.kv.get({ ...partition(scope, "staged"), key }, tx));

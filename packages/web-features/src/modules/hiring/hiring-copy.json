@@ -77,7 +77,20 @@
     "outcome": "Outcome",
     "chooseOutcome": "Choose an outcome",
     "confirmDecision": "Confirm decision",
-    "decisionHint": "This closes the application and records your name and the time. No message is sent."
+    "decisionHint": "This closes the application and records your name and the time. No message is sent.",
+    "retention": "Retention settings",
+    "days": "Retention days",
+    "retentionHint": "Set the days to keep data and files after a decision or when an opening closes or is archived. Existing deletion dates stay unchanged.",
+    "retentionDate": "Scheduled deletion",
+    "erase": "Delete candidate data",
+    "eraseHint": "This permanently removes the application and its private files. An audit entry remains. Any staff profile is kept separately.",
+    "eraseConfirm": "Delete permanently",
+    "handoff": "Create staff profile",
+    "handoffHint": "Check the details before creating this profile in People. Notes, contact details and files stay in Hiring.",
+    "displayName": "Display name",
+    "confirmHandoff": "Confirm creation",
+    "staff": "View staff profile",
+    "closure": "Closing or archiving starts the deletion schedule for any remaining applications. Retention in days"
   },
   "de": {
     "interviewLimit": "Diese Bewerbung enthält bereits die maximal zulässigen 50 Gespräche.",
@@ -157,7 +170,20 @@
     "outcome": "Ergebnis",
     "chooseOutcome": "Ergebnis auswählen",
     "confirmDecision": "Entscheidung bestätigen",
-    "decisionHint": "Damit schließen Sie die Bewerbung ab. Ihr Name und die Uhrzeit werden gespeichert. Es wird keine Nachricht gesendet."
+    "decisionHint": "Damit schließen Sie die Bewerbung ab. Ihr Name und die Uhrzeit werden gespeichert. Es wird keine Nachricht gesendet.",
+    "retention": "Aufbewahrung",
+    "days": "Aufbewahrungsdauer in Tagen",
+    "retentionHint": "Dauer in Tagen für Daten und Dateien nach einer Entscheidung oder wenn eine Stelle geschlossen oder archiviert wird. Bestehende Löschtermine bleiben unverändert.",
+    "retentionDate": "Geplante Löschung",
+    "erase": "Bewerbungsdaten löschen",
+    "eraseHint": "Die Bewerbung und ihre vertraulichen Dateien werden endgültig gelöscht. Ein Prüfprotokoll bleibt erhalten. Ein vorhandenes Mitarbeiterprofil bleibt separat bestehen.",
+    "eraseConfirm": "Endgültig löschen",
+    "handoff": "Mitarbeiterprofil anlegen",
+    "handoffHint": "Prüfen Sie die Angaben vor dem Anlegen des Profils in People. Notizen, Kontaktdaten und Dateien bleiben in der Personalgewinnung.",
+    "displayName": "Anzeigename",
+    "confirmHandoff": "Erstellung bestätigen",
+    "staff": "Mitarbeiterprofil anzeigen",
+    "closure": "Schließen oder Archivieren startet die Löschfrist für verbleibende Bewerbungen. Aufbewahrungsdauer in Tagen"
   },
   "vi": {
     "interviewLimit": "Hồ sơ này đã đạt giới hạn 50 cuộc phỏng vấn.",
@@ -237,6 +263,19 @@
     "outcome": "Kết quả",
     "chooseOutcome": "Chọn kết quả",
     "confirmDecision": "Xác nhận quyết định",
-    "decisionHint": "Thao tác này đóng hồ sơ, ghi lại tên bạn và thời gian. Hệ thống không gửi tin nhắn."
+    "decisionHint": "Thao tác này đóng hồ sơ, ghi lại tên bạn và thời gian. Hệ thống không gửi tin nhắn.",
+    "retention": "Cài đặt lưu giữ",
+    "days": "Số ngày lưu giữ",
+    "retentionHint": "Đặt số ngày lưu dữ liệu và tài liệu sau khi có quyết định hoặc khi vị trí được đóng hay lưu trữ. Ngày xóa đã lên lịch không thay đổi.",
+    "retentionDate": "Dự kiến xóa",
+    "erase": "Xóa dữ liệu ứng viên",
+    "eraseHint": "Hồ sơ ứng tuyển và tài liệu riêng tư sẽ bị xóa vĩnh viễn. Nhật ký kiểm tra và hồ sơ nhân viên (nếu có) vẫn được lưu riêng.",
+    "eraseConfirm": "Xóa vĩnh viễn",
+    "handoff": "Tạo hồ sơ nhân viên",
+    "handoffHint": "Kiểm tra thông tin trước khi tạo hồ sơ trong People. Ghi chú, thông tin liên lạc và tài liệu vẫn ở mục Tuyển dụng.",
+    "displayName": "Tên hiển thị",
+    "confirmHandoff": "Xác nhận tạo",
+    "staff": "Xem hồ sơ nhân viên",
+    "closure": "Khi đóng hoặc lưu trữ vị trí, các hồ sơ còn lại sẽ được lên lịch xóa. Số ngày lưu giữ"
   }
 }

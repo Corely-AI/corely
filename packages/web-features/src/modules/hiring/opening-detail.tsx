@@ -21,6 +21,7 @@ import type { HiringCandidate, HiringOpening } from "@corely/contracts";
 import { field, memberName, useHiring, useHiringCommand } from "./hiring-context";
 import { OpeningStatus } from "./openings";
 import { CandidateStatus, CandidateProgress } from "./candidate-progress";
+import { CandidateRetention } from "./candidate-retention";
 import { CandidateFiles } from "./candidate-files";
 
 export function OpeningDetail({ opening }: { opening: HiringOpening }) {
@@ -126,6 +127,11 @@ function CandidateRow({
           )}
         </dl>
         <CandidateProgress key={candidate.version} candidate={candidate} opening={opening} />
+        <CandidateRetention
+          key={"retention-" + candidate.version}
+          candidate={candidate}
+          opening={opening}
+        />
         <CandidateFiles
           candidate={candidate}
           canUpload={!candidate.decision && register.canManage && opening.status === "open"}

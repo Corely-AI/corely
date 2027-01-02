@@ -112,7 +112,8 @@ export function useHiringCommand() {
       }
       setError(message);
       toast.error(message);
-      if (status === 409) {
+      // Erasure may have committed even if the response or file cleanup failed.
+      if (status === 409 || (input.type === "erase" && (status === 0 || status >= 500))) {
         await refresh();
       }
     } finally {
