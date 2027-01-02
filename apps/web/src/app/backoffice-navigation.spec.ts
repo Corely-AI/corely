@@ -29,15 +29,25 @@ const groups: WorkspaceNavigationGroup[] = [
   "rentals",
   "sales",
   "shifts",
+  "time",
   "sign",
   "tasks",
   "tax",
-  "time",
   "website",
 ].map((id, order) => ({ id, order, labelKey: id, defaultLabel: id, items: [] }));
 
 describe("Backoffice app navigation", () => {
   it.each([
+    ["/accounting", "accounting"],
+    ["/accounting/setup", "accounting"],
+    ["/accounting/journal-entries/entry", "accounting"],
+    ["/equipment", "assets"],
+    ["/equipment/custody", "assets"],
+    ["/equipment/mine", "assets"],
+    ["/shifts/me", "shifts"],
+    ["/shifts/rosters/period", "shifts"],
+    ["/time/me", "time"],
+    ["/time/exports", "time"],
     ["/sign", "sign"],
     ["/sign/settings", "sign"],
     ["/sign/templates", "sign"],
@@ -86,16 +96,6 @@ describe("Backoffice app navigation", () => {
     ["/income-statement/child/2026", "tax"],
     ["/taxes", "tax"],
     ["/settings/tax", "tax"],
-    ["/accounting", "accounting"],
-    ["/accounting/setup", "accounting"],
-    ["/accounting/journal-entries/entry", "accounting"],
-    ["/equipment", "assets"],
-    ["/equipment/custody", "assets"],
-    ["/equipment/mine", "assets"],
-    ["/shifts/me", "shifts"],
-    ["/shifts/rosters/period", "shifts"],
-    ["/time/me", "time"],
-    ["/time/exports", "time"],
     ["/website/pages/page/edit", "website"],
   ])("selects the owning app group for %s", (pathname, appId) => {
     expect(resolveBackofficeNavigation(pathname, groups)).toEqual({
