@@ -15,6 +15,7 @@ export default defineConfig({
   testDir: "./tests",
   // This suite requires its own disposable HTTPS/database fixture.
   testIgnore: [
+    ...(isPublicWeb ? ["**/portal-materials.spec.ts"] : []),
     "**/sign/**",
     "**/sso/**",
     "**/workspace-session/**",
@@ -71,12 +72,6 @@ export default defineConfig({
         ? "pnpm --filter @corely/public-web dev --host 0.0.0.0 --port 8082"
         : "pnpm --filter @corely/web dev --host 0.0.0.0 --port 8080",
       url: baseURL,
-      reuseExistingServer: !isCI,
-      timeout: 60_000,
-    },
-    {
-      command: "pnpm --filter @corely/portal dev --host 0.0.0.0 --port 8083",
-      url: "http://localhost:8083",
       reuseExistingServer: !isCI,
       timeout: 60_000,
     },

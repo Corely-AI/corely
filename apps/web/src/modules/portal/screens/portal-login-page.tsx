@@ -1,14 +1,24 @@
-import { PortalLanguagePicker } from "../portal-language-picker";
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { useAuthStore } from "../stores/auth";
+import { LanguageSelector } from "@corely/web-shared/shared/components/LanguageSelector";
 import { useTranslation } from "react-i18next";
 import { Button, Input, Card, CardHeader, CardTitle, CardContent, CardFooter } from "@corely/ui";
 import { LogIn, Loader2, ArrowLeft, Mail } from "lucide-react";
-import { portalApiRequest } from "../lib/portal-api-client";
+import { HttpError } from "@corely/api-client";
+import { PortalVerifiedSessionSchema } from "@corely/contracts";
+import { portalApiRequest } from "../portal-api";
+import { usePortalSession } from "../portal-session";
 
 const RESEND_COOLDOWN = 60;
 
-export const LoginPage = () => {
+/** The reason given by the API, such as an expired code. */
+function apiMessage(error: unknown): string | undefined {
+  const body = error instanceof HttpError && error.status !== null ? error.body : undefined;
+  return body && typeof body === "object" && "message" in body && typeof body.message === "string"
+    ? body.message
+    : undefined;
+}
+
+export const PortalLoginPage = ({ workspaceSlug }: { workspaceSlug: string }) => {
   const { t } = useTranslation();
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
@@ -16,7 +26,7 @@ export const LoginPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resendCountdown, setResendCountdown] = useState(0);
-  const login = useAuthStore((state) => state.login);
+  const login = usePortalSession((state) => state.login);
   const codeInputRef = useRef<HTMLInputElement>(null);
 
   // Resend countdown timer
@@ -43,7 +53,7 @@ export const LoginPage = () => {
     setError(null);
 
     try {
-      await portalApiRequest({
+      await portalApiRequest(workspaceSlug, {
         url: "/portal/auth/request-code",
         method: "POST",
         body: { email },
@@ -51,8 +61,8 @@ export const LoginPage = () => {
 
       setStep("code");
       setResendCountdown(RESEND_COOLDOWN);
-    } catch (err: any) {
-      setError(err.message || t("portal.login.errors.send_failed"));
+    } catch (err) {
+      setError(apiMessage(err) ?? t("portal.login.errors.send_failed"));
     } finally {
       setLoading(false);
     }
@@ -64,18 +74,14 @@ export const LoginPage = () => {
     setError(null);
 
     try {
-      const response: any = await portalApiRequest({
+      const response = await portalApiRequest(workspaceSlug, {
         url: "/portal/auth/verify-code",
         method: "POST",
-        body: { email, code },
+        body: { email, code, scopedSession: true },
       });
-
-      // The server sets HttpOnly refresh cookie automatically.
-      // We receive the access token + user info in the response body.
-      login(response.accessToken, response.user);
-    } catch (err: any) {
-      const message = err?.body?.message || err.message || t("portal.login.errors.verify_failed");
-      setError(message);
+      login(workspaceSlug, PortalVerifiedSessionSchema.parse(response));
+    } catch (err) {
+      setError(apiMessage(err) ?? t("portal.login.errors.verify_failed"));
     } finally {
       setLoading(false);
     }
@@ -89,7 +95,7 @@ export const LoginPage = () => {
     setLoading(true);
 
     try {
-      await portalApiRequest({
+      await portalApiRequest(workspaceSlug, {
         url: "/portal/auth/request-code",
         method: "POST",
         body: { email },
@@ -117,11 +123,9 @@ export const LoginPage = () => {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4">
-      <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 pointer-events-none"></div>
-
       {/* Language Switcher */}
       <div className="absolute top-4 right-4 flex items-center gap-1 px-2 py-1 rounded-xl bg-white/5 border border-white/10 backdrop-blur-md z-50">
-        <PortalLanguagePicker />
+        <LanguageSelector className="min-h-11 min-w-11 gap-2 text-slate-200 hover:bg-white/10 hover:text-white" />
       </div>
 
       <Card className="w-full max-w-md border-slate-700 bg-slate-900/50 backdrop-blur-xl shadow-2xl">

@@ -189,6 +189,7 @@ Frontend guidelines and specific docs.
 - [List View Standard](./frontend/list-view-implementation.md)
 - [Shared UI Package](./frontend/shared-ui.md)
 - [Localization and catalog ownership](./frontend/localization.md)
+- [Student and guardian portal](./frontend/student-portal.md) — addresses, sign-in, session scope and redirects
 - [App Center](./frontend/app-center.md) — workspace directory on `app.corely.one`, app-specific Backoffice menus and UI evidence
 - [Backoffice browser task lookup](./frontend/backoffice-webmcp.md) — opt-in WebMCP pilot, setup and disablement
 - [Requests in App Center](./frontend/app-center.md#requests) — signed-in intake, request queue and client updates

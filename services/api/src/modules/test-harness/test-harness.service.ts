@@ -297,7 +297,7 @@ export class TestHarnessService {
     email: string;
     tenantId: string;
     workspaceId: string;
-  }): Promise<{ accessToken: string; refreshToken: string }> {
+  }): Promise<{ accessToken: string; refreshToken: string; sessionId: string }> {
     const emailNormalized = params.email.toLowerCase().trim();
 
     const user = await this.prisma.user.findFirst({
@@ -338,7 +338,7 @@ export class TestHarnessService {
       },
     });
 
-    return { accessToken, refreshToken };
+    return { accessToken, refreshToken, sessionId };
   }
 
   /**

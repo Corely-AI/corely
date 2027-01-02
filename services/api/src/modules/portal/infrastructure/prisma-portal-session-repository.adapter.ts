@@ -32,6 +32,20 @@ export class PrismaPortalSessionRepository implements PortalSessionRepositoryPor
     });
   }
 
+  async rotate(
+    id: string,
+    previousHash: string,
+    nextHash: string,
+    now: Date,
+    expiresAt: Date
+  ): Promise<boolean> {
+    const result = await this.prisma.portalSession.updateMany({
+      where: { id, refreshTokenHash: previousHash, revokedAt: null, expiresAt: { gt: now } },
+      data: { refreshTokenHash: nextHash, lastUsedAt: now, expiresAt },
+    });
+    return result.count === 1;
+  }
+
   async revoke(id: string): Promise<void> {
     await this.prisma.portalSession.update({
       where: { id },

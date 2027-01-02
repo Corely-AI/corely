@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { createHash, randomUUID } from "crypto";
+import type { PortalVerifiedSession } from "@corely/contracts";
 import type { PortalOtpRepositoryPort } from "../ports/portal-otp.port";
 import type { PortalSessionRepositoryPort } from "../ports/portal-session.port";
 import type { TokenServicePort } from "../../../identity/application/ports/token-service.port";
@@ -17,15 +18,8 @@ export interface PortalVerifyCodeInput {
   ip?: string;
 }
 
-export interface PortalVerifyCodeOutput {
-  accessToken: string;
+export interface PortalVerifyCodeOutput extends PortalVerifiedSession {
   refreshToken: string;
-  user: {
-    userId: string;
-    email: string;
-    displayName: string;
-    role: "GUARDIAN" | "STUDENT";
-  };
 }
 
 @Injectable()
@@ -120,6 +114,7 @@ export class PortalVerifyCodeUseCase {
     });
 
     return {
+      sessionId,
       accessToken,
       refreshToken,
       user: {

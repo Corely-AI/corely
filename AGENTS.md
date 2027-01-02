@@ -71,7 +71,8 @@ See [connected-app architecture](docs/architecture/connected-apps.md).
 
 - `apps/web`: Vite + React administration UI, including booking routes.
 - `apps/web`: one Backoffice deployment hosts business modules, OpenBuk, the app directory and SSO screens.
-- `apps/portal`, `apps/restaurant-listing`, `apps/landing`: Vite entry points.
+- `apps/web/src/modules/portal`: student and guardian portal at `/w/:workspaceSlug/portal`.
+- `apps/restaurant-listing`, `apps/landing`: Vite entry points.
 - `apps/public-web`: Next.js public journeys, including booking and checkout.
 - `apps/web/website`: published website rendering served by the Next.js host in `apps/web`.
 - `apps/pos`: Expo + React Native POS client.

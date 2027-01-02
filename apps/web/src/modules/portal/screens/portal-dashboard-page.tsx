@@ -1,8 +1,8 @@
-import { PortalLanguagePicker } from "../portal-language-picker";
-import React, { useCallback, useEffect, useState } from "react";
-import { useAuthStore } from "../stores/auth";
+import { useCallback, useEffect, useState } from "react";
+import { LanguageSelector } from "@corely/web-shared/shared/components/LanguageSelector";
 import { useTranslation } from "react-i18next";
-import { portalApiRequest } from "../lib/portal-api-client";
+import { portalApiRequest } from "../portal-api";
+import { usePortalSession } from "../portal-session";
 import { Card, CardContent, Button, Badge, Skeleton } from "@corely/ui";
 import {
   BookOpen,
@@ -20,11 +20,12 @@ import {
   type PortalInvoice,
   type PortalMaterial,
   type PortalProfile,
-} from "./dashboard-utils";
+} from "../dashboard-utils";
 
-export const PortalDashboard = () => {
+export const PortalDashboardPage = ({ workspaceSlug }: { workspaceSlug: string }) => {
   const { t } = useTranslation();
-  const { user, accessToken, logout } = useAuthStore();
+  const { session, accessToken, logout } = usePortalSession();
+  const user = session?.user;
   const [profile, setProfile] = useState<PortalProfile | null>(null);
   const [materials, setMaterials] = useState<PortalMaterial[]>([]);
   const [invoices, setInvoices] = useState<PortalInvoice[]>([]);
@@ -34,11 +35,11 @@ export const PortalDashboard = () => {
   const loadStudentData = useCallback(
     async (studentId: string) => {
       const [materialsResult, invoicesResult] = await Promise.allSettled([
-        portalApiRequest<{ items: PortalMaterial[] }>({
+        portalApiRequest<{ items: PortalMaterial[] }>(workspaceSlug, {
           url: `/portal/students/${studentId}/materials`,
           accessToken,
         }),
-        portalApiRequest<{ items: PortalInvoice[] }>({
+        portalApiRequest<{ items: PortalInvoice[] }>(workspaceSlug, {
           url: `/portal/students/${studentId}/invoices`,
           accessToken,
         }),
@@ -56,13 +57,13 @@ export const PortalDashboard = () => {
         setInvoices([]);
       }
     },
-    [accessToken]
+    [accessToken, workspaceSlug]
   );
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const me = await portalApiRequest<PortalProfile>({
+        const me = await portalApiRequest<PortalProfile>(workspaceSlug, {
           url: "/portal/me",
           accessToken,
         });
@@ -86,11 +87,11 @@ export const PortalDashboard = () => {
     if (accessToken) {
       void fetchData();
     }
-  }, [accessToken, loadStudentData]);
+  }, [accessToken, loadStudentData, workspaceSlug]);
 
   const handleDownload = async (docId: string, studentId: string) => {
     try {
-      const res = await portalApiRequest<{ url: string }>({
+      const res = await portalApiRequest<{ url: string }>(workspaceSlug, {
         url: `/portal/materials/${docId}/download-url?studentId=${studentId}`,
         accessToken,
       });
@@ -106,7 +107,7 @@ export const PortalDashboard = () => {
 
   const handleInvoiceDownload = async (invoiceId: string, studentId: string) => {
     try {
-      const res = await portalApiRequest<{ url: string }>({
+      const res = await portalApiRequest<{ url: string }>(workspaceSlug, {
         url: `/portal/invoices/${invoiceId}/download-url?studentId=${studentId}`,
         accessToken,
       });
@@ -122,8 +123,6 @@ export const PortalDashboard = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-200 font-sans">
-      <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 pointer-events-none"></div>
-
       {/* Header */}
       <nav className="border-b border-white/5 bg-slate-900/50 backdrop-blur-xl sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
@@ -132,7 +131,7 @@ export const PortalDashboard = () => {
               <BookOpen className="w-6 h-6 text-slate-900" />
             </div>
             <span className="font-bold text-xl tracking-tight hidden sm:inline-block">
-              Kerniflow{" "}
+              Corely{" "}
               <span className="text-teal-400 font-medium text-sm ml-1 px-2 py-0.5 rounded-full bg-teal-400/10 border border-teal-400/20 uppercase tracking-widest">
                 {t("portal.title")}
               </span>
@@ -141,7 +140,7 @@ export const PortalDashboard = () => {
 
           <div className="flex items-center gap-2 sm:gap-4">
             <div className="flex items-center gap-1 mr-2 px-2 py-1 rounded-xl bg-white/5 border border-white/10">
-              <PortalLanguagePicker />
+              <LanguageSelector className="min-h-11 min-w-11 gap-2 text-slate-200 hover:bg-white/10 hover:text-white" />
             </div>
             <div className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
               <UserIcon className="w-4 h-4 text-teal-400" />

@@ -6,3 +6,4 @@ export * from "./sso.schema";
 export * from "./remote-mcp.schema";
 export * from "./finance-mcp.schema";
 export * from "./tenant-admin-session.schema";
+export * from "./portal-auth.schema";
