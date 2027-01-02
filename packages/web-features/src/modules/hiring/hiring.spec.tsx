@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -91,7 +91,10 @@ describe("Hiring", () => {
   });
   it("supports read-only inspection and hides the register on loss of file access", async () => {
     const download = vi.fn<HiringClient["download"]>().mockRejectedValue({ status: 403 });
-    setup("detail", { load: async () => ({ ...register, canManage: false }), download });
+    const client = setup("detail", {
+      load: async () => ({ ...register, canManage: false }),
+      download,
+    });
     fireEvent.click(await screen.findByText("Casey Test"));
     expect(screen.getByText("Private note")).toBeVisible();
     expect(screen.queryByRole("link", { name: "Edit opening" })).not.toBeInTheDocument();
@@ -99,6 +102,9 @@ describe("Hiring", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download cv.pdf" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("access");
     expect(screen.queryByText("Private note")).not.toBeInTheDocument();
+    expect(client.getQueriesData({ queryKey: ["hiring"] }).some(([, data]) => Boolean(data))).toBe(
+      false
+    );
   });
   it("preserves input, reuses the retry key and handles a duplicate contact", async () => {
     const command = vi
@@ -120,6 +126,88 @@ describe("Hiring", () => {
       email: "taylor@example.test",
     });
     expect(screen.getByLabelText("Full name")).toHaveValue("Taylor Test");
+  });
+  it("keeps the opening draft and original version until explicit reload", async () => {
+    const update = {
+      ...register,
+      openings: [{ ...register.openings[0], version: 2, title: "New role" }],
+    };
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:STALE_VERSION" } });
+    const client = setup("edit", {
+      command,
+      load: vi.fn<HiringClient["load"]>().mockResolvedValueOnce(register).mockResolvedValue(update),
+    });
+    fireEvent.change(await screen.findByLabelText("Job title"), {
+      target: { value: "Local role" },
+    });
+    act(() => {
+      client.setQueriesData({ queryKey: ["hiring"] }, update);
+    });
+    await screen.findByRole("alert");
+    expect(screen.getByLabelText("Job title")).toHaveValue("Local role");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(JSON.parse(command.mock.calls[0][0])).toMatchObject({ title: "Local role", version: 1 });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Reload" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    expect(screen.getByLabelText("Job title")).toHaveValue("New role");
+  });
+  it("keeps the candidate dialog and distinguishes a closed opening from a duplicate contact", async () => {
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:OPENING_CLOSED" } });
+    const client = setup("detail", {
+      command,
+      load: vi
+        .fn<HiringClient["load"]>()
+        .mockResolvedValueOnce({ ...register, candidates: [] })
+        .mockResolvedValue(register),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Add candidate" }));
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Local candidate" } });
+    act(() => {
+      client.setQueriesData({ queryKey: ["hiring"] }, register);
+    });
+    await screen.findByText("Casey Test");
+    expect(screen.getByLabelText("Full name")).toHaveValue("Local candidate");
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "local@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save candidate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("opening is closed");
+  });
+  it("replays the original uncertain upload and rebases only after a stale version", async () => {
+    const update = { ...register, candidates: [{ ...register.candidates[0], version: 2 }] };
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValueOnce({ status: 503 })
+      .mockRejectedValueOnce({ status: 409, body: { code: "Hiring:STALE_VERSION" } })
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:DOCUMENT_LIMIT" } });
+    const client = setup("detail", {
+      command,
+      load: vi.fn<HiringClient["load"]>().mockResolvedValueOnce(register).mockResolvedValue(update),
+    });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    const input = screen.getByLabelText(/Upload PDF/);
+    fireEvent.change(input, {
+      target: { files: [new File(["%PDF-1.4"], "example.pdf", { type: "application/pdf" })] },
+    });
+    const submit = () => fireEvent.submit(input.closest("form")!);
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("try again");
+    act(() => {
+      client.setQueriesData({ queryKey: ["hiring"] }, update);
+    });
+    await waitFor(() => expect(input).toBeEnabled());
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("record changed");
+    expect(command.mock.calls[1].slice(0, 2)).toEqual(command.mock.calls[0].slice(0, 2));
+    expect(JSON.parse(command.mock.calls[1][0]).version).toBe(1);
+    await waitFor(() => expect(input).toBeEnabled());
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("30 documents");
+    expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+    expect(JSON.parse(command.mock.calls[2][0]).version).toBe(2);
+    expect(command.mock.calls[2][1]).not.toBe(command.mock.calls[1][1]);
   });
   it("sends the version when archiving a closed opening and prevents reopening", async () => {
     const command = vi.fn<HiringClient["command"]>().mockResolvedValue({ id: "one" });

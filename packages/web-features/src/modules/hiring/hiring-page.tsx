@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -53,6 +53,7 @@ export function HiringScreen({
   const language = locale.split("-")[0];
   const t = language === "de" ? messages.de : language === "vi" ? messages.vi : messages.en;
   const [revoked, setRevoked] = useState(false);
+  const queryClient = useQueryClient();
   // Never include candidate data in the offline query snapshot.
   const { data, error, refetch } = useQuery({
     queryKey: ["hiring", scope, view, openingId],
@@ -62,7 +63,15 @@ export function HiringScreen({
     gcTime: 0,
     staleTime: 0,
     enabled: !revoked,
+    refetchOnWindowFocus: "always",
   });
+  // A 403 after a successful read must also evict previously loaded private data.
+  useEffect(() => {
+    if (revoked || denied(error)) {
+      setRevoked(true);
+      queryClient.removeQueries({ queryKey: ["hiring", scope] });
+    }
+  }, [revoked, error, queryClient, scope]);
   const opening = data?.openings.find((o) => o.id === openingId);
   const forbidden =
     revoked ||
@@ -73,13 +82,7 @@ export function HiringScreen({
       toast.error(denied(error) ? t.denied : t.loadError);
     }
   }, [error, t]);
-  if (
-    (view === "edit" && opening?.status === "archived") ||
-    forbidden ||
-    error ||
-    !data ||
-    (!opening && (view === "detail" || view === "edit"))
-  ) {
+  if (forbidden || error || !data || (!opening && (view === "detail" || view === "edit"))) {
     return (
       <PageLayout>
         <PageHeader
@@ -122,7 +125,7 @@ export function HiringScreen({
       ) : view === "detail" && opening ? (
         <OpeningDetail opening={opening} />
       ) : (
-        <OpeningForm key={opening?.version} opening={opening} />
+        <OpeningForm key={opening?.id} opening={opening} />
       )}
     </HiringContext.Provider>
   );
