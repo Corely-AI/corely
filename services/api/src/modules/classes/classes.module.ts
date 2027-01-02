@@ -10,6 +10,8 @@ import {
 } from "@/shared/ports/idempotency-storage.port";
 import { ClassesController } from "./http/classes.controller";
 import { ClassesAcademyController } from "./http/classes-academy.controller";
+import { ClassesApplicationsController } from "./http/classes-applications.controller";
+import { ClassesBillingController } from "./http/classes-billing.controller";
 import { ClassesInternalController } from "./http/classes-internal.controller";
 import { TeacherDashboardController } from "./http/controllers/teacher-dashboard.controller";
 import { PrismaClassesRepository } from "./infrastructure/prisma/classes.repository";
@@ -91,6 +93,8 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
   controllers: [
     ClassesController,
     ClassesAcademyController,
+    ClassesBillingController,
+    ClassesApplicationsController,
     ClassesInternalController,
     TeacherDashboardController,
   ],

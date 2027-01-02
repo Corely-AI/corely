@@ -19,8 +19,13 @@
   behaviour and messages are unchanged.
 - Ingress: `apps/web/backoffice-proxy.js` forwards an exact list of classes paths for each
   method. Any other path below `/sso/cli/classes` returns 404 at the proxy.
-- API: the two classes controllers opt in to `CliSessionGuard`, as the CRM controllers do. Every
-  route keeps its `RequirePermission`.
+- API: the two teaching controllers opt in to `CliSessionGuard`, as the CRM controllers do. Every
+  route keeps its path and `RequirePermission`. Billing settings, billing runs, billing plans and
+  applications moved to two controllers without that guard, so the API refuses a CLI session on
+  them whatever the ingress forwards.
+- App enablement: every signed-in classes route, the teacher dashboard included, now needs the
+  Classes app to be enabled, for web and CLI callers. It is the same check that decides whether the
+  menu shows Classes. The service-token route `/internal/classes` is unchanged.
 - Retry keys: only the creates and `attendance set` are marked as deduplicated, matching the use
   cases that read an idempotency key. Other writes are sent once.
 - Atomic writes: those nine use cases save their records, audit entry, events and retry result in
@@ -34,11 +39,6 @@
 
 Observed and left unchanged:
 
-- The billing routes share a controller with the teaching routes, so the API would accept a CLI
-  session on them with `classes.billing`. They are kept out of the CLI at the ingress, which is
-  the only holder of the proxy key.
-- The classes controllers do not use `EntitlementGuard`, so app enablement is not checked on
-  these routes for web or CLI callers.
 - `UpsertEnrollmentUseCase` stores the student and payer IDs without checking that the records
   exist.
 
@@ -55,7 +55,7 @@ Checked on the branch with Node 22.21.1 and Docker 29.9.2 on Windows.
 | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm exec tsx --test "apps/cli/src/*.test.ts"`                                                                                 | 91 passed, 8 of them new in `classes-commands.test.ts`. The existing CRM cases pass unchanged.                                                                                                                                                                          |
 | `pnpm exec vitest run --config vitest.config.ts src/app/corely-sso-ingress.spec.ts` in `apps/web`                               | 19 passed, 2 of them new: every forwarded classes route, and billing, applications and unlisted paths refused.                                                                                                                                                          |
-| `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__/classes-cli-access.int.test.ts` in `services/api` | 1 passed against a PostgreSQL container: ingress required, program created and retried, one key used in two workspaces, workspace isolation, permissions.                                                                                                               |
+| `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__/classes-cli-access.int.test.ts` in `services/api` | 1 passed against a PostgreSQL container: ingress required, program created and retried, one key used in two workspaces, workspace isolation, permissions, 12 web-only routes refused for a CLI session, and every checked route refused while the app is off.           |
 | `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__/keyed-writes.int.test.ts` in `services/api`       | 5 passed against a PostgreSQL container: simultaneous requests with one key, a key containing another workspace's identifier, rollback and clean repeat after a failed write, results stored before the scope change for all nine writes, and a series of 731 sessions. |
 | `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__ --exclude "**/*.int.test.ts"` in `services/api`   | 26 passed in 12 files.                                                                                                                                                                                                                                                  |
 | `pnpm --filter corely-cli typecheck`                                                                                            | Passed.                                                                                                                                                                                                                                                                 |
@@ -79,6 +79,12 @@ Not applicable. No interface changed; the CLI help text is covered by a test.
   use cases: a failed create no longer leaves a partial record, and a retry key reused in another
   workspace of the tenant is a new request there. While old and new API versions run side by side,
   an old one does not see results stored by a new one.
+- A tenant that uses class routes while the Classes app is not enabled gets 403 after the
+  deployment, in Backoffice too. Such a tenant does not see Classes in its menu today. Before
+  deploying, look for tenants with rows in the classes tables and no enabled `classes` app, and
+  enable it for those that should keep access.
+- The E2E test harness now installs the Classes app for its seeded tenant; it only set the override
+  before.
 - The commands work against an installation only after the proxy and API changes are deployed.
 - The CLI package version is not bumped; publishing is release work.
 - Follow-up candidates: adding students from the CLI, and drafted attendance and grades from a
