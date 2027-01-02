@@ -172,6 +172,32 @@ export class ExtLearningRepositoryAdapter implements LearningRepositoryPort {
     );
   }
 
+  /** One statement, so changing many records does not hold the workspace lock for long. */
+  async updateAssignments(
+    scope: LearningScope,
+    assignments: readonly TrainingAssignment[],
+    tx: TransactionContext
+  ) {
+    if (assignments.length === 0) {
+      return;
+    }
+    const { tenantId, moduleId, scope: kvScope } = this.where(scope, "assignments");
+    const values = JSON.stringify(
+      Object.fromEntries(
+        assignments.map((assignment) => [assignment.id, TrainingAssignmentSchema.parse(assignment)])
+      )
+    );
+    const updated = await getPrismaClient(this.prisma, tx).$executeRaw`
+      UPDATE "ext"."ExtKv" AS stored
+      SET "value" = changed.value, "updatedAt" = statement_timestamp()
+      FROM jsonb_each(${values}::jsonb) AS changed(key, value)
+      WHERE stored."tenantId" = ${tenantId} AND stored."moduleId" = ${moduleId}
+        AND stored."scope" = ${kvScope} AND stored."key" = changed.key`;
+    if (updated !== assignments.length) {
+      throw new Error("A training record to update does not exist");
+    }
+  }
+
   async getReplay(scope: LearningScope, key: string, tx: TransactionContext) {
     const row = await this.kv.get(keyFor(scope, "replays", key), tx);
     return row ? (replaySchema.parse(row.value) as LearningReplay) : null;

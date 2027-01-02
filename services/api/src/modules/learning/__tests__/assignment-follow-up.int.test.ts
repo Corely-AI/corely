@@ -42,6 +42,12 @@ describe.skipIf(!url)(
         }))
         .filter((event) => event.payload.assignmentId === assignmentId);
     };
+    /** Delivers every queued follow-up event of the record, as the outbox runner does. */
+    const deliver = async (assignmentId: string) => {
+      for (const event of await pending(assignmentId)) {
+        await f.followUps.deliverDue(f.tenantA, event.payload);
+      }
+    };
     const followUpAudit = async (assignmentId: string): Promise<string[]> =>
       (
         await prisma.auditLog.findMany({
@@ -192,7 +198,10 @@ describe.skipIf(!url)(
         ]) {
           const response = await f.send("post", route, {
             ...options,
-            body: { version: record.version },
+            body: {
+              version: record.version,
+              ...(route.endsWith("/attest") && { procedureVersion: null }),
+            },
           });
           expect(response.status).toBe(404);
         }
@@ -224,10 +233,15 @@ describe.skipIf(!url)(
       }
     });
 
-    it("creates one task through Tasks when the training is already due", async () => {
+    it("queues the task at once when the training is already due and creates it once", async () => {
       const path = await h.publishedPath();
       const response = await h.assign(path.id, [lena], { dueDate: "2027-01-04", language: "de" });
       const id = (response.body as AssignBody).items[0].id;
+      expect((await h.detail(id)).followUp).toEqual({ status: "scheduled", taskId: null });
+      const [event] = await pending(id);
+      // Due already, so it is available now and does not wait for 06:00 UTC on the due date.
+      expect(event.availableAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+      await deliver(id);
       const { record, task } = await tasksFor(id);
       expect(record?.followUp.status).toBe("created");
       expect(task).toMatchObject({
@@ -235,7 +249,6 @@ describe.skipIf(!url)(
         ownerStaffId: lena,
         dueAt: "2027-01-04T12:00:00.000Z",
       });
-      expect(await pending(id)).toEqual([]);
       expect(await followUpAudit(id)).toEqual(["learning.assignment.follow-up-created"]);
 
       // Tasks links back to the training record and re-checks access on every read.
@@ -249,7 +262,45 @@ describe.skipIf(!url)(
       // Assigning again adds neither a record nor a task.
       const before = (await tasksFor(id)).all.length;
       await h.assign(path.id, [lena], { dueDate: "2027-01-04" });
+      await deliver(id);
       expect((await tasksFor(id)).all).toHaveLength(before);
+    });
+
+    it("gives reopened training a task for its new due date and keeps it for the same one", async () => {
+      const path = await h.publishedPath();
+      const first = await h.assigned(path.id, lena, "2027-01-04");
+      await deliver(first.id);
+      const before = await tasksFor(first.id);
+      expect(before.task).toMatchObject({ dueAt: "2027-01-04T12:00:00.000Z" });
+
+      const reopen = async (dueDate: string) => {
+        expect((await h.command("withdraw", await h.detail(first.id))).status).toBe(201);
+        expect((await h.assign(path.id, [lena], { dueDate })).body).toMatchObject({ created: 1 });
+        return (await h.detail(first.id)).followUp;
+      };
+      expect(await reopen("2027-01-04")).toMatchObject({
+        status: "created",
+        taskId: before.task?.id,
+      });
+      expect((await reopen("2027-01-03")).status).toBe("scheduled");
+      await deliver(first.id);
+      const after = await tasksFor(first.id);
+      expect(after.all).toHaveLength(before.all.length + 1);
+      expect(after.task?.id).not.toBe(before.task?.id);
+      expect(after.task).toMatchObject({ dueAt: "2027-01-03T12:00:00.000Z" });
+    });
+
+    it("asks nothing of a person whose reopened training only waits for the reviewer", async () => {
+      const path = await h.publishedPath([h.link()], rita);
+      const done = await h.attestAll(await h.assigned(path.id, lena), "lena");
+      expect(done.status).toBe("awaitingConfirmation");
+      expect((await h.command("withdraw", done)).status).toBe(201);
+      await h.assign(path.id, [lena], { dueDate: "2027-01-04" });
+      expect(await h.detail(done.id)).toMatchObject({
+        status: "awaitingConfirmation",
+        followUp: { status: "none", taskId: null },
+      });
+      expect(await pending(done.id)).toEqual([]);
     });
 
     it("schedules the follow-up for the due date and creates it once on delivery", async () => {
@@ -277,10 +328,7 @@ describe.skipIf(!url)(
       expect(after.all).toHaveLength(before + 1);
       expect(after.record?.followUp.status).toBe("created");
       expect(after.task).toMatchObject({ ownerStaffId: lena, dueAt: "2027-02-10T12:00:00.000Z" });
-      expect(await followUpAudit(record.id)).toEqual([
-        "learning.assignment.follow-up-scheduled",
-        "learning.assignment.follow-up-created",
-      ]);
+      expect(await followUpAudit(record.id)).toEqual(["learning.assignment.follow-up-created"]);
       // Another workspace or tenant in the event finds nothing.
       await f.followUps.deliverDue(f.tenantB, event.payload);
       await f.followUps.deliverDue(f.tenantA, { ...event.payload, workspaceId: f.workspaceA2 });
@@ -329,7 +377,9 @@ describe.skipIf(!url)(
         dueDate: "2027-01-04",
       });
       expect(now.status).toBe(201);
-      const blocked = await h.detail((now.body as AssignBody).items[0].id);
+      const nowId = (now.body as AssignBody).items[0].id;
+      await deliver(nowId);
+      const blocked = await h.detail(nowId);
       expect(blocked).toMatchObject({
         status: "notStarted",
         followUp: { status: "blocked", taskId: null },
@@ -345,10 +395,7 @@ describe.skipIf(!url)(
       await f.followUps.deliverDue(f.tenantA, event.payload);
       expect((await h.detail(id)).followUp).toEqual({ status: "blocked", taskId: null });
       expect(await f.taskRepo.list(scope())).toHaveLength(before);
-      expect(await followUpAudit(id)).toEqual([
-        "learning.assignment.follow-up-scheduled",
-        "learning.assignment.follow-up-blocked",
-      ]);
+      expect(await followUpAudit(id)).toEqual(["learning.assignment.follow-up-blocked"]);
 
       // The assigner lost the right to assign before the due date: nothing is created for them.
       const third = await h.assigned(path.id, mia, "2027-02-10");
@@ -365,7 +412,9 @@ describe.skipIf(!url)(
 
     it("answers for Tasks whether a person may open a linked training record", async () => {
       const path = await h.publishedPath();
-      const record = (await h.assigned(path.id, lena, "2027-01-04")) as DetailBody;
+      const { id } = await h.assigned(path.id, lena, "2027-01-04");
+      await deliver(id);
+      const record: DetailBody = await h.detail(id);
       const taskId = record.followUp.taskId as string;
       expect(taskId).toEqual(expect.any(String));
       const owner = await f.taskContext.get(taskId, f.contextOf("owner"));

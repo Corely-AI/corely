@@ -40,6 +40,7 @@ Decisions made while building, all described in the [module page](../backend/lea
 - The reviewer is copied to the assignment when it is made.
 - Completion is stamped once. Later steps do not reopen it.
 - The follow-up acts as the assigner and is marked blocked when Tasks refuses it.
+- Nobody confirms their own training, training owners included (maintainer decision, 2 January 2027).
 - `learning.records.read` and `learning.records.manage` are sensitive and not granted to staff.
 
 ## Verification
@@ -68,14 +69,42 @@ container with every checked-in migration applied.
 Not run: `pnpm test:unit`, `pnpm test:int`, `pnpm lint` and `pnpm typecheck` across the whole
 repository, the Assets follow-up integration suite (it needs its own database), `pnpm docs:check`
 (it checks `docs-site`, which this change does not touch) and the Docker validation in the
-prepare-pull-request skill. The outbox poller was not run end to end: the handler is registered
-and the delivery use case is tested directly. English, German and Vietnamese were looked at in a
+prepare-pull-request skill. At that point the outbox
+poller had not been run end to end; the review fixes below did that. English, German and Vietnamese were looked at in a
 browser. The other seven locales are checked by key parity only and their wording was not
 reviewed by a native speaker.
 
 `outbox.module.ts` was 511 lines before this change and is 518 after the handler registration.
 `scripts/check-staged-line-limit.mjs` would report it, as it would on `development`. The file was
 not restructured here.
+
+### Review fixes, 2 January 2027
+
+A review of the three Learning PRs found the problems below. Each is fixed on this branch, except
+where it belongs to #1055 or #1057.
+
+| Problem                                                                     | Change                                                                                                             |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Assigning 50 people with a due date of today timed out in a large workspace | The assign command only queues the follow-up. The outbox creates each task in its own transaction                  |
+| A reviewer or training owner could confirm their own training               | Refused with 403, no button, and not listed under "Waiting for your confirmation"                                  |
+| An attestation stored the newest version, not the one on screen             | The request carries the version shown. Another one is refused with `PROCEDURE_VERSION_CHANGED` and a Reload button |
+| Reopened training got no task for its new due date                          | The follow-up starts afresh, with its own Tasks idempotency key                                                    |
+| Training completed by removing a step could reopen when a step was added    | The path edit stores completion for those records                                                                  |
+| A training owner without `learning.records.read` did not see the menu item  | Either records permission shows it                                                                                 |
+| Choosing more than 50 people said "Choose a path and at least one person"   | The message names the limit, and the form shows how many are selected                                              |
+| A task was created when only the reviewer still had to act                  | A follow-up is queued only while the person has a step to do                                                       |
+
+Checked again after these changes, with a disposable PostgreSQL 16 container:
+
+- Learning API suites: 6 files, 70 tests passed. They include assigning 50 people with a due date of
+  today. Learning web specs: 6 files, 65 tests passed.
+- `di-smoke` passed. Tasks, platform, identity permission and outbox unit specs: 92 passed. Backoffice
+  navigation: 85 passed.
+- `tsc` in `services/api`, `packages/web-features` and `apps/web`: no errors. `eslint` on the changed
+  files: 0 errors. `pnpm arch:check` passed. `pnpm locales:check`: 11137 errors, as on `development`.
+- Both Playwright journeys passed. The assignment journey took 3.7 minutes, so the Learning timeout was
+  raised from 4 to 7 minutes. The journey now runs the real outbox runner for a task that is due.
+- Not run again: the repository-wide suites and the Docker validation.
 
 ## UI/UX evidence
 
@@ -90,6 +119,8 @@ theme. The phone checks assert that the page does not scroll sideways.
 | Record list                                  | Training owner  | [Desktop](1056-assets/desktop-en-records.png)                                                                                                                                                  |
 | My training                                  | Assigned person | [Phone](1056-assets/mobile-en-my-training.png)                                                                                                                                                 |
 | Record with open steps and the created task  | Assigned person | [Phone](1056-assets/mobile-en-assignment.png)                                                                                                                                                  |
+| Procedure published again while on screen    | Assigned person | [Phone](1056-assets/mobile-en-procedure-republished.png)                                                                                                                                       |
+| Own training, waiting for a training owner   | Reviewer        | [Phone](1056-assets/mobile-en-own-confirmation.png)                                                                                                                                            |
 | Every step done, waiting for the reviewer    | Assigned person | [Phone](1056-assets/mobile-en-awaiting-confirmation.png)                                                                                                                                       |
 | A direct report's record, read-only          | Manager         | [Desktop](1056-assets/desktop-en-manager-read-only.png)                                                                                                                                        |
 | Records waiting for confirmation             | Reviewer        | [Desktop](1056-assets/desktop-en-reviewer-queue.png)                                                                                                                                           |

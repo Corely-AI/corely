@@ -77,11 +77,12 @@ export function AssignmentDetail({
   }, [client, assignmentId, revision]);
 
   /** Runs at the loaded version; a retry reuses its key, and lost access clears the screen. */
-  async function run(action: string) {
+  async function run(action: string, attested: { procedureVersion?: number | null } = {}) {
     if (!record) {
       return;
     }
-    const signature = `${action}:${record.version}`;
+    const body = { version: record.version, ...attested };
+    const signature = `${action}:${JSON.stringify(body)}`;
     const key = keys.current.get(signature) ?? crypto.randomUUID();
     keys.current.set(signature, key);
     const signal = load.current?.signal;
@@ -89,7 +90,7 @@ export function AssignmentDetail({
     setError("");
     setNotice(false);
     try {
-      const updated = await client.assignmentCommand(record.id, action, record.version, key);
+      const updated = await client.assignmentCommand(record.id, action, body, key);
       if (signal?.aborted) {
         return;
       }
@@ -210,7 +211,11 @@ export function AssignmentDetail({
               })}`}
           </p>
         )}
-        {record.status === "awaitingConfirmation" && <p>{t.awaitingNote}</p>}
+        {record.status === "awaitingConfirmation" && (
+          <p>
+            {record.reviewer?.staffId === record.staff.staffId ? t.awaitingOwnNote : t.awaitingNote}
+          </p>
+        )}
         {record.confirmation && (
           <p>
             {fill(t.confirmedBy, {
@@ -256,7 +261,7 @@ export function AssignmentDetail({
       {error && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
           <p>{recordMessage(t, error)}</p>
-          {error === "conflict" && (
+          {(error === "conflict" || error === "versionChanged") && (
             <Button
               variant="outline"
               disabled={busy}
@@ -322,7 +327,12 @@ export function AssignmentDetail({
                   variant="outline"
                   disabled={busy}
                   aria-label={`${t.markDone}: ${stepLabel(t, step)}`}
-                  onClick={() => void run(`steps/${encodeURIComponent(step.id)}/attest`)}
+                  onClick={() =>
+                    void run(`steps/${encodeURIComponent(step.id)}/attest`, {
+                      // The version on screen: the server refuses it once another is published.
+                      procedureVersion: step.kind === "procedure" ? step.procedureVersion : null,
+                    })
+                  }
                 >
                   {t.markDone}
                 </Button>

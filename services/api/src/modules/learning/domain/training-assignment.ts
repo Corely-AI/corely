@@ -49,10 +49,16 @@ export function assignmentStatus(
   }
   const done = countedCompletions(assignment, path).length;
   if (path.steps.length > 0 && done === path.steps.length) {
-    // Without a reviewer this happens only when the last outstanding step left the path.
+    // Without a reviewer `settleAfterPathChange` stores this with the path edit that caused it.
     return assignment.reviewerStaffId ? "awaitingConfirmation" : "completed";
   }
   return done > 0 ? "inProgress" : "notStarted";
+}
+
+/** The person still has a step to do. Waiting for a reviewer is not up to them. */
+export function awaitsPerson(assignment: TrainingAssignment, path: TrainingPath): boolean {
+  const status = assignmentStatus(assignment, path);
+  return path.status === "published" && (status === "notStarted" || status === "inProgress");
 }
 
 /**
@@ -174,7 +180,8 @@ export function newAssignment(
 
 /**
  * Assigning a withdrawn training again reopens the same record with the new due date and the
- * path's current reviewer. Steps already done stay done. There is never a second record.
+ * path's current reviewer. Steps already done stay done. There is never a second record. A task
+ * that exists for the same due date still stands; any other follow-up is arranged afresh.
  */
 export function reassign(
   current: TrainingAssignment,
@@ -196,6 +203,10 @@ export function reassign(
       assignedAt: at,
       withdrawnAt: null,
       confirmation: null,
+      followUp:
+        current.followUp.status === "created" && current.dueDate === input.dueDate
+          ? current.followUp
+          : { status: "none", taskId: null },
       language: input.language,
       updatedAt: at,
     },
@@ -321,6 +332,23 @@ export function settle(
         ? { status: "none", taskId: null }
         : assignment.followUp,
   };
+}
+
+/**
+ * Stores completion for a record whose last outstanding step has just left the path, so a step
+ * added later cannot reopen it. Returns null when nothing changes.
+ */
+export function settleAfterPathChange(
+  current: TrainingAssignment,
+  path: TrainingPath,
+  now: Date
+): TrainingAssignment | null {
+  if (current.withdrawnAt || path.status !== "published") {
+    return null;
+  }
+  const at = now.toISOString();
+  const next = settle(current, path, at);
+  return next === current ? null : { ...next, version: current.version + 1, updatedAt: at };
 }
 
 const followUpTitles: Record<CorelyLocale, string> = {

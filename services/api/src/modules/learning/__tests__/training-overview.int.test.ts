@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "@corely/data";
 import {
+  LEARNING_LIMITS,
   TrainingAssignmentDueEvent,
   type TrainingOverview as OverviewBody,
   type TrainingOverviewPerson as PersonBody,
@@ -11,6 +12,7 @@ import { assignmentsFixture, type AssignmentsFixture } from "./assignments-fixtu
 import {
   assignmentHelpers,
   type Actor,
+  type AssignBody,
   type DetailBody,
   type ItemBody,
 } from "./assignments-test-helpers";
@@ -53,11 +55,26 @@ describe.skipIf(!url)(
         action: row.action,
         details: JSON.parse(row.details ?? "{}") as Record<string, unknown>,
       }));
+    /** Delivers every queued follow-up event of the record, as the outbox runner does. */
+    const deliver = async (assignmentId: string) => {
+      const events = await prisma.outboxEvent.findMany({
+        where: {
+          tenantId: f.tenantA,
+          eventType: TrainingAssignmentDueEvent,
+          payloadJson: { contains: assignmentId },
+        },
+      });
+      for (const event of events) {
+        await f.followUps.deliverDue(f.tenantA, JSON.parse(event.payloadJson));
+      }
+    };
     /** A procedure path where Lena completed on version 1 and the procedure was published again. */
     async function changedPath(dueDate: string | null = null) {
       const procedureId = await f.publishedProcedure(`Opening ${randomUUID().slice(0, 6)}`);
       const path = await h.publishedPath([h.procedure(procedureId), h.link()]);
-      const record = await h.attestAll(await h.assigned(path.id, lena, dueDate), "lena");
+      const assigned = await h.assigned(path.id, lena, dueDate);
+      await deliver(assigned.id);
+      const record = await h.attestAll(await h.detail(assigned.id), "lena");
       expect(record.status).toBe("completed");
       await f.republishProcedure(procedureId, "Opening checklist (revised)");
       return { path, procedureId, record, stepId: record.steps[0].step.id };
@@ -331,6 +348,8 @@ describe.skipIf(!url)(
       expect((await ask(path, stepId, { procedureVersion: 2, dueDate: "2027-01-04" })).status).toBe(
         201
       );
+      expect((await f.repo.getAssignment(scope(), record.id))?.followUp.status).toBe("scheduled");
+      await deliver(record.id);
       const second = await f.repo.getAssignment(scope(), record.id);
       expect(second).toMatchObject({ dueDate: "2027-01-04", followUp: { status: "created" } });
       expect(second?.followUp.taskId).not.toBe(first?.taskId);
@@ -366,6 +385,106 @@ describe.skipIf(!url)(
       expect((await f.repo.getAssignment(scope(), later.record.id))?.followUp.status).toBe(
         "created"
       );
+    });
+
+    it("creates the new task for the training owner who asked, not for whoever assigned", async () => {
+      // The person who assigned the training may no longer create tasks.
+      const procedureId = await f.publishedProcedure("Cash count");
+      const path = await h.publishedPath([h.procedure(procedureId)]);
+      const response = await h.assign(path.id, [lena], {
+        actor: "ownerWithoutTasks",
+        dueDate: "2027-01-04",
+      });
+      const { id } = (response.body as AssignBody).items[0];
+      await deliver(id);
+      const blocked = await h.detail(id);
+      expect(blocked.followUp.status).toBe("blocked");
+      const stepId = blocked.steps[0].step.id;
+      expect((await h.attest(blocked, stepId, "lena")).body.status).toBe("completed");
+      await f.republishProcedure(procedureId, "Cash count (revised)");
+
+      const asked = await ask(path, stepId, { procedureVersion: 2, dueDate: "2027-01-04" });
+      expect(asked.body).toEqual({ requested: 1, remaining: 0 });
+      await deliver(id);
+      expect((await h.detail(id)).followUp).toEqual({
+        status: "created",
+        taskId: expect.any(String),
+      });
+      const created = await prisma.auditLog.findFirst({
+        where: {
+          tenantId: f.tenantA,
+          entityId: id,
+          action: "learning.assignment.follow-up-created",
+        },
+      });
+      expect(created?.actorUserId).toBe(f.users.owner);
+    });
+
+    it("asks a full batch again in one request, also when it is already due", async () => {
+      const batch = LEARNING_LIMITS.reattestationBatch;
+      const procedureId = await f.publishedProcedure("Evacuation");
+      const path = await h.publishedPath([h.procedure(procedureId)]);
+      const [step] = path.steps;
+      const staff: string[] = [];
+      for (let index = 0; index <= batch; index += 1) {
+        staff.push(await f.addStaff(`Crew ${index}`));
+      }
+      try {
+        for (let from = 0; from < staff.length; from += LEARNING_LIMITS.assignStaffMax) {
+          const some = staff.slice(from, from + LEARNING_LIMITS.assignStaffMax);
+          expect((await h.assign(path.id, some)).status).toBe(201);
+        }
+        // Everyone completed on version 1. Stored directly: 201 requests add nothing here.
+        const at = "2027-01-04T10:00:00.000Z";
+        const records = (await f.repo.listAssignments(scope())).filter(
+          (entry) => entry.pathId === path.id
+        );
+        await f.repo.transaction(scope(), (tx) =>
+          f.repo.updateAssignments(
+            scope(),
+            records.map((entry) => ({
+              ...entry,
+              version: entry.version + 1,
+              completedAt: at,
+              completions: [
+                {
+                  stepId: step.id,
+                  attestedByUserId: f.users.owner,
+                  attestedAt: at,
+                  procedureVersion: 1,
+                },
+              ],
+            })),
+            tx
+          )
+        );
+        await f.republishProcedure(procedureId, "Evacuation (revised)");
+
+        const body = { procedureVersion: 2, dueDate: "2027-01-04" };
+        const started = performance.now();
+        const asked = await ask(path, step.id, body);
+        console.info(`Re-attestation of ${batch}: ${Math.round(performance.now() - started)} ms`);
+        expect(asked.status).toBe(201);
+        expect(asked.body).toEqual({ requested: batch, remaining: 1 });
+        expect((await ask(path, step.id, body)).body).toEqual({ requested: 1, remaining: 0 });
+        const stored = (await f.repo.listAssignments(scope())).filter(
+          (entry) => entry.pathId === path.id
+        );
+        expect(stored).toHaveLength(batch + 1);
+        expect(
+          stored.every(
+            (entry) =>
+              entry.version === 3 &&
+              entry.completedAt === null &&
+              entry.earlierCompletions.length === 1 &&
+              entry.followUp.status === "scheduled"
+          )
+        ).toBe(true);
+      } finally {
+        for (const staffId of staff) {
+          await f.archiveStaff(staffId);
+        }
+      }
     });
 
     it("leaves staff who have left out of outstanding lists and keeps their history", async () => {

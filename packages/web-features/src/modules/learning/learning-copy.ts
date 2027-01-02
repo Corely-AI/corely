@@ -25,11 +25,11 @@ export type LearningErrorKind =
   | "assignmentCompleted"
   | "stepsOutstanding"
   | "stepUnavailableAttest"
+  | "versionChanged"
   | "pathNotPublished"
   | "staffNotAvailable"
   | "assignmentLimit"
   | "reviewerNotAvailable"
-  | "versionChanged"
   | "failed";
 
 export function statusOf(error: unknown): number {
@@ -61,11 +61,11 @@ const ruleKinds: Partial<Record<string, LearningErrorKind>> = {
   "Learning:ASSIGNMENT_COMPLETED": "assignmentCompleted",
   "Learning:STEPS_OUTSTANDING": "stepsOutstanding",
   "Learning:STEP_UNAVAILABLE": "stepUnavailableAttest",
+  "Learning:PROCEDURE_VERSION_CHANGED": "versionChanged",
   "Learning:PATH_NOT_PUBLISHED": "pathNotPublished",
   "Learning:STAFF_NOT_AVAILABLE": "staffNotAvailable",
   "Learning:ASSIGNMENT_LIMIT_REACHED": "assignmentLimit",
   "Learning:REVIEWER_NOT_AVAILABLE": "reviewerNotAvailable",
-  "Learning:PROCEDURE_VERSION_CHANGED": "versionChanged",
 };
 
 /** Maps an API failure to a localized state; 401/403 and 404 clear protected content. */

@@ -152,8 +152,11 @@ export class AssignmentViews {
     );
   }
 
-  /** The named reviewer or a training owner. */
+  /** The named reviewer or a training owner, and never the person the record is about. */
   mayConfirm(viewer: RecordViewer, assignment: TrainingAssignment): boolean {
-    return viewer.canManage || this.visibility.isReviewer(viewer, assignment);
+    return (
+      assignment.staffId !== viewer.staffId &&
+      (viewer.canManage || this.visibility.isReviewer(viewer, assignment))
+    );
   }
 }

@@ -166,6 +166,29 @@ describe("Assign training", () => {
     expect(new Set(keys).size).toBe(1);
   });
 
+  it("names the limit when more people are chosen than one request takes", async () => {
+    const assign = vi.fn<LearningClient["assign"]>();
+    const staff = Array.from({ length: 51 }, (_, index) => ({
+      staffId: `staff-${index}`,
+      displayName: `Person ${index}`,
+      archived: false,
+    }));
+    setup(
+      mockClient({ assign, assignOptions: vi.fn(async () => assignOptions({ staff })) }),
+      `/learning/records/assign?pathId=${pathId}`
+    );
+    for (const box of await screen.findAllByRole("checkbox")) {
+      fireEvent.click(box);
+    }
+    expect(screen.getByText("Selected: 51 of at most 50")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Assign" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("at most 50 people at a time");
+    expect(assign).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Person 50"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("Selected: 50 of at most 50")).toBeInTheDocument();
+  });
+
   it("explains when there is nothing to assign or nobody to assign to", async () => {
     setup(
       mockClient({ assignOptions: vi.fn(async () => assignOptions({ paths: [], staff: [] })) }),

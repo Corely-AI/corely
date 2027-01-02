@@ -20,6 +20,7 @@ import {
 
 const selectClass = "h-10 w-full rounded-md border bg-background px-3";
 const recordsPath = "/learning/records";
+const max = LEARNING_LIMITS.assignStaffMax;
 
 /** Assigns one published path to the chosen staff. Assigning twice changes nothing. */
 export function AssignTraining({
@@ -39,7 +40,9 @@ export function AssignTraining({
   const [staffIds, setStaffIds] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<LearningErrorKind | "assignInvalid" | "">("");
+  const [error, setError] = useState<LearningErrorKind | "assignInvalid" | "assignTooMany" | "">(
+    ""
+  );
   const [result, setResult] = useState<AssignTrainingResult>();
   const keys = useRef(new Map<string, string>());
   const load = useRef<AbortController>();
@@ -65,8 +68,8 @@ export function AssignTraining({
   async function submit(event: FormEvent) {
     event.preventDefault();
     setResult(undefined);
-    if (!pathId || staffIds.length === 0 || staffIds.length > LEARNING_LIMITS.assignStaffMax) {
-      setError("assignInvalid");
+    if (!pathId || staffIds.length === 0 || staffIds.length > max) {
+      setError(staffIds.length > max ? "assignTooMany" : "assignInvalid");
       return;
     }
     const body = {
@@ -207,6 +210,11 @@ export function AssignTraining({
               })}
             </ul>
           )}
+          {staffIds.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {fill(t.assignSelected, { count: staffIds.length, max })}
+            </p>
+          )}
         </fieldset>
         <div className="grid gap-1 sm:max-w-xs">
           <Label htmlFor="assign-due">{t.assignDue}</Label>
@@ -226,7 +234,11 @@ export function AssignTraining({
         </div>
         {error && (
           <p role="alert" className="text-sm text-destructive">
-            {error === "assignInvalid" ? t.assignInvalid : recordMessage(t, error)}
+            {error === "assignInvalid"
+              ? t.assignInvalid
+              : error === "assignTooMany"
+                ? fill(t.assignTooMany, { max })
+                : recordMessage(t, error)}
           </p>
         )}
         {result && (

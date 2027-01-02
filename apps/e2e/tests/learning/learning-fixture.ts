@@ -136,9 +136,23 @@ export async function learningFixture(request: APIRequestContext) {
   /** Marks steps as done on someone's behalf, as the training owner. */
   const attest = async (assignmentId: string, stepIds: string[]) => {
     for (const stepId of stepIds) {
-      const { version } = await read<{ version: number }>(`/learning/assignments/${assignmentId}`);
-      await post(`/learning/assignments/${assignmentId}/steps/${stepId}/attest`, { version });
+      const { version, steps } = await read<{
+        version: number;
+        steps: { step: { id: string; procedureVersion?: number | null } }[];
+      }>(`/learning/assignments/${assignmentId}`);
+      await post(`/learning/assignments/${assignmentId}/steps/${stepId}/attest`, {
+        version,
+        procedureVersion:
+          steps.find(({ step }) => step.id === stepId)?.step.procedureVersion ?? null,
+      });
     }
+  };
+  /** Runs the outbox now, as the background runner does, so due follow-up tasks are created. */
+  const runOutbox = async () => {
+    const response = await request.post(`${apiUrl}/internal/background/outbox/run`, {
+      data: { limit: 200 },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
   };
   const path = (data: Record<string, unknown>) =>
     send<{ id: string; version: number; steps: { id: string }[] }>("POST", "/learning/paths", data);
@@ -158,6 +172,7 @@ export async function learningFixture(request: APIRequestContext) {
     archiveStaff,
     assign,
     attest,
+    runOutbox,
     path,
     publishPath,
   };

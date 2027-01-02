@@ -2,6 +2,7 @@ import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nest
 import { randomUUID } from "node:crypto";
 import {
   AssignTrainingSchema,
+  AttestTrainingStepSchema,
   LEARNING_LIMITS,
   ListTrainingAssignmentsQuerySchema,
   TrainingAssignmentVersionCommandSchema,
@@ -144,6 +145,7 @@ export class TrainingAssignmentsUseCase {
             this.visibility.isReviewer(viewer, assignment) &&
             // Nothing is confirmed for someone who has left.
             staff.get(assignment.staffId)?.archived === false &&
+            this.views.mayConfirm(viewer, assignment) &&
             this.pathOf(paths, assignment).status !== "archived" &&
             assignmentStatus(assignment, this.pathOf(paths, assignment)) === "awaitingConfirmation"
         )
@@ -221,7 +223,13 @@ export class TrainingAssignmentsUseCase {
           }
           let assignment: TrainingAssignment;
           if (existing) {
-            assignment = reassign(existing, { path, dueDate, language }, actor);
+            assignment = await this.followUps.schedule(
+              auth,
+              reassign(existing, { path, dueDate, language }, actor),
+              path,
+              ctx,
+              tx
+            );
             await this.repo.saveAssignment(auth.scope, assignment, tx);
           } else {
             if (count >= LEARNING_LIMITS.assignmentsPerWorkspace) {
@@ -230,9 +238,12 @@ export class TrainingAssignmentsUseCase {
                 `A workspace can hold at most ${LEARNING_LIMITS.assignmentsPerWorkspace} training records`
               );
             }
-            assignment = newAssignment(
-              { id: randomUUID(), path, staffId, dueDate, language },
-              actor
+            assignment = await this.followUps.schedule(
+              auth,
+              newAssignment({ id: randomUUID(), path, staffId, dueDate, language }, actor),
+              path,
+              ctx,
+              tx
             );
             await this.repo.createAssignment(auth.scope, assignment, tx);
             count += 1;
@@ -244,7 +255,6 @@ export class TrainingAssignmentsUseCase {
             assignment,
             tx
           );
-          await this.followUps.arrange(auth, assignment, ctx, tx);
           ids.push(assignment.id);
           created += 1;
         }
@@ -267,14 +277,15 @@ export class TrainingAssignmentsUseCase {
 
   /**
    * Records that a step was done, by the staff member or by a training owner on their behalf.
-   * The person attesting must be able to open the procedure: its published version is stored.
+   * The person attesting must be able to open the procedure. Its published version is stored and
+   * must be the one they were shown.
    */
   attest(id: string, stepId: string, body: unknown, key: string | undefined, ctx: UseCaseContext) {
-    const { version } = TrainingAssignmentVersionCommandSchema.parse(body);
+    const { version, procedureVersion: shownVersion } = AttestTrainingStepSchema.parse(body);
     return this.command(
       ctx,
       key,
-      ["assignment.attest", id, stepId, version],
+      ["assignment.attest", id, stepId, version, shownVersion],
       id,
       async (viewer, tx) => {
         const { assignment, path } = await this.open(
@@ -295,6 +306,12 @@ export class TrainingAssignmentsUseCase {
             );
           }
         }
+        if (step && procedureVersion !== shownVersion) {
+          throw new LearningRuleViolation(
+            "PROCEDURE_VERSION_CHANGED",
+            "The procedure was published again. Reload and read it before attesting"
+          );
+        }
         return {
           next: attestStep(
             assignment,
@@ -309,7 +326,10 @@ export class TrainingAssignmentsUseCase {
     );
   }
 
-  /** The named reviewer's or a training owner's confirmation that the training is complete. */
+  /**
+   * The named reviewer's or a training owner's confirmation that the training is complete. Nobody
+   * confirms their own training.
+   */
   confirm(id: string, body: unknown, key: string | undefined, ctx: UseCaseContext) {
     const { version } = TrainingAssignmentVersionCommandSchema.parse(body);
     return this.command(ctx, key, ["assignment.confirm", id, version], id, async (viewer, tx) => {

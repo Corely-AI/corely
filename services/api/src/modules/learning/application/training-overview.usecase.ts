@@ -220,33 +220,33 @@ export class TrainingOverviewUseCase {
               assignment.pathId === path.id && staff.get(assignment.staffId)?.archived === false
           )
           .sort((left, right) => left.id.localeCompare(right.id));
-        let requested = 0;
+        const reopened: TrainingAssignment[] = [];
         let remaining = 0;
         for (const assignment of candidates) {
-          const next = requestReattestation(
+          const request = requestReattestation(
             assignment,
             path,
             { stepId, publishedVersion, dueDate },
             actor
           );
-          if (!next) {
+          if (!request) {
             continue;
           }
-          if (requested >= LEARNING_LIMITS.reattestationBatch) {
+          if (reopened.length >= LEARNING_LIMITS.reattestationBatch) {
             remaining += 1;
             continue;
           }
-          await this.repo.saveAssignment(auth.scope, next, tx);
+          const next = await this.followUps.schedule(auth, request, path, ctx, tx);
           await recordAssignment(this.audit, auth, "reattestation-requested", next, tx, {
             stepId,
             procedureVersion: publishedVersion,
             earlierVersion: next.earlierCompletions.at(-1)?.procedureVersion ?? null,
           });
-          if (next.followUp.status === "none") {
-            await this.followUps.arrange(auth, next, ctx, tx);
-          }
-          requested += 1;
+          reopened.push(next);
         }
+        // All records in one statement: a full batch has to fit into the command's transaction.
+        await this.repo.updateAssignments(auth.scope, reopened, tx);
+        const requested = reopened.length;
         await this.audit.log(
           {
             tenantId: auth.scope.tenantId,

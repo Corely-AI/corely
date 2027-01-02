@@ -82,10 +82,36 @@ repository, `pnpm docs:check` (it checks `docs-site`, which this change does not
 Docker validation in the prepare-pull-request skill. The `ai-copilot` integration suites were not
 validly run: started against the Learning test database they failed in their own setup and
 disturbed the Learning suite in the same run, so they need their own database. No model run was
-part of the tests: the two tools were called directly. The 200-record limit of one request is
-covered by a rule test, not by 200 stored records. English, German and Vietnamese were looked at
+part of the tests: the two tools were called directly. At that point the 200-record
+limit was covered by a rule test only; the review fixes below cover it with stored records. English, German and Vietnamese were looked at
 in a browser. The other seven locales are checked by key parity only and their wording was not
 reviewed by a native speaker.
+
+### Review fixes, 2 January 2027
+
+A review of the three Learning PRs found these problems on this branch:
+
+| Problem                                                                    | Change                                                                                            |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Asking 200 people again timed out after 15 seconds and never succeeded     | Records are stored in one statement and the outbox creates the tasks                              |
+| The reminder was blocked when whoever assigned the training had left       | The follow-up acts as the training owner who asked again. A follow-up that was blocked is retried |
+| A training owner without `learning.records.read` did not see the menu item | Either records permission shows "Training overview"                                               |
+
+The branch also contains the fixes made on the #1055 and #1056 branches, among them that nobody
+confirms their own training and that an attestation names the procedure version on screen.
+
+Checked again after these changes, with a disposable PostgreSQL 16 container:
+
+- Learning API suites: 9 files, 103 tests passed. A new case asks 201 people again with a due date of
+  today: the request for the first 200 took 0.8 seconds on this machine, the next request took the last one.
+- Learning web specs: 7 files, 88 tests passed. Backoffice navigation: 85 passed.
+- `di-smoke` passed. `ai-copilot` unit specs: 18 files, 85 tests passed. Tasks, platform, identity
+  permission and outbox unit specs passed.
+- `tsc` in `services/api`, `packages/web-features` and `apps/web`: no errors. `eslint` on the changed
+  files: 0 errors. `pnpm arch:check` passed. `pnpm locales:check`: 11137 errors, as on `development`.
+- The three Playwright journeys passed together in 6.4 minutes against a local API with the real
+  outbox runner and the Vite dev server. The screenshots below were taken again in that run.
+- Not run again: the repository-wide suites and the Docker validation.
 
 ## UI/UX evidence
 

@@ -239,7 +239,7 @@ export function PathOverview({
       )}
       {error && (
         <div role="alert" className="space-y-2 text-sm text-destructive">
-          <p>{error === "versionChanged" ? t.versionChanged : recordMessage(t, error)}</p>
+          <p>{recordMessage(t, error)}</p>
           {(error === "versionChanged" || error === "conflict") && (
             <Button
               variant="outline"

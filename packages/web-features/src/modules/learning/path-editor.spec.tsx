@@ -99,9 +99,38 @@ describe("Training path create", () => {
     }
     fireEvent.change(screen.getByLabelText("Web address"), { target: { value: "" } });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Link title"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Create draft" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Enter a name.");
     expect(pathCommand).not.toHaveBeenCalled();
+  });
+
+  it("adds a typed link on Enter and never saves the path without it", async () => {
+    const pathCommand = vi.fn<LearningClient["pathCommand"]>(async () => pathView());
+    setup(mockClient({ pathCommand }), "new");
+    await screen.findByRole("button", { name: "Add: Open the till" });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Opening" } });
+    fireEvent.change(screen.getByLabelText("Link title"), { target: { value: "Fire safety" } });
+    fireEvent.change(screen.getByLabelText("Web address"), {
+      target: { value: "https://example.com/fire-safety" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create draft" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Add the link or clear its fields before saving."
+    );
+    expect(pathCommand).not.toHaveBeenCalled();
+
+    // False: the browser's own submit on Enter is prevented.
+    expect(fireEvent.keyDown(screen.getByLabelText("Web address"), { key: "Enter" })).toBe(false);
+    expect(stepNames()).toEqual(["Fire safety"]);
+    // The added step has a "Link title" field too; the last one is for the next link.
+    expect(screen.getAllByLabelText("Link title").at(-1)).toHaveValue("");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create draft" }));
+    expect(await screen.findByText("Detail opened")).toBeInTheDocument();
+    expect(pathCommand.mock.calls[0][2]).toMatchObject({
+      steps: [{ kind: "link", title: "Fire safety", url: "https://example.com/fire-safety" }],
+    });
   });
 
   it("searches procedures on the server", async () => {

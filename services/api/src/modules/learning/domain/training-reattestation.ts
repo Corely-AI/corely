@@ -71,7 +71,8 @@ export function requestReattestation(
   const at = context.now.toISOString();
   // A record that was completed starts again without its old due date, unless a new one is set.
   const dueDate = input.dueDate ?? (current.completedAt ? null : current.dueDate);
-  const sameFollowUp = !current.completedAt && dueDate === current.dueDate;
+  const sameFollowUp =
+    !current.completedAt && dueDate === current.dueDate && current.followUp.status !== "blocked";
   return {
     ...current,
     version: current.version + 1,
@@ -88,7 +89,8 @@ export function requestReattestation(
     confirmation: null,
     completedAt: null,
     dueDate,
-    // The task of an unchanged due date still stands. Otherwise a new follow-up is arranged.
+    // The task of an unchanged due date still stands. Otherwise, and when no task could be
+    // created for the person who asked before, a new follow-up is arranged.
     followUp: sameFollowUp ? current.followUp : { status: "none", taskId: null },
     updatedAt: at,
   };

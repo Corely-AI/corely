@@ -3,6 +3,7 @@ import {
   TrainingAssignmentDueEvent,
   TrainingAssignmentDueEventSchema,
   type TrainingAssignment,
+  type TrainingPath,
 } from "@corely/contracts";
 import {
   AUDIT_PORT,
@@ -14,7 +15,7 @@ import {
   type TransactionContext,
   type UseCaseContext,
 } from "@corely/kernel";
-import { assignmentStatus, followUpTaskTitle, utcDate } from "../domain/training-assignment";
+import { awaitsPerson, followUpTaskTitle, utcDate } from "../domain/training-assignment";
 import { recordAssignment, type AssignmentActor as Actor } from "./assignment-audit";
 import { LearningAccessService, RecordPermissionSets } from "./learning-access.service";
 import { LearningDirectory } from "./learning-directory";
@@ -25,20 +26,28 @@ import {
 import { LEARNING_REPOSITORY, type LearningRepositoryPort } from "./ports/learning-repository.port";
 
 /**
- * One task per assignment, and one more for each request to attest a changed step again: the
- * first task may be long done by then.
+ * One task for each time the training is assigned with a due date, and one more for each request
+ * to attest a changed step again: the earlier task may be long done by then.
  */
-const followUpKey = ({ id, reattestation }: TrainingAssignment) =>
-  reattestation
-    ? `learning-due-${id}-${Date.parse(reattestation.requestedAt)}`
-    : `learning-due-${id}`;
+const followUpKey = ({ id, dueDate, assignedAt, reattestation }: TrainingAssignment) =>
+  ["learning-due", id, dueDate, Date.parse(assignedAt)]
+    .concat(reattestation ? Date.parse(reattestation.requestedAt) : [])
+    .join("-");
+
+/** The training owner who last asked: whoever assigned the training may have left since. */
+const askedBy = ({ assignedAt, assignedByUserId, reattestation }: TrainingAssignment) =>
+  reattestation && reattestation.requestedAt >= assignedAt
+    ? reattestation.requestedByUserId
+    : assignedByUserId;
 
 /** A follow-up for a later day is created from this time (UTC). */
 const FOLLOW_UP_TIME = "T06:00:00.000Z";
 
 /**
- * The one follow-up task of an assignment with a due date. Tasks owns the task; Learning keeps
- * its id and whether it was created, is scheduled, or could not be created.
+ * The follow-up task of an assignment with a due date. Tasks owns the task; Learning keeps its id
+ * and whether it was created, is scheduled, or could not be created. Tasks checks access and the
+ * staff list for every task, so the task is always created by the outbox, one per transaction,
+ * and never inside the command that assigns training to many people.
  */
 @Injectable()
 export class TrainingFollowUps {
@@ -53,7 +62,7 @@ export class TrainingFollowUps {
   ) {}
 
   /**
-   * Creates the follow-up of a due assignment on behalf of the person who assigned it. Their
+   * Creates the follow-up of a due assignment on behalf of the person who asked for it. Their
    * access and the record are checked again; a repeated delivery finds it already handled.
    */
   async deliverDue(tenantId: string, raw: unknown): Promise<void> {
@@ -64,19 +73,14 @@ export class TrainingFollowUps {
       if (assignment?.followUp.status !== "scheduled" || assignment.dueDate !== dueDate) {
         return;
       }
-      const actor = { scope, userId: assignment.assignedByUserId };
+      const actor = { scope, userId: askedBy(assignment) };
       const path = await this.repo.getPath(scope, assignment.pathId, tx);
-      const status = path && assignmentStatus(assignment, path);
       const staff = (await this.directory.staffById(scope, tx)).get(assignment.staffId);
-      if (
-        path?.status !== "published" ||
-        (status !== "notStarted" && status !== "inProgress") ||
-        staff?.archived !== false
-      ) {
+      if (!path || !awaitsPerson(assignment, path) || staff?.archived !== false) {
         // Nothing is expected of the person any more, also when they have left.
         return this.save(actor, assignment, "none", null, tx);
       }
-      const ctx: UseCaseContext = { ...scope, userId: assignment.assignedByUserId };
+      const ctx: UseCaseContext = { ...scope, userId: actor.userId };
       try {
         await this.access.authorize(ctx, RecordPermissionSets.manage, tx);
       } catch (error) {
@@ -89,20 +93,22 @@ export class TrainingFollowUps {
     });
   }
 
-  /** One follow-up per assignment: created now when already due, otherwise on the due date. */
-  async arrange(
+  /**
+   * Queues the follow-up of an assignment that has a due date and something left for the person
+   * to do: at once when already due, otherwise for the due date. Returns the assignment for the
+   * caller to store in the same transaction.
+   */
+  async schedule(
     actor: Actor,
     assignment: TrainingAssignment,
+    path: TrainingPath,
     ctx: UseCaseContext,
     tx: TransactionContext
-  ) {
-    if (!assignment.dueDate || assignment.followUp.taskId || assignment.completedAt) {
-      return;
+  ): Promise<TrainingAssignment> {
+    const { dueDate, followUp } = assignment;
+    if (!dueDate || followUp.status !== "none" || !awaitsPerson(assignment, path)) {
+      return assignment;
     }
-    if (assignment.dueDate <= utcDate(this.clock.now())) {
-      return this.create(actor, assignment, ctx, tx);
-    }
-    await this.save(actor, assignment, "scheduled", null, tx);
     await this.outbox.enqueue(
       {
         eventType: TrainingAssignmentDueEvent,
@@ -110,13 +116,16 @@ export class TrainingFollowUps {
         payload: {
           workspaceId: actor.scope.workspaceId,
           assignmentId: assignment.id,
-          dueDate: assignment.dueDate,
+          dueDate,
         },
         correlationId: ctx.correlationId,
-        availableAt: new Date(`${assignment.dueDate}${FOLLOW_UP_TIME}`),
+        ...(dueDate > utcDate(this.clock.now()) && {
+          availableAt: new Date(`${dueDate}${FOLLOW_UP_TIME}`),
+        }),
       },
       tx
     );
+    return { ...assignment, followUp: { status: "scheduled", taskId: null } };
   }
 
   /** A refusal by Tasks leaves the assignment in place and marks the follow-up blocked. */

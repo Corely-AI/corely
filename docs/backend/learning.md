@@ -110,18 +110,23 @@ writer.
 - A step is attested by the assigned person, or by a training owner on their
   behalf. The record stores the acting account, the time and, for a procedure
   step, the version that was published at that moment. The person attesting
-  must be able to open the procedure. Attesting the same step again changes
-  nothing. An attestation cannot be taken back.
+  must be able to open the procedure. The request carries the version that was
+  on their screen (`procedureVersion`, `null` for a link). If the procedure was
+  published again since, it is refused with `PROCEDURE_VERSION_CHANGED`, so a
+  record never names a version the person did not see. Attesting the same step
+  again changes nothing. An attestation cannot be taken back.
 - A path can name one reviewer, a current staff profile. The reviewer is copied
   to the assignment when it is made. Changing the path's reviewer later does
   not change existing assignments.
 - Without a reviewer the record is completed when the last step is attested.
-  With a reviewer it waits until the reviewer or a training owner confirms. The
-  person and their manager cannot confirm. The reviewer must hold
-  `learning.paths.read`.
+  With a reviewer it waits until the reviewer or a training owner confirms.
+  Nobody confirms their own training: not when they are the named reviewer, and
+  not when they are a training owner. Another training owner then confirms. A
+  manager cannot confirm either. The reviewer must hold `learning.paths.read`.
 - `completedAt` is set once and stays. Steps added to the path later do not
   reopen a completed record. A completion for a step that left the path is
-  kept but no longer counted.
+  kept but no longer counted. When a path edit removes the last step a person
+  had outstanding, the same edit stores their completion.
 - A training owner can withdraw open training. Completions are kept. Assigning
   the path again reopens the same record with the new due date and the path's
   current reviewer. A completed record cannot be withdrawn.
@@ -168,7 +173,9 @@ Asking again is a training owner's decision, per step:
   reviewer's confirmation has to be given again.
 - An optional due date replaces the record's due date. Without one, a record
   that was completed gets no due date and an open record keeps its own.
-- One request changes at most 200 records and reports how many are left.
+- One request changes at most 200 records and reports how many are left. The
+  records are stored in one statement, and follow-up tasks are left to the
+  outbox, so a full batch fits into one transaction.
   Repeating the request takes the next ones.
 - Attesting the step again works as before and records the new version. The
   history stays on the record.
@@ -194,28 +201,33 @@ that a spreadsheet would read as a formula are neutralised. Each export writes
 
 ### Follow-up through Tasks
 
-An assignment with a due date gets at most one task. When the due date is today
-or earlier the task is created in the assign command. Otherwise
-`learning.assignment.due` is queued for 06:00 UTC on the due date.
+An assignment with a due date gets one task if the person still has a step to
+do. Assigning queues `learning.assignment.due`: at once when the due date is
+today or earlier, otherwise for 06:00 UTC on the due date. The assign command
+never creates tasks itself. Tasks checks access and the staff list for each
+one, which took too long for a group in one transaction.
 
 Delivery acts as the account that assigned the training. It checks again that
 this account may still assign training and create tasks, and that the record is
 still open on a published path. The task is created through Tasks with the
 assigned person as owner, the due date, the source `training:<assignment id>`
-and the Tasks idempotency key `learning-due-<assignment id>`. Its title names
-neither the path nor the person.
+and a Tasks idempotency key made of the assignment id, the due date and the time
+of assignment. Its title names neither the path nor the person. Reopened
+training with another due date gets a task of its own. With the same due date
+the existing task stands.
 
 A re-attestation request resets the follow-up when it reopens a completed
-record or sets a new due date, and arranges it again. The Tasks key then ends
-in the request time (`learning-due-<assignment id>-<ms>`), so a new task can
-be created although the first one exists.
+record, sets a new due date or finds it blocked, and queues it again. Delivery
+then acts as the training owner who asked, since whoever assigned the training
+may have left. The Tasks key also contains the request time, so a new task is
+created although the first one exists.
 
-| Follow-up state | Meaning                                                                   |
-| --------------- | ------------------------------------------------------------------------- |
-| `none`          | No due date, or the training was completed or withdrawn before it was due |
-| `scheduled`     | The event is queued for the due date                                      |
-| `created`       | Tasks holds the task. Its id is shown only to readers who can see it      |
-| `blocked`       | Tasks refused, or the assigner lost the needed permissions                |
+| Follow-up state | Meaning                                                                 |
+| --------------- | ----------------------------------------------------------------------- |
+| `none`          | No due date, or nothing was left for the person to do before it was due |
+| `scheduled`     | The event is queued for the due date                                    |
+| `created`       | Tasks holds the task. Its id is shown only to readers who can see it    |
+| `blocked`       | Tasks refused, or the assigner lost the needed permissions              |
 
 A repeated or stale delivery finds the state already settled and does nothing.
 Completing or withdrawing training does not close a task that already exists.
@@ -262,16 +274,18 @@ procedure steps show as unavailable and new ones cannot be added. Links work.
 
 ## Permissions
 
-| Key                       | Grants                                                                    | Default roles                         |
-| ------------------------- | ------------------------------------------------------------------------- | ------------------------------------- |
-| `learning.paths.read`     | See published training paths                                              | Owner, admin, staff, read-only        |
-| `learning.paths.manage`   | Build, publish and archive paths, name a reviewer (sensitive)             | Owner and admin. Grant it explicitly. |
-| `learning.own.read`       | See your own assigned training                                            | Owner, admin, staff, read-only        |
-| `learning.own.attest`     | Mark steps of your own training as done                                   | Owner, admin, staff                   |
-| `learning.records.read`   | See records of staff who report to you (sensitive)                        | Owner and admin. Grant it explicitly. |
-| `learning.records.manage` | Assign, see every record, attest on behalf, confirm, withdraw (sensitive) | Owner and admin. Grant it explicitly. |
+| Key                       | Grants                                                                               | Default roles                         |
+| ------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------- |
+| `learning.paths.read`     | See published training paths                                                         | Owner, admin, staff, read-only        |
+| `learning.paths.manage`   | Build, publish and archive paths, name a reviewer (sensitive)                        | Owner and admin. Grant it explicitly. |
+| `learning.own.read`       | See your own assigned training                                                       | Owner, admin, staff, read-only        |
+| `learning.own.attest`     | Mark steps of your own training as done                                              | Owner, admin, staff                   |
+| `learning.records.read`   | See records of staff who report to you (sensitive)                                   | Owner and admin. Grant it explicitly. |
+| `learning.records.manage` | Assign, see every record, attest on behalf, confirm for others, withdraw (sensitive) | Owner and admin. Grant it explicitly. |
 
-`learning.records.manage` works only together with `learning.paths.read`.
+`learning.records.manage` works only together with `learning.paths.read`. The
+"Training records" and "Training overview" menu items show with either records
+permission.
 
 The app must be enabled for the tenant (`app.learning.enabled`). Menu
 visibility and route guards are not the authorization; the API checks both on
@@ -333,9 +347,9 @@ Web routes: `/learning/paths`, `/learning/paths/new`,
 | `Learning:ASSIGNMENT_WITHDRAWN`      | 409    | The training was withdrawn                                 |
 | `Learning:ASSIGNMENT_COMPLETED`      | 409    | A completed record cannot be withdrawn                     |
 | `Learning:STEP_UNAVAILABLE`          | 409    | The procedure is not published or the actor cannot open it |
+| `Learning:PROCEDURE_VERSION_CHANGED` | 409    | The procedure was published again since it was loaded      |
 | `Learning:STEPS_OUTSTANDING`         | 409    | Completion cannot be confirmed before every step is done   |
 | `Learning:REVIEW_NOT_REQUIRED`       | 409    | The assignment has no reviewer                             |
-| `Learning:PROCEDURE_VERSION_CHANGED` | 409    | The procedure was published again since the owner looked   |
 
 ## Audit
 
@@ -347,7 +361,8 @@ procedure title.
 
 On entity type `TrainingAssignment`: `learning.assignment.assigned`,
 `.reassigned`, `.step-attested`, `.confirmed`, `.completed`, `.withdrawn` and
-`.follow-up-scheduled`, `-created`, `-blocked` and `-none`. Metadata holds the
+`.follow-up-created`, `-blocked` and `-none`. Queuing a follow-up is part of the
+assign command, whose row carries the follow-up state. Metadata holds the
 workspace id, path id, staff id, version, due date, follow-up state and, for an
 attestation, the step id and procedure version. It holds no names.
 

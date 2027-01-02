@@ -312,7 +312,7 @@ describe("Overview of one training path", () => {
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Confirm" })
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The procedure was published again in the meantime. Reload and check before asking."
+      "The procedure was published again in the meantime. Reload and read it before you continue."
     );
     fireEvent.click(screen.getByRole("button", { name: "Reload" }));
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2));

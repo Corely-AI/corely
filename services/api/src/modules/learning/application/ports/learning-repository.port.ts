@@ -59,6 +59,13 @@ export interface LearningRepositoryPort {
     tx: TransactionContext
   ): Promise<void>;
 
+  /** Stores many existing assignments at once. */
+  updateAssignments(
+    scope: LearningScope,
+    assignments: readonly TrainingAssignment[],
+    tx: TransactionContext
+  ): Promise<void>;
+
   getReplay(
     scope: LearningScope,
     key: string,

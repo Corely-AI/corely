@@ -99,9 +99,14 @@ export function createLearningClient(api: Pick<ApiClient, "request">, workspaceI
       key: string
     ) => AssignTrainingResultSchema.parse(await post("/assignments", body, key)),
     /** Record-returning commands: attest a step, confirm and withdraw. */
-    assignmentCommand: async (assignmentId: string, action: string, version: number, key: string) =>
+    assignmentCommand: async (
+      assignmentId: string,
+      action: string,
+      body: { version: number; procedureVersion?: number | null },
+      key: string
+    ) =>
       TrainingAssignmentViewSchema.parse(
-        await post(`/assignments/${id(assignmentId)}/${action}`, { version }, key)
+        await post(`/assignments/${id(assignmentId)}/${action}`, body, key)
       ),
     overview: async (signal: AbortSignal) =>
       TrainingOverviewSchema.parse(await request("/overview", {}, signal)),

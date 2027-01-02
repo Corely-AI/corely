@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { Button, Input, Label, Textarea } from "@corely/ui";
 import {
@@ -98,7 +98,7 @@ export function PathForm({
   const [options, setOptions] = useState<TrainingProcedureOptions>();
   const [optionsState, setOptionsState] = useState<"loading" | "error" | "">("loading");
   const [link, setLink] = useState({ title: "", url: "" });
-  const [linkInvalid, setLinkInvalid] = useState(false);
+  const [linkError, setLinkError] = useState<"linkInvalid" | "linkPending" | "">("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -146,7 +146,7 @@ export function PathForm({
       title.length <= LEARNING_LIMITS.stepTitleMax &&
       TrainingLinkUrlSchema.safeParse(url).success &&
       !values.steps.some((step) => step.kind === "link" && step.url === url);
-    setLinkInvalid(!ok);
+    setLinkError(ok ? "" : "linkInvalid");
     if (ok) {
       update({
         steps: [...values.steps, { key: crypto.randomUUID(), kind: "link", title, url }],
@@ -154,8 +154,26 @@ export function PathForm({
       setLink({ title: "", url: "" });
     }
   }
+  const linkFields = (patch: Partial<typeof link>) => {
+    setLinkError("");
+    setLink({ ...link, ...patch });
+  };
+  /** Enter in a link field adds the link; it would otherwise save the path without it. */
+  function addLinkOnEnter(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (!full) {
+        addLink();
+      }
+    }
+  }
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (link.title.trim() || link.url.trim()) {
+      // A link that was typed but not added would be lost without a word.
+      setLinkError("linkPending");
+      return;
+    }
     const fields = pathFields(values);
     setInvalid(!fields);
     if (fields) {
@@ -392,10 +410,8 @@ export function PathForm({
                 id="link-title"
                 maxLength={LEARNING_LIMITS.stepTitleMax}
                 value={link.title}
-                onChange={(event) => {
-                  setLinkInvalid(false);
-                  setLink({ ...link, title: event.target.value });
-                }}
+                onChange={(event) => linkFields({ title: event.target.value })}
+                onKeyDown={addLinkOnEnter}
               />
             </div>
             <div className="grid gap-1">
@@ -407,19 +423,17 @@ export function PathForm({
                 maxLength={LEARNING_LIMITS.urlMax}
                 aria-describedby="link-url-hint"
                 value={link.url}
-                onChange={(event) => {
-                  setLinkInvalid(false);
-                  setLink({ ...link, url: event.target.value });
-                }}
+                onChange={(event) => linkFields({ url: event.target.value })}
+                onKeyDown={addLinkOnEnter}
               />
               <p id="link-url-hint" className="text-xs text-muted-foreground">
                 {t.linkUrlHint}
               </p>
             </div>
           </div>
-          {linkInvalid && (
+          {linkError && (
             <p role="alert" className="text-sm text-destructive">
-              {t.linkInvalid}
+              {t[linkError]}
             </p>
           )}
           <div>
