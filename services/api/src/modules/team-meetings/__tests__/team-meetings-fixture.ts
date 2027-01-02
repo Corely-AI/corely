@@ -219,19 +219,17 @@ export async function teamMeetingsFixture(
   /** Targets each user may open, as Knowledge and Documents would answer. */
   const readableLinks = new Map<string, Set<string>>();
   const linkKey = (link: AgendaLink) => `${link.kind}:${link.id}`;
+  let linksDown = false;
   const isReadable = async (link: AgendaLink, userId = "") => {
+    if (linksDown) {
+      throw new Error("Synthetic Knowledge outage");
+    }
     // Like Knowledge and Documents, this read takes a connection of its own.
     await prisma.$queryRaw`SELECT 1`;
     return readableLinks.get(userId)?.has(linkKey(link)) ?? false;
   };
-  let linksDown = false;
   const links: AgendaLinksPort = {
-    canRead: async (link, ctx) => {
-      if (linksDown) {
-        throw new Error("Synthetic Knowledge outage");
-      }
-      return isReadable(link, ctx.userId);
-    },
+    canRead: (link, ctx) => isReadable(link, ctx.userId),
     titleOf: async (link, ctx) =>
       (await isReadable(link, ctx.userId)) ? `Title of ${link.id}` : null,
   };
@@ -371,7 +369,7 @@ export async function teamMeetingsFixture(
     workspaceA2,
     workspaceB,
     users,
-    /** Makes checking a new link fail, as when Knowledge or Documents cannot answer. */
+    /** Makes checking links and reading their titles fail, as when Knowledge or Documents cannot answer. */
     setLinksDown(down: boolean) {
       linksDown = down;
     },

@@ -81,6 +81,7 @@ export function MeetingDetail({
     values: MeetingFormValues;
   } | null>(null);
   const [staff, setStaff] = useState<TeamMeetingStaffOptions["items"]>();
+  const [staffFailed, setStaffFailed] = useState(false);
   const [copying, setCopying] = useState<{ startsAt: string; title: string } | null>(null);
   const [copyInvalid, setCopyInvalid] = useState(false);
   const keys = useRef(new Map<string, string>());
@@ -243,13 +244,22 @@ export function MeetingDetail({
     setFailure(null);
     setNotice(false);
     setEditing({ baseline: current, values: meetingFormValues(current) });
-    // An empty list also means that the last request failed: ask again.
-    if (!staff?.length) {
-      void client
-        .staffOptions()
-        .then((result) => setStaff(result.items))
-        .catch(() => setStaff([]));
+    if (!staff || staffFailed) {
+      loadStaff();
     }
+  }
+
+  /** Without the list the form still shows who attends, and offers to ask for it again. */
+  function loadStaff() {
+    setStaff(undefined);
+    setStaffFailed(false);
+    void client
+      .staffOptions()
+      .then((result) => setStaff(result.items))
+      .catch(() => {
+        setStaff([]);
+        setStaffFailed(true);
+      });
   }
 
   async function save(fields: CreateTeamMeeting) {
@@ -341,6 +351,7 @@ export function MeetingDetail({
           canChooseOrganizer={canManage}
           currentOrganizerId={meeting.organizer.staffId}
           currentStartsAt={editing.baseline.startsAt}
+          onRetryStaff={staffFailed ? loadStaff : undefined}
           busy={busy}
           error={detailsError}
           submitLabel={t.save}

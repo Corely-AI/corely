@@ -68,6 +68,9 @@ The CodeRabbit review led to these further corrections:
 - Fields could still be changed while they were being saved, and those changes were lost. They are now disabled meanwhile.
 - After a conflict, a participant added by someone else could be dropped, and a link could combine one person's type with the other's id. Participants are now combined, and a link is kept whole.
 - Saving unrelated details could move a start that the date field cannot show exactly (seconds, or the repeated hour when clocks go back). The stored start is now sent unless the time was changed.
+- A manager could name an archived participant as the new organizer. A new organizer must now be active.
+- One linked title that could not be read failed the whole page and the answer to a saved command. That link now shows as unavailable until its app answers.
+- A staff list that failed to load looked like a workspace without other staff. The form now says so and can ask again without losing what was typed.
 
 Not run: the full `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` and `pnpm test:int` across the repository, and `pnpm docs:check`.
 
@@ -94,6 +97,6 @@ Not captured: the loading skeleton and the generic load error with Retry; compon
 ## Impact and remaining work
 
 - No migration and no change to existing contracts or routes. The app is off for every tenant until it is enabled.
-- Rollback is removing the module registration; the `ext.kv` rows under moduleId `team-meetings` can stay or be deleted.
+- Rollback: turn Meetings off for every tenant that enabled it, so that nobody is left with a menu entry for missing routes. Then revert the change, which removes the API module, the app manifest and the navigation together; the `ext.kv` rows under moduleId `team-meetings` can stay or be deleted.
 - Demand is not validated: the work runs under the maintainer exception recorded in the product document.
 - The Documents read rule is tenant-wide, and there is no picker for procedures or documents.

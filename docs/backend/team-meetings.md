@@ -76,7 +76,7 @@ Menu visibility is not relied on.
 - **Participants.** The organizer and the participants are chosen from active
   staff profiles of the workspace. The organizer always attends. A profile
   archived later stays on the meetings it already attends and is shown as
-  archived; it cannot be added to another one.
+  archived; it cannot be added to another one or take a meeting over.
 - **Agenda items.** Each has a title, an optional owner, optional notes, an
   optional link and a finished flag. The owner must attend the meeting; when a
   participant is removed, the items they led lose their owner. Only an accepted
@@ -88,6 +88,7 @@ Menu visibility is not relied on.
   procedure or document is linked. A link that is kept unchanged is not checked
   again on edit. A reader who may not open the target never receives its id, so
   an update may leave `link` out to keep the stored link; `null` removes it.
+  While the owning app cannot answer, its links are shown the same way.
 - **Documents.** The rule is the one the Documents endpoints apply: the reader
   holds `documents.read` and Documents returns the document for the tenant.
   Documents has no per-workspace or per-person read check, and never returns
@@ -142,8 +143,8 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
   There is no picker, as in Tasks and Requests.
 - An item whose linked record the reader may not open can be marked as done
   and removed, but not edited in the form.
-- After a conflict the page reloads the meeting and keeps what the person had
-  typed. People added or removed by both sides are combined.
+- After a conflict the page offers Reload. It loads the current meeting and keeps
+  what the person had typed; people added or removed by both sides are combined.
 - Fields cannot be changed while they are being saved.
 
 ## Tests
