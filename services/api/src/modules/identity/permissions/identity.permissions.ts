@@ -90,6 +90,18 @@ export const identityPermissions: PermissionGroup[] = [
     ],
   },
   {
+    id: "hiring",
+    label: "Hiring",
+    permissions: [
+      {
+        key: "hiring.manage",
+        group: "hiring",
+        label: "Manage all openings and private candidates",
+        danger: true,
+      },
+    ],
+  },
+  {
     id: "assets",
     label: "Equipment register",
     permissions: [
