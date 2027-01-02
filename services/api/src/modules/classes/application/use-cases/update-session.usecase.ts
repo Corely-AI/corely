@@ -1,17 +1,24 @@
 import { NotFoundError, ForbiddenError } from "@corely/domain";
-import { RequireTenant, type UseCaseContext } from "@corely/kernel";
+import {
+  RequireTenant,
+  type TransactionContext,
+  type UnitOfWorkPort,
+  type UseCaseContext,
+} from "@corely/kernel";
 import type { UpdateClassSessionInput } from "@corely/contracts";
 import type { ClassesRepositoryPort } from "../ports/classes-repository.port";
 import type { ClockPort } from "../ports/clock.port";
 import type { ClassesSettingsRepositoryPort } from "../ports/classes-settings-repository.port";
 import type { AuditPort } from "../ports/audit.port";
 import type { IdGeneratorPort } from "../ports/id-generator.port";
+import { WRITE_TIMEOUT_MS } from "../helpers/keyed-write";
 import { resolveTenantScope } from "../helpers/resolve-scope";
 import { assertCanClasses, assertCanSessionManage } from "../../policies/assert-can-classes";
 import { getMonthKeyForInstant } from "../helpers/billing-period";
 import type {
   ClassSessionEntity,
   ClassAttendanceEntity,
+  ClassEnrollmentEntity,
 } from "../../domain/entities/classes.entities";
 import {
   attachBillingStatusToSession,
@@ -33,7 +40,8 @@ export class UpdateSessionUseCase {
     private readonly settingsRepo: ClassesSettingsRepositoryPort,
     private readonly audit: AuditPort,
     private readonly clock: ClockPort,
-    private readonly idGenerator: IdGeneratorPort
+    private readonly idGenerator: IdGeneratorPort,
+    private readonly uow: UnitOfWorkPort
   ) {}
 
   async execute(
@@ -79,97 +87,118 @@ export class UpdateSessionUseCase {
       }
     }
 
-    const updated = await this.repo.updateSession(tenantId, workspaceId, input.sessionId, {
-      startsAt: input.startsAt ? nextStartsAt : undefined,
-      endsAt: input.endsAt ? new Date(input.endsAt) : input.endsAt === null ? null : undefined,
-      topic: input.topic ?? undefined,
-      notes: input.notes ?? undefined,
-      status: input.status ?? undefined,
-      type: input.type ?? undefined,
-      meetingProvider: input.meetingProvider ?? undefined,
-      meetingJoinUrl:
-        input.meetingJoinUrl === null
-          ? null
-          : input.meetingJoinUrl
-            ? input.meetingJoinUrl
-            : undefined,
-      meetingExternalId:
-        input.meetingExternalId === null
-          ? null
-          : input.meetingExternalId
-            ? input.meetingExternalId
-            : undefined,
-      updatedAt: this.clock.now(),
-    });
-
-    await this.audit.log({
-      tenantId,
-      userId: ctx.userId ?? "system",
-      action: "classes.session.updated",
-      entityType: "ClassSession",
-      entityId: updated.id,
-      metadata: { status: updated.status },
-    });
-
-    // Auto-fill attendance logic
-    if (
+    const autoFill =
       statusChanged &&
       isDoneStatus(nextStatus) &&
       !isDoneStatus(existing.status) &&
-      settings.attendanceMode === "AUTO_FULL"
-    ) {
-      await this.autoFillAttendance(tenantId, workspaceId, updated, ctx.userId ?? "system");
-    }
+      settings.attendanceMode === "AUTO_FULL";
+    // Read before the transaction, which would otherwise wait for a second connection.
+    const attendees = autoFill
+      ? await this.listAttendees(tenantId, workspaceId, existing.classGroupId, nextStartsAt)
+      : [];
+
+    // One transaction: a session marked as done without its attendance could not be repaired by
+    // repeating the request, because the status would no longer change.
+    const updated = await this.uow.withinTransaction(
+      async (tx) => {
+        const saved = await this.repo.updateSession(
+          tenantId,
+          workspaceId,
+          input.sessionId,
+          {
+            startsAt: input.startsAt ? nextStartsAt : undefined,
+            endsAt: input.endsAt
+              ? new Date(input.endsAt)
+              : input.endsAt === null
+                ? null
+                : undefined,
+            topic: input.topic ?? undefined,
+            notes: input.notes ?? undefined,
+            status: input.status ?? undefined,
+            type: input.type ?? undefined,
+            meetingProvider: input.meetingProvider ?? undefined,
+            meetingJoinUrl:
+              input.meetingJoinUrl === null
+                ? null
+                : input.meetingJoinUrl
+                  ? input.meetingJoinUrl
+                  : undefined,
+            meetingExternalId:
+              input.meetingExternalId === null
+                ? null
+                : input.meetingExternalId
+                  ? input.meetingExternalId
+                  : undefined,
+            updatedAt: this.clock.now(),
+          },
+          tx
+        );
+
+        await this.audit.log(
+          {
+            tenantId,
+            userId: ctx.userId ?? "system",
+            action: "classes.session.updated",
+            entityType: "ClassSession",
+            entityId: saved.id,
+            metadata: { status: saved.status },
+          },
+          tx
+        );
+
+        await this.autoFillAttendance(saved, attendees, ctx.userId ?? "system", tx);
+        return saved;
+      },
+      { timeoutMs: WRITE_TIMEOUT_MS }
+    );
 
     return attachBillingStatusToSession(this.repo, tenantId, workspaceId, updated);
   }
 
-  private async autoFillAttendance(
+  /** Active enrolments that cover the session date. */
+  private async listAttendees(
     tenantId: string,
     workspaceId: string,
-    session: ClassSessionEntity,
-    userId: string
-  ) {
-    // 1. Get active enrollments
-    const { items: enrollments } = await this.repo.listEnrollments(
+    classGroupId: string,
+    sessionDate: Date
+  ): Promise<ClassEnrollmentEntity[]> {
+    const { items } = await this.repo.listEnrollments(
       tenantId,
       workspaceId,
-      {
-        classGroupId: session.classGroupId,
-        isActive: true,
-      },
+      { classGroupId, isActive: true },
       { page: 1, pageSize: 1000 }
     );
+    return items.filter(
+      (item) =>
+        !(item.startDate && item.startDate > sessionDate) &&
+        !(item.endDate && item.endDate < sessionDate)
+    );
+  }
 
-    // 2. Filter by date validity
-    const sessionDate = session.startsAt;
-    const validEnrollments = enrollments.filter((e) => {
-      if (e.startDate && e.startDate > sessionDate) {
-        return false;
-      }
-      if (e.endDate && e.endDate < sessionDate) {
-        return false;
-      }
-      return true;
-    });
-
-    if (validEnrollments.length === 0) {
+  private async autoFillAttendance(
+    session: ClassSessionEntity,
+    attendees: ClassEnrollmentEntity[],
+    userId: string,
+    tx: TransactionContext
+  ) {
+    if (attendees.length === 0) {
       return;
     }
+    const { tenantId, workspaceId } = session;
 
-    // 3. Get existing attendance to avoid overwrite
+    // Attendance that was already recorded is kept.
     const existingAttendance = await this.repo.listAttendanceBySession(
       tenantId,
       workspaceId,
-      session.id
+      session.id,
+      tx
     );
     const existingEnrollmentIds = new Set(existingAttendance.map((a) => a.enrollmentId));
 
-    // 4. Create new attendance entities
     const newAttendance: ClassAttendanceEntity[] = [];
     const now = this.clock.now();
 
-    for (const enrollment of validEnrollments) {
+    for (const enrollment of attendees) {
       if (existingEnrollmentIds.has(enrollment.id)) {
         continue;
       }
@@ -189,16 +218,19 @@ export class UpdateSessionUseCase {
     }
 
     if (newAttendance.length > 0) {
-      await this.repo.bulkUpsertAttendance(tenantId, workspaceId, session.id, newAttendance);
+      await this.repo.bulkUpsertAttendance(tenantId, workspaceId, session.id, newAttendance, tx);
 
-      await this.audit.log({
-        tenantId,
-        userId,
-        action: "classes.attendance.autofilled",
-        entityType: "ClassSession",
-        entityId: session.id,
-        metadata: { count: newAttendance.length },
-      });
+      await this.audit.log(
+        {
+          tenantId,
+          userId,
+          action: "classes.attendance.autofilled",
+          entityType: "ClassSession",
+          entityId: session.id,
+          metadata: { count: newAttendance.length },
+        },
+        tx
+      );
     }
   }
 }

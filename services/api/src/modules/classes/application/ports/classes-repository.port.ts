@@ -180,7 +180,8 @@ export interface ClassesRepositoryPort {
     tenantId: string,
     workspaceId: string,
     sessionId: string,
-    updates: Partial<ClassSessionEntity>
+    updates: Partial<ClassSessionEntity>,
+    tx?: TransactionContext
   ): Promise<ClassSessionEntity>;
   findSessionById(
     tenantId: string,
@@ -235,7 +236,8 @@ export interface ClassesRepositoryPort {
   listAttendanceBySession(
     tenantId: string,
     workspaceId: string,
-    sessionId: string
+    sessionId: string,
+    tx?: TransactionContext
   ): Promise<ClassAttendanceEntity[]>;
   bulkUpsertAttendance(
     tenantId: string,

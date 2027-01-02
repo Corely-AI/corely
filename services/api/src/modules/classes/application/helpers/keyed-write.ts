@@ -1,8 +1,11 @@
 import type { TransactionContext, UnitOfWorkPort } from "@corely/kernel";
 import type { IdempotencyStoragePort } from "../ports/idempotency.port";
 
-/** A long session series is saved in one transaction, so it needs more than the default limit. */
-const WRITE_TIMEOUT_MS = 30_000;
+/**
+ * A long session series or the attendance of a large class is saved in one transaction, so it
+ * needs more than the default limit.
+ */
+export const WRITE_TIMEOUT_MS = 30_000;
 
 export type KeyedWrite<T> = {
   actionKey: string;

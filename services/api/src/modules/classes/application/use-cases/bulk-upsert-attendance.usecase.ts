@@ -51,32 +51,6 @@ export class BulkUpsertAttendanceUseCase {
     const settings = normalizeBillingSettings(
       (await this.settingsRepo.getSettings(tenantId, workspaceId)) ?? DEFAULT_PREPAID_SETTINGS
     );
-    if (settings.billingBasis === "ATTENDED_SESSIONS") {
-      const monthKey = getMonthKeyForInstant(session.startsAt);
-      const locked = await this.repo.isMonthLocked(tenantId, workspaceId, monthKey);
-      if (locked) {
-        const existing = await this.repo.listAttendanceBySession(
-          tenantId,
-          workspaceId,
-          input.sessionId
-        );
-        const existingByEnrollment = new Map(existing.map((item) => [item.enrollmentId, item]));
-
-        const hasBillingImpact = input.items.some((item) => {
-          const current = existingByEnrollment.get(item.enrollmentId);
-          const nextBillable = resolveBillableForStatus(item.status, item.billable);
-          if (!current) {
-            return true;
-          }
-          return current.status !== item.status || current.billable !== nextBillable;
-        });
-
-        if (hasBillingImpact) {
-          const detail = monthLockedDetail(settings.billingMonthStrategy);
-          throw new ForbiddenError(detail, "Classes:MonthLocked", { publicMessage: detail });
-        }
-      }
-    }
 
     return runKeyedWrite(
       { uow: this.uow, idempotency: this.idempotency },
@@ -90,6 +64,37 @@ export class BulkUpsertAttendanceUseCase {
         isOwn: (result) =>
           result.length > 0 && result.every((item) => item.workspaceId === workspaceId),
         write: async (tx) => {
+          // Checked here so that a repeat still gets its first result after the month is locked.
+          if (settings.billingBasis === "ATTENDED_SESSIONS") {
+            const monthKey = getMonthKeyForInstant(session.startsAt);
+            const locked = await this.repo.isMonthLocked(tenantId, workspaceId, monthKey, tx);
+            if (locked) {
+              const existing = await this.repo.listAttendanceBySession(
+                tenantId,
+                workspaceId,
+                input.sessionId,
+                tx
+              );
+              const existingByEnrollment = new Map(
+                existing.map((item) => [item.enrollmentId, item])
+              );
+
+              const hasBillingImpact = input.items.some((item) => {
+                const current = existingByEnrollment.get(item.enrollmentId);
+                const nextBillable = resolveBillableForStatus(item.status, item.billable);
+                if (!current) {
+                  return true;
+                }
+                return current.status !== item.status || current.billable !== nextBillable;
+              });
+
+              if (hasBillingImpact) {
+                const detail = monthLockedDetail(settings.billingMonthStrategy);
+                throw new ForbiddenError(detail, "Classes:MonthLocked", { publicMessage: detail });
+              }
+            }
+          }
+
           const now = this.clock.now();
           const entities: ClassAttendanceEntity[] = input.items.map((item) => ({
             id: this.idGenerator.newId(),
