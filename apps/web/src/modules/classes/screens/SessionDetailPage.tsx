@@ -1,8 +1,8 @@
 import { useUiCopy } from "@corely/web-shared/shared/i18n/ui-copy";
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import {
   LoadingSkeleton,
   Button,
@@ -16,12 +16,14 @@ import {
   SelectValue,
   Switch,
 } from "@corely/ui";
+import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import { toast } from "sonner";
 import { classesApi } from "@/lib/classes-api";
 import { customersApi } from "@/lib/customers-api";
 import { classEnrollmentKeys, classSessionKeys, classAttendanceKeys } from "../queries";
 import { formatDateTime } from "@/shared/lib/formatters";
 import { MaterialsSection } from "../../portal/components/MaterialsSection";
+import { SessionLesson } from "../components/session-lesson";
 
 const ATTENDANCE_STATUSES = ["PRESENT", "ABSENT", "MAKEUP", "EXCUSED"] as const;
 
@@ -38,7 +40,6 @@ const defaultBillable = (status: AttendanceDraft["status"]) =>
 export default function SessionDetailPage() {
   const uiCopy = useUiCopy("ui.classes-sessiondetailpage");
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const sessionId = id ?? "";
   const queryClient = useQueryClient();
 
@@ -70,20 +71,20 @@ export default function SessionDetailPage() {
 
   const locked = attendanceData?.locked ?? false;
   const enrollments = enrollmentData?.items ?? [];
-  const attendanceItems = attendanceData?.items ?? [];
-  const customers = customersData?.customers ?? [];
 
   const nameByClient = useMemo(() => {
     const map = new Map<string, string>();
-    customers.forEach((customer) => {
+    customersData?.customers.forEach((customer) => {
       map.set(customer.id, customer.displayName || customer.id);
     });
     return map;
-  }, [customers]);
+  }, [customersData]);
 
+  // Depends on the query results: a fallback array created here would change on every render and
+  // keep resetting the rows until both requests succeed.
   const draftRows = useMemo<AttendanceDraft[]>(() => {
-    const byEnrollment = new Map(attendanceItems.map((item) => [item.enrollmentId, item]));
-    return enrollments.map((enrollment) => {
+    const byEnrollment = new Map(attendanceData?.items.map((item) => [item.enrollmentId, item]));
+    return (enrollmentData?.items ?? []).map((enrollment) => {
       const existing = byEnrollment.get(enrollment.id);
       return {
         enrollmentId: enrollment.id,
@@ -92,7 +93,7 @@ export default function SessionDetailPage() {
         note: existing?.note ?? "",
       };
     });
-  }, [attendanceItems, enrollments]);
+  }, [attendanceData, enrollmentData]);
 
   const [rows, setRows] = useState<AttendanceDraft[]>([]);
 
@@ -144,45 +145,38 @@ export default function SessionDetailPage() {
 
   if (isSessionLoading || isAttendanceLoading) {
     return (
-      <LoadingSkeleton
-        variant="detail"
-        label={uiCopy("loading-session")}
-        className="p-6 lg:p-8"
-        withHeading
-      />
+      <PageLayout>
+        <LoadingSkeleton variant="detail" label={uiCopy("loading-session")} withHeading />
+      </PageLayout>
     );
   }
 
   if (!session) {
     return (
-      <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
+      <PageLayout>
         <div className="text-muted-foreground">{uiCopy("session-not-found")}</div>
-      </div>
+      </PageLayout>
     );
   }
 
   return (
-    <div className="p-6 lg:p-8 space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/sessions")}>
-            <ArrowLeft className="h-5 w-5" />
+    <PageLayout>
+      <PageHeader
+        title={session.topic?.trim() || uiCopy("session")}
+        subtitle={`${formatDateTime(session.startsAt, "de-DE")} • ${session.status}`}
+        back={{ label: uiCopy("back-to-sessions"), to: "/sessions" }}
+        actions={
+          <Button
+            variant="accent"
+            onClick={() => mutation.mutate()}
+            disabled={locked || mutation.isPending}
+          >
+            {uiCopy("save-attendance")}
           </Button>
-          <div>
-            <h1 className="text-h1 text-foreground">{uiCopy("session")}</h1>
-            <div className="text-sm text-muted-foreground">
-              {formatDateTime(session.startsAt, "de-DE")} • {session.status}
-            </div>
-          </div>
-        </div>
-        <Button
-          variant="accent"
-          onClick={() => mutation.mutate()}
-          disabled={locked || mutation.isPending}
-        >
-          {uiCopy("save-attendance")}
-        </Button>
-      </div>
+        }
+      />
+
+      <SessionLesson notes={session.notes} />
 
       {locked ? (
         <Card>
@@ -286,6 +280,6 @@ export default function SessionDetailPage() {
       </Card>
 
       <MaterialsSection entityId={sessionId} entityType="CLASS_SESSION" />
-    </div>
+    </PageLayout>
   );
 }

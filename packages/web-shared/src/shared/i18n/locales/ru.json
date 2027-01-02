@@ -5238,7 +5238,10 @@
       "status": "Статус",
       "billable": "подлежащий оплате",
       "note": "Примечание",
-      "no-enrollments-found-for": "Записей на эту сессию не найдено."
+      "no-enrollments-found-for": "Записей на эту сессию не найдено.",
+      "lesson": "Урок",
+      "lesson-staff-only": "Только для сотрудников. Ученики не видят его на портале.",
+      "back-to-sessions": "Назад к сессиям"
     },
     "classes-cohorts-cohort-detail-screen": {
       "partyid-is-required": "Требуется partyId.",

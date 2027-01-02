@@ -93,7 +93,12 @@ Routes (see `apps/web/src/app/router/app-shell-routes.tsx`):
 - `/class-groups/:id`
 - `/class-groups/:id/edit`
 - `/sessions` (list)
-- `/sessions/:id`
+- `/sessions/:id` (lesson, attendance, materials)
 - `/billing` (classes billing)
 
 Screens live in `apps/web/src/modules/classes/screens`.
+
+The session page shows `ClassSession.notes` as a read-only Markdown lesson. Notes with two or more
+second-level headings (`##`) are split into sections that start closed, for example to keep an answer
+key out of sight. Lessons are written through the API or the Corely CLI. Notes may contain answer keys,
+so the student portal must not return them.

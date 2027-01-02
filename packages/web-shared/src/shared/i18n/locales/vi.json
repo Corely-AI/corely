@@ -6867,7 +6867,10 @@
       "status": "Trạng thái",
       "billable": "Có thể thanh toán",
       "note": "Lưu ý",
-      "no-enrollments-found-for": "Không tìm thấy ghi danh cho phiên này."
+      "no-enrollments-found-for": "Không tìm thấy ghi danh cho phiên này.",
+      "lesson": "Bài học",
+      "lesson-staff-only": "Chỉ dành cho nhân viên. Học viên không thấy nội dung này trên cổng thông tin.",
+      "back-to-sessions": "Quay lại danh sách phiên"
     },
     "classes-cohorts-cohort-detail-screen": {
       "partyid-is-required": "PartyId là bắt buộc.",

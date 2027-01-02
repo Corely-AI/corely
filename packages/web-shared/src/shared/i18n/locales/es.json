@@ -5233,7 +5233,10 @@
       "status": "Estado",
       "billable": "facturable",
       "note": "Nota",
-      "no-enrollments-found-for": "No se encontraron inscripciones para esta sesión."
+      "no-enrollments-found-for": "No se encontraron inscripciones para esta sesión.",
+      "lesson": "Lección",
+      "lesson-staff-only": "Solo para el equipo. Los alumnos no la ven en el portal.",
+      "back-to-sessions": "Volver a las sesiones"
     },
     "classes-cohorts-cohort-detail-screen": {
       "partyid-is-required": "Se requiere el ID de fiesta.",

@@ -6979,7 +6979,10 @@
       "status": "Status",
       "billable": "Billable",
       "note": "Note",
-      "no-enrollments-found-for": "No enrollments found for this session."
+      "no-enrollments-found-for": "No enrollments found for this session.",
+      "lesson": "Lesson",
+      "lesson-staff-only": "For staff only. Students don't see this in the portal.",
+      "back-to-sessions": "Back to sessions"
     },
     "classes-cohorts-cohort-detail-screen": {
       "partyid-is-required": "partyId is required.",

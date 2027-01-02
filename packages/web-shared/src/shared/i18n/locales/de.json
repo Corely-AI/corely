@@ -6856,7 +6856,10 @@
       "status": "Status",
       "billable": "Abrechnungsfähig",
       "note": "Hinweis",
-      "no-enrollments-found-for": "Für diese Sitzung wurden keine Anmeldungen gefunden."
+      "no-enrollments-found-for": "Für diese Sitzung wurden keine Anmeldungen gefunden.",
+      "lesson": "Lektion",
+      "lesson-staff-only": "Nur für das Team. Schüler sehen sie nicht im Portal.",
+      "back-to-sessions": "Zurück zu den Sitzungen"
     },
     "classes-cohorts-cohort-detail-screen": {
       "partyid-is-required": "partyId ist erforderlich.",

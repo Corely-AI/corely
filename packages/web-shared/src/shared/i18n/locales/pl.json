@@ -5238,7 +5238,10 @@
       "status": "Stan",
       "billable": "Płatne",
       "note": "Uwaga",
-      "no-enrollments-found-for": "Nie znaleziono zapisów na tę sesję."
+      "no-enrollments-found-for": "Nie znaleziono zapisów na tę sesję.",
+      "lesson": "Lekcja",
+      "lesson-staff-only": "Tylko dla zespołu. Uczniowie nie widzą jej w portalu.",
+      "back-to-sessions": "Wróć do sesji"
     },
     "classes-cohorts-cohort-detail-screen": {
       "partyid-is-required": "identyfikator imprezy jest wymagany.",
