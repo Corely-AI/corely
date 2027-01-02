@@ -417,6 +417,7 @@ export * from "./shifts";
 export * from "./time";
 export * from "./assets";
 export * from "./team-meetings";
+export * from "./learning";
 export * from "./initiatives";
 
 export * from "./sign/layout.schema";

@@ -38,6 +38,16 @@ export class StaffOperationsLookup {
   async accountOf(scope: StaffScope, id: string, tx?: TransactionContext): Promise<string | null> {
     return (await this.repo.get(scope, id, tx))?.accountId ?? null;
   }
+  /** Current staff whose profile names this profile as their manager. Direct reports only. */
+  async reportsOf(
+    scope: StaffScope,
+    managerStaffId: string,
+    tx?: TransactionContext
+  ): Promise<OperationalStaff[]> {
+    return (await this.repo.list(scope, tx))
+      .filter((profile) => profile.managerStaffId === managerStaffId && !profile.archivedAt)
+      .map(({ id, displayName, archivedAt }) => ({ id, displayName, archivedAt }));
+  }
   async forAccount(
     scope: StaffScope,
     userId: string,

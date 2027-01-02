@@ -93,6 +93,8 @@ import { OperationalRequestReminderHandler } from "./operational-request-reminde
 import { FinanceFollowUpHandler } from "./finance-follow-up.handler";
 import { AssetsFollowUpModule } from "../../../../assets/assets-follow-up.module";
 import { EquipmentReminderHandler } from "./equipment-reminder.handler";
+import { LearningAssignmentsModule } from "../../../../learning/learning-assignments.module";
+import { TrainingAssignmentDueHandler } from "./training-assignment-due.handler";
 import { CustomerSupportResponseDueHandler } from "../issues/customer-support-response-due.handler";
 import {
   CustomerSupportEmailReceivedHandler,
@@ -200,6 +202,7 @@ import {
     RecurringPurchaseOrdersModule,
     ShiftsModule,
     AssetsFollowUpModule,
+    LearningAssignmentsModule,
   ],
   providers: [
     PaymentReconciliationStore,
@@ -213,6 +216,7 @@ import {
     OperationalRequestReminderHandler,
     FinanceFollowUpHandler,
     EquipmentReminderHandler,
+    TrainingAssignmentDueHandler,
     IssueClientUpdateHandler,
     AppointmentDeliveryHandler,
     CoachingMeetingReadyHandler,
@@ -308,6 +312,7 @@ import {
         requestReminderHandler: OperationalRequestReminderHandler,
         financeFollowUpHandler: FinanceFollowUpHandler,
         equipmentReminderHandler: EquipmentReminderHandler,
+        trainingAssignmentDueHandler: TrainingAssignmentDueHandler,
         coachingBookingRequestedHandler: CoachingBookingRequestedHandler,
         coachingPaymentCapturedHandler: CoachingPaymentCapturedHandler,
         paidCoachingConfirmedHandler: PaidCoachingConfirmedHandler,
@@ -415,6 +420,7 @@ import {
           requestReminderHandler,
           financeFollowUpHandler,
           equipmentReminderHandler,
+          trainingAssignmentDueHandler,
           coachingBookingRequestedHandler,
           coachingPaymentCapturedHandler,
           paidCoachingConfirmedHandler,
@@ -466,6 +472,7 @@ import {
         OperationalRequestReminderHandler,
         FinanceFollowUpHandler,
         EquipmentReminderHandler,
+        TrainingAssignmentDueHandler,
         CoachingBookingRequestedHandler,
         CoachingPaymentCapturedHandler,
         PaidCoachingConfirmedHandler,

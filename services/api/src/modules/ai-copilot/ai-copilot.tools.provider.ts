@@ -84,6 +84,11 @@ import { buildCoachingTools } from "../coaching-engagements/adapters/tools/coach
 import { buildRestaurantAiTools } from "../restaurant/adapters/tools/restaurant.tools";
 import { EmployeeTasksUseCase } from "../tasks/public";
 import { EquipmentFollowUpUseCase, EquipmentUseCase } from "../assets/public";
+import {
+  TrainingOverviewUseCase,
+  TrainingPathsUseCase,
+  buildLearningTools,
+} from "../learning/public";
 import { buildAssetsTools } from "../assets/adapters/tools/assets.tools";
 import { BudgetVarianceUseCase } from "../budgets/public";
 import { buildBudgetVarianceTool } from "../budgets/adapters/budget-variance.tool";
@@ -156,6 +161,8 @@ export const copilotToolsProvider: Provider = {
     crmFollowUps: CrmReviewedFollowUpService,
     equipment: EquipmentUseCase,
     equipmentFollowUps: EquipmentFollowUpUseCase,
+    trainingPaths: TrainingPathsUseCase,
+    trainingOverviews: TrainingOverviewUseCase,
     budgetVariance: BudgetVarianceUseCase
   ) => {
     const withAppId = (appId: string, tools: DomainToolPort[]): DomainToolPort[] =>
@@ -252,6 +259,9 @@ export const copilotToolsProvider: Provider = {
       ...buildAssetsTools(equipment, equipmentFollowUps, (tenantId) =>
         entitlements.isAppEnabled(tenantId, "ai-copilot")
       ),
+      ...buildLearningTools(trainingPaths, trainingOverviews, (tenantId) =>
+        entitlements.isAppEnabled(tenantId, "ai-copilot")
+      ),
       buildBudgetVarianceTool(budgetVariance, (tenantId) =>
         entitlements.isAppEnabled(tenantId, "ai-copilot")
       ),
@@ -329,6 +339,8 @@ export const copilotToolsProvider: Provider = {
     CrmReviewedFollowUpService,
     EquipmentUseCase,
     EquipmentFollowUpUseCase,
+    TrainingPathsUseCase,
+    TrainingOverviewUseCase,
     BudgetVarianceUseCase,
   ],
 };
