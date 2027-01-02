@@ -35,6 +35,7 @@ const appRoutes = {
   forms: ["/forms/*"],
   helpdesk: ["/support/*"],
   hiring: ["/hiring/*"],
+  initiatives: ["/initiatives/*"],
   import: ["/import/*"],
   invoices: ["/audit", "/invoices/time"],
   issues: ["/issues/*"],
