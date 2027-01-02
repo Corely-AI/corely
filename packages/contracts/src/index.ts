@@ -438,3 +438,4 @@ export * from "./finance-inbox/finance-document-routing.schema";
 export * from "./finance-inbox/finance-workspace-rules.schema";
 export * from "./finance-inbox/finance-cli-bill-upload.schema";
 export * from "./finance-inbox/finance-follow-up.schema";
+export * from "./hiring";

@@ -1,0 +1,256 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { HiringRegister } from "@corely/contracts";
+import { canPersistQuery } from "@corely/web-shared/offline/scope-persister";
+import { HiringScreen } from "./hiring-page";
+import type { HiringClient } from "./hiring-client";
+
+const register: HiringRegister = {
+  canManage: true,
+  members: [
+    { id: "manager", name: "Kai Example" },
+    { id: "owner", name: "Taylor Example" },
+  ],
+  openings: [
+    {
+      id: "one",
+      version: 1,
+      title: "Team lead",
+      ownerId: "owner",
+      managerId: "manager",
+      status: "open",
+    },
+  ],
+  candidates: [
+    {
+      id: "candidate",
+      version: 1,
+      openingId: "one",
+      name: "Casey Test",
+      email: "casey@example.test",
+      phone: "",
+      source: "Referral",
+      notes: "Private note",
+      documents: [{ id: "cv", filename: "cv.pdf" }],
+    },
+  ],
+};
+function setup(
+  view: "list" | "create" | "detail" | "edit",
+  client: Partial<HiringClient> = {},
+  locale = "en"
+) {
+  const queryClient = new QueryClient();
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <HiringScreen
+          client={{ load: async () => register, command: vi.fn(), download: vi.fn(), ...client }}
+          scope="test"
+          view={view}
+          locale={locale}
+          openingId={["detail", "edit"].includes(view) ? "one" : undefined}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  return queryClient;
+}
+describe("Hiring", () => {
+  it("keeps candidate details out of the list and offline snapshot", async () => {
+    const queryClient = setup("list");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading");
+    expect(await screen.findByRole("link", { name: "Team lead" })).toHaveAttribute(
+      "href",
+      "/hiring/one"
+    );
+    expect(screen.queryByText("Casey Test")).not.toBeInTheDocument();
+    expect(queryClient.getQueryCache().getAll().filter(canPersistQuery)).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "archived" } });
+    expect(screen.getByText("No matching openings")).toBeInTheDocument();
+  });
+  it("shows a localized error and retries to an empty workspace", async () => {
+    const load = vi
+      .fn<HiringClient["load"]>()
+      .mockRejectedValueOnce({ status: 500 })
+      .mockResolvedValue({ ...register, openings: [], candidates: [] });
+    setup("list", { load }, "vi");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Không thể tải");
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByRole("link", { name: "Thêm vị trí" })).toHaveAttribute(
+      "href",
+      "/hiring/new"
+    );
+  });
+  it("denies an unauthorized register without a create action", async () => {
+    setup("list", { load: async () => Promise.reject({ status: 403 }) }, "de");
+    expect(await screen.findByRole("alert")).toHaveTextContent("keinen Zugriff");
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+  it("supports read-only inspection and hides the register on loss of file access", async () => {
+    const download = vi.fn<HiringClient["download"]>().mockRejectedValue({ status: 403 });
+    const client = setup("detail", {
+      load: async () => ({ ...register, canManage: false }),
+      download,
+    });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    expect(screen.getByText("Private note")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Edit opening" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add candidate" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download cv.pdf" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("access");
+    expect(screen.queryByText("Private note")).not.toBeInTheDocument();
+    expect(client.getQueriesData({ queryKey: ["hiring"] }).some(([, data]) => Boolean(data))).toBe(
+      false
+    );
+  });
+  it("preserves input, reuses the retry key and handles a duplicate contact", async () => {
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValueOnce({ status: 503 })
+      .mockRejectedValue({ status: 409, code: "Hiring:DUPLICATE_CONTACT" });
+    setup("detail", { command });
+    fireEvent.click(await screen.findByRole("button", { name: "Add candidate" }));
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Taylor Test" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "Taylor@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save candidate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("try again");
+    fireEvent.click(screen.getByRole("button", { name: "Save candidate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("already exists");
+    expect(command.mock.calls[0][1]).toEqual(command.mock.calls[1][1]);
+    expect(JSON.parse(command.mock.calls[0][0])).toMatchObject({
+      type: "addCandidate",
+      openingId: "one",
+      email: "taylor@example.test",
+    });
+    expect(screen.getByLabelText("Full name")).toHaveValue("Taylor Test");
+  });
+  it("keeps an opening draft through a failed background read and retry", async () => {
+    const load = vi
+      .fn<HiringClient["load"]>()
+      .mockResolvedValueOnce(register)
+      .mockRejectedValueOnce({ status: 500 })
+      .mockResolvedValue(register);
+    const client = setup("edit", { load });
+    fireEvent.change(await screen.findByLabelText("Job title"), {
+      target: { value: "Local role" },
+    });
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["hiring"] });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("load Hiring");
+    expect(screen.getByLabelText("Job title")).toHaveValue("Local role");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Job title")).toHaveValue("Local role");
+  });
+  it("keeps the opening draft and original version until explicit reload", async () => {
+    const update = {
+      ...register,
+      openings: [{ ...register.openings[0], version: 2, title: "New role" }],
+    };
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:STALE_VERSION" } });
+    const client = setup("edit", {
+      command,
+      load: vi.fn<HiringClient["load"]>().mockResolvedValueOnce(register).mockResolvedValue(update),
+    });
+    fireEvent.change(await screen.findByLabelText("Job title"), {
+      target: { value: "Local role" },
+    });
+    act(() => {
+      client.setQueriesData({ queryKey: ["hiring"] }, update);
+    });
+    await screen.findByRole("alert");
+    expect(screen.getByLabelText("Job title")).toHaveValue("Local role");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(JSON.parse(command.mock.calls[0][0])).toMatchObject({ title: "Local role", version: 1 });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Reload" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    expect(screen.getByLabelText("Job title")).toHaveValue("New role");
+  });
+  it("keeps the candidate dialog and distinguishes a closed opening from a duplicate contact", async () => {
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:OPENING_CLOSED" } });
+    const client = setup("detail", {
+      command,
+      load: vi
+        .fn<HiringClient["load"]>()
+        .mockResolvedValueOnce({ ...register, candidates: [] })
+        .mockResolvedValue(register),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Add candidate" }));
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Local candidate" } });
+    act(() => {
+      client.setQueriesData({ queryKey: ["hiring"] }, register);
+    });
+    await screen.findByText("Casey Test");
+    expect(screen.getByLabelText("Full name")).toHaveValue("Local candidate");
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "local@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save candidate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("opening is closed");
+  });
+  it("replays the original uncertain upload and rebases only after a stale version", async () => {
+    const update = { ...register, candidates: [{ ...register.candidates[0], version: 2 }] };
+    const command = vi
+      .fn<HiringClient["command"]>()
+      .mockRejectedValueOnce({ status: 503 })
+      .mockRejectedValueOnce({ status: 409, body: { code: "Hiring:STALE_VERSION" } })
+      .mockRejectedValue({ status: 409, body: { code: "Hiring:DOCUMENT_LIMIT" } });
+    const client = setup("detail", {
+      command,
+      load: vi.fn<HiringClient["load"]>().mockResolvedValueOnce(register).mockResolvedValue(update),
+    });
+    fireEvent.click(await screen.findByText("Casey Test"));
+    const input = screen.getByLabelText(/Upload PDF/);
+    fireEvent.change(input, {
+      target: { files: [new File(["%PDF-1.4"], "example.pdf", { type: "application/pdf" })] },
+    });
+    const form = input.closest("form");
+    if (!form) {
+      throw new Error("Missing PDF upload form");
+    }
+    const submit = () => fireEvent.submit(form);
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("try again");
+    act(() => {
+      client.setQueriesData({ queryKey: ["hiring"] }, update);
+    });
+    await waitFor(() => expect(input).toBeEnabled());
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("record changed");
+    expect(command.mock.calls[1].slice(0, 2)).toEqual(command.mock.calls[0].slice(0, 2));
+    expect(JSON.parse(command.mock.calls[1][0]).version).toBe(1);
+    await waitFor(() => expect(input).toBeEnabled());
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("30 documents");
+    expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
+    expect(JSON.parse(command.mock.calls[2][0]).version).toBe(2);
+    expect(command.mock.calls[2][1]).not.toBe(command.mock.calls[1][1]);
+  });
+  it("sends the version when archiving a closed opening and prevents reopening", async () => {
+    const command = vi.fn<HiringClient["command"]>().mockResolvedValue({ id: "one" });
+    setup("edit", {
+      load: async () => ({
+        ...register,
+        openings: [{ ...register.openings[0], status: "closed" }],
+      }),
+      command,
+    });
+    const status = await screen.findByLabelText("Status");
+    expect(screen.queryByRole("option", { name: "Open" })).not.toBeInTheDocument();
+    fireEvent.change(status, { target: { value: "archived" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(command).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(command.mock.calls[0][0])).toMatchObject({
+      id: "one",
+      version: 1,
+      type: "editOpening",
+      status: "archived",
+    });
+  });
+});
