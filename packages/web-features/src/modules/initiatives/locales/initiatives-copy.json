@@ -142,6 +142,27 @@
     "taskStatus": {
       "OPEN": "Open",
       "COMPLETED": "Completed"
+    },
+    "overdue": "Overdue",
+    "late": "Target date passed",
+    "tasks": "Tasks",
+    "milestone": "Milestone",
+    "milestonesReached": "Milestones reached: {reached} of {total}",
+    "progressSummary": "Progress summary",
+    "draftSummary": "Draft a summary",
+    "draftAgain": "Draft again",
+    "drafting": "Drafting the summary",
+    "draftHint": "The assistant chooses which milestones and tasks to mention. The draft changes nothing and is not saved. Check it, then copy it to share it.",
+    "draftWithoutTasks": "Tasks are not included, because the author has no access to them.",
+    "draftHidden": "Linked tasks not included, because the author has no access to them: {count}",
+    "asOf": "As of {time}",
+    "copyText": "Copy text",
+    "copied": "Copied.",
+    "copyFailed": "Could not copy. Select the text and copy it yourself.",
+    "draftStatus": {
+      "insufficient": "There is not enough to summarize yet.",
+      "changed": "Something changed while the draft was prepared. Draft it again.",
+      "unavailable": "The assistant is not available. The progress shown above is still current."
     }
   },
   "de": {
@@ -287,6 +308,27 @@
     "taskStatus": {
       "OPEN": "Offen",
       "COMPLETED": "Erledigt"
+    },
+    "overdue": "Überfällig",
+    "late": "Zieldatum überschritten",
+    "tasks": "Aufgaben",
+    "milestone": "Meilenstein",
+    "milestonesReached": "Meilensteine erreicht: {reached} von {total}",
+    "progressSummary": "Zusammenfassung des Fortschritts",
+    "draftSummary": "Zusammenfassung entwerfen",
+    "draftAgain": "Neu entwerfen",
+    "drafting": "Zusammenfassung wird entworfen",
+    "draftHint": "Der Assistent wählt aus, welche Meilensteine und Aufgaben erwähnt werden. Der Entwurf ändert nichts und wird nicht gespeichert. Prüfe ihn und kopiere ihn, um ihn zu teilen.",
+    "draftWithoutTasks": "Aufgaben sind nicht enthalten, weil die verfassende Person keinen Zugriff darauf hat.",
+    "draftHidden": "Nicht enthaltene verknüpfte Aufgaben, auf die die verfassende Person keinen Zugriff hat: {count}",
+    "asOf": "Stand: {time}",
+    "copyText": "Text kopieren",
+    "copied": "Kopiert.",
+    "copyFailed": "Kopieren nicht möglich. Markiere den Text und kopiere ihn selbst.",
+    "draftStatus": {
+      "insufficient": "Für eine Zusammenfassung gibt es noch zu wenig Daten.",
+      "changed": "Während des Entwurfs hat sich etwas geändert. Entwirf die Zusammenfassung neu.",
+      "unavailable": "Der Assistent ist nicht verfügbar. Der oben gezeigte Fortschritt ist weiterhin aktuell."
     }
   },
   "vi": {
@@ -432,6 +474,27 @@
     "taskStatus": {
       "OPEN": "Đang mở",
       "COMPLETED": "Hoàn thành"
+    },
+    "overdue": "Quá hạn",
+    "late": "Đã qua ngày mục tiêu",
+    "tasks": "Công việc",
+    "milestone": "Cột mốc",
+    "milestonesReached": "Cột mốc đã đạt: {reached}/{total}",
+    "progressSummary": "Tóm tắt tiến độ",
+    "draftSummary": "Soạn bản tóm tắt",
+    "draftAgain": "Soạn lại",
+    "drafting": "Đang soạn bản tóm tắt",
+    "draftHint": "Trợ lý chọn cột mốc và công việc cần nhắc đến. Bản nháp không thay đổi gì và không được lưu. Hãy kiểm tra rồi sao chép để chia sẻ.",
+    "draftWithoutTasks": "Không bao gồm công việc vì người soạn không có quyền xem.",
+    "draftHidden": "Số công việc liên kết không được đưa vào vì người soạn không có quyền xem: {count}",
+    "asOf": "Tính đến {time}",
+    "copyText": "Sao chép văn bản",
+    "copied": "Đã sao chép.",
+    "copyFailed": "Không sao chép được. Hãy tự chọn và sao chép văn bản.",
+    "draftStatus": {
+      "insufficient": "Chưa đủ thông tin để tóm tắt.",
+      "changed": "Có thay đổi trong lúc soạn. Hãy soạn lại.",
+      "unavailable": "Trợ lý hiện không khả dụng. Tiến độ hiển thị ở trên vẫn là mới nhất."
     }
   }
 }

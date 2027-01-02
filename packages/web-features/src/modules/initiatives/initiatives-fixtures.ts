@@ -115,6 +115,7 @@ export const callTask = {
   title: "Call the landlord",
   status: "OPEN",
   dueAt: "2027-01-20T09:00:00.000Z",
+  overdue: false,
   ownerName: "Mila Member",
   ownerArchived: false,
 } as const;
@@ -122,6 +123,10 @@ export const initiativeTasks = (overrides: Partial<InitiativeTasks> = {}): Initi
   available: true,
   timezone: "UTC",
   items: [callTask],
+  progress: [
+    { milestoneId: lease.id, open: 1, completed: 0, overdue: 0 },
+    { milestoneId: opening.id, open: 0, completed: 0, overdue: 0 },
+  ],
   hidden: [],
   access: { canCreate: true, canLink: true },
   ...overrides,
@@ -140,6 +145,7 @@ export function mockClient(overrides: Partial<InitiativesClient> = {}): Initiati
     createTask: vi.fn(async () => initiativeTasks()),
     linkTask: vi.fn(async () => initiativeTasks()),
     unlinkTask: vi.fn(async () => initiativeTasks({ items: [] })),
+    draftProgress: vi.fn(async () => ({ status: "insufficient" as const })),
     searchTasks: vi.fn(async () => ({
       items: [],
       total: 0,

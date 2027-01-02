@@ -7,6 +7,7 @@ import { InitiativeForm, initiativeFormValues } from "./initiative-form";
 import { InitiativeHistory } from "./initiative-history";
 import { InitiativeBadges } from "./initiative-list";
 import { InitiativeMilestones } from "./initiative-milestones";
+import { InitiativeProgressDraft } from "./initiative-progress-draft";
 import type { InitiativesClient } from "./initiatives-client";
 import {
   errorKind,
@@ -24,11 +25,14 @@ export function InitiativeDetail({
   initiativeId,
   locale = "en",
   currentUserId,
+  canDraft = false,
 }: {
   client: InitiativesClient;
   initiativeId: string;
   locale?: string;
   currentUserId?: string;
+  /** The workspace has the assistant. */
+  canDraft?: boolean;
 }) {
   const t = initiativesCopy(locale);
   const [initiative, setInitiative] = useState<InitiativeView>();
@@ -347,6 +351,15 @@ export function InitiativeDetail({
           onReload={reloadKeepingInput}
           onAccessLost={(kind) => void recheckAccess(kind)}
         />
+        {canDraft && initiative.milestones.length > 0 && (
+          <InitiativeProgressDraft
+            t={t}
+            client={client}
+            initiativeId={initiative.id}
+            locale={locale}
+            onAccessLost={loseAccess}
+          />
+        )}
         <InitiativeHistory
           t={t}
           client={client}

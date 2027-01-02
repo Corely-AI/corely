@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { KernelModule } from "../../shared/kernel/kernel.module";
+import { BookingModule } from "../booking";
 import { IdentityModule } from "../identity";
 import { TasksModule } from "../tasks/tasks.module";
 import { InitiativeTasksController } from "./adapters/http/initiative-tasks.controller";
@@ -13,12 +14,13 @@ import { InitiativesModule } from "./initiatives.module";
  * that module to check links back to milestones.
  */
 @Module({
-  imports: [KernelModule, IdentityModule, InitiativesModule, TasksModule],
+  imports: [KernelModule, IdentityModule, BookingModule, InitiativesModule, TasksModule],
   controllers: [InitiativeTasksController],
   providers: [
     MilestoneTasksAdapter,
     { provide: MILESTONE_TASKS, useExisting: MilestoneTasksAdapter },
     InitiativeTasksUseCase,
   ],
+  exports: [InitiativeTasksUseCase],
 })
 export class InitiativesWorkModule {}

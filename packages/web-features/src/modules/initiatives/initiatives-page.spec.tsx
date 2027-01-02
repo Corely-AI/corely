@@ -12,6 +12,9 @@ vi.mock("@corely/web-shared/lib/auth-provider", () => ({
 vi.mock("@corely/web-shared/shared/workspaces/workspace-provider", () => ({
   useWorkspace: () => ({ activeWorkspaceId: "workspace" }),
 }));
+vi.mock("@corely/web-shared/shared/workspaces/workspace-config-provider", () => ({
+  useWorkspaceConfig: () => ({ hasCapability: () => false }),
+}));
 vi.mock("./initiatives-client", () => ({ createInitiativesClient: () => mockClient() }));
 
 it("formats dates for the region of the selected language", async () => {

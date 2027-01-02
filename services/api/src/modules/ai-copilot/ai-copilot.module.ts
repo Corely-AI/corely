@@ -77,6 +77,10 @@ import { OperationsBriefingUseCase } from "./application/use-cases/operations-br
 import { IssuesModule } from "../issues";
 import { SupportReplyDraftController } from "./adapters/http/support-reply-draft.controller";
 import { DraftSupportReplyUseCase } from "./application/use-cases/draft-support-reply.usecase";
+import { InitiativesModule } from "../initiatives/initiatives.module";
+import { InitiativesWorkModule } from "../initiatives/initiatives-work.module";
+import { InitiativeProgressDraftController } from "./adapters/http/initiative-progress-draft.controller";
+import { DraftInitiativeProgressUseCase } from "./application/use-cases/draft-initiative-progress.usecase";
 
 @Module({
   imports: [
@@ -107,12 +111,15 @@ import { DraftSupportReplyUseCase } from "./application/use-cases/draft-support-
     KernelModule,
     OperationsTodayModule,
     IssuesModule,
+    InitiativesModule,
+    InitiativesWorkModule,
   ],
   controllers: [
     CopilotController,
     KnowledgeQuestionController,
     OperationsBriefingController,
     SupportReplyDraftController,
+    InitiativeProgressDraftController,
   ],
   providers: [
     PrismaAgentRunRepository,
@@ -130,6 +137,7 @@ import { DraftSupportReplyUseCase } from "./application/use-cases/draft-support-
     AnswerKnowledgeQuestionUseCase,
     OperationsBriefingUseCase,
     DraftSupportReplyUseCase,
+    DraftInitiativeProgressUseCase,
     { provide: AI_TEXT_PORT, useExisting: AiSdkTextAdapter },
     { provide: "COPILOT_LOGGER", useClass: NestLoggerAdapter },
     {

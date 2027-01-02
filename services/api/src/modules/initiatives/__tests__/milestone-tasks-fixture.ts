@@ -1,4 +1,5 @@
 import { PrismaExtKvAdapter, PrismaOutboxAdapter, type PrismaService } from "@corely/data";
+import type { OpenBukTimezone } from "../../booking/public";
 import type { TaskAttachmentsPort } from "../../documents/public";
 import { PrismaRolePermissionGrantRepository } from "../../identity/infrastructure/adapters/prisma-role-permission-grant-repository.adapter";
 import { PrismaUserRepository } from "../../identity/infrastructure/adapters/prisma-user-repository.adapter";
@@ -14,12 +15,15 @@ import { InitiativeTasksController } from "../adapters/http/initiative-tasks.con
 import { MilestonesController } from "../adapters/http/milestones.controller";
 import { InitiativeTasksUseCase } from "../application/initiative-tasks.usecase";
 import { MilestoneSourceAccess } from "../application/milestone-source-access";
+import type { InitiativesUseCase } from "../application/initiatives.usecase";
 import { MilestonesUseCase } from "../application/milestones.usecase";
 import { MilestoneTasksAdapter } from "../infrastructure/milestone-tasks.adapter";
 import { initiativesFixture, type InitiativesFixtureParts } from "./initiatives-fixture";
 
 /** The Initiatives fixture with the real Tasks use cases, storage and HTTP endpoints. */
-export function milestoneTasksFixture(prisma: PrismaService) {
+export async function milestoneTasksFixture(prisma: PrismaService, { timezone = "UTC" } = {}) {
+  const workspaceTimezone = { forWorkspace: async () => timezone } as unknown as OpenBukTimezone;
+  let useCases: { initiatives: InitiativesUseCase; initiativeTasks: InitiativeTasksUseCase };
   const extend = (parts: InitiativesFixtureParts) => {
     const taskRepo = new ExtTaskRepositoryAdapter(prisma, parts.kv);
     const tasks = new EmployeeTasksUseCase(
@@ -33,7 +37,8 @@ export function milestoneTasksFixture(prisma: PrismaService) {
       parts.staff,
       parts.entitlements,
       parts.audit,
-      new PrismaOutboxAdapter(prisma)
+      new PrismaOutboxAdapter(prisma),
+      workspaceTimezone
     );
     const taskContext = new TaskContextUseCase(
       tasks,
@@ -49,10 +54,11 @@ export function milestoneTasksFixture(prisma: PrismaService) {
       parts.access,
       parts.runner,
       parts.repo,
-      new MilestoneTasksAdapter(tasks, taskContext),
+      new MilestoneTasksAdapter(tasks, taskContext, workspaceTimezone),
       parts.audit,
       parts.clock
     );
+    useCases = { initiatives: parts.initiatives, initiativeTasks };
     return {
       controllers: [
         MilestonesController,
@@ -71,7 +77,7 @@ export function milestoneTasksFixture(prisma: PrismaService) {
       ],
     };
   };
-  return initiativesFixture(prisma, {
+  const fixture = await initiativesFixture(prisma, {
     manifests: [tasksAppManifest],
     grants: {
       manager: ["tasks.read", "tasks.manage", "tasks.own.update"],
@@ -83,5 +89,6 @@ export function milestoneTasksFixture(prisma: PrismaService) {
     },
     extend,
   });
+  return { ...fixture, ...useCases };
 }
 export type MilestoneTasksFixture = Awaited<ReturnType<typeof milestoneTasksFixture>>;

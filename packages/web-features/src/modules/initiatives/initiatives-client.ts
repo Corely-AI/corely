@@ -1,5 +1,6 @@
 import type { ApiClient } from "@corely/auth-client";
 import {
+  InitiativeProgressDraftSchema,
   InitiativeTasksSchema,
   InitiativeHistorySchema,
   InitiativeListSchema,
@@ -93,6 +94,19 @@ export function createInitiativesClient(api: Pick<ApiClient, "request">, workspa
       InitiativeTasksSchema.parse(
         await write("DELETE", `/${id(initiativeId)}/task-links/${id(taskId)}`, undefined, key)
       ),
+    /** Asks the assistant for a summary to check. Nothing is saved, so there is no key. */
+    draftProgress: async (initiativeId: string, signal: AbortSignal) => {
+      if (!workspaceId) {
+        throw new Error("Workspace required");
+      }
+      return InitiativeProgressDraftSchema.parse(
+        await api.request(
+          `/copilot/initiatives/${id(initiativeId)}/progress-draft`,
+          { method: "POST", headers: { "X-Workspace-Id": workspaceId }, cache: "no-store" },
+          { workspaceScope: "none", signal }
+        )
+      );
+    },
     /** Both read Tasks directly, so its own permissions decide what is offered. */
     searchTasks: (q: string, page: number, signal: AbortSignal) =>
       tasks.list(

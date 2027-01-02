@@ -1,4 +1,4 @@
-import { resolveCorelyLocale, type InitiativePerson } from "@corely/contracts";
+import { resolveCorelyLocale, type InitiativePerson, type TaskCounts } from "@corely/contracts";
 import messages from "./locales/initiatives-copy.json";
 
 export type InitiativesCopy = typeof messages.en;
@@ -77,6 +77,10 @@ export function formatCivilDate(date: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
     new Date(`${date}T00:00:00Z`)
   );
+}
+
+export function countsText(t: InitiativesCopy, counts: TaskCounts): string {
+  return `${t.openState}: ${counts.open} · ${t.overdue}: ${counts.overdue} · ${t.taskStatus.COMPLETED}: ${counts.completed}`;
 }
 
 export function formatInstant(value: string, locale: string, timeZone?: string): string {
