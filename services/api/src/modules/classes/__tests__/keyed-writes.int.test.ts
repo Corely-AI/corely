@@ -380,9 +380,11 @@ describe("Keyed class writes (PostgreSQL)", () => {
       program: () => program("earlier-program"),
       group: () => group("earlier-group"),
     };
+    // These two were created above, so writing them again is already a repeat.
+    const originals: Record<string, unknown> = { program: outline, group: classGroup };
     for (const [name, write] of Object.entries(writes)) {
       const key = `earlier-${name}`;
-      const first = await write(key);
+      const first = originals[name] ?? (await write(key));
       await moveToEarlierEntry(key);
       const log = vi.spyOn(module.get<AuditPort>(AUDIT_PORT), "log");
       const repeat = await write(key);
