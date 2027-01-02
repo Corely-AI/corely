@@ -88,7 +88,7 @@ describe.skipIf(!url)(
       const where = { tenantId: f.tenantA, moduleId: "team-meetings", key: id };
       const row = await f.prisma.extKv.findFirstOrThrow({ where });
       const older = { ...(row.value as Record<string, string>) };
-      for (const field of ["status", "closedAt", "decisions", "actions"]) {
+      for (const field of ["status", "closedAt", "decisions", "actions", "minutes"]) {
         delete older[field];
       }
       await f.prisma.extKv.update({ where: { id: row.id }, data: { value: older } });

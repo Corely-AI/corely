@@ -342,6 +342,21 @@ describe("Closing a meeting", () => {
     expect(within(thread).getByText("Hire one temp for Friday")).toBeVisible();
   });
 
+  it("marks every entry but the last as corrected, also when one was corrected twice", async () => {
+    const later = correction({ id: secondCorrectionId, text: "Three temps" });
+    setup(
+      mockClient({
+        detail: vi.fn(async () =>
+          closedMeeting({ decisions: [decision({ canEdit: false }), correction(), later] })
+        ),
+      })
+    );
+    const budget = await item("Budget review");
+    expect(budget.getAllByText("Corrected")).toHaveLength(2);
+    expect(budget.getByText("Three temps")).not.toHaveClass("text-muted-foreground");
+    expect(budget.getByText("Two temps, not one")).toHaveClass("text-muted-foreground");
+  });
+
   it("moves an unsaved correction onto the entry that holds after someone else corrected", async () => {
     const original = decision({ canEdit: false });
     const correctDecision = vi

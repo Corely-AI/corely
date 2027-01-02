@@ -14,6 +14,8 @@ export const teamMeetingsRoutes = (
       [
         ["/team-meetings", "list"],
         ["/team-meetings/new", "create"],
+        // A literal path: it stays above `:meetingId` so it is never read as an id.
+        ["/team-meetings/decisions", "decisions"],
         ["/team-meetings/:meetingId", "detail"],
       ] as const
     ).map(([path, view]) => (

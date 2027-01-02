@@ -38,7 +38,10 @@ import {
 } from "./team-meetings-copy";
 import { MeetingAgenda } from "./meeting-agenda";
 import { ItemDecisions, type ItemTasks } from "./meeting-decisions";
+import { MeetingDrafts } from "./meeting-drafts";
 import { MeetingFollowUps, type TaskRequest } from "./meeting-follow-ups";
+import { MeetingMinutes } from "./meeting-minutes";
+import { MeetingPreviousActions } from "./meeting-previous-actions";
 import {
   FormFields,
   MeetingForm,
@@ -51,7 +54,15 @@ import {
 } from "./meeting-form";
 
 /** Where a failure is shown. `page` is the whole meeting; decisions report per agenda item. */
-type Scope = "details" | "agenda" | "copy" | "page" | "followUps" | `decisions:${string}`;
+type Scope =
+  | "details"
+  | "agenda"
+  | "copy"
+  | "page"
+  | "followUps"
+  | "drafts"
+  | "minutes"
+  | `decisions:${string}`;
 
 /** Organizer or manager, also once the meeting is closed. */
 const organizes = (meeting: TeamMeetingDetail) => meeting.access.canCopy;
@@ -215,8 +226,9 @@ export function MeetingDetail({
       if (kind === "keyReused" || kind === "closed") {
         keys.current.delete(name);
       }
-      if (kind === "closed") {
-        // The change can no longer be made: show the meeting as it is now.
+      if (kind === "closed" || (scope === "minutes" && kind === "conflict")) {
+        // The change can no longer be made, or the minutes were written against an earlier
+        // state of the record: show the meeting as it is now. What was typed is kept.
         void reload(true);
       } else if (
         signal &&
@@ -265,26 +277,32 @@ export function MeetingDetail({
     setActions(list);
     setActionsFailed(false);
     setNotice(message);
+    await refresh();
+    return true;
+  }
+
+  /** Reads the meeting again after a command that advanced its version without returning it. */
+  async function refresh() {
     const signal = load.current?.signal;
-    if (signal) {
-      setBusy(true);
-      try {
-        const latest = await client.detail(meetingId, signal);
-        if (!signal.aborted) {
-          show(latest);
-        }
-      } catch (error: unknown) {
-        // The task is saved. Only lost access is shown now; a later change offers the reload.
-        if (!signal.aborted && ["denied", "notFound"].includes(commandErrorKind(error))) {
-          showFailure("page", error);
-        }
-      } finally {
-        if (!signal.aborted) {
-          setBusy(false);
-        }
+    if (!signal) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const latest = await client.detail(meetingId, signal);
+      if (!signal.aborted) {
+        show(latest);
+      }
+    } catch (error: unknown) {
+      // The change is saved. Only lost access is shown now; a later change offers the reload.
+      if (!signal.aborted && ["denied", "notFound"].includes(commandErrorKind(error))) {
+        showFailure("page", error);
+      }
+    } finally {
+      if (!signal.aborted) {
+        setBusy(false);
       }
     }
-    return true;
   }
 
   /**
@@ -591,6 +609,31 @@ export function MeetingDetail({
           </dl>
         </section>
       )}
+      {meeting.previousMeetingId && (
+        <MeetingPreviousActions
+          t={t}
+          locale={locale}
+          client={client}
+          meetingId={meeting.id}
+          basePath={basePath}
+        />
+      )}
+      {meeting.access.assistance && !closed && (
+        <MeetingDrafts
+          t={t}
+          locale={locale}
+          client={client}
+          meeting={meeting}
+          basePath={basePath}
+          canCreateTask={Boolean(actions?.access.canCreate)}
+          busy={busy}
+          error={errorOf("drafts")}
+          run={(signature, command) => run("drafts", signature, command)}
+          onCreateTask={setTaskRequest}
+          onReload={() => void reload()}
+          onClearError={() => clearError("drafts")}
+        />
+      )}
       <MeetingAgenda
         t={t}
         client={client}
@@ -637,6 +680,20 @@ export function MeetingDetail({
         }}
         onReload={() => void reload()}
         onClearError={() => clearError("followUps")}
+      />
+      <MeetingMinutes
+        t={t}
+        locale={locale}
+        client={client}
+        meeting={meeting}
+        actions={actions}
+        actionsFailed={actionsFailed}
+        busy={busy}
+        error={errorOf("minutes")}
+        run={(signature, command) => send("minutes", signature, command)}
+        onSent={() => void refresh()}
+        onReload={() => void reload()}
+        onClearError={() => clearError("minutes")}
       />
       <ConfirmDeleteDialog
         trigger={null}

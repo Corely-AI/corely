@@ -35,6 +35,8 @@ export type TeamMeetingsErrorKind =
   | "tasksUnavailable"
   | "taskUnavailable"
   | "taskLinkRefused"
+  | "noMinutesRecipients"
+  | "minutesLimit"
   | "failed";
 
 export function statusOf(error: unknown): number {
@@ -84,6 +86,9 @@ const codeKinds: Partial<Record<string, TeamMeetingsErrorKind>> = {
   "TeamMeetings:TASKS_UNAVAILABLE": "tasksUnavailable",
   "TeamMeetings:TASK_UNAVAILABLE": "taskUnavailable",
   "TeamMeetings:TASK_LINK_REFUSED": "taskLinkRefused",
+  // Both are conflicts about sending minutes, not about the version of the meeting.
+  "TeamMeetings:NO_MINUTES_RECIPIENTS": "noMinutesRecipients",
+  "TeamMeetings:MINUTES_LIMIT_EXCEEDED": "minutesLimit",
 };
 
 /**

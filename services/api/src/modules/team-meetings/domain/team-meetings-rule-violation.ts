@@ -27,6 +27,8 @@ export type TeamMeetingsRuleCode =
   | "TASKS_UNAVAILABLE"
   | "TASK_UNAVAILABLE"
   | "TASK_LINK_REFUSED"
+  | "MINUTES_LIMIT_EXCEEDED"
+  | "NO_MINUTES_RECIPIENTS"
   | "NOT_ALLOWED";
 
 const kinds: Record<TeamMeetingsRuleCode, "invalid" | "conflict" | "not-found" | "forbidden"> = {
@@ -54,6 +56,8 @@ const kinds: Record<TeamMeetingsRuleCode, "invalid" | "conflict" | "not-found" |
   TASKS_UNAVAILABLE: "forbidden",
   TASK_UNAVAILABLE: "invalid",
   TASK_LINK_REFUSED: "conflict",
+  MINUTES_LIMIT_EXCEEDED: "conflict",
+  NO_MINUTES_RECIPIENTS: "conflict",
   NOT_ALLOWED: "forbidden",
 };
 

@@ -600,8 +600,15 @@ export class TeamMeetingsUseCase {
     const previous = meeting.previousMeetingId
       ? await this.find(auth, meeting.previousMeetingId)
       : null;
-    const { agenda, participantStaffIds, organizerStaffId, decisions, actions, ...stored } =
-      meeting;
+    const {
+      agenda,
+      participantStaffIds,
+      organizerStaffId,
+      decisions,
+      actions,
+      minutes,
+      ...stored
+    } = meeting;
     const open = meeting.status === "OPEN";
     const reader = canReadMeeting(meeting, auth.actor);
     const editor = canEditMeeting(meeting, auth.actor);
@@ -640,6 +647,7 @@ export class TeamMeetingsUseCase {
         })
       ),
       actionCount: actions.length,
+      minutesCount: minutes.length,
       viewerStaffId: auth.actor.staffId,
       access: {
         canManage: auth.actor.canManage,
@@ -650,6 +658,7 @@ export class TeamMeetingsUseCase {
         canClose: open && editor,
         canDelete: editor,
         canCopy: editor,
+        assistance: auth.assistance,
       },
     };
   }

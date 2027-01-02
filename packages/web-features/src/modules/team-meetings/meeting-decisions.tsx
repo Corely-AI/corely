@@ -69,6 +69,20 @@ export function decisionThreads(
   return [...threads.values()];
 }
 
+/** Entries that a later entry of their thread replaced: only the last one holds. */
+export function replacedDecisions(
+  decisions: readonly MeetingDecisionView[],
+  agendaItemIds: Iterable<string>
+): Set<string> {
+  return new Set(
+    [...agendaItemIds].flatMap((agendaItemId) =>
+      decisionThreads(decisions, agendaItemId).flatMap(({ root, corrections }) =>
+        [root, ...corrections].slice(0, -1).map((entry) => entry.id)
+      )
+    )
+  );
+}
+
 type Draft =
   | { mode: "record"; text: string }
   | { mode: "edit"; decisionId: string; baseline: string; text: string }
@@ -268,7 +282,7 @@ export function ItemDecisions({
     </form>
   );
 
-  const corrected = new Set(meeting.decisions.map((decision) => decision.correctsDecisionId));
+  const corrected = replacedDecisions(meeting.decisions, [item.id]);
   const entry = (decision: MeetingDecisionView) => {
     const isCorrection = decision.correctsDecisionId !== null;
     const isCorrected = corrected.has(decision.id);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MeetingMinutesRecordSchema } from "./minutes.schema";
 import {
   TEAM_MEETINGS_LIMITS,
   TeamMeetingExpectedVersionSchema,
@@ -81,6 +82,11 @@ export const TeamMeetingSchema = z
       .max(TEAM_MEETINGS_LIMITS.decisionsPerMeeting)
       .default([]),
     actions: z.array(MeetingActionSchema).max(TEAM_MEETINGS_LIMITS.actionsPerMeeting).default([]),
+    /** Minutes that were sent to the participants, oldest first. */
+    minutes: z
+      .array(MeetingMinutesRecordSchema)
+      .max(TEAM_MEETINGS_LIMITS.minutesPerMeeting)
+      .default([]),
     createdByUserId: z.string().min(1),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
@@ -172,6 +178,11 @@ export const TeamMeetingAccessSchema = z
     canDelete: z.boolean(),
     /** Organizer or manager, also once the meeting is closed. */
     canCopy: z.boolean(),
+    /**
+     * Whether assistance is switched on for the workspace. Everything it can draft can also be
+     * entered by hand, so this only decides whether the draft buttons are offered.
+     */
+    assistance: z.boolean(),
   })
   .strict();
 
@@ -190,6 +201,7 @@ export const TeamMeetingDetailSchema = TeamMeetingSchema.omit({
   agenda: true,
   decisions: true,
   actions: true,
+  minutes: true,
   participantStaffIds: true,
   organizerStaffId: true,
   createdByUserId: true,
@@ -203,6 +215,8 @@ export const TeamMeetingDetailSchema = TeamMeetingSchema.omit({
     decisions: z.array(MeetingDecisionViewSchema),
     /** How many follow-up tasks are linked; their state is read from Tasks separately. */
     actionCount: z.number().int().nonnegative(),
+    /** How often minutes were sent; the texts are read separately. */
+    minutesCount: z.number().int().nonnegative(),
     /** The reader's own staff profile, when they have one. */
     viewerStaffId: TeamMeetingStaffIdSchema.nullable(),
     access: TeamMeetingAccessSchema,

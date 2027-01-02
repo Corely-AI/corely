@@ -101,11 +101,19 @@ export function MeetingList({
       <Link to={`${basePath}/new`}>{t.newMeeting}</Link>
     </Button>
   );
+  const offerNew = canCreate && (!empty || searched || filter.page > 1);
   return (
     <CrudListPageLayout
       title={t.title}
       subtitle={t.intro}
-      primaryAction={canCreate && (!empty || searched || filter.page > 1) ? newMeeting : null}
+      primaryAction={
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to={`${basePath}/decisions`}>{t.findDecision}</Link>
+          </Button>
+          {offerNew && newMeeting}
+        </div>
+      }
       afterHeading={
         data && !canCreate ? (
           <p className="text-sm text-muted-foreground">{t.noStaffProfile}</p>

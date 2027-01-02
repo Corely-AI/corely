@@ -28,6 +28,11 @@ export class MeetingActionsController {
     return this.actions.list(id, toUseCaseContext(req));
   }
 
+  @Get("previous-actions")
+  previousOpen(@Param("meetingId") id: string, @Req() req: ContextAwareRequest) {
+    return this.actions.previousOpen(id, toUseCaseContext(req));
+  }
+
   @Post("actions")
   create(@Param("meetingId") id: string, @Body() body: unknown, @Req() req: ContextAwareRequest) {
     return this.actions.create(id, body, resolveIdempotencyKey(req), toUseCaseContext(req));

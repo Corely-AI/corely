@@ -3,6 +3,11 @@ import { z } from "zod";
 import {
   GetDownloadUrlOutputSchema,
   MeetingActionListSchema,
+  MeetingAgendaDraftSchema,
+  MeetingDecisionSearchSchema,
+  MeetingMinutesDraftSchema,
+  MeetingMinutesOverviewSchema,
+  MeetingPreviousActionsSchema,
   TeamMeetingDetailSchema,
   TeamMeetingListSchema,
   TeamMeetingStaffOptionsSchema,
@@ -14,6 +19,7 @@ import {
   type ListTeamMeetingsQuery,
   type RecordDecision,
   type ReorderAgenda,
+  type SendMeetingMinutes,
   type UpdateAgendaItem,
   type UpdateDecision,
   type UpdateTeamMeeting,
@@ -29,7 +35,22 @@ export interface TeamMeetingListFilter {
   pageSize?: number;
 }
 
-/** Internal meeting records under `/team-meetings`; every command carries an Idempotency-Key. */
+export interface DecisionSearchFilter {
+  q: string;
+  /** Instants on the start of the meeting: `from` is inclusive, `to` is exclusive. */
+  from?: string;
+  to?: string;
+  /** Only meetings this staff member took part in. */
+  participantStaffId?: string;
+  page: number;
+  /** Defaults to 25 entries. */
+  pageSize?: number;
+}
+
+/**
+ * Internal meeting records under `/team-meetings`. Every command that changes a record carries
+ * an Idempotency-Key; a draft request changes nothing and carries none.
+ */
 export function createTeamMeetingsClient(api: Pick<ApiClient, "request">, workspaceId: string) {
   async function request(
     path: string,
@@ -125,6 +146,52 @@ export function createTeamMeetingsClient(api: Pick<ApiClient, "request">, worksp
       sendAction("POST", `${meeting(meetingId)}/actions`, body, key),
     linkAction: (meetingId: string, body: LinkMeetingAction, key: string) =>
       sendAction("POST", `${meeting(meetingId)}/actions/link`, body, key),
+    /** Decisions of the meetings the reader may open, newest meeting first. */
+    searchDecisions: async (filter: DecisionSearchFilter, signal: AbortSignal) => {
+      const params = new URLSearchParams({
+        page: String(filter.page),
+        pageSize: String(filter.pageSize ?? 25),
+      });
+      if (filter.q.trim()) {
+        params.set("q", filter.q.trim());
+      }
+      for (const name of ["from", "to", "participantStaffId"] as const) {
+        const value = filter[name];
+        if (value) {
+          params.set(name, value);
+        }
+      }
+      return MeetingDecisionSearchSchema.parse(
+        await request(`${root}/decisions?${params}`, {}, signal)
+      );
+    },
+    /** The follow-up of the meeting this one was copied from that is still open in Tasks. */
+    previousActions: async (meetingId: string, signal?: AbortSignal) =>
+      MeetingPreviousActionsSchema.parse(
+        await request(`${meeting(meetingId)}/previous-actions`, {}, signal)
+      ),
+    /**
+     * Drafts write nothing, so they carry no idempotency key: without one the request is never
+     * repeated automatically, and each click asks for one draft.
+     */
+    draftAgenda: async (meetingId: string, signal?: AbortSignal) =>
+      MeetingAgendaDraftSchema.parse(
+        await request(`${meeting(meetingId)}/assist/agenda-draft`, { method: "POST" }, signal)
+      ),
+    draftMinutes: async (meetingId: string, signal?: AbortSignal) =>
+      MeetingMinutesDraftSchema.parse(
+        await request(`${meeting(meetingId)}/assist/minutes-draft`, { method: "POST" }, signal)
+      ),
+    /** Who would be notified now, who cannot be, and the minutes that were sent. */
+    minutes: async (meetingId: string, signal?: AbortSignal) =>
+      MeetingMinutesOverviewSchema.parse(
+        await request(`${meeting(meetingId)}/minutes`, {}, signal)
+      ),
+    /** The body has no recipients: the server notifies the participants and nobody else. */
+    sendMinutes: async (meetingId: string, body: SendMeetingMinutes, key: string) =>
+      MeetingMinutesOverviewSchema.parse(
+        await command("POST", `${meeting(meetingId)}/minutes`, body, key)
+      ),
     /** A short-lived link from Documents, which checks the reader again. */
     documentUrl: async (documentId: string) => {
       const { url } = GetDownloadUrlOutputSchema.parse(

@@ -14,6 +14,8 @@ import type { TeamMeetingsScope } from "./ports/team-meetings-repository.port";
 export interface TeamMeetingsAuthorization {
   scope: TeamMeetingsScope;
   actor: MeetingActor;
+  /** The tenant has assistance switched on. It never widens what a person may read or change. */
+  assistance: boolean;
 }
 
 type PermissionSet = { allowed?: string[]; denied?: string[]; allowAll?: boolean };
@@ -71,6 +73,7 @@ export class TeamMeetingsAccessService {
         staffId: self?.id ?? null,
         canManage: grantsPermission(permissions, TeamMeetingsPermissions.manage),
       },
+      assistance: entitlement.isAppEnabled("ai-copilot"),
     };
   }
 }
