@@ -21,6 +21,7 @@ export function visibleRegister(
   const managed = new Set(
     openings.filter((o) => canManage || o.managerId === userId).map((o) => o.id)
   );
+  const openIds = new Set(openings.filter((o) => o.status === "open").map((o) => o.id));
   const visible = new Set(managed);
   const result: HiringCandidate[] = [];
   for (const candidate of candidates) {
@@ -29,7 +30,7 @@ export function visibleRegister(
       continue;
     }
     const interviews = candidate.interviews.filter((i) => i.interviewerIds.includes(userId));
-    if (!interviews.length || candidate.decision) {
+    if (!openIds.has(candidate.openingId) || !interviews.length || candidate.decision) {
       continue;
     }
     visible.add(candidate.openingId);
