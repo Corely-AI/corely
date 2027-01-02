@@ -44,7 +44,8 @@ Base path: `/classes`
 A signed-in Corely CLI session can use the program, class group, session, enrolment, attendance,
 milestone and resource routes with the user's own permissions (`corely classes --help`). The
 Backoffice proxy forwards an exact list of those routes and methods. Settings, billing, billing
-plans, invoice generation and applications are not forwarded. See the
+plans, invoice generation and applications are not forwarded. `corely classes students` uses the
+Party module's student routes (`/customers/students`), not a classes route. See the
 [Corely CLI guide](../../../../../docs/backend/corely-cli.md#classes).
 
 ## Billing Rules

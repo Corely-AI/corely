@@ -358,6 +358,11 @@ describe("Corely production CLI sign-in ingress", () => {
       "PATCH /classes/resources/resource-1",
       "DELETE /classes/resources/resource-1",
       "PUT /classes/class-groups/group-1/resources/reorder",
+      // Students are customer records; only the student routes are forwarded.
+      "GET /customers/students?q=mai",
+      "GET /customers/students/student-1",
+      "POST /customers/students",
+      "PATCH /customers/students/student-1",
     ];
     for (const route of routes) {
       const [method, path] = route.split(" ");
@@ -416,6 +421,23 @@ describe("Corely production CLI sign-in ingress", () => {
       "GET /classes/programs/..%2Fbilling%2Fpreview",
       "GET /classes/programs/program-1.json",
       "GET /classes/sessions/session-1/attendance/extra",
+      // Every customer route other than the student ones.
+      "GET /customers",
+      "GET /customers?role=STUDENT",
+      "POST /customers",
+      "GET /customers/search?q=mai",
+      "GET /customers/customer-1",
+      "PATCH /customers/customer-1",
+      "POST /customers/customer-1/archive",
+      "GET /customers/student-1/guardians",
+      "POST /customers/student-1/primary-payer",
+      "POST /customers/student-1/lifecycle-status",
+      "DELETE /customers/students/student-1",
+      "PUT /customers/students/student-1",
+      "POST /customers/students/student-1",
+      "POST /customers/students/student-1/archive",
+      "GET /customers/students/student-1/guardians",
+      "GET /customers/students/..%2Fsearch",
       "GET /classesx/programs",
     ]) {
       const [method, path] = route.split(" ");

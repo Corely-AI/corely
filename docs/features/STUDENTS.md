@@ -26,12 +26,19 @@ Base path: `/customers` (see `services/api/src/modules/party/adapters/http/custo
 Students:
 
 - `GET /customers?role=STUDENT`
-- `GET /customers/students`
 - `POST /customers` with `role: "STUDENT"`
 - `GET /customers/:id?role=STUDENT`
 - `PATCH /customers/:id?role=STUDENT`
 - `POST /customers/:id/archive?role=STUDENT`
 - `POST /customers/:id/unarchive?role=STUDENT`
+
+Student-only routes (see `students.controller.ts` in the same folder). They fix the student role
+and also accept a signed-in Corely CLI session (`corely classes students`):
+
+- `GET /customers/students` (optional `q`, `includeArchived`, `cursor`, `pageSize`)
+- `POST /customers/students`
+- `GET /customers/students/:id`
+- `PATCH /customers/students/:id`
 
 Guardians:
 

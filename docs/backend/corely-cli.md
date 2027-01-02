@@ -407,13 +407,17 @@ corely classes <resource> <action> [<id>...] --workspace <id-or-slug>
   [--data <json | @file | ->] [--query key=value] [--idempotency-key <key>] [--yes] [--json]
 ```
 
-The resources are `programs`, `groups` (class groups), `sessions`, `enrollments`, `attendance`,
-`milestones` and `resources`.
+The resources are `programs`, `groups` (class groups), `sessions`, `students`, `enrollments`,
+`attendance`, `milestones` and `resources`.
 
 ```sh
 corely classes programs create --workspace demo-school --data @program.json
 corely classes programs get <program-id> --workspace demo-school
 corely classes programs create-group <program-id> --workspace demo-school --data @group.json
+corely classes students create --workspace demo-school --data '{"displayName":"Mai Tran","email":"mai@example.test"}'
+corely classes students list --workspace demo-school --query q=mai
+corely classes enrollments create --workspace demo-school \
+  --data '{"classGroupId":"<group-id>","studentClientId":"<student-id>","payerClientId":"<student-id>"}'
 corely classes sessions list --workspace demo-school --query classGroupId=<group-id>
 corely classes sessions update <session-id> --workspace demo-school --data '{"notes":"Covered the perfect tense"}'
 corely classes attendance set <session-id> --workspace demo-school --data @attendance.json
@@ -454,9 +458,18 @@ writes are sent once. Deleting a program, milestone or resource needs `--yes`.
 Billing settings, billing runs, month locks, enrolment billing plans, invoice generation and
 applications are not available from the CLI. Use Backoffice for those.
 
-`enrollments create` takes the student's and payer's record IDs. The Students screen lists
-people with the student role, and `corely crm identities create` creates a contact without
-it, so add students in Backoffice for now.
+`students create` adds a person with the student role, so the student appears on the Students
+screen and in the class group's student picker. `students list` takes `--query q=<text>` and
+`--query includeArchived=true`. `students get` and `students update` answer "not found" for a
+record that is not a student. These four actions use the customer permissions
+(`party.customers.read` and `party.customers.manage`) and need the Parties app enabled. `--data`
+follows the customer schemas in `packages/contracts/src/customers`; a `role` in the body is
+ignored. Archiving, guardians, the primary payer and every other customer record stay in
+Backoffice.
+
+`enrollments create` takes the student's and payer's record IDs. Use the `id` that
+`students create` or `students list` returns. The payer can be the student. Do not use
+`corely crm identities create` for students: it creates a contact without the student role.
 
 A production installation needs the classes CLI ingress and API support deployed for these
 commands.

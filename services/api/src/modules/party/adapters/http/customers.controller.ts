@@ -114,20 +114,6 @@ export class CustomersHttpController {
     return mapResultToHttp(result);
   }
 
-  @Get("students")
-  @RequirePermission("party.customers.read")
-  async listStudents(@Query() query: any, @Req() req: Request) {
-    const input = ListCustomersInputSchema.parse({
-      cursor: query.cursor,
-      pageSize: query.pageSize ? Number(query.pageSize) : undefined,
-      includeArchived: query.includeArchived === "true" || query.includeArchived === true,
-      role: "STUDENT",
-    });
-    const ctx = buildUseCaseContext(req);
-    const result = await this.app.listCustomers.execute(input, ctx);
-    return mapResultToHttp(result);
-  }
-
   @Get(":id")
   @RequirePermission("party.customers.read")
   async get(@Param("id") id: string, @Req() req: Request) {

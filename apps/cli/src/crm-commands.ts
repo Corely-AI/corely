@@ -14,6 +14,8 @@ export type CrmRoute = {
   method: Method;
   /** Path below the group prefix, such as `crm/`. `:workspaceId` is the selected workspace. */
   path: string;
+  /** API prefix for a route that is not below its group's prefix, such as `customers`. */
+  base?: string;
   /** Whether the action accepts a JSON body through --data. */
   body?: "required" | "optional";
   /**
@@ -594,8 +596,9 @@ export async function runRouteCommand(
 ) {
   const { route, params, resource, action } = command;
   const commandName = `${group.name} ${resource} ${action}`;
-  const path = `${group.name}/${route.path.replace(/:([A-Za-z]+)/g, (_, name: string) =>
-    encodeURIComponent(name === "workspaceId" ? workspaceId : params[name])
+  const path = `${route.base ?? group.name}/${route.path.replace(
+    /:([A-Za-z]+)/g,
+    (_, name: string) => encodeURIComponent(name === "workspaceId" ? workspaceId : params[name])
   )}${buildQuery(options.query)}`;
   // AI routes do slow, costly work: wait longer and never repeat it automatically.
   const timing: Omit<RequestOptions, "url"> = route.slow

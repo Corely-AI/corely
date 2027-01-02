@@ -18,6 +18,7 @@ import { DataModule, EXT_ENTITY_LINK_PORT, type ExtEntityLinkPort } from "@corel
 import { IdentityModule } from "../identity/identity.module";
 import { PlatformModule } from "../platform/platform.module";
 import { CustomersHttpController } from "./adapters/http/customers.controller";
+import { StudentsHttpController } from "./adapters/http/students.controller";
 import { PartyInternalController } from "./adapters/http/party-internal.controller";
 import { PrismaPartyRepoAdapter } from "./infrastructure/prisma/prisma-party-repo.adapter";
 import { PrismaCustomerQueryAdapter } from "./infrastructure/prisma/prisma-customer-query.adapter";
@@ -64,7 +65,8 @@ import { PlatformCustomAttributesModule } from "../platform-custom-attributes/pl
     forwardRef(() => PlatformModule),
     forwardRef(() => PlatformCustomAttributesModule),
   ],
-  controllers: [CustomersHttpController, PartyInternalController],
+  // Students first: `customers/students` must not be read as `customers/:id`.
+  controllers: [StudentsHttpController, CustomersHttpController, PartyInternalController],
   providers: [
     VerifiedCustomerLookup,
     PartyImportService,
