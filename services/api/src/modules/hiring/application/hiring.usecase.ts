@@ -291,15 +291,26 @@ export class HiringUseCase {
       }
       const { scope, upload, content } = prepared;
       // No database transaction spans storage I/O. Recheck access, replay and state after put.
-      let committed = false;
+      let cleanupRequired = true;
+      let writeCompleted = false;
       try {
         await this.files.put(scope, input.id, upload.id, content);
+        writeCompleted = true;
         const result = await commit(upload);
-        committed = !result.replayed;
+        cleanupRequired = result.replayed;
         return { id: result.id };
+      } catch (error) {
+        // Documents rejects invalid files before sending bytes to storage.
+        if (!writeCompleted && error instanceof BadRequestException) {
+          await this.store.transaction(scope, (tx) =>
+            this.store.clearStagedFile(scope, upload.id, tx)
+          );
+          cleanupRequired = false;
+        }
+        throw error;
       } finally {
-        if (!committed) {
-          await this.discardUpload(scope, input.id, upload.id);
+        if (cleanupRequired) {
+          await this.discardUpload(scope, input.id, upload.id, writeCompleted);
         }
       }
     }
@@ -310,12 +321,20 @@ export class HiringUseCase {
     return { id: result.id };
   }
 
-  private async discardUpload(scope: HiringScope, candidateId: string, id: string) {
+  private async discardUpload(
+    scope: HiringScope,
+    candidateId: string,
+    id: string,
+    writeCompleted: boolean
+  ) {
     // A lost commit acknowledgement must never delete a referenced document.
     try {
       if (await this.store.transaction(scope, (tx) => this.store.staged(scope, id, tx))) {
         await this.files.remove(scope, candidateId, id);
-        await this.store.transaction(scope, (tx) => this.store.clearStagedFile(scope, id, tx));
+        // A timed-out PUT can still complete after this delete. Retain its marker for a later sweep.
+        if (writeCompleted) {
+          await this.store.transaction(scope, (tx) => this.store.clearStagedFile(scope, id, tx));
+        }
       }
     } catch {
       // Preserve the marker for cleanup and keep the original command outcome.
