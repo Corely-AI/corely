@@ -1,5 +1,5 @@
 import { NotFoundError, ValidationFailedError } from "@corely/domain";
-import { RequireTenant, type UseCaseContext } from "@corely/kernel";
+import { RequireTenant, type UseCaseContext, type UnitOfWorkPort } from "@corely/kernel";
 import type { UpsertEnrollmentInput } from "@corely/contracts";
 import type { ClassesRepositoryPort } from "../ports/classes-repository.port";
 import type { IdempotencyStoragePort } from "../ports/idempotency.port";
@@ -7,7 +7,7 @@ import type { IdGeneratorPort } from "../ports/id-generator.port";
 import type { ClockPort } from "../ports/clock.port";
 import type { AuditPort } from "../ports/audit.port";
 import { resolveTenantScope } from "../helpers/resolve-scope";
-import { workspaceRetryKey } from "../helpers/retry-key";
+import { runKeyedWrite } from "../helpers/keyed-write";
 import { assertCanClasses, assertCanEnrollmentManage } from "../../policies/assert-can-classes";
 import type { ClassEnrollmentEntity } from "../../domain/entities/classes.entities";
 
@@ -20,7 +20,8 @@ export class UpsertEnrollmentUseCase {
     private readonly audit: AuditPort,
     private readonly idempotency: IdempotencyStoragePort,
     private readonly idGenerator: IdGeneratorPort,
-    private readonly clock: ClockPort
+    private readonly clock: ClockPort,
+    private readonly uow: UnitOfWorkPort
   ) {}
 
   async execute(input: UpsertEnrollmentInput, ctx: UseCaseContext): Promise<ClassEnrollmentEntity> {
@@ -44,77 +45,73 @@ export class UpsertEnrollmentUseCase {
       throw new NotFoundError("Class group not found", { code: "Classes:ClassGroupNotFound" });
     }
 
-    if (input.idempotencyKey) {
-      const cached = await this.idempotency.get(
-        this.actionKey,
+    return runKeyedWrite(
+      { uow: this.uow, idempotency: this.idempotency },
+      {
+        actionKey: this.actionKey,
         tenantId,
-        workspaceRetryKey(workspaceId, input.idempotencyKey)
-      );
-      if (cached?.body) {
-        return this.fromJson(cached.body);
+        workspaceId,
+        key: input.idempotencyKey,
+        toJson: (result) => this.toJson(result),
+        fromJson: (body) => this.fromJson(body),
+        isOwn: (result) => result.workspaceId === workspaceId,
+        write: async (tx) => {
+          const now = this.clock.now();
+          const enrollment: ClassEnrollmentEntity = {
+            id: this.idGenerator.newId(),
+            tenantId,
+            workspaceId,
+            classGroupId: input.classGroupId,
+            studentClientId: input.studentClientId,
+            payerClientId: input.payerClientId,
+            payerPartyId: input.payerPartyId ?? null,
+            status: input.status ?? "ENROLLED",
+            seatType: input.seatType ?? "LEARNER",
+            source: input.source ?? "ADMIN",
+            startDate: input.startDate ? new Date(input.startDate) : null,
+            endDate: input.endDate ? new Date(input.endDate) : null,
+            isActive: input.isActive ?? true,
+            priceOverridePerSession: input.priceOverridePerSession ?? null,
+            priceCents: input.priceCents ?? null,
+            currency: input.currency ?? null,
+            discountCents: input.discountCents ?? null,
+            discountLabel: input.discountLabel ?? null,
+            placementLevel: input.placementLevel ?? null,
+            placementGoal: input.placementGoal ?? null,
+            placementNote: input.placementNote ?? null,
+            createdAt: now,
+            updatedAt: now,
+          };
+
+          const saved = await this.repo.upsertEnrollment(
+            tenantId,
+            workspaceId,
+            input.classGroupId,
+            input.studentClientId,
+            enrollment,
+            tx
+          );
+
+          await this.audit.log(
+            {
+              tenantId,
+              userId: ctx.userId ?? "system",
+              action: "classes.enrollment.upserted",
+              entityType: "ClassEnrollment",
+              entityId: saved.id,
+              metadata: {
+                studentClientId: saved.studentClientId,
+                payerClientId: saved.payerClientId,
+                classGroupId: saved.classGroupId,
+              },
+            },
+            tx
+          );
+
+          return saved;
+        },
       }
-    }
-
-    const now = this.clock.now();
-    const enrollment: ClassEnrollmentEntity = {
-      id: this.idGenerator.newId(),
-      tenantId,
-      workspaceId,
-      classGroupId: input.classGroupId,
-      studentClientId: input.studentClientId,
-      payerClientId: input.payerClientId,
-      payerPartyId: input.payerPartyId ?? null,
-      status: input.status ?? "ENROLLED",
-      seatType: input.seatType ?? "LEARNER",
-      source: input.source ?? "ADMIN",
-      startDate: input.startDate ? new Date(input.startDate) : null,
-      endDate: input.endDate ? new Date(input.endDate) : null,
-      isActive: input.isActive ?? true,
-      priceOverridePerSession: input.priceOverridePerSession ?? null,
-      priceCents: input.priceCents ?? null,
-      currency: input.currency ?? null,
-      discountCents: input.discountCents ?? null,
-      discountLabel: input.discountLabel ?? null,
-      placementLevel: input.placementLevel ?? null,
-      placementGoal: input.placementGoal ?? null,
-      placementNote: input.placementNote ?? null,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const saved = await this.repo.upsertEnrollment(
-      tenantId,
-      workspaceId,
-      input.classGroupId,
-      input.studentClientId,
-      enrollment
     );
-
-    await this.audit.log({
-      tenantId,
-      userId: ctx.userId ?? "system",
-      action: "classes.enrollment.upserted",
-      entityType: "ClassEnrollment",
-      entityId: saved.id,
-      metadata: {
-        studentClientId: saved.studentClientId,
-        payerClientId: saved.payerClientId,
-        classGroupId: saved.classGroupId,
-      },
-    });
-
-    if (input.idempotencyKey) {
-      await this.idempotency.store(
-        this.actionKey,
-        tenantId,
-        workspaceRetryKey(workspaceId, input.idempotencyKey),
-        {
-          body: this.toJson(saved),
-        }
-      );
-    }
-
-    return saved;
   }
 
   private toJson(entity: ClassEnrollmentEntity) {

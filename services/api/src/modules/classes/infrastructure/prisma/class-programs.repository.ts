@@ -1,4 +1,5 @@
 import type { PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import type {
   ClassProgramEntity,
   ClassProgramMilestoneTemplateEntity,
@@ -9,7 +10,7 @@ import type {
   ProgramListFilters,
 } from "../../application/ports/classes-repository.port";
 import { toProgram, toProgramMilestoneTemplate, toProgramSessionTemplate } from "./prisma.mappers";
-import { parseSort } from "./classes.repository.utils";
+import { joinTransaction, parseSort } from "./classes.repository.utils";
 
 export const createProgram = async (
   prisma: PrismaService,
@@ -117,9 +118,10 @@ export const replaceProgramSessionTemplates = async (
   tenantId: string,
   workspaceId: string,
   programId: string,
-  items: ClassProgramSessionTemplateEntity[]
+  items: ClassProgramSessionTemplateEntity[],
+  joined?: TransactionContext
 ): Promise<ClassProgramSessionTemplateEntity[]> => {
-  await prisma.$transaction(async (tx) => {
+  return joinTransaction(prisma, joined, async (tx) => {
     await tx.classProgramSessionTemplate.deleteMany({
       where: { tenantId, workspaceId, programId },
     });
@@ -140,13 +142,13 @@ export const replaceProgramSessionTemplates = async (
         })),
       });
     }
-  });
 
-  const rows = await prisma.classProgramSessionTemplate.findMany({
-    where: { tenantId, workspaceId, programId },
-    orderBy: { index: "asc" },
+    const rows = await tx.classProgramSessionTemplate.findMany({
+      where: { tenantId, workspaceId, programId },
+      orderBy: { index: "asc" },
+    });
+    return rows.map(toProgramSessionTemplate);
   });
-  return rows.map(toProgramSessionTemplate);
 };
 
 export const replaceProgramMilestoneTemplates = async (
@@ -154,9 +156,10 @@ export const replaceProgramMilestoneTemplates = async (
   tenantId: string,
   workspaceId: string,
   programId: string,
-  items: ClassProgramMilestoneTemplateEntity[]
+  items: ClassProgramMilestoneTemplateEntity[],
+  joined?: TransactionContext
 ): Promise<ClassProgramMilestoneTemplateEntity[]> => {
-  await prisma.$transaction(async (tx) => {
+  return joinTransaction(prisma, joined, async (tx) => {
     await tx.classProgramMilestoneTemplate.deleteMany({
       where: { tenantId, workspaceId, programId },
     });
@@ -177,13 +180,13 @@ export const replaceProgramMilestoneTemplates = async (
         })),
       });
     }
-  });
 
-  const rows = await prisma.classProgramMilestoneTemplate.findMany({
-    where: { tenantId, workspaceId, programId },
-    orderBy: { index: "asc" },
+    const rows = await tx.classProgramMilestoneTemplate.findMany({
+      where: { tenantId, workspaceId, programId },
+      orderBy: { index: "asc" },
+    });
+    return rows.map(toProgramMilestoneTemplate);
   });
-  return rows.map(toProgramMilestoneTemplate);
 };
 
 export const listProgramSessionTemplates = async (

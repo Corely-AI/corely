@@ -1,0 +1,256 @@
+import { createTestDb, stopSharedContainer, type PostgresTestDb } from "@corely/testkit";
+import { PrismaService } from "@corely/data";
+import { AUDIT_PORT, type AuditPort, type UseCaseContext } from "@corely/kernel";
+import { Test, type TestingModule } from "@nestjs/testing";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { SignUpUseCase } from "../../identity/application/use-cases/sign-up.usecase";
+import { buildSignUpInput } from "../../identity/testkit/builders/build-signup-input";
+import { CreateWorkspaceUseCase } from "../../workspaces/application/use-cases/create-workspace.usecase";
+import { BulkUpsertAttendanceUseCase } from "../application/use-cases/bulk-upsert-attendance.usecase";
+import { CreateClassGroupUseCase } from "../application/use-cases/create-class-group.usecase";
+import { CreateCohortFromProgramUseCase } from "../application/use-cases/create-cohort-from-program.usecase";
+import { CreateMilestoneUseCase } from "../application/use-cases/create-milestone.usecase";
+import { CreateProgramUseCase } from "../application/use-cases/create-program.usecase";
+import { CreateRecurringSessionsUseCase } from "../application/use-cases/create-recurring-sessions.usecase";
+import { CreateResourceUseCase } from "../application/use-cases/create-resource.usecase";
+import { CreateSessionUseCase } from "../application/use-cases/create-session.usecase";
+import { UpsertEnrollmentUseCase } from "../application/use-cases/upsert-enrollment.usecase";
+import { ClassesModule } from "../classes.module";
+
+vi.setConfig({ hookTimeout: 120_000, testTimeout: 120_000 });
+
+describe("Keyed class writes (PostgreSQL)", () => {
+  let db: PostgresTestDb;
+  let module: TestingModule;
+  let ctx: UseCaseContext;
+  let secondCtx: UseCaseContext;
+  let tenantId: string;
+
+  beforeAll(async () => {
+    db = await createTestDb();
+    module = await Test.createTestingModule({ imports: [ClassesModule] })
+      .overrideProvider(PrismaService)
+      .useValue(db.client)
+      .compile();
+    await module.init();
+    const owner = await module
+      .get(SignUpUseCase)
+      .execute(buildSignUpInput({ email: "keyed@example.test", idempotencyKey: "keyed" }));
+    tenantId = owner.tenantId;
+    const contextFor = async (name: string): Promise<UseCaseContext> => {
+      const { workspace } = await module
+        .get(CreateWorkspaceUseCase)
+        .execute({ tenantId, userId: owner.userId, name, kind: "COMPANY" });
+      return {
+        tenantId,
+        workspaceId: workspace.id,
+        userId: owner.userId,
+        metadata: { permissions: ["*"] },
+      };
+    };
+    ctx = await contextFor("keyed-first");
+    secondCtx = await contextFor("keyed-second");
+  });
+  afterAll(async () => {
+    await module?.close();
+    await db?.down();
+    await stopSharedContainer();
+  });
+
+  const program = (key: string, context = ctx) =>
+    module.get(CreateProgramUseCase).execute(
+      {
+        title: key,
+        sessionTemplates: [
+          { index: 1, title: "Reading", type: "LECTURE" },
+          { index: 2, title: "Writing", type: "LAB" },
+        ],
+        milestoneTemplates: [{ index: 1, title: "Mock exam", type: "ASSESSMENT", required: true }],
+        idempotencyKey: key,
+      },
+      context
+    );
+  const group = (key: string, context = ctx) =>
+    module.get(CreateClassGroupUseCase).execute(
+      {
+        name: key,
+        subject: "German",
+        level: "B1",
+        defaultPricePerSession: 2000,
+        currency: "EUR",
+        idempotencyKey: key,
+      },
+      context
+    );
+  /** Puts a stored result where it was before keys included the workspace. */
+  const moveToEarlierKey = async (key: string, context = ctx) => {
+    const { count } = await db.client.idempotencyKey.updateMany({
+      where: { tenantId, key: `${context.workspaceId}:${key}` },
+      data: { key },
+    });
+    expect(count).toBe(1);
+  };
+
+  it("runs simultaneous requests with one key once", async () => {
+    const results = await Promise.all(Array.from({ length: 4 }, () => program("simultaneous")));
+    expect(new Set(results.map((result) => result.program.id)).size).toBe(1);
+    expect(await db.client.classProgram.count({ where: { title: "simultaneous" } })).toBe(1);
+  });
+
+  it("leaves nothing behind when a write fails, so a repeat starts again", async () => {
+    const outline = await program("failing-outline");
+    const cohort = () =>
+      module.get(CreateCohortFromProgramUseCase).execute(
+        {
+          programId: outline.program.id,
+          cohortName: "failing-cohort",
+          subject: "German",
+          level: "B1",
+          kind: "COHORT",
+          timezone: "Europe/Berlin",
+          deliveryMode: "ONLINE",
+          defaultPricePerSession: 2000,
+          currency: "EUR",
+          generateSessionsFromTemplates: true,
+          sessionStartAt: "2027-02-01T17:00:00.000Z",
+          idempotencyKey: "failing-cohort",
+        },
+        ctx
+      );
+    const groups = () => db.client.classGroup.count({ where: { name: "failing-cohort" } });
+    // The audit entry is the last write before the retry result.
+    const audit = vi
+      .spyOn(module.get<AuditPort>(AUDIT_PORT), "log")
+      .mockRejectedValueOnce(new Error("audit unavailable"));
+    try {
+      await expect(cohort()).rejects.toThrow("audit unavailable");
+    } finally {
+      audit.mockRestore();
+    }
+    expect(await groups()).toBe(0);
+
+    const created = await cohort();
+    expect(created).toMatchObject({ createdSessionCount: 2, createdMilestoneCount: 1 });
+    expect(await cohort()).toEqual(created);
+    expect(await groups()).toBe(1);
+    expect(
+      await db.client.classSession.count({ where: { classGroupId: created.classGroupId } })
+    ).toBe(2);
+  });
+
+  it("returns results stored before keys included the workspace, for that workspace only", async () => {
+    const classGroup = await group("earlier-group");
+    const outline = await program("earlier-program");
+    const inGroup = { classGroupId: classGroup.id };
+    const session = await module
+      .get(CreateSessionUseCase)
+      .execute({ ...inGroup, startsAt: "2027-03-01T17:00:00.000Z" }, ctx);
+    const enrollmentInput = { ...inGroup, studentClientId: "student-1", payerClientId: "payer-1" };
+    const enrollment = await module.get(UpsertEnrollmentUseCase).execute(enrollmentInput, ctx);
+
+    const writes: Record<string, (idempotencyKey: string) => Promise<unknown>> = {
+      session: (idempotencyKey) =>
+        module
+          .get(CreateSessionUseCase)
+          .execute({ ...inGroup, startsAt: "2027-03-02T17:00:00.000Z", idempotencyKey }, ctx),
+      series: (idempotencyKey) =>
+        module.get(CreateRecurringSessionsUseCase).execute(
+          {
+            ...inGroup,
+            startDate: "2027-04-01",
+            endDate: "2027-04-14",
+            weekdays: [1, 4],
+            time: "18:00",
+            durationMinutes: 90,
+            timezone: "Europe/Berlin",
+            idempotencyKey,
+          },
+          ctx
+        ),
+      cohort: (idempotencyKey) =>
+        module.get(CreateCohortFromProgramUseCase).execute(
+          {
+            programId: outline.program.id,
+            cohortName: "earlier-cohort",
+            subject: "German",
+            level: "B1",
+            kind: "COHORT",
+            timezone: "Europe/Berlin",
+            deliveryMode: "ONLINE",
+            defaultPricePerSession: 2000,
+            currency: "EUR",
+            generateSessionsFromTemplates: false,
+            idempotencyKey,
+          },
+          ctx
+        ),
+      milestone: (idempotencyKey) =>
+        module
+          .get(CreateMilestoneUseCase)
+          .execute(
+            { ...inGroup, title: "Mock", type: "ASSESSMENT", required: true, idempotencyKey },
+            ctx
+          ),
+      resource: (idempotencyKey) =>
+        module.get(CreateResourceUseCase).execute(
+          {
+            ...inGroup,
+            title: "Link",
+            type: "LINK",
+            url: "https://example.test",
+            visibility: "ENROLLED_ONLY",
+            idempotencyKey,
+          },
+          ctx
+        ),
+      enrollment: (idempotencyKey) =>
+        module.get(UpsertEnrollmentUseCase).execute({ ...enrollmentInput, idempotencyKey }, ctx),
+      attendance: (idempotencyKey) =>
+        module.get(BulkUpsertAttendanceUseCase).execute(
+          {
+            sessionId: session.id,
+            items: [{ enrollmentId: enrollment.id, status: "PRESENT", billable: true }],
+            idempotencyKey,
+          },
+          ctx
+        ),
+      program: () => program("earlier-program"),
+      group: () => group("earlier-group"),
+    };
+    for (const [name, write] of Object.entries(writes)) {
+      const key = `earlier-${name}`;
+      const first = await write(key);
+      await moveToEarlierKey(key);
+      const log = vi.spyOn(module.get<AuditPort>(AUDIT_PORT), "log");
+      const repeat = await write(key);
+      // No audit entry means that nothing was written again.
+      expect({ name, writes: log.mock.calls.length }).toEqual({ name, writes: 0 });
+      log.mockRestore();
+      expect(JSON.parse(JSON.stringify(repeat))).toEqual(JSON.parse(JSON.stringify(first)));
+    }
+
+    // The other workspace does not receive the first one's results.
+    const otherProgram = await program("earlier-program", secondCtx);
+    expect(otherProgram.program.id).not.toBe(outline.program.id);
+    expect(otherProgram.program.workspaceId).toBe(secondCtx.workspaceId);
+    expect((await group("earlier-group", secondCtx)).id).not.toBe(classGroup.id);
+  });
+
+  it("saves a long series in one request", async () => {
+    const classGroup = await group("long-series");
+    const sessions = await module.get(CreateRecurringSessionsUseCase).execute(
+      {
+        classGroupId: classGroup.id,
+        startDate: "2027-01-01",
+        endDate: "2028-12-31",
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+        time: "09:00",
+        durationMinutes: 45,
+        timezone: "Europe/Berlin",
+        idempotencyKey: "long-series",
+      },
+      ctx
+    );
+    expect(sessions).toHaveLength(731);
+  });
+});
