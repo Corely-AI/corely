@@ -79,4 +79,33 @@ describe("private candidate documents", () => {
     await expect(files.remove(scope, "candidate-a", id)).rejects.toThrow("storage scope");
     expect(storage.objects.size).toBe(1);
   });
+
+  it("accepts a concurrent erasure only after verifying the file is absent", async () => {
+    const { storage, files, id } = fixture();
+    await files.put(scope, "candidate-a", id, bytes);
+    const deletion = vi.spyOn(storage, "deleteObjectsByPrefix");
+    // GCS deleteFiles(force) aggregates per-object failures after listing a prefix.
+    const gone = [{ code: 404 }];
+    deletion.mockRejectedValueOnce(gone);
+    await expect(files.remove(scope, "candidate-a", id)).rejects.toThrow("removal incomplete");
+    await files.remove(scope, "candidate-a", id);
+    deletion.mockRejectedValueOnce(gone);
+    await expect(files.remove(scope, "candidate-a", id)).resolves.toBeUndefined();
+    for (const error of [{ code: 404 }, [{ code: 404 }, { code: 403 }]]) {
+      deletion.mockRejectedValueOnce(error);
+      await expect(files.remove(scope, "candidate-a", id)).rejects.toBe(error);
+    }
+  });
+
+  it("returns a neutral not-found response if erasure wins a race with a download", async () => {
+    const { storage, files, id } = fixture();
+    vi.spyOn(storage, "getObject").mockRejectedValueOnce({
+      code: 404,
+      message: "private bucket path",
+    });
+    await expect(files.read(scope, "candidate-a", id)).rejects.toMatchObject({
+      status: 404,
+      message: "Candidate document not found",
+    });
+  });
 });

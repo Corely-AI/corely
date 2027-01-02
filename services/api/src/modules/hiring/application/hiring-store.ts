@@ -5,7 +5,14 @@ export type RegisterData = { openings: HiringOpening[]; candidates: HiringCandid
 export type Receipt = { fingerprint: string; id: string };
 
 export abstract class HiringStore {
-  abstract stageFile(scope: HiringScope, candidateId: string, id: string): Promise<void>;
+  abstract stageFile(
+    scope: HiringScope,
+    candidateId: string,
+    id: string,
+    expiresAt: number,
+    tx: TransactionContext
+  ): Promise<void>;
+  abstract staged(scope: HiringScope, id: string, tx: TransactionContext): Promise<boolean>;
   abstract clearStagedFile(scope: HiringScope, id: string, tx: TransactionContext): Promise<void>;
   abstract transaction<T>(
     scope: HiringScope,

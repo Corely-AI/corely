@@ -36,8 +36,20 @@ export class ExtHiringStore implements HiringStore {
       { timeout: 20000 }
     );
   }
-  async stageFile(scope: HiringScope, candidateId: string, key: string) {
-    await this.kv.set({ ...partition(scope, "staged"), key, value: { candidateId } });
+  async staged(scope: HiringScope, key: string, tx: TransactionContext) {
+    return Boolean(await this.kv.get({ ...partition(scope, "staged"), key }, tx));
+  }
+  async stageFile(
+    scope: HiringScope,
+    candidateId: string,
+    key: string,
+    expiresAt: number,
+    tx: TransactionContext
+  ) {
+    await this.kv.set(
+      { ...partition(scope, "staged"), key, value: { candidateId, expiresAt } },
+      tx
+    );
   }
   async clearStagedFile(scope: HiringScope, key: string, tx: TransactionContext) {
     await getPrismaClient(this.prisma, tx).extKv.deleteMany({
