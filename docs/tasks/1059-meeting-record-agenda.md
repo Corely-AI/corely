@@ -58,6 +58,7 @@ A review of the finished branch led to these corrections, each with a test:
 - `previousMeetingId` was returned for a meeting that was deleted or that the reader may not open. It is now `null` then.
 - Naming another organizer took the previous one off the meeting. The form now keeps them as a participant, and the manager can untick them.
 - A staff list that failed to load was never requested again.
+- Meetings pages showed the menus of all apps. The routes are now registered in `apps/web/src/app/backoffice-navigation.ts`, so the sidebar shows only the Meetings menu and the shared entries. The unit tests (`backoffice-navigation.spec.ts` and `AppSidebar.spec.tsx`, 110 passed) and the browser spec check this, and `AGENTS.md` states the rule for future apps.
 
 Not run: the full `pnpm lint`, `pnpm typecheck`, `pnpm test:unit` and `pnpm test:int` across the repository, and `pnpm docs:check`.
 
