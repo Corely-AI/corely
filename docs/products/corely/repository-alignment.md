@@ -227,15 +227,15 @@ priorities. Directory/import presence is scoped code evidence, not a completed j
 [API composition](../../../services/api/src/app.module.ts) and the
 [Prisma directory](../../../packages/data/prisma/schema/) anchor this inventory.
 
-| Tracked application workspace                            | Runtime / purpose evidenced by package scripts                        |
-| -------------------------------------------------------- | --------------------------------------------------------------------- |
-| `apps/web`                                               | Vite + React admin including Booking                                  |
-| `apps/openbuk-web`                                       | Focused Vite booking product with marketing/auth/studio/public routes |
-| `apps/freelancer`, `apps/crm`, `apps/cash-management`    | Focused Vite clients using shared packages                            |
-| `apps/portal`, `apps/restaurant-listing`, `apps/landing` | Vite entry points for their contexts                                  |
-| `apps/public-web`, `apps/web/website`                    | Next.js public journeys and published website rendering               |
-| `apps/pos`                                               | Expo + React Native                                                   |
-| `apps/e2e`                                               | Test workspace, not a deployed customer app                           |
+| Tracked application workspace                         | Runtime / purpose evidenced by package scripts                        |
+| ----------------------------------------------------- | --------------------------------------------------------------------- |
+| `apps/web`                                            | Vite + React admin including Booking                                  |
+| `apps/openbuk-web`                                    | Focused Vite booking product with marketing/auth/studio/public routes |
+| `apps/freelancer`, `apps/crm`, `apps/cash-management` | Focused Vite clients using shared packages                            |
+| `apps/restaurant-listing`, `apps/landing`             | Vite entry points for their contexts                                  |
+| `apps/public-web`, `apps/web/website`                 | Next.js public journeys and published website rendering               |
+| `apps/pos`                                            | Expo + React Native                                                   |
+| `apps/e2e`                                            | Test workspace, not a deployed customer app                           |
 
 `apps/eric-wategay` is a tracked .NET 10 ERiC gateway with C# contracts/tests,
 not a pnpm workspace; its native runtime remains scaffolded per its README.

@@ -35,7 +35,6 @@
     "dev:cash": "pnpm dev:web --open /cash/dashboard",
     "dev:pos": "node scripts/build-deps-if-stale.mjs @corely/pos && pnpm --filter @corely/pos start",
     "dev:public": "node scripts/build-deps-if-stale.mjs @corely/public-web && pnpm --filter @corely/public-web dev",
-    "dev:portal": "node scripts/build-deps-if-stale.mjs @corely/portal && pnpm --filter @corely/portal dev",
     "dev:restaurant-listing": "node scripts/build-deps-if-stale.mjs @corely/restaurant-listing && pnpm --filter @corely/restaurant-listing dev",
     "billing:stripe:cash:setup": "bash ./scripts/setup-stripe-billing-cash.sh",
     "docs:dev": "cd docs-site && npx mint dev",

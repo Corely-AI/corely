@@ -6,7 +6,7 @@ const root = process.cwd();
 const file = path.join(root, "apps/web/src/modules/sso-invoice/main.tsx");
 test("rejects static, dynamic and re-exported private app/backend imports", () => {
   for (const source of [
-    "import x from '../../../../../apps/portal/src/private';",
+    "import x from '../../../../../apps/landing/src/private';",
     "export * from '@corely/web/private';",
     "import('@corely/api/internal');",
     "require('../../../../../services/api/src/private');",
@@ -25,8 +25,7 @@ test("accepts shared public features and app-local routes", () => {
 });
 test("app-only and shared changes both retain all existing and new Vite consumers", () => {
   const apps = frontendConsumers(root).map(({ app }) => app);
-  for (const app of ["web", "landing", "restaurant-listing", "portal"])
-    assert.ok(apps.includes(app), app);
+  for (const app of ["web", "landing", "restaurant-listing"]) assert.ok(apps.includes(app), app);
 });
 
 test("focused Invoice rejects unrelated route entry points", () => {

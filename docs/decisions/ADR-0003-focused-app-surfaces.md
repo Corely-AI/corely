@@ -27,6 +27,10 @@ change is independent business navigation and central sign-in across selected
 browser origins. Existing `apps/portal` serves students/guardians with its own
 authentication; it is not an unused App Center.
 
+> Update, 2027-01-02: [#1087](https://github.com/Corely-AI/corely/issues/1087) moved the portal into
+> `apps/web` at `https://app.corely.one/w/:workspaceSlug/portal` and removed `apps/portal`. Its own
+> sign-in is unchanged. See [Student and guardian portal](../frontend/student-portal.md).
+
 The documented legacy `app.corely.one` entry currently responds with the Corely
 application title. Rebinding that entire host to a launcher would risk existing
 routes, bookmarks and auth state. DNS resolution of the requested Invoice/HR

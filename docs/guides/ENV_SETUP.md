@@ -100,33 +100,20 @@ The e2e environment uses different ports to avoid conflicts:
 
 ### Public Workspace Domain Resolution
 
-For public workspace routes (for example portal/public endpoints), configure base domains on the API:
+For public workspace routes (for example public booking endpoints), configure base domains on the API:
 
 - `PUBLIC_WORKSPACE_BASE_DOMAINS`: comma-separated list of base domains
 
 Production example:
 
 ```bash
-PUBLIC_WORKSPACE_BASE_DOMAINS=portal.corely.one,my.corely.one
+PUBLIC_WORKSPACE_BASE_DOMAINS=my.corely.one
 ```
 
-### Portal Frontend (apps/portal)
+### Student and guardian portal
 
-Portal API calls are configured in the frontend build:
-
-- `VITE_PORTAL_API_BASE_URL`: API base URL used by portal client
-  - Default: `/api` (recommended; same-origin + proxy/rewrite)
-- `VITE_PUBLIC_WORKSPACE_BASE_DOMAINS`: comma-separated base domains used to derive workspace slug from hostname
-  - Default: `portal.corely.one,my.corely.one`
-- `VITE_PORTAL_WORKSPACE_SLUG`: optional local fallback when hostname/path do not include slug
-
-Example:
-
-```bash
-VITE_PORTAL_API_BASE_URL=/api
-VITE_PUBLIC_WORKSPACE_BASE_DOMAINS=portal.corely.one,my.corely.one
-VITE_PORTAL_WORKSPACE_SLUG=trang-dang-nachhilfe
-```
+The portal is part of `apps/web` and uses its API base URL. Invitation emails link to
+`WEB_BASE_URL`. See [Student and guardian portal](../frontend/student-portal.md).
 
 ### E2E Testing (.env.e2e)
 

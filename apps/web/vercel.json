@@ -274,6 +274,28 @@
       ],
       "destination": "https://admin.corely.one/:path*",
       "permanent": false
+    },
+    {
+      "source": "/w/:workspace/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "(?:[a-z0-9-]+\\.)?portal\\.corely\\.one"
+        }
+      ],
+      "destination": "https://app.corely.one/w/:workspace/portal/:path*",
+      "permanent": false
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "(?<workspace>[a-z0-9-]+)\\.portal\\.corely\\.one"
+        }
+      ],
+      "destination": "https://app.corely.one/w/:workspace/portal/:path*",
+      "permanent": false
     }
   ],
   "headers": [

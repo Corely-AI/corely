@@ -1,8 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { apiClient } from "../utils/api.ts";
 
-const PORTAL_URL = process.env.PORTAL_URL || "http://localhost:8083";
-
 interface SeedPortalResult {
   tenantId: string;
   workspaceId: string;
@@ -36,13 +34,15 @@ async function setupPortalSession(
     }
   );
 
+  const portalPath = `/w/${seedResult.workspaceSlug}/portal`;
+
   // Set refresh token cookie
   await context.addCookies([
     {
       name: "portal_refresh_token",
       value: tokens.refreshToken,
       domain: "localhost",
-      path: "/portal/auth",
+      path: "/",
       httpOnly: true,
       secure: false,
       sameSite: "Lax",
@@ -50,16 +50,16 @@ async function setupPortalSession(
   ]);
 
   // Navigate to portal to establish origin for localStorage
-  await page.goto(`${PORTAL_URL}/w/${seedResult.workspaceSlug}/login`);
+  await page.goto(`${portalPath}/login`);
 
-  // Set Zustand persist state (isAuthenticated + user) so boot triggers refreshSession()
+  // Set Zustand persist state (workspaceSlug + user) so boot triggers refreshSession()
   await page.evaluate(
     (user) => {
       localStorage.setItem(
         "portal-auth",
         JSON.stringify({
           state: {
-            isAuthenticated: true,
+            workspaceSlug: user.workspaceSlug,
             user: {
               userId: user.userId,
               email: user.email,
@@ -71,11 +71,15 @@ async function setupPortalSession(
         })
       );
     },
-    { userId: seedResult.studentUserId, email: seedResult.studentEmail }
+    {
+      workspaceSlug: seedResult.workspaceSlug,
+      userId: seedResult.studentUserId,
+      email: seedResult.studentEmail,
+    }
   );
 
   // Navigate to dashboard (triggers boot → refresh → data fetch)
-  await page.goto(`${PORTAL_URL}/w/${seedResult.workspaceSlug}`);
+  await page.goto(portalPath);
 
   return seedResult;
 }

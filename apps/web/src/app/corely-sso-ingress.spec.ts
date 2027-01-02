@@ -50,6 +50,38 @@ describe("Backoffice document headers", () => {
   });
 });
 
+describe("Previous student portal addresses", () => {
+  function redirect(host: string, path: string) {
+    for (const rule of vercel.redirects) {
+      const hostMatch = new RegExp("^" + rule.has[0].value + "$").exec(host);
+      const source = rule.source
+        .replace("/:path*", "(?:/(?<path>.*))?")
+        .replace(":workspace", "(?<workspace>[^/]+)");
+      const pathMatch = new RegExp("^" + source + "$").exec(path);
+      if (hostMatch && pathMatch) {
+        const values = { ...hostMatch.groups, ...pathMatch.groups };
+        return rule.destination
+          .replace(":workspace", values.workspace ?? "")
+          .replace("/:path*", values.path ? "/" + values.path : "");
+      }
+    }
+    return undefined;
+  }
+
+  it.each([
+    ["studio.portal.corely.one", "/", "/w/studio/portal"],
+    ["studio.portal.corely.one", "/login", "/w/studio/portal/login"],
+    ["studio.portal.corely.one", "/w/studio/login", "/w/studio/portal/login"],
+    ["portal.corely.one", "/w/studio", "/w/studio/portal"],
+  ])("redirects %s%s into the web app", (host, path, target) => {
+    expect(redirect(host, path)).toBe(origin + target);
+  });
+
+  it("leaves the portal in the web app alone", () => {
+    expect(redirect("app.corely.one", "/w/studio/portal")).toBeUndefined();
+  });
+});
+
 describe("Corely production CLI sign-in ingress", () => {
   it("keeps scheduled support credential exchange and execution within the CLI SSO ingress", async () => {
     vi.stubEnv("CORELY_SSO_PROXY_KEY", proxyKey);

@@ -16,7 +16,7 @@ again through the Backoffice sign-in screen.
 `apps/web` also contains a thin Vite/React launcher for a separately configured App Center
 surface. It uses the existing workspace/session boundary and staff launch
 projection. It contains no Invoice or People screens, installation logic or
-subscription checkout. Existing `apps/portal` routes and hosting are unchanged.
+subscription checkout.
 
 ## Run and build
 

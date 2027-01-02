@@ -74,12 +74,6 @@ export default defineConfig({
       reuseExistingServer: !isCI,
       timeout: 60_000,
     },
-    {
-      command: "pnpm --filter @corely/portal dev --host 0.0.0.0 --port 8083",
-      url: "http://localhost:8083",
-      reuseExistingServer: !isCI,
-      timeout: 60_000,
-    },
   ],
 
   globalSetup: "./utils/globalSetup.ts",

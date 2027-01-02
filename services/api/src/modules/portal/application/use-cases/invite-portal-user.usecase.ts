@@ -32,6 +32,7 @@ export class InvitePortalUserUseCase {
       passwordHasher: PasswordHasherPort;
       emailSender: PortalEmailPort;
       workspaces: Pick<WorkspaceRepositoryPort, "getWorkspaceById">;
+      webBaseUrl: string;
     }
   ) {}
 
@@ -145,14 +146,7 @@ export class InvitePortalUserUseCase {
       slug = workspace?.slug ?? null;
     }
 
-    const isProduction = process.env.NODE_ENV === "production";
-    if (isProduction) {
-      const portalDomain = process.env.PORTAL_DOMAIN || "portal.corely.one";
-      return slug ? `https://${slug}.${portalDomain}` : `https://${portalDomain}`;
-    }
-
-    // Local dev: use /w/:slug path (same convention as public-web)
-    const portalBase = process.env.PORTAL_URL || "http://localhost:8083";
-    return slug ? `${portalBase}/w/${slug}` : portalBase;
+    const path = slug ? `/w/${encodeURIComponent(slug)}/portal` : "/";
+    return new URL(path, this.useCaseDeps.webBaseUrl).toString();
   }
 }

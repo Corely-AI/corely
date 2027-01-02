@@ -300,7 +300,8 @@ import { DocumentsApplication } from "../documents/application/documents.applica
         idGenerator: IdGeneratorPort,
         passwordHasher: PasswordHasherPort,
         emailSender: PortalEmailPort,
-        workspaces: WorkspaceRepositoryPort
+        workspaces: WorkspaceRepositoryPort,
+        env: EnvService
       ) =>
         new InvitePortalUserUseCase({
           logger: new NestLoggerAdapter(),
@@ -312,6 +313,7 @@ import { DocumentsApplication } from "../documents/application/documents.applica
           passwordHasher,
           emailSender,
           workspaces,
+          webBaseUrl: env.WEB_BASE_URL ?? "http://localhost:8080",
         }),
       inject: [
         PrismaUserRepository,
@@ -322,6 +324,7 @@ import { DocumentsApplication } from "../documents/application/documents.applica
         PASSWORD_HASHER_TOKEN,
         PORTAL_EMAIL_PORT,
         WORKSPACE_REPOSITORY_PORT,
+        EnvService,
       ],
     },
     {
