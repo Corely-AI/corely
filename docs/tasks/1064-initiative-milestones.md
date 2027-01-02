@@ -47,8 +47,8 @@ milestones, new-task form and removal question on desktop (EN); the assignee's D
 with the link back, and the milestones they see with one hidden task, on a 390 px phone
 (EN); milestones on a phone in German and Vietnamese. Phone initiative pages were checked
 for horizontal overflow. Loading, Tasks-unavailable, load-error, rejected-link and
-version-conflict states are covered by component tests only. The time zone notes next to the
-due field and above the milestones were added after the screenshots.
+version-conflict states are covered by component tests only. The phone images predate the note
+that names the time zone of due times.
 
 ## Impact and remaining work
 
