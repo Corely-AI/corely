@@ -336,10 +336,15 @@ responses. Wire types are in `@corely/contracts` (`team-meetings/`).
   `meeting-minutes.spec.tsx` and `minutes-text.spec.ts` cover search, drafts
   (nothing is sent before a confirmation) and minutes, including the composed
   text in the three languages.
-- `apps/e2e/tests/team-meetings/meeting-record.e2e.spec.ts` and
-  `meeting-decisions.e2e.spec.ts` drive the pages in a browser against a
-  running API and database (`playwright.team-meetings.config.ts`). They are
-  not part of the default Playwright run.
+- `apps/e2e/tests/team-meetings/meeting-record.e2e.spec.ts`,
+  `meeting-decisions.e2e.spec.ts` and `meeting-history-minutes.e2e.spec.ts`
+  drive the pages in a browser against a running API and database
+  (`playwright.team-meetings.config.ts`). They are not part of the default
+  Playwright run. The last one starts a local stand-in for the model
+  (`model-stub.ts`, port `TEAM_MEETINGS_MODEL_STUB_PORT`, default 3171); the
+  API under test must name it in `OPENAI_BASE_URL`. With
+  `TEAM_MEETINGS_WORKER_TOKEN` equal to the API's `WORKER_API_SERVICE_TOKEN`
+  it also delivers the minutes notification and checks who received it.
 - `identity/permissions/__tests__/permission-catalog.spec.ts` validates the
   permission catalog the API starts with.
 

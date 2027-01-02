@@ -16,6 +16,9 @@ const apiUrl = process.env.API_URL ?? "http://localhost:3000";
 type Credentials = { email: string; password: string };
 export type Actor = { auth: AuthContext; credentials: Credentials; userId: string };
 
+/** The app whose enablement switches assistance for a tenant (`ai-copilot.manifest.ts`). */
+const assistanceApp = "ai-copilot";
+
 /**
  * Permission keys of the Tasks app (`tasks.manifest.ts`). The contracts package exports no
  * constant for them.
@@ -41,10 +44,13 @@ export function inDays(days: number, hour: number, minute = 0): string {
  *
  * With `tasks`, Tasks is enabled as well: the organizer may create tasks, the attendee sees and
  * completes their own. Without it, nobody in the tenant has access to Tasks.
+ *
+ * With `assistance`, the tenant's `ai-copilot` app is on, which is the switch drafts follow.
+ * Without it the app is not installed and the meeting pages offer no drafts.
  */
 export async function teamMeetingsFixture(
   request: APIRequestContext,
-  options: { tasks?: boolean } = {}
+  options: { tasks?: boolean; assistance?: boolean } = {}
 ) {
   const seeded = await seedTestData();
   if (!seeded) {
@@ -65,7 +71,12 @@ export async function teamMeetingsFixture(
     },
   });
   await prisma.tenantAppInstall.createMany({
-    data: ["people", "team-meetings", ...(options.tasks ? ["tasks"] : [])].map((appId) => ({
+    data: [
+      "people",
+      "team-meetings",
+      ...(options.tasks ? ["tasks"] : []),
+      ...(options.assistance ? [assistanceApp] : []),
+    ].map((appId) => ({
       tenantId,
       appId,
       enabled: true,
@@ -74,6 +85,20 @@ export async function teamMeetingsFixture(
       enabledAt: new Date(),
     })),
   });
+  /** Switches the tenant's assistance app, as a host administrator would. */
+  const setAssistance = async (enabled: boolean) => {
+    const featureKey = `app.${assistanceApp}.enabled`;
+    const valueJson = JSON.stringify(enabled);
+    await prisma.tenantFeatureOverride.upsert({
+      where: { tenantId_featureKey: { tenantId, featureKey } },
+      create: { tenantId, featureKey, valueJson, updatedBy: seeded.user.id },
+      update: { valueJson },
+    });
+  };
+  if (options.assistance) {
+    // The app ships disabled, like Meetings.
+    await setAssistance(true);
+  }
 
   const { passwordHash } = await prisma.user.findUniqueOrThrow({ where: { id: seeded.user.id } });
   const { tenant, workspace } = seeded;
@@ -159,6 +184,9 @@ export async function teamMeetingsFixture(
     attendee,
     outsider,
     staff,
+    tenantId,
+    /** Turns drafts on or off for the tenant; needs the `assistance` option. */
+    setAssistance,
     /** Any API request as one of the accounts; the answer must have the expected status. */
     send,
     get,
