@@ -31,16 +31,23 @@ export function SessionLesson({ notes }: { notes?: string | null }) {
         {lesson.intro ? <Markdown content={lesson.intro} className={markdownClassName} /> : null}
         {lesson.sections.length > 0 ? (
           <Accordion type="multiple" className="border-t border-border">
-            {lesson.sections.map((section, index) => (
-              <AccordionItem key={index} value={String(index)}>
-                <AccordionTrigger className="gap-3 py-3 text-left text-sm">
-                  {section.title}
-                </AccordionTrigger>
-                <AccordionContent>
-                  <Markdown content={section.content} className={markdownClassName} />
-                </AccordionContent>
-              </AccordionItem>
-            ))}
+            {lesson.sections.map((section, index) => {
+              // By title, so that new notes cannot open another section, such as the answer key.
+              const repeats = lesson.sections
+                .slice(0, index)
+                .filter(({ title }) => title === section.title).length;
+              const id = `${repeats}:${section.title}`;
+              return (
+                <AccordionItem key={id} value={id}>
+                  <AccordionTrigger className="gap-3 py-3 text-left text-sm">
+                    {section.title}
+                  </AccordionTrigger>
+                  <AccordionContent>
+                    <Markdown content={section.content} className={markdownClassName} />
+                  </AccordionContent>
+                </AccordionItem>
+              );
+            })}
           </Accordion>
         ) : null}
       </CardContent>

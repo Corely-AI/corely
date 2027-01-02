@@ -176,7 +176,7 @@ export default function SessionDetailPage() {
         }
       />
 
-      <SessionLesson notes={session.notes} />
+      <SessionLesson key={sessionId} notes={session.notes} />
 
       {locked ? (
         <Card>

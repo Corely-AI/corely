@@ -31,6 +31,30 @@ describe("splitLesson", () => {
     expect(sections.map(({ title }) => title)).toEqual(["haben or sein", "Use snake_case_name"]);
   });
 
+  it("does not take a line of inline code for the start of a code block", () => {
+    const { sections } = splitLesson("## Goals\n```ls -la``` lists files\n## Answer key\n1 b");
+    expect(sections).toEqual([
+      { title: "Goals", content: "```ls -la``` lists files" },
+      { title: "Answer key", content: "1 b" },
+    ]);
+  });
+
+  it("keeps multiplication signs in titles", () => {
+    const { sections } = splitLesson("## 3 * 4 * 5\na\n## 2*3 und 4*5\nb\n## ge*mach*t\nc");
+    expect(sections.map(({ title }) => title)).toEqual(["3 * 4 * 5", "2*3 und 4*5", "gemacht"]);
+  });
+
+  it("repeats only real definitions in every section", () => {
+    const { intro, sections } = splitLesson(
+      "Start[^a]\n## One\n[^a]: Note\n\n    More\n- A list\n[x]: /part-of-the-list\n\n[b]: https://example.test\nText\n## Two\n```\n[c]: /code\n```\n[Anna]: Wie geht es dir?"
+    );
+    const definitions = "[^a]: Note\n\n    More\n\n[b]: https://example.test";
+    expect(intro).toBe(`Start[^a]\n\n${definitions}`);
+    expect(sections[1].content).toBe(
+      `\`\`\`\n[c]: /code\n\`\`\`\n[Anna]: Wie geht es dir?\n\n${definitions}`
+    );
+  });
+
   it("leaves notes with fewer than two headings whole", () => {
     expect(splitLesson("  Bring the book.\n")).toEqual({ intro: "Bring the book.", sections: [] });
     expect(splitLesson("## Reminder\nBring the book.")).toEqual({

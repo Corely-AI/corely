@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SessionDetailPage from "./SessionDetailPage";
 
@@ -47,6 +47,8 @@ function open(session: { topic?: string; notes?: string | null }) {
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
       <MemoryRouter initialEntries={["/sessions/session-1"]}>
+        <Link to="/sessions/session-1">First</Link>
+        <Link to="/sessions/session-2">Second</Link>
         <Routes>
           <Route path="/sessions/:id" element={<SessionDetailPage />} />
         </Routes>
@@ -102,6 +104,21 @@ describe("session page", () => {
     const content = screen.getByRole("region", { name: "8 Answer key" });
     expect(content).toHaveTextContent("1 b");
     expect(content.querySelector("script, img")).toBeNull();
+  });
+
+  it("closes the sections when another session is opened", async () => {
+    open({ topic: "Daily life", notes: lesson });
+    await screen.findByRole("button", { name: "8 Answer key" });
+    fireEvent.click(screen.getByRole("link", { name: "Second" }));
+    fireEvent.click(await screen.findByRole("button", { name: "8 Answer key" }));
+    expect(screen.getByRole("region", { name: "8 Answer key" })).toBeVisible();
+
+    // The first session is still cached, so the page switches without a loading state.
+    fireEvent.click(screen.getByRole("link", { name: "First" }));
+    expect(screen.getByRole("button", { name: "8 Answer key" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
   });
 
   it("shows short notes without sections", async () => {
