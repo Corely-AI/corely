@@ -63,6 +63,12 @@ test("an organizer records a meeting and its agenda; a participant suggests; oth
     await expect(heading(organizer, "Meetings")).toBeVisible();
     await expect(organizer.getByText("No upcoming meetings")).toBeVisible();
     await expect(organizer.getByRole("link", { name: "New meeting" })).toBeVisible();
+    // The sidebar holds this app's menu and the shared links, not the menus of other apps.
+    await expect(organizer.getByRole("link", { name: "All apps" })).toBeVisible();
+    await expect(organizer.getByRole("link", { name: "Meetings", exact: true })).toBeVisible();
+    for (const other of ["Dashboard", "Today", "Expenses"]) {
+      await expect(organizer.getByRole("link", { name: other, exact: true })).toHaveCount(0);
+    }
     await capture(organizer, "desktop-en-list-empty");
   });
 
