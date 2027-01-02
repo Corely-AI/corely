@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Input, Label } from "@corely/ui";
 import {
   TEAM_MEETINGS_LIMITS,
@@ -40,10 +40,21 @@ export function meetingFormValues(
   };
 }
 
-/** `null` when the values cannot be a valid meeting. The organizer is listed first. */
-export function meetingFields(values: MeetingFormValues): CreateTeamMeeting | null {
+/**
+ * `null` when the values cannot be a valid meeting. The organizer is listed first.
+ * `currentStartsAt` is the stored start of the meeting being edited.
+ */
+export function meetingFields(
+  values: MeetingFormValues,
+  currentStartsAt?: string
+): CreateTeamMeeting | null {
   const title = values.title.trim();
-  const startsAt = fromLocalInput(values.startsAt);
+  // The field has no seconds or offset: read back, an unchanged time could name another instant,
+  // such as the other of the two hours when clocks go back.
+  const startsAt =
+    currentStartsAt && values.startsAt === toLocalInput(currentStartsAt)
+      ? currentStartsAt
+      : fromLocalInput(values.startsAt);
   const duration = values.durationMinutes.trim();
   const minutes = duration ? Number(duration) : null;
   const participants = [
@@ -76,12 +87,26 @@ export function rebaseMeetingValues(
   latest: TeamMeetingDetail
 ): MeetingFormValues {
   const previous = meetingFormValues(baseline);
-  const edited = (Object.keys(values) as (keyof MeetingFormValues)[]).filter(
-    (field) => JSON.stringify(values[field]) !== JSON.stringify(previous[field])
-  );
+  const current = meetingFormValues(latest);
+  const keep = <K extends "title" | "startsAt" | "durationMinutes" | "organizerStaffId">(
+    field: K
+  ) => (values[field] === previous[field] ? current[field] : values[field]);
+  const organizerStaffId = keep("organizerStaffId");
+  // Everyone who attends, organizers included, so that a change of organizer on either side
+  // neither drops nor adds anyone.
+  const before = [previous.organizerStaffId, ...previous.participantStaffIds];
+  const entered = [values.organizerStaffId, ...values.participantStaffIds];
+  const now = [current.organizerStaffId, ...current.participantStaffIds];
+  const attending = [
+    ...now.filter((id) => entered.includes(id) || !before.includes(id)),
+    ...entered.filter((id) => !before.includes(id) && !now.includes(id)),
+  ];
   return {
-    ...meetingFormValues(latest),
-    ...Object.fromEntries(edited.map((field) => [field, values[field]])),
+    title: keep("title"),
+    startsAt: keep("startsAt"),
+    durationMinutes: keep("durationMinutes"),
+    organizerStaffId,
+    participantStaffIds: attending.filter((id) => id !== organizerStaffId),
   };
 }
 
@@ -117,6 +142,33 @@ export function meetingPeople(
 export const personName = (t: TeamMeetingsCopy, person: Pick<TeamMeetingPerson, "displayName">) =>
   person.displayName || t.unknownPerson;
 
+/**
+ * Holds the fields of a form while it is being saved, so nothing typed meanwhile is lost when the
+ * form closes. Disabling a field takes the keyboard out of it, so it is put back afterwards.
+ */
+export function FormFields({ saving, children }: { saving: boolean; children: ReactNode }) {
+  const fields = useRef<HTMLFieldSetElement>(null);
+  const focused = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (saving) {
+      focused.current =
+        active instanceof HTMLElement && fields.current?.contains(active) ? active : null;
+    } else {
+      // Only when nothing else took the keyboard: it is on the page or on a dialog around the form.
+      if (!active || active === focused.current || active.contains(fields.current)) {
+        focused.current?.focus();
+      }
+      focused.current = null;
+    }
+  }, [saving]);
+  return (
+    <fieldset ref={fields} className="contents" disabled={saving}>
+      {children}
+    </fieldset>
+  );
+}
+
 const selectClass = "h-10 w-full rounded-md border bg-background px-3";
 
 export function MeetingForm({
@@ -126,6 +178,7 @@ export function MeetingForm({
   people,
   canChooseOrganizer,
   currentOrganizerId,
+  currentStartsAt,
   busy,
   error,
   submitLabel,
@@ -142,6 +195,8 @@ export function MeetingForm({
   canChooseOrganizer: boolean;
   /** Who organizes the meeting being edited; they keep attending when someone else takes over. */
   currentOrganizerId?: string;
+  /** The stored start of the meeting being edited, sent back as it is while the time is unchanged. */
+  currentStartsAt?: string;
   busy: boolean;
   error: TeamMeetingsErrorKind | "";
   submitLabel: string;
@@ -170,7 +225,7 @@ export function MeetingForm({
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    const fields = meetingFields(values);
+    const fields = meetingFields(values, currentStartsAt);
     setInvalid(!fields);
     if (fields) {
       onSubmit(fields);
@@ -186,136 +241,138 @@ export function MeetingForm({
       onSubmit={submit}
       noValidate
     >
-      <div className="grid gap-1 sm:col-span-2">
-        <Label htmlFor="meeting-title">{t.meetingTitle}</Label>
-        <Input
-          id="meeting-title"
-          maxLength={TEAM_MEETINGS_LIMITS.titleMax}
-          value={values.title}
-          onChange={(event) => change({ title: event.target.value })}
-        />
-      </div>
-      <div className="grid content-start gap-1">
-        <Label htmlFor="meeting-starts-at">{t.startsAt}</Label>
-        <Input
-          id="meeting-starts-at"
-          type="datetime-local"
-          aria-describedby="meeting-starts-at-hint"
-          value={values.startsAt}
-          onChange={(event) => change({ startsAt: event.target.value })}
-        />
-        <p id="meeting-starts-at-hint" className="text-xs text-muted-foreground">
-          {t.startsAtHint}
-        </p>
-      </div>
-      <div className="grid content-start gap-1">
-        <Label htmlFor="meeting-duration">{t.duration}</Label>
-        <Input
-          id="meeting-duration"
-          type="number"
-          inputMode="numeric"
-          min={5}
-          max={480}
-          step={5}
-          value={values.durationMinutes}
-          onChange={(event) => change({ durationMinutes: event.target.value })}
-        />
-      </div>
-      <div className="grid gap-1 sm:col-span-2">
-        {canChooseOrganizer ? (
-          <>
-            <Label htmlFor="meeting-organizer">{t.organizer}</Label>
-            <select
-              id="meeting-organizer"
-              className={selectClass}
-              value={values.organizerStaffId}
-              disabled={!people}
-              onChange={(event) => changeOrganizer(event.target.value)}
-            >
-              <option value="">{t.chooseOrganizer}</option>
-              {(people ?? []).map((person) => (
-                <option
-                  key={person.staffId}
-                  value={person.staffId}
-                  disabled={person.archived && person.staffId !== values.organizerStaffId}
-                >
-                  {personName(t, person)}
-                  {person.archived ? ` (${t.archived})` : ""}
-                </option>
-              ))}
-            </select>
-          </>
-        ) : (
-          <>
-            <span id="meeting-organizer-fixed" className="text-sm font-medium">
-              {t.organizer}
-            </span>
-            <p aria-labelledby="meeting-organizer-fixed">
-              {organizer ? personName(t, organizer) : t.you}
-            </p>
-            <p className="text-xs text-muted-foreground">{t.organizerFixedHint}</p>
-          </>
-        )}
-      </div>
-      <fieldset className="grid gap-2 sm:col-span-2">
-        <legend className="text-sm font-medium">{t.participants}</legend>
-        <p className="text-xs text-muted-foreground">{t.participantsHint}</p>
-        {!people ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            {t.loadingStaff}
+      <FormFields saving={busy}>
+        <div className="grid gap-1 sm:col-span-2">
+          <Label htmlFor="meeting-title">{t.meetingTitle}</Label>
+          <Input
+            id="meeting-title"
+            maxLength={TEAM_MEETINGS_LIMITS.titleMax}
+            value={values.title}
+            onChange={(event) => change({ title: event.target.value })}
+          />
+        </div>
+        <div className="grid content-start gap-1">
+          <Label htmlFor="meeting-starts-at">{t.startsAt}</Label>
+          <Input
+            id="meeting-starts-at"
+            type="datetime-local"
+            aria-describedby="meeting-starts-at-hint"
+            value={values.startsAt}
+            onChange={(event) => change({ startsAt: event.target.value })}
+          />
+          <p id="meeting-starts-at-hint" className="text-xs text-muted-foreground">
+            {t.startsAtHint}
           </p>
-        ) : others.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t.noOtherStaff}</p>
-        ) : (
-          <ul className="grid max-h-64 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
-            {others.map((person) => {
-              const checked = values.participantStaffIds.includes(person.staffId);
-              return (
-                <li key={person.staffId} className="min-w-0">
-                  <label className="flex min-h-9 items-center gap-2 break-words">
-                    <input
-                      type="checkbox"
-                      className="size-4 shrink-0"
-                      checked={checked}
-                      // Someone archived can stay, but cannot be added again.
-                      disabled={person.archived && !checked}
-                      onChange={(event) =>
-                        change({
-                          participantStaffIds: event.target.checked
-                            ? [...values.participantStaffIds, person.staffId]
-                            : values.participantStaffIds.filter((id) => id !== person.staffId),
-                        })
-                      }
-                    />
-                    <span className="min-w-0">
-                      {personName(t, person)}
-                      {person.archived ? ` (${t.archived})` : ""}
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </fieldset>
-      {message && (
-        <div role="alert" className="space-y-2 text-sm text-destructive sm:col-span-2">
-          <p>{message}</p>
-          {!invalid && (error === "conflict" || error === "notAllowed") && onReload && (
-            <Button type="button" variant="outline" disabled={busy} onClick={onReload}>
-              {t.reload}
-            </Button>
+        </div>
+        <div className="grid content-start gap-1">
+          <Label htmlFor="meeting-duration">{t.duration}</Label>
+          <Input
+            id="meeting-duration"
+            type="number"
+            inputMode="numeric"
+            min={5}
+            max={480}
+            step={5}
+            value={values.durationMinutes}
+            onChange={(event) => change({ durationMinutes: event.target.value })}
+          />
+        </div>
+        <div className="grid gap-1 sm:col-span-2">
+          {canChooseOrganizer ? (
+            <>
+              <Label htmlFor="meeting-organizer">{t.organizer}</Label>
+              <select
+                id="meeting-organizer"
+                className={selectClass}
+                value={values.organizerStaffId}
+                disabled={!people}
+                onChange={(event) => changeOrganizer(event.target.value)}
+              >
+                <option value="">{t.chooseOrganizer}</option>
+                {(people ?? []).map((person) => (
+                  <option
+                    key={person.staffId}
+                    value={person.staffId}
+                    disabled={person.archived && person.staffId !== values.organizerStaffId}
+                  >
+                    {personName(t, person)}
+                    {person.archived ? ` (${t.archived})` : ""}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <>
+              <span id="meeting-organizer-fixed" className="text-sm font-medium">
+                {t.organizer}
+              </span>
+              <p aria-labelledby="meeting-organizer-fixed">
+                {organizer ? personName(t, organizer) : t.you}
+              </p>
+              <p className="text-xs text-muted-foreground">{t.organizerFixedHint}</p>
+            </>
           )}
         </div>
-      )}
-      <div className="flex flex-wrap gap-2 sm:col-span-2">
-        <Button type="submit" disabled={busy}>
-          {submitLabel}
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
-          {t.cancel}
-        </Button>
-      </div>
+        <fieldset className="grid gap-2 sm:col-span-2">
+          <legend className="text-sm font-medium">{t.participants}</legend>
+          <p className="text-xs text-muted-foreground">{t.participantsHint}</p>
+          {!people ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t.loadingStaff}
+            </p>
+          ) : others.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t.noOtherStaff}</p>
+          ) : (
+            <ul className="grid max-h-64 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+              {others.map((person) => {
+                const checked = values.participantStaffIds.includes(person.staffId);
+                return (
+                  <li key={person.staffId} className="min-w-0">
+                    <label className="flex min-h-9 items-center gap-2 break-words">
+                      <input
+                        type="checkbox"
+                        className="size-4 shrink-0"
+                        checked={checked}
+                        // Someone archived can stay, but cannot be added again.
+                        disabled={person.archived && !checked}
+                        onChange={(event) =>
+                          change({
+                            participantStaffIds: event.target.checked
+                              ? [...values.participantStaffIds, person.staffId]
+                              : values.participantStaffIds.filter((id) => id !== person.staffId),
+                          })
+                        }
+                      />
+                      <span className="min-w-0">
+                        {personName(t, person)}
+                        {person.archived ? ` (${t.archived})` : ""}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </fieldset>
+        {message && (
+          <div role="alert" className="space-y-2 text-sm text-destructive sm:col-span-2">
+            <p>{message}</p>
+            {!invalid && (error === "conflict" || error === "notAllowed") && onReload && (
+              <Button type="button" variant="outline" disabled={busy} onClick={onReload}>
+                {t.reload}
+              </Button>
+            )}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <Button type="submit" disabled={busy}>
+            {submitLabel}
+          </Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+            {t.cancel}
+          </Button>
+        </div>
+      </FormFields>
     </form>
   );
 }

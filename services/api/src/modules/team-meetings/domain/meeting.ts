@@ -22,12 +22,16 @@ type MeetingFields = Pick<
   "title" | "startsAt" | "durationMinutes" | "organizerStaffId" | "participantStaffIds"
 >;
 
-export const isParticipant = (meeting: TeamMeeting, staffId: string | null) =>
-  staffId !== null && meeting.participantStaffIds.includes(staffId);
+export const isParticipant = (
+  meeting: Pick<TeamMeeting, "participantStaffIds">,
+  staffId: string | null
+) => staffId !== null && meeting.participantStaffIds.includes(staffId);
 
 /** Participants and managers read a meeting; nobody else learns that it exists. */
-export const canReadMeeting = (meeting: TeamMeeting, actor: MeetingActor) =>
-  actor.canManage || isParticipant(meeting, actor.staffId);
+export const canReadMeeting = (
+  meeting: Pick<TeamMeeting, "participantStaffIds">,
+  actor: MeetingActor
+) => actor.canManage || isParticipant(meeting, actor.staffId);
 
 /** The organizer and managers change details, participants and the agenda. */
 export const canEditMeeting = (meeting: TeamMeeting, actor: MeetingActor) =>
@@ -45,6 +49,16 @@ function requireEditor(meeting: TeamMeeting, actor: MeetingActor) {
     throw new TeamMeetingsRuleViolation(
       "NOT_ALLOWED",
       "Only the organizer or a meeting manager can change this meeting"
+    );
+  }
+}
+
+/** A person organizes their own meetings; naming someone else is up to a manager. */
+function requireOrganizerChoice(actor: MeetingActor) {
+  if (!actor.canManage) {
+    throw new TeamMeetingsRuleViolation(
+      "ORGANIZER_REQUIRED",
+      "Only a meeting manager can name another organizer"
     );
   }
 }
@@ -84,11 +98,8 @@ export function createMeeting(
     previousMeetingId?: string;
   }
 ): TeamMeeting {
-  if (!actor.canManage && actor.staffId !== input.organizerStaffId) {
-    throw new TeamMeetingsRuleViolation(
-      "ORGANIZER_REQUIRED",
-      "Only a meeting manager can create a meeting for another organizer"
-    );
+  if (actor.staffId !== input.organizerStaffId) {
+    requireOrganizerChoice(actor);
   }
   return {
     id: seed.id,
@@ -122,6 +133,9 @@ export function updateMeeting(
   now: string
 ): TeamMeeting {
   requireEditor(meeting, actor);
+  if (input.organizerStaffId !== meeting.organizerStaffId) {
+    requireOrganizerChoice(actor);
+  }
   const participantStaffIds = participantsOf(input);
   const unchanged =
     meeting.title === input.title &&

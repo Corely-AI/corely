@@ -15,6 +15,12 @@ export interface TeamMeetingsReplay {
   reference: TeamMeetingsResultReference;
 }
 
+/** What a list shows of a meeting. The agenda is counted, not loaded: its notes can be long. */
+export type TeamMeetingOverview = Omit<TeamMeeting, "agenda"> & {
+  agendaItemCount: number;
+  openAgendaItemCount: number;
+};
+
 /**
  * Persistence for meeting records and command replays. Every write must run inside
  * `transaction`, which serializes all meeting writers of a workspace.
@@ -25,7 +31,7 @@ export interface TeamMeetingsRepositoryPort {
     work: (tx: TransactionContext) => Promise<T>
   ): Promise<T>;
 
-  listMeetings(scope: TeamMeetingsScope, tx?: TransactionContext): Promise<TeamMeeting[]>;
+  listOverviews(scope: TeamMeetingsScope): Promise<TeamMeetingOverview[]>;
   countMeetings(scope: TeamMeetingsScope, tx?: TransactionContext): Promise<number>;
   getMeeting(
     scope: TeamMeetingsScope,

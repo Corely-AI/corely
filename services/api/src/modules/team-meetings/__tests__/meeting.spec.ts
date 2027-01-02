@@ -70,6 +70,24 @@ describe("meeting rules", () => {
     expect(createMeeting(input, manager, seed).organizerStaffId).toBe(ORGANIZER);
   });
 
+  it("lets only a manager name another organizer afterwards", () => {
+    const created = meeting();
+    const input = {
+      title: "Renamed",
+      startsAt: now,
+      durationMinutes: null,
+      organizerStaffId: ATTENDEE,
+      participantStaffIds: [ORGANIZER, ATTENDEE],
+    };
+    expect(code(() => updateMeeting(created, input, organizer, later))).toBe("ORGANIZER_REQUIRED");
+    expect(updateMeeting(created, input, manager, later).participantStaffIds).toEqual([
+      ATTENDEE,
+      ORGANIZER,
+    ]);
+    const own = { ...input, organizerStaffId: ORGANIZER };
+    expect(updateMeeting(created, own, organizer, later).title).toBe("Renamed");
+  });
+
   it("limits reading to participants and managers", () => {
     const created = meeting();
     expect(canReadMeeting(created, organizer)).toBe(true);
