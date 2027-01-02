@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+  classesCommandList,
+  classesRoutes,
+  parseClassesCommand,
+  runClassesCommand,
+} from "./classes-commands";
+
+const workspace = "test-workspace";
+type Call = { path: string; options: Record<string, unknown> | undefined };
+
+function recorder(result: unknown = { ok: true }) {
+  const calls: Call[] = [];
+  return {
+    calls,
+    api: async (path: string, options?: Record<string, unknown>) => {
+      calls.push({ path, options });
+      return result;
+    },
+  };
+}
+
+function quiet(t: { mock: { method: typeof test.mock.method } }) {
+  let stderr = "";
+  t.mock.method(process.stderr, "write", (text: string) => {
+    stderr += text;
+    return true;
+  });
+  return () => stderr;
+}
+
+test("creates a program with its templates from a JSON file and sends a retry key", async (t) => {
+  const stderr = quiet(t);
+  const folder = await mkdtemp(join(tmpdir(), "corely-classes-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const program = {
+    title: "Exam preparation B1",
+    levelTag: "B1",
+    sessionTemplates: [{ index: 1, title: "Reading: notices and adverts", type: "LECTURE" }],
+    milestoneTemplates: [{ index: 1, title: "Mock exam: reading", type: "ASSESSMENT" }],
+  };
+  const file = join(folder, "program.json");
+  await writeFile(file, JSON.stringify(program));
+
+  const data = `@${file}`;
+  const command = parseClassesCommand(["classes", "programs", "create"], { workspace, data });
+  const { calls, api } = recorder({ program: { id: "p1" } });
+  const output = await runClassesCommand(command, { data }, "ws-1", api);
+
+  assert.deepEqual(output, { result: { program: { id: "p1" } } });
+  assert.equal(calls[0].path, "classes/programs");
+  assert.equal(calls[0].options?.method, "POST");
+  // The API reads the key from the header, so the body stays as the tutor wrote it.
+  assert.deepEqual(calls[0].options?.body, program);
+  const key = calls[0].options?.idempotencyKey as string;
+  assert.match(key, /^[0-9a-f-]{36}$/);
+  assert.match(stderr(), new RegExp(`--idempotency-key ${key}`));
+});
+
+test("maps reads onto class routes with filters and record identifiers", async () => {
+  const { calls, api } = recorder({ items: [] });
+  const query = ["classGroupId=group-1", "dateFrom=2027-02-01"];
+  const list = parseClassesCommand(["classes", "sessions", "list"], { workspace, query });
+  await runClassesCommand(list, { query }, "ws-1", api);
+  assert.equal(calls[0].path, "classes/sessions?classGroupId=group-1&dateFrom=2027-02-01");
+  assert.equal(calls[0].options, undefined);
+
+  const attendance = parseClassesCommand(["classes", "attendance", "get", "session-1"], {
+    workspace,
+  });
+  await runClassesCommand(attendance, {}, "ws-1", api);
+  assert.equal(calls[1].path, "classes/sessions/session-1/attendance");
+
+  const roster = parseClassesCommand(["classes", "milestones", "list", "group-1"], { workspace });
+  await runClassesCommand(roster, {}, "ws-1", api);
+  assert.equal(calls[2].path, "classes/class-groups/group-1/milestones");
+});
+
+test("records a milestone result for one student without retrying it", async () => {
+  const data = '{"status":"PASSED","score":72,"feedback":"Letter structure is sound."}';
+  const command = parseClassesCommand(
+    ["classes", "milestones", "set-completion", "milestone-1", "enrollment-1"],
+    { workspace, data }
+  );
+  const { calls, api } = recorder();
+  await runClassesCommand(command, { data }, "ws-1", api);
+  assert.equal(calls[0].path, "classes/milestones/milestone-1/completions/enrollment-1");
+  assert.equal(calls[0].options?.method, "PUT");
+  assert.deepEqual(calls[0].options?.body, JSON.parse(data));
+  // The API does not deduplicate this route, so the CLI sends it once and takes no key.
+  assert.equal(calls[0].options?.idempotencyKey, undefined);
+  assert.deepEqual(calls[0].options?.retry, { maxAttempts: 1 });
+  assert.throws(
+    () =>
+      parseClassesCommand(
+        ["classes", "milestones", "set-completion", "milestone-1", "enrollment-1"],
+        { workspace, data, "idempotency-key": "k1" }
+      ),
+    /does not deduplicate/
+  );
+});
+
+test("records attendance with the caller's retry key in the header", async () => {
+  const data = '{"items":[{"enrollmentId":"enrollment-1","status":"PRESENT"}]}';
+  const command = parseClassesCommand(["classes", "attendance", "set", "session-1"], {
+    workspace,
+    data,
+    "idempotency-key": "lesson-3",
+  });
+  const { calls, api } = recorder();
+  await runClassesCommand(command, { data, "idempotency-key": "lesson-3" }, "ws-1", api);
+  assert.equal(calls[0].path, "classes/sessions/session-1/attendance");
+  assert.equal(calls[0].options?.method, "PUT");
+  assert.equal(calls[0].options?.idempotencyKey, "lesson-3");
+  assert.deepEqual(calls[0].options?.body, JSON.parse(data));
+});
+
+test("requires --yes to delete and sends no body", async () => {
+  for (const [resource, id] of [
+    ["programs", "program-1"],
+    ["milestones", "milestone-1"],
+    ["resources", "resource-1"],
+  ]) {
+    const args = ["classes", resource, "delete", id];
+    assert.throws(() => parseClassesCommand(args, { workspace }), /requires confirmation/);
+    const command = parseClassesCommand(args, { workspace, yes: true });
+    // An empty 204 response reaches the command as no value.
+    const { calls, api } = recorder(null);
+    const output = await runClassesCommand(command, { yes: true }, "ws-1", api);
+    assert.deepEqual(output, { result: null });
+    assert.equal(calls[0].path, `classes/${resource}/${id}`);
+    assert.equal(calls[0].options?.method, "DELETE");
+    assert.equal("body" in (calls[0].options ?? {}), false);
+  }
+});
+
+test("creates sessions from a schedule with an empty body when no data is given", async () => {
+  const command = parseClassesCommand(["classes", "groups", "generate-sessions", "group-1"], {
+    workspace,
+  });
+  const { calls, api } = recorder({ items: [] });
+  await runClassesCommand(command, {}, "ws-1", api);
+  assert.equal(calls[0].path, "classes/class-groups/group-1/sessions/generate");
+  assert.deepEqual(calls[0].options?.body, {});
+});
+
+test("rejects billing, applications, unsafe identifiers and a missing workspace", () => {
+  for (const args of [
+    ["classes", "billing", "preview"],
+    ["classes", "settings", "get"],
+    ["classes", "enrollments", "approve", "enrollment-1"],
+    ["classes", "enrollments", "billing-plan", "enrollment-1"],
+    ["classes", "groups", "apply", "group-1"],
+    ["classes", "constructor", "list"],
+    ["classes"],
+  ]) {
+    assert.throws(
+      () => parseClassesCommand(args, { workspace }),
+      /Unknown Classes command\. Run corely classes --help\./
+    );
+  }
+  assert.throws(
+    () => parseClassesCommand(["classes", "sessions", "get", "../billing"], { workspace }),
+    /record identifier/
+  );
+  assert.throws(
+    () => parseClassesCommand(["classes", "sessions", "get"], { workspace }),
+    /corely classes sessions get takes <sessionId>/
+  );
+  assert.throws(() => parseClassesCommand(["classes", "programs", "list"], {}), /--workspace/);
+  assert.throws(
+    () => parseClassesCommand(["classes", "programs", "create"], { workspace }),
+    /classes programs create needs --data/
+  );
+});
+
+test("lists every action in help and keeps every path on a teaching route", () => {
+  const help = classesCommandList();
+  for (const [resource, actions] of Object.entries(classesRoutes)) {
+    for (const [action, route] of Object.entries(actions)) {
+      assert.ok(help.includes(`corely classes ${resource} ${action}`), `${resource} ${action}`);
+      assert.match(
+        route.path,
+        /^(programs|class-groups|sessions|enrollments|milestones|resources)(\/|$)/
+      );
+      assert.doesNotMatch(route.path, /billing|invoice|settings|applications|approve|\.\./);
+      // Only creates the API deduplicates may be retried.
+      if (route.idempotency) {
+        assert.equal(route.idempotency, "header");
+        assert.notEqual(route.method, "GET");
+      }
+    }
+  }
+});

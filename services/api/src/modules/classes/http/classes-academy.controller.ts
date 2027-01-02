@@ -41,7 +41,7 @@ import {
 } from "@corely/contracts/classes";
 import { parseListQuery } from "../../../shared/http/pagination";
 import { buildUseCaseContext, resolveIdempotencyKey } from "../../../shared/http/usecase-mappers";
-import { AuthGuard, RbacGuard, RequirePermission } from "../../identity";
+import { AuthGuard, CliSessionGuard, RbacGuard, RequirePermission } from "../../identity";
 import { CreateProgramUseCase } from "../application/use-cases/create-program.usecase";
 import { UpdateProgramUseCase } from "../application/use-cases/update-program.usecase";
 import { ListProgramsUseCase } from "../application/use-cases/list-programs.usecase";
@@ -84,7 +84,9 @@ import {
 } from "./mappers/classes.mappers";
 
 @Controller("classes")
-@UseGuards(AuthGuard, RbacGuard)
+// A signed-in CLI session may use these routes. The Backoffice proxy forwards the teaching
+// routes only, so billing plans and applications stay in the web app.
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard)
 export class ClassesAcademyController {
   constructor(
     private readonly createProgramUseCase: CreateProgramUseCase,

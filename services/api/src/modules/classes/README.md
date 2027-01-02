@@ -39,6 +39,14 @@ Base path: `/classes`
 - `GET /classes/billing/runs/:billingRunId/send-progress/stream` SSE send-progress stream
 - `POST /classes/billing/runs/:id/lock` lock a billing month
 
+## CLI access
+
+A signed-in Corely CLI session can use the program, class group, session, enrolment, attendance,
+milestone and resource routes with the user's own permissions (`corely classes --help`). The
+Backoffice proxy forwards an exact list of those routes and methods. Settings, billing, billing
+plans, invoice generation and applications are not forwarded. See the
+[Corely CLI guide](../../../../../docs/backend/corely-cli.md#classes).
+
 ## Billing Rules
 
 - Billable amount per student = **count of billable attendances for DONE sessions** × **price per session**.

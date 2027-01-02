@@ -41,6 +41,7 @@ import {
 import { parseListQuery } from "../../../shared/http/pagination";
 import { buildUseCaseContext, resolveIdempotencyKey } from "../../../shared/http/usecase-mappers";
 import { AuthGuard } from "@/modules/identity/adapters/http/auth.guard";
+import { CliSessionGuard } from "@/modules/identity/adapters/http/cli-session.guard";
 import { RbacGuard, RequirePermission } from "@/modules/identity/adapters/http/rbac.guard";
 import { CreateClassGroupUseCase } from "../application/use-cases/create-class-group.usecase";
 import { UpdateClassGroupUseCase } from "../application/use-cases/update-class-group.usecase";
@@ -74,7 +75,9 @@ import {
 } from "./mappers/classes.mappers";
 
 @Controller("classes")
-@UseGuards(AuthGuard, RbacGuard)
+// A signed-in CLI session may use these routes. The Backoffice proxy forwards the teaching
+// routes only, so billing stays in the web app. Permission checks are unchanged.
+@UseGuards(CliSessionGuard, AuthGuard, RbacGuard)
 export class ClassesController {
   constructor(
     private readonly createClassGroupUseCase: CreateClassGroupUseCase,
