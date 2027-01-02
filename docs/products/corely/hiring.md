@@ -37,5 +37,9 @@ Uploads accept PDF files up to 2 MiB subject to the configured upload cap.
 Configure private GCS storage with read, write, list and delete access.
 Keep the bucket and prefix stable. Changing either blocks access and deletion
 until the original namespace is restored. Only Hiring serves the bytes after
-a fresh access check. Failed writes leave an opaque staging marker for cleanup.
+a fresh access check. Each upload first records an opaque staging marker.
+Storage writes run outside the workspace transaction. Before referencing the PDF,
+Hiring checks permissions, candidate and opening state, version and replay again.
+Failed writes and concurrent retries attempt immediate cleanup. A cleanup failure
+leaves the marker for recovery.
 Keep real candidate data out until retention is operational and reviewed.
