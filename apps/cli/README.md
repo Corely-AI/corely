@@ -1,8 +1,10 @@
 # Corely CLI
 
+Class, student and finance commands require Corely CLI 0.4.0 or later. Run `corely --version` to check.
+
 Use `corely finance --help` for the finance register, document commands, accounting exports, and payment batches.
 
-Sign in to a Corely instance, list your workspaces, work with CRM records and CSV imports, add expense receipts, prepare payment batches, and manage scoped agent access.
+Sign in to a Corely instance, list your workspaces, work with CRM records and CSV imports, run classes, add expense receipts, prepare payment batches, and manage scoped agent access.
 
 ## Install
 

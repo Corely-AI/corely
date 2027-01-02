@@ -309,7 +309,7 @@ Neither `send` nor batch email delivers to an address on the workspace's suppres
 does not deliver email.
 
 To deliver a saved email draft without re-entering the message, use the draft ID returned by
-`crm communications draft`:
+`crm communications draft` (requires Corely CLI 0.4.0 or later):
 
 ```sh
 corely crm mailboxes review-draft <mailbox-id> <draft-id> --workspace demo-crm --json
@@ -398,6 +398,8 @@ that key when Corely does not confirm the result. Rerun with the same key and fl
 never retried automatically.
 
 ## Classes
+
+Requires Corely CLI 0.4.0 or later.
 
 A tutor can set up a program and run a class from the terminal. The Classes app must be enabled
 for the organization; otherwise the commands answer that it is not enabled. Each command requires
@@ -516,6 +518,8 @@ submission reject CLI sessions.
 
 ## Finance register and supporting documents
 
+Requires Corely CLI 0.4.0 or later.
+
 Finance commands use the same Corely sign-in and require `--workspace <id-or-slug>`. Select the workspace that owns the record. The register keeps Purchasing, Expenses and claim permissions in effect and includes a cursor for the next page. Use `--status open --overdue` to find outstanding obligations that the owning record marks overdue.
 
 ```bash
@@ -539,6 +543,8 @@ corely finance register export <bill-id> --workspace accounting --output account
 The export uses Purchasing's existing accounting package, accepts up to five supplier bills and reports why any rows were skipped. Use the same key and bill list to retry a batch. Exporting records the filing action through Purchasing.
 
 ## Finance payment batches
+
+Requires Corely CLI 0.4.0 or later.
 
 Each Finance batch command requires `--workspace <id-or-slug>` and supports `--json`.
 Use `list --cursor <cursor>` to continue from a returned `nextCursor`. `get` reports the
@@ -709,6 +715,8 @@ sign-in is available. Revoke outstanding grants before enabling the flag again.
 
 ### Scheduled support agents
 
+Requires Corely CLI 0.4.0 or later.
+
 See the [scheduled support operation reference](scheduled-support-cli.md) for request and result formats.
 
 `CORELY_CLI_SCHEDULED_SUPPORT_ENABLED` defaults to `false` and depends on
@@ -789,6 +797,8 @@ errors and avoid logging customer data or credential values.
 
 ## Finance document routing
 
+Requires Corely CLI 0.4.0 or later.
+
 Use an explicit `--workspace <id-or-slug>` and the current Corely sign-in.
 
 ```bash
@@ -859,6 +869,8 @@ unavailable record error for new paths. Rollback can leave the original receipt
 commands and native owner forms available.
 
 ## Finance inbox
+
+Requires Corely CLI 0.4.0 or later.
 
 The CLI finance inbox is a read-only view over the same workspace authorization and owner summaries as the Backoffice inbox. Select the workspace explicitly with `--workspace <id-or-slug>`.
 
