@@ -37,7 +37,11 @@ Uploads accept PDF files up to 2 MiB subject to the configured upload cap.
 Configure private GCS storage with read, write, list and delete access.
 Keep the bucket and prefix stable. Changing either blocks access and deletion
 until the original namespace is restored. Only Hiring serves the bytes after
-a fresh access check. Failed writes leave an opaque staging marker for cleanup.
+a fresh access check. Each upload first records an opaque staging marker.
+Storage writes run outside the workspace transaction. Before referencing the PDF,
+Hiring checks permissions, candidate and opening state, version and replay again.
+Failed writes and concurrent retries attempt immediate cleanup. A cleanup failure
+leaves the marker for recovery.
 Keep real candidate data out until retention is operational and reviewed.
 
 ## Stage changes, interviews and decisions
@@ -51,7 +55,8 @@ An interview stores an instant, a location or meeting link and active workspace
 interviewers. Times display in the viewer's time zone. An interviewer without
 other access sees only their assigned candidates and meetings. Contact details,
 recruiter notes, private documents, decision history and other meetings stay
-hidden. Interviewer access ends when the application is decided.
+hidden. Schedule only future interviews. Interviewer access ends when the
+application is decided or the opening is closed or archived.
 
 The recruiter explicitly records hired, rejected or withdrawn. The last stage
 never selects a candidate automatically. The application cannot be changed after
