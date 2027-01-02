@@ -13,9 +13,10 @@ export function CandidateFiles({
   canUpload: boolean;
 }) {
   const { client, t, revoke } = useHiring();
-  const { submit, busy, feedback, reset } = useHiringCommand();
+  const { submit, busy, feedback, reset, discard } = useHiringCommand();
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   const download = useRef<AbortController>();
   const reader = useRef<FileReader>();
   useEffect(
@@ -55,7 +56,7 @@ export function CandidateFiles({
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const file = new FormData(form).get("pdf");
+    const file = input.current?.files?.[0];
     reset();
     setError("");
     if (
@@ -112,6 +113,11 @@ export function CandidateFiles({
           <div className="grid min-w-0 gap-2">
             <Label htmlFor={"pdf-" + candidate.id}>{t.upload} · 2 MB</Label>
             <Input
+              ref={input}
+              onChange={() => {
+                discard();
+                setError("");
+              }}
               name="pdf"
               type="file"
               id={"pdf-" + candidate.id}
@@ -127,7 +133,7 @@ export function CandidateFiles({
       )}
       {feedback}
       {error && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="text-red-700 dark:text-red-300">
           {error}
         </p>
       )}

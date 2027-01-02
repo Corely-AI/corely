@@ -1,5 +1,8 @@
 {
   "en": {
+    "closedConflict": "The opening is closed. No more applications or documents can be added.",
+    "documentLimit": "This application already has the maximum of 30 documents.",
+    "conflict": "This action is unavailable for the current record.",
     "title": "Hiring",
     "intro": "Open a position to review its candidates and private files.",
     "empty": "No openings yet",
@@ -75,6 +78,9 @@
     "decisionHint": "This closes the application and records your name and the time. No message is sent."
   },
   "de": {
+    "closedConflict": "Die Stelle ist geschlossen. Es können keine Bewerbungen oder Dokumente mehr hinzugefügt werden.",
+    "documentLimit": "Diese Bewerbung enthält bereits die maximal zulässigen 30 Dokumente.",
+    "conflict": "Diese Aktion ist für den aktuellen Eintrag nicht verfügbar.",
     "title": "Personalgewinnung",
     "intro": "Öffnen Sie eine Stelle, um Bewerbungen und vertrauliche Dateien zu sehen.",
     "empty": "Noch keine Stellen",
@@ -150,6 +156,9 @@
     "decisionHint": "Damit schließen Sie die Bewerbung ab. Ihr Name und die Uhrzeit werden gespeichert. Es wird keine Nachricht gesendet."
   },
   "vi": {
+    "closedConflict": "Vị trí đã đóng. Không thể thêm ứng viên hoặc tài liệu.",
+    "documentLimit": "Hồ sơ này đã đạt giới hạn 30 tài liệu.",
+    "conflict": "Thao tác này không khả dụng cho hồ sơ hiện tại.",
     "title": "Tuyển dụng",
     "intro": "Mở một vị trí để xem ứng viên và tài liệu riêng tư.",
     "empty": "Chưa có vị trí tuyển dụng",
