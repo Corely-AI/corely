@@ -72,7 +72,7 @@ export function HiringScreen({
   // An open tab may outlive a candidate's retention period. Use elapsed time
   // from the server snapshot so an incorrect device clock cannot change the deadline.
   useEffect(() => {
-    if (!data?.serverNow || error || revoked) {
+    if (!data?.serverNow || revoked) {
       return;
     }
     const origin = Date.parse(data.serverNow);
@@ -104,7 +104,7 @@ export function HiringScreen({
     }
     expire();
     return () => window.clearTimeout(timer);
-  }, [data, error, revoked, queryClient, queryKey]);
+  }, [data, revoked, queryClient, queryKey]);
   // A 403 after a successful read must also evict previously loaded private data.
   useEffect(() => {
     if (revoked || denied(error)) {
