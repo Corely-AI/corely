@@ -76,6 +76,15 @@ describe("LearningAccessService", () => {
     expect(defaults.OWNER.map((grant) => grant.key)).toEqual(expect.arrayContaining(all));
   });
 
+  it("shows training records in the menu to managers and to training owners", () => {
+    const item = learningAppManifest.menu.find(({ id }) => id === "learning-records");
+    expect(item?.requiresPermissions).toBeUndefined();
+    expect(item?.accessAnyOf).toEqual([
+      { permission: "learning.records.read" },
+      { permission: "learning.records.manage" },
+    ]);
+  });
+
   it("ships disabled by default with a catalog entry for each manifest permission", () => {
     expect(learningAppManifest.entitlement).toMatchObject({ defaultEnabled: false });
     const catalog = buildPermissionCatalog().flatMap((group) =>

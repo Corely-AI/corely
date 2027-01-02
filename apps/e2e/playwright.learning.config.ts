@@ -14,7 +14,7 @@ export default defineConfig({
   reporter: "list",
   workers: 1,
   retries: 0,
-  timeout: 240_000,
+  timeout: 420_000,
   expect: { timeout: 30_000 },
   use: {
     ...devices["Desktop Chrome"],

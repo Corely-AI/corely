@@ -106,7 +106,10 @@ export const TrainingAssignmentAccessSchema = z
   .object({
     /** The reader may mark outstanding steps as done. */
     canAttest: z.boolean(),
-    /** The reader is the named reviewer or may manage records, and confirmation is pending. */
+    /**
+     * Confirmation is pending, and the reader is the named reviewer or may manage records. Never
+     * true for the reader's own training.
+     */
     canConfirm: z.boolean(),
     canWithdraw: z.boolean(),
   })
@@ -184,6 +187,18 @@ export const AssignTrainingResultSchema = z
 
 export const TrainingAssignmentVersionCommandSchema = z
   .object({ version: LearningExpectedVersionSchema })
+  .strict();
+
+/**
+ * Attests a step at the record version the person loaded. `procedureVersion` is the published
+ * version they were shown, null for a link. A procedure published again since is refused, so a
+ * record never names a version the person did not see.
+ */
+export const AttestTrainingStepSchema = z
+  .object({
+    version: LearningExpectedVersionSchema,
+    procedureVersion: z.number().int().positive().nullable(),
+  })
   .strict();
 
 /** `open` is everything not completed and not withdrawn. */
@@ -265,6 +280,7 @@ export type TrainingAssignmentAccess = z.infer<typeof TrainingAssignmentAccessSc
 export type TrainingAssignmentListItem = z.infer<typeof TrainingAssignmentListItemSchema>;
 export type TrainingAssignmentView = z.infer<typeof TrainingAssignmentViewSchema>;
 export type AssignTraining = z.infer<typeof AssignTrainingSchema>;
+export type AttestTrainingStep = z.infer<typeof AttestTrainingStepSchema>;
 export type AssignTrainingResult = z.infer<typeof AssignTrainingResultSchema>;
 export type TrainingAssignmentFilter = z.infer<typeof TrainingAssignmentFilterSchema>;
 export type ListTrainingAssignmentsQuery = z.infer<typeof ListTrainingAssignmentsQuerySchema>;

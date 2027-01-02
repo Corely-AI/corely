@@ -28,7 +28,7 @@ test("training is assigned, attested by the person, confirmed by the reviewer an
   const miaStaff = await f.addStaff("Mia Team Lead", mia);
   await f.addStaff("Lena Example", lena, miaStaff);
   await f.addStaff("Ben Example");
-  await f.addStaff("Rita Reviewer", rita);
+  const ritaStaff = await f.addStaff("Rita Reviewer", rita);
 
   const till = await f.procedure("Open the till");
   const opening = await f.path({
@@ -72,6 +72,7 @@ test("training is assigned, attested by the person, confirmed by the reviewer an
     await expect(owner.getByRole("alert")).toHaveText("Choose a path and at least one person.");
     await capture(owner, "desktop-en-assign-invalid");
     await owner.getByLabel("Lena Example").check();
+    await expect(owner.getByText("Selected: 1 of at most 50")).toBeVisible();
     await owner.getByLabel("Due date (optional)").fill(today);
     await capture(owner, "desktop-en-assign");
     await owner.getByRole("button", { name: "Assign", exact: true }).click();
@@ -102,6 +103,9 @@ test("training is assigned, attested by the person, confirmed by the reviewer an
   const lenaPage = await openAs(browser, lena, phone);
   let recordUrl = "";
 
+  // Assigning only queues the task of training that is due; the outbox creates it.
+  await f.runOutbox();
+
   await test.step("the person sees their training and marks each step as done", async () => {
     await lenaPage.goto("/learning/my");
     await expect(lenaPage.getByRole("heading", { level: 1, name: "My training" })).toBeVisible();
@@ -121,10 +125,22 @@ test("training is assigned, attested by the person, confirmed by the reviewer an
     }
     expect(await noOverflow(lenaPage)).toBe(true);
     await capture(lenaPage, "mobile-en-assignment");
+    // The procedure changes while Lena has version 1 on screen: she is asked to read it first.
+    await f.republishProcedure(till, "Open the till");
+    await lenaPage.getByRole("button", { name: "Mark as done: Open the till" }).click();
+    await expect(lenaPage.getByRole("alert")).toContainText(
+      "The procedure was published again in the meantime."
+    );
+    await expect(lenaPage.getByText("0 of 2 steps")).toBeVisible();
+    expect(await noOverflow(lenaPage)).toBe(true);
+    await lenaPage.getByRole("alert").scrollIntoViewIfNeeded();
+    await capture(lenaPage, "mobile-en-procedure-republished");
+    await lenaPage.getByRole("button", { name: "Reload" }).click();
+    await expect(lenaPage.getByRole("alert")).toHaveCount(0);
     await lenaPage.getByRole("button", { name: "Mark as done: Open the till" }).click();
     await expect(lenaPage.getByText("1 of 2 steps")).toBeVisible();
     await expect(lenaPage.getByText(/Marked as done on .* by Lena Example/)).toBeVisible();
-    await expect(lenaPage.getByText("Procedure version at that time: 1")).toBeVisible();
+    await expect(lenaPage.getByText("Procedure version at that time: 2")).toBeVisible();
     await lenaPage.getByRole("button", { name: "Mark as done: Fire safety video" }).click();
     await expect(lenaPage.getByText("Waiting for confirmation")).toBeVisible();
     await expect(lenaPage.getByText(/The reviewer still has to confirm completion/)).toBeVisible();
@@ -172,6 +188,28 @@ test("training is assigned, attested by the person, confirmed by the reviewer an
     // Records of people she does not review stay closed to her.
     await page.goto("/learning/records");
     await expect(page.getByRole("alert")).toHaveText("You do not have access to training records.");
+    await page.context().close();
+  });
+
+  await test.step("a reviewer cannot confirm their own training", async () => {
+    await owner.goto(`/learning/records/assign?pathId=${opening.id}`);
+    await owner.locator(`[id="assign-staff-${ritaStaff}"]`).check();
+    await owner.getByRole("button", { name: "Assign", exact: true }).click();
+    await expect(owner.getByRole("status")).toContainText("Newly assigned: 1.");
+    const page = await openAs(browser, rita, phone);
+    await page.goto("/learning/my");
+    await page.getByRole("link", { name: "Opening the shop" }).click();
+    for (const step of ["Open the till", "Fire safety video"]) {
+      await page.getByRole("button", { name: `Mark as done: ${step}` }).click();
+      await expect(page.getByRole("button", { name: `Mark as done: ${step}` })).toHaveCount(0);
+    }
+    await expect(page.getByText(/Nobody confirms their own training/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Confirm completion" })).toHaveCount(0);
+    expect(await noOverflow(page)).toBe(true);
+    await capture(page, "mobile-en-own-confirmation");
+    await page.goto("/learning/my");
+    await expect(page.getByRole("link", { name: "Opening the shop" })).toHaveCount(1);
+    await expect(page.getByRole("table", { name: "Waiting for your confirmation" })).toHaveCount(0);
     await page.context().close();
   });
 

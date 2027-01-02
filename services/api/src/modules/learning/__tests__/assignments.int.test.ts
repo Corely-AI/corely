@@ -129,7 +129,7 @@ describe.skipIf(!url)(
         f.send("post", `/assignments/${record.id}/steps/${record.steps[0].step.id}/attest`, {
           actor: "lena",
           key: attestKey,
-          body: { version: record.version },
+          body: { version: record.version, procedureVersion: null },
         });
       expect((await send()).status).toBe(201);
       const replayed = await send();
@@ -244,7 +244,7 @@ describe.skipIf(!url)(
       ]);
     });
 
-    it("stores the procedure version that was published when the step was attested", async () => {
+    it("attests the procedure version the person was shown and refuses an older one", async () => {
       const opening = await f.publishedProcedure("Opening checklist");
       const closing = await f.publishedProcedure("Closing checklist");
       const path = await h.publishedPath([h.procedure(opening), h.procedure(closing)]);
@@ -256,7 +256,18 @@ describe.skipIf(!url)(
 
       await f.republishProcedure(opening, "Opening checklist (revised)");
       await f.republishProcedure(closing, "Closing checklist (revised)");
-      const second = (await h.attest(first, closingStep, "lena")).body as DetailBody;
+      // Lena still has version 1 on screen, so nothing is recorded as version 2.
+      const stale = await h.attest(first, closingStep, "lena");
+      expect(stale.status).toBe(409);
+      expect(stale.body.code).toBe("Learning:PROCEDURE_VERSION_CHANGED");
+      const missing = await f.send("post", `/assignments/${first.id}/steps/${closingStep}/attest`, {
+        actor: "lena",
+        body: { version: first.version },
+      });
+      expect(missing.status).toBe(400);
+      const reloaded = await h.detail(first.id, "lena");
+      expect(reloaded).toMatchObject({ version: first.version, progress: { done: 1 } });
+      const second = (await h.attest(reloaded, closingStep, "lena")).body as DetailBody;
       // The earlier attestation still refers to version 1; the later one to version 2.
       expect(second.steps[0]).toMatchObject({
         step: { procedureVersion: 2 },
@@ -343,6 +354,99 @@ describe.skipIf(!url)(
       const needless = await h.command("confirm", plain, "owner");
       expect(needless.status).toBe(409);
       expect(needless.body.code).toBe("Learning:REVIEW_NOT_REQUIRED");
+    });
+
+    it("lets nobody confirm their own training, neither a reviewer nor a training owner", async () => {
+      // Rita is the reviewer of the path she is assigned.
+      const reviewed = await h.publishedPath([h.link()], rita);
+      const ritaRecord = await h.attestAll(await h.assigned(reviewed.id, rita), "rita");
+      expect(ritaRecord).toMatchObject({
+        status: "awaitingConfirmation",
+        access: { canConfirm: false },
+      });
+      expect((await h.command("confirm", ritaRecord, "rita")).status).toBe(403);
+      const mine = await f.send("get", "/my-training", { actor: "rita" });
+      expect(mine.body.toConfirm.map((item: ItemBody) => item.id)).not.toContain(ritaRecord.id);
+
+      // The second training owner is staff too, and may not confirm for themself either.
+      const colleague = await f.addStaff("Colleague Owner", { actor: "colleague" });
+      try {
+        const other = await h.publishedPath([h.link()], mia);
+        const own = await h.attestAll(await h.assigned(other.id, colleague), "colleague");
+        expect(own).toMatchObject({
+          status: "awaitingConfirmation",
+          access: { canConfirm: false, canWithdraw: true },
+        });
+        expect((await h.command("confirm", own, "colleague")).status).toBe(403);
+        expect((await h.detail(own.id)).access.canConfirm).toBe(true);
+        expect((await h.command("confirm", own, "owner")).body.status).toBe("completed");
+      } finally {
+        await f.archiveStaff(colleague);
+      }
+      expect((await h.command("confirm", ritaRecord, "owner")).body.status).toBe("completed");
+    });
+
+    it("stores completion when a path edit removes the last outstanding step", async () => {
+      const path = await h.publishedPath([h.link(), h.link("Second", "https://example.invalid/2")]);
+      const [first] = path.steps;
+      const edit = async (steps: object[]) => {
+        const { body } = await f.send("get", `/paths/${path.id}`);
+        const response = await f.send("patch", `/paths/${path.id}`, {
+          body: {
+            version: body.version,
+            name: body.name,
+            description: body.description,
+            ownerUserId: body.ownerUserId,
+            steps,
+          },
+        });
+        expect(response.status).toBe(200);
+      };
+      const done = (await h.attest(await h.assigned(path.id, lena, "2027-02-01"), first.id, "lena"))
+        .body as DetailBody;
+      const open = await h.assigned(path.id, ben);
+      await edit([h.link()].map((step) => ({ ...step, id: first.id })));
+      const settled = await h.detail(done.id);
+      expect(settled).toMatchObject({
+        status: "completed",
+        completedAt: "2027-01-04T10:00:00.000Z",
+        version: done.version + 1,
+        followUp: { status: "none" },
+      });
+      expect((await auditRows(done.id)).at(-1)).toMatchObject({
+        action: "learning.assignment.completed",
+        actorUserId: f.users.owner,
+      });
+      expect(await h.detail(open.id)).toMatchObject({
+        status: "notStarted",
+        version: open.version,
+        completedAt: null,
+      });
+      // A step added later does not reopen it.
+      await edit([{ ...h.link(), id: first.id }, h.link("Third", "https://example.invalid/3")]);
+      expect((await h.detail(done.id)).status).toBe("completed");
+    });
+
+    it("assigns the largest allowed group at once, also when it is already due", async () => {
+      const staff: string[] = [];
+      for (let index = 0; index < LEARNING_LIMITS.assignStaffMax; index += 1) {
+        staff.push(await f.addStaff(`Crew ${index}`));
+      }
+      try {
+        const path = await h.publishedPath();
+        const response = await h.assign(path.id, staff, { dueDate: "2027-01-04" });
+        expect(response.status).toBe(201);
+        expect(response.body).toMatchObject({ created: staff.length, existing: 0 });
+        expect(
+          (await storedAssignments()).filter(
+            (entry) => entry.pathId === path.id && entry.followUp.status === "scheduled"
+          )
+        ).toHaveLength(staff.length);
+      } finally {
+        for (const staffId of staff) {
+          await f.archiveStaff(staffId);
+        }
+      }
     });
 
     it("names only current staff as reviewer and keeps the reviewer chosen at assignment", async () => {

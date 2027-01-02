@@ -27,6 +27,7 @@ import {
   type PublishedProcedureCatalog,
 } from "../../knowledge/public";
 import { LearningRuleViolation } from "../domain/learning-rule-violation";
+import { settleAfterPathChange } from "../domain/training-assignment";
 import {
   archivePath,
   comparePaths,
@@ -39,6 +40,7 @@ import {
   type PathChangeContext,
   type PathChangedField,
 } from "../domain/training-path";
+import { recordAssignment } from "./assignment-audit";
 import {
   LearningAccessService,
   PathPermissionSets,
@@ -189,6 +191,10 @@ export class TrainingPathsUseCase {
         }
         // Steps already in the path stay even if their procedure was archived since.
         await this.assertPublished(change.addedProcedureIds, ctx, tx);
+        const kept = new Set(change.path.steps.map((step) => step.id));
+        if (current.steps.some((step) => !kept.has(step.id))) {
+          await this.settleRecords(auth, change.path, tx);
+        }
         return this.commit(
           auth,
           ctx,
@@ -297,6 +303,23 @@ export class TrainingPathsUseCase {
         "PROCEDURE_NOT_PUBLISHED",
         "Only published procedures you can open may be added to a path"
       );
+    }
+  }
+
+  /** Completes the records for which a removed step was the last one outstanding. */
+  private async settleRecords(
+    auth: LearningAuthorization,
+    path: TrainingPath,
+    tx: TransactionContext
+  ) {
+    const completed = (await this.repo.listAssignments(auth.scope, tx))
+      .filter((assignment) => assignment.pathId === path.id)
+      .flatMap((assignment) => settleAfterPathChange(assignment, path, this.clock.now()) ?? []);
+    await this.repo.updateAssignments(auth.scope, completed, tx);
+    for (const assignment of completed) {
+      await recordAssignment(this.audit, auth, "completed", assignment, tx, {
+        pathVersion: path.version,
+      });
     }
   }
 

@@ -3,6 +3,7 @@ import type { TrainingAssignment, TrainingPath } from "@corely/contracts";
 import { LearningRuleViolation } from "../domain/learning-rule-violation";
 import {
   assignmentStatus,
+  awaitsPerson,
   attestStep,
   compareAssignments,
   confirmCompletion,
@@ -11,6 +12,7 @@ import {
   matchesAssignment,
   newAssignment,
   reassign,
+  settleAfterPathChange,
   withdraw,
 } from "../domain/training-assignment";
 import { setPathReviewer } from "../domain/training-path";
@@ -167,6 +169,56 @@ describe("training assignment rules", () => {
     const shorter = path({ steps: [path().steps[1]] });
     expect(assignmentStatus(one, shorter)).toBe("notStarted");
     expect(one.completions).toHaveLength(1);
+  });
+
+  it("completes a record when its last outstanding step leaves the path", () => {
+    const one = attest(assigned(), stepB);
+    const shorter = path({ steps: [path().steps[1]] });
+    const now = new Date("2027-01-08T09:00:00.000Z");
+    const settled = settleAfterPathChange(one, shorter, now);
+    expect(settled).toMatchObject({
+      completedAt: "2027-01-08T09:00:00.000Z",
+      version: one.version + 1,
+    });
+    expect(settled && assignmentStatus(settled, path())).toBe("completed");
+    expect(settled && settleAfterPathChange(settled, shorter, now)).toBeNull();
+    // Unchanged: still outstanding, withdrawn, or waiting for a reviewer.
+    expect(settleAfterPathChange(assigned(), shorter, now)).toBeNull();
+    expect(settleAfterPathChange(withdraw(one, path(), at()), shorter, now)).toBeNull();
+    const reviewed = attest(
+      assigned({ path: path({ reviewerStaffId: "staff-rita" }) }),
+      stepB,
+      path()
+    );
+    expect(settleAfterPathChange(reviewed, shorter, now)).toBeNull();
+  });
+
+  it("expects something of the person only while a step is open on a published path", () => {
+    const reviewed = path({ reviewerStaffId: "staff-rita" });
+    const start = assigned({ path: reviewed });
+    expect(awaitsPerson(start, reviewed)).toBe(true);
+    expect(awaitsPerson(attest(start, stepA, reviewed), reviewed)).toBe(true);
+    expect(awaitsPerson(start, path({ status: "archived" }))).toBe(false);
+    const waiting = attest(attest(start, stepA, reviewed), stepB, reviewed);
+    expect(awaitsPerson(waiting, reviewed)).toBe(false);
+  });
+
+  it("arranges the follow-up afresh when training is reopened with another due date", () => {
+    const gone = (status: "created" | "blocked", taskId: string | null) =>
+      withdraw(
+        { ...assigned({ dueDate: "2027-01-10" }), followUp: { status, taskId } },
+        path(),
+        at()
+      );
+    const reopen = (current: TrainingAssignment, dueDate: string | null) =>
+      reassign(current, { path: path(), dueDate, language: "en" }, at()).followUp;
+    expect(reopen(gone("created", "task-1"), "2027-03-01")).toEqual({
+      status: "none",
+      taskId: null,
+    });
+    // The task for the same date still stands; a refused one is tried again.
+    expect(reopen(gone("created", "task-1"), "2027-01-10").taskId).toBe("task-1");
+    expect(reopen(gone("blocked", null), "2027-01-10").status).toBe("none");
   });
 
   it("withdraws open training, cancels a scheduled follow-up and keeps completed records", () => {

@@ -69,33 +69,47 @@ export async function learningFixture(request: APIRequestContext) {
     };
   }
 
-  async function post(path: string, data: Record<string, unknown>) {
+  async function send<T = { id: string; version: number; revision?: number }>(
+    method: "POST" | "PATCH",
+    path: string,
+    data: Record<string, unknown>
+  ) {
     const response = await request.fetch(`${apiUrl}${path}`, {
-      method: "POST",
+      method,
       headers: { ...buildAuthHeaders(owner), "X-Idempotency-Key": randomUUID() },
       data,
     });
     expect([200, 201], await response.text()).toContain(response.status());
-    return (await response.json()) as { id: string; version: number; revision?: number };
+    return (await response.json()) as T;
   }
+  const post = (path: string, data: Record<string, unknown>) => send("POST", path, data);
+  async function read<T>(path: string) {
+    const response = await request.get(`${apiUrl}${path}`, { headers: buildAuthHeaders(owner) });
+    expect(response.status(), await response.text()).toBe(200);
+    return (await response.json()) as T;
+  }
+  const procedureFields = (title: string) => ({
+    title,
+    reviewDate: "2027-12-31",
+    content: { kind: "page", text: `${title}: follow the posted steps.` },
+  });
   /** A page procedure in Knowledge, published unless `publish` is false. */
   async function procedure(title: string, publish = true) {
-    const draft = await post("/knowledge", {
-      title,
-      reviewDate: "2027-12-31",
-      content: { kind: "page", text: `${title}: follow the posted steps.` },
-    });
+    const draft = await post("/knowledge", procedureFields(title));
     if (publish) {
       await post(`/knowledge/${draft.id}/publish`, { revision: draft.revision ?? 1 });
     }
     return draft.id;
   }
   const archiveProcedure = async (id: string) => {
-    const response = await request.get(`${apiUrl}/knowledge/${id}`, {
-      headers: buildAuthHeaders(owner),
-    });
-    const { revision } = (await response.json()) as { revision: number };
+    const { revision } = await read<{ revision: number }>(`/knowledge/${id}`);
     await post(`/knowledge/${id}/archive`, { revision });
+  };
+  /** Edits and publishes again: the published version goes up by one. */
+  const republishProcedure = async (id: string, title: string) => {
+    const { revision } = await read<{ revision: number }>(`/knowledge/${id}`);
+    const edited = await send("PATCH", `/knowledge/${id}`, { ...procedureFields(title), revision });
+    await post(`/knowledge/${id}/publish`, { revision: edited.revision ?? revision + 1 });
   };
   /** A People staff profile, optionally linked to a member's account and to a manager. */
   const addStaff = async (displayName: string, actor?: Actor, managerStaffId?: string) =>
@@ -106,7 +120,15 @@ export async function learningFixture(request: APIRequestContext) {
         managerStaffId: managerStaffId ?? null,
       })
     ).id;
-  const path = (data: Record<string, unknown>) => post("/learning/paths", data);
+  /** Runs the outbox now, as the background runner does, so due follow-up tasks are created. */
+  const runOutbox = async () => {
+    const response = await request.post(`${apiUrl}/internal/background/outbox/run`, {
+      data: { limit: 200 },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  };
+  const path = (data: Record<string, unknown>) =>
+    send<{ id: string; version: number; steps: { id: string }[] }>("POST", "/learning/paths", data);
   const publishPath = (id: string, version: number) =>
     post(`/learning/paths/${id}/publish`, { version });
 
@@ -119,6 +141,8 @@ export async function learningFixture(request: APIRequestContext) {
     addStaff,
     procedure,
     archiveProcedure,
+    republishProcedure,
+    runOutbox,
     path,
     publishPath,
   };

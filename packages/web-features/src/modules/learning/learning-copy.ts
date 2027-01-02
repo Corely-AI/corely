@@ -25,6 +25,7 @@ export type LearningErrorKind =
   | "assignmentCompleted"
   | "stepsOutstanding"
   | "stepUnavailableAttest"
+  | "versionChanged"
   | "pathNotPublished"
   | "staffNotAvailable"
   | "assignmentLimit"
@@ -60,6 +61,7 @@ const ruleKinds: Partial<Record<string, LearningErrorKind>> = {
   "Learning:ASSIGNMENT_COMPLETED": "assignmentCompleted",
   "Learning:STEPS_OUTSTANDING": "stepsOutstanding",
   "Learning:STEP_UNAVAILABLE": "stepUnavailableAttest",
+  "Learning:PROCEDURE_VERSION_CHANGED": "versionChanged",
   "Learning:PATH_NOT_PUBLISHED": "pathNotPublished",
   "Learning:STAFF_NOT_AVAILABLE": "staffNotAvailable",
   "Learning:ASSIGNMENT_LIMIT_REACHED": "assignmentLimit",

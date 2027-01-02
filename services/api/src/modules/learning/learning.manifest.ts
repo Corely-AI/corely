@@ -64,7 +64,11 @@ export const learningAppManifest: AppManifest = {
       route: "/learning/records",
       icon: "ClipboardCheck",
       order: 13,
-      requiresPermissions: ["learning.records.read"],
+      // A training owner sees every record without the manager's permission.
+      accessAnyOf: [
+        { permission: "learning.records.read" },
+        { permission: "learning.records.manage" },
+      ],
       requiresCapabilities: ["learning.assignments"],
     },
   ],

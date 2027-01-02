@@ -72,7 +72,7 @@ describe("Assigned training detail", () => {
     expect(assignmentCommand).toHaveBeenCalledWith(
       assignmentId,
       `steps/${linkStepId}/attest`,
-      2,
+      { version: 2, procedureVersion: null },
       expect.any(String)
     );
     expect(screen.getByText(/Completed on/)).toBeInTheDocument();
@@ -113,6 +113,48 @@ describe("Assigned training detail", () => {
     expect(assignment).toHaveBeenCalledTimes(2);
   });
 
+  it("sends the procedure version on screen and asks to reload once another is published", async () => {
+    const [procedure, link] = assignmentView().steps;
+    const assignment = vi.fn<LearningClient["assignment"]>(async () =>
+      assignmentView({ steps: [{ ...procedure, done: null }, link] })
+    );
+    const assignmentCommand = vi
+      .fn<LearningClient["assignmentCommand"]>()
+      .mockRejectedValue(apiFailure(409, "Learning:PROCEDURE_VERSION_CHANGED"));
+    setup(mockClient({ assignment, assignmentCommand }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /Mark as done/ }))[0]);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The procedure was published again in the meantime. Reload and read it before you continue."
+    );
+    const shown = procedure.step.kind === "procedure" ? procedure.step.procedureVersion : undefined;
+    expect(shown).toEqual(expect.any(Number));
+    expect(assignmentCommand.mock.calls[0].slice(1, 3)).toEqual([
+      `steps/${procedure.step.id}/attest`,
+      { version: 2, procedureVersion: shown },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    await screen.findByRole("heading", { name: "Opening the shop" });
+    expect(assignment).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells a person who is their own reviewer that someone else has to confirm", async () => {
+    setup(
+      mockClient({
+        assignment: vi.fn(async () =>
+          assignmentView({
+            status: "awaitingConfirmation",
+            progress: { done: 2, total: 2 },
+            reviewer: assignmentView().staff,
+            access: { canAttest: false, canConfirm: false, canWithdraw: false },
+          })
+        ),
+      })
+    );
+    expect(await screen.findByText(/Nobody confirms their own training/)).toBeVisible();
+    expect(screen.queryByText(/The reviewer still has to confirm/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm completion" })).not.toBeInTheDocument();
+  });
+
   it("lets the reviewer confirm completion only after an explicit confirmation", async () => {
     const waiting = assignmentView({
       mine: false,
@@ -145,7 +187,12 @@ describe("Assigned training detail", () => {
     expect(assignmentCommand).not.toHaveBeenCalled();
     fireEvent.click(dialog.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByText(/Completion confirmed on .* by Rita Reviewer/)).toBeVisible();
-    expect(assignmentCommand).toHaveBeenCalledWith(assignmentId, "confirm", 2, expect.any(String));
+    expect(assignmentCommand).toHaveBeenCalledWith(
+      assignmentId,
+      "confirm",
+      { version: 2 },
+      expect.any(String)
+    );
     expect(screen.queryByRole("button", { name: "Confirm completion" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to my training" })).toBeInTheDocument();
   });
@@ -183,7 +230,12 @@ describe("Assigned training detail", () => {
     expect(screen.getByText(/Steps already marked as done are kept/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByText(/Withdrawn on/)).toBeInTheDocument();
-    expect(assignmentCommand).toHaveBeenCalledWith(assignmentId, "withdraw", 2, expect.any(String));
+    expect(assignmentCommand).toHaveBeenCalledWith(
+      assignmentId,
+      "withdraw",
+      { version: 2 },
+      expect.any(String)
+    );
     expect(screen.queryByRole("button", { name: "Withdraw" })).not.toBeInTheDocument();
   });
 

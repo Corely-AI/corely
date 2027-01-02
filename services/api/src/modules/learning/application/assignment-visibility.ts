@@ -7,7 +7,7 @@ import { LearningDirectory } from "./learning-directory";
 /** Who the reader is to training records: training owner, staff member, manager, reviewer. */
 export interface RecordViewer {
   auth: LearningAuthorization;
-  /** May assign, and sees and confirms every record of the workspace. */
+  /** May assign, sees every record of the workspace and confirms all but their own. */
   canManage: boolean;
   /** The reader's own current staff profile, when their account is linked to one. */
   staffId: string | null;

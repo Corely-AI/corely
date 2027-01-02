@@ -20,6 +20,7 @@ export type LearningRuleCode =
   | "ASSIGNMENT_COMPLETED"
   | "ASSIGNMENT_ACTIVE"
   | "STEP_UNAVAILABLE"
+  | "PROCEDURE_VERSION_CHANGED"
   | "STEPS_OUTSTANDING"
   | "REVIEW_NOT_REQUIRED";
 
@@ -41,6 +42,7 @@ const kinds: Record<LearningRuleCode, "invalid" | "conflict" | "not-found"> = {
   ASSIGNMENT_COMPLETED: "conflict",
   ASSIGNMENT_ACTIVE: "conflict",
   STEP_UNAVAILABLE: "conflict",
+  PROCEDURE_VERSION_CHANGED: "conflict",
   STEPS_OUTSTANDING: "conflict",
   REVIEW_NOT_REQUIRED: "conflict",
 };

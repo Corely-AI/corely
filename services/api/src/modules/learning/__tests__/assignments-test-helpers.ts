@@ -41,7 +41,7 @@ export interface AssignBody {
 }
 
 type Sent = ReturnType<AssignmentsFixture["send"]>;
-type Versioned = { id: string; version: number };
+type Versioned = Pick<DetailBody, "id" | "version" | "steps">;
 export interface AssignmentHelpers {
   link(title?: string, address?: string): object;
   procedure(procedureId: string): object;
@@ -55,7 +55,11 @@ export interface AssignmentHelpers {
   detail(id: string, actor?: Actor): Promise<DetailBody>;
   attest(record: Versioned, stepId: string, actor: Actor): Sent;
   attestAll(record: DetailBody, actor: Actor): Promise<DetailBody>;
-  command(action: "confirm" | "withdraw", record: Versioned, actor?: Actor): Sent;
+  command(
+    action: "confirm" | "withdraw",
+    record: Pick<Versioned, "id" | "version">,
+    actor?: Actor
+  ): Sent;
 }
 
 /** Request helpers shared by the assignment suites. */
@@ -112,10 +116,15 @@ export function assignmentHelpers(fixture: () => AssignmentsFixture): Assignment
     expect(response.status).toBe(200);
     return response.body as DetailBody;
   }
+  /** Attests the step at the record and procedure version the given view shows. */
   const attest = (record: Versioned, stepId: string, actor: Actor) =>
     fixture().send("post", `/assignments/${record.id}/steps/${stepId}/attest`, {
       actor,
-      body: { version: record.version },
+      body: {
+        version: record.version,
+        procedureVersion:
+          record.steps.find(({ step }) => step.id === stepId)?.step.procedureVersion ?? null,
+      },
     });
   /** Attests every step as the given actor and returns the latest view. */
   async function attestAll(record: DetailBody, actor: Actor) {
@@ -127,7 +136,11 @@ export function assignmentHelpers(fixture: () => AssignmentsFixture): Assignment
     }
     return current;
   }
-  const command = (action: "confirm" | "withdraw", record: Versioned, actor: Actor = "owner") =>
+  const command = (
+    action: "confirm" | "withdraw",
+    record: Pick<Versioned, "id" | "version">,
+    actor: Actor = "owner"
+  ) =>
     fixture().send("post", `/assignments/${record.id}/${action}`, {
       actor,
       body: { version: record.version },
