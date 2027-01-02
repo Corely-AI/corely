@@ -232,6 +232,29 @@ and existing reports/spreadsheets fail to explain commitments and actuals.
       plan/projection owner. Define advisory variance and authorized freshness/
       explanation behavior; no replacement ledger or automatic spending blocks.
 
+## EP-PROJECTS — #1062
+
+Catalog app #06 was deferred beyond P1/P2 and is not one of the eight epics above.
+**State: bounded implementation authorized on 1 January 2027. Evidence: not collected.**
+The maintainer directed [#1062](https://github.com/Corely-AI/corely/issues/1062)
+through separate PRs for its three children: the
+[initiative register](https://github.com/Corely-AI/corely/issues/1063),
+[milestones over shared Tasks](https://github.com/Corely-AI/corely/issues/1064) and
+[progress from linked Tasks](https://github.com/Corely-AI/corely/issues/1065).
+The exception covers only that scope. It is not demand evidence and approves no
+pilot or rollout. The app ships disabled by default (`defaultEnabled: false`) as
+runtime app `initiatives`. Implementation record:
+[PROJ-01 task](../../tasks/1063-initiative-register.md) and
+[Initiatives module](../../backend/initiatives.md).
+
+Problem hypothesis: initiatives that outgrow daily checklists lose their owner,
+milestones and progress between people.
+
+- [ ] Show recurring initiatives that daily checklists cannot hold.
+- [ ] Show that coordinating milestones improves an outcome against the baseline.
+- [ ] Keep one task record: no second task system, Gantt or dependency scheduling,
+      capacity planning, time or cost tracking, budgets or client portals.
+
 ## Decision record to complete later
 
 For **each** epic, record: actual evidence references/classes and collection
@@ -241,7 +264,7 @@ decision-maker; **promote a bounded slice, defer/discover, or reject**; rational
 remaining uncertainty and conditions for reconsideration. A promotion cannot be
 inferred from a label, closed dependency, merged code or successful synthetic test.
 
-Current decisions, last updated on 13 December 2026:
+Current decisions, last updated on 1 January 2027:
 
 - **EP-INVOICES** has a separate maintainer decision authorizing the bounded
   implementation described above while its evidence and acceptance remain open.
@@ -250,4 +273,6 @@ Current decisions, last updated on 13 December 2026:
 - **EP-EXPENSES** has a maintainer direction on 12 December 2026 for the bounded
   implementation recorded in its section, while its evidence remains open.
 - **EP-BILLS** has a bounded implementation direction on 13 December 2026 as recorded above.
+- **EP-PROJECTS** has a maintainer direction on 1 January 2027 for the bounded
+  implementation recorded in its section, while its evidence remains open.
 - The status of each other epic is recorded in its section. STR-04 recorded the promotion criteria.

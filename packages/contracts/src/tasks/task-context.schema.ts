@@ -8,6 +8,8 @@ export const TaskSourceKindSchema = z.enum([
   "procedure",
   "equipment",
   "meeting",
+  /** Id `<initiativeId>_<milestoneId>`, see `milestoneTaskSourceId`. */
+  "milestone",
 ]);
 export const TaskSourceSchema = z
   .object({
