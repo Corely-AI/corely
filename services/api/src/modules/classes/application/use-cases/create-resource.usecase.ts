@@ -7,6 +7,7 @@ import type { IdGeneratorPort } from "../ports/id-generator.port";
 import type { ClockPort } from "../ports/clock.port";
 import type { AuditPort } from "../ports/audit.port";
 import { resolveTenantScope } from "../helpers/resolve-scope";
+import { workspaceRetryKey } from "../helpers/retry-key";
 import { assertCanCohortResourcesManage } from "../../policies/assert-can-classes";
 import { validateResourcePayload } from "../../domain/rules/resource.rules";
 import { CLASSES_RESOURCE_CREATED_EVENT } from "../../domain/events/monthly-invoices-generated.event";
@@ -48,7 +49,11 @@ export class CreateResourceUseCase {
     });
 
     if (input.idempotencyKey) {
-      const cached = await this.idempotency.get(this.actionKey, tenantId, input.idempotencyKey);
+      const cached = await this.idempotency.get(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey)
+      );
       if (cached?.body) {
         return this.fromJson(cached.body);
       }
@@ -92,9 +97,14 @@ export class CreateResourceUseCase {
     });
 
     if (input.idempotencyKey) {
-      await this.idempotency.store(this.actionKey, tenantId, input.idempotencyKey, {
-        body: this.toJson(resource),
-      });
+      await this.idempotency.store(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey),
+        {
+          body: this.toJson(resource),
+        }
+      );
     }
 
     return resource;

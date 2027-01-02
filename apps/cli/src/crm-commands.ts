@@ -25,6 +25,11 @@ export type CrmRoute = {
    * Absent: the API does not deduplicate, so the CLI never retries it and takes no key.
    */
   idempotency?: "body" | "uuid-body" | "header";
+  /**
+   * Send the request once even with a key, because the API stores the retry result only after
+   * the write has finished. The key is then for a repeat the user runs themself.
+   */
+  manualRetry?: true;
   /** Synchronous AI work: longer timeout and no automatic retry. */
   slow?: true;
   /** Irreversible or outbound action: requires --yes. */
@@ -662,7 +667,8 @@ export async function runRouteCommand(
     const result = await api(path, {
       method: route.method,
       ...(route.body ? { body } : {}),
-      ...(key ? { idempotencyKey: key } : { retry: { maxAttempts: 1 } }),
+      ...(key ? { idempotencyKey: key } : {}),
+      ...(key && !route.manualRetry ? {} : { retry: { maxAttempts: 1 } }),
       ...timing,
     });
     return { result: result ?? null };
@@ -670,9 +676,11 @@ export async function runRouteCommand(
     if (!outcomeUnknown(error)) {
       throw error;
     }
-    const recovery = key
-      ? `Retry with the same request and --idempotency-key ${key}.`
-      : "Check whether it was applied before running it again.";
+    const recovery = !key
+      ? "Check whether it was applied before running it again."
+      : route.manualRetry
+        ? `Check whether it was applied. If it was not, run it again with --idempotency-key ${key}.`
+        : `Retry with the same request and --idempotency-key ${key}.`;
     throw new CliError("OUTCOME_UNKNOWN", `Corely did not confirm ${commandName}. ${recovery}`);
   }
 }

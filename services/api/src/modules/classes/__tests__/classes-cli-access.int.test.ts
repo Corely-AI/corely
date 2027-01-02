@@ -112,6 +112,31 @@ describe("Classes CLI session access (PostgreSQL)", () => {
       const listed = await api.get("/classes/programs?levelTag=B1").set(auth).expect(200);
       expect(listed.body.items.map(({ id }: { id: string }) => id)).toEqual([created.program.id]);
 
+      // The same key in another workspace of the tenant is a new request there.
+      const { workspace: second } = await module.get(CreateWorkspaceUseCase).execute({
+        tenantId: owner.tenantId,
+        userId: owner.userId,
+        name: "classes-cli-second",
+        kind: "COMPANY",
+      });
+      const secondAuth = { ...auth, "X-Workspace-Id": second.id };
+      const createInSecond = () =>
+        api
+          .post("/classes/programs")
+          .set({ ...secondAuth, "X-Idempotency-Key": "outline-1" })
+          .send({ ...outline, title: "Second workspace outline" })
+          .expect(201);
+      const other = ProgramDetailSchema.parse((await createInSecond()).body);
+      expect(other.program.id).not.toBe(created.program.id);
+      expect(other.program.title).toBe("Second workspace outline");
+      // It still deduplicates within that workspace.
+      expect(ProgramDetailSchema.parse((await createInSecond()).body).program.id).toBe(
+        other.program.id
+      );
+      const inSecond = await api.get("/classes/programs").set(secondAuth).expect(200);
+      expect(inSecond.body.items.map(({ id }: { id: string }) => id)).toEqual([other.program.id]);
+      expect(ProgramDetailSchema.parse((await create()).body).program.id).toBe(created.program.id);
+
       const path = `/classes/programs/${created.program.id}`;
       expect(ProgramDetailSchema.parse((await api.get(path).set(auth).expect(200)).body)).toEqual(
         created

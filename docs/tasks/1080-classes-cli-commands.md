@@ -12,7 +12,8 @@
 
 ## Reuse and plan
 
-- Owner: the `classes` module. Its HTTP routes, use cases and contracts are unchanged.
+- Owner: the `classes` module. Its HTTP routes and contracts are unchanged. The nine teaching
+  writes that read a retry key now scope it to the workspace (`helpers/retry-key.ts`).
 - CLI: `apps/cli/src/crm-commands.ts` already maps actions onto routes. Its parser, runner and
   help now take a route group, and `classes-commands.ts` adds only a route table. CRM command
   behaviour and messages are unchanged.
@@ -21,10 +22,15 @@
 - API: the two classes controllers opt in to `CliSessionGuard`, as the CRM controllers do. Every
   route keeps its `RequirePermission`.
 - Retry keys: only the creates and `attendance set` are marked as deduplicated, matching the use
-  cases that read an idempotency key. Other writes are sent once.
+  cases that read an idempotency key. The CLI sends every classes write once, with or without a
+  key: the use cases store the retry result after the write, not in one transaction with it, so an
+  automatic repeat could create a second record.
 
 Observed and left unchanged:
 
+- Repeating a keyed write by hand is safe only after the first request has finished. A request
+  that failed part way stores no result, and two requests with one key are not serialized. Fixing
+  that means running the nine use cases' writes, audit and retry result in one transaction.
 - The billing routes share a controller with the teaching routes, so the API would accept a CLI
   session on them with `classes.billing`. They are kept out of the CLI at the ingress, which is
   the only holder of the proxy key.
@@ -42,19 +48,19 @@ does not show up as a student. Adding students from the CLI needs its own change
 
 Checked on the branch with Node 22.21.1 and Docker 29.9.2 on Windows.
 
-| Command or manual check                                                                                                         | Result and limits                                                                                                         |
-| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm exec tsx --test "apps/cli/src/*.test.ts"`                                                                                 | 91 passed, 8 of them new in `classes-commands.test.ts`. The existing CRM cases pass unchanged.                            |
-| `pnpm exec vitest run --config vitest.config.ts src/app/corely-sso-ingress.spec.ts` in `apps/web`                               | 19 passed, 2 of them new: every forwarded classes route, and billing, applications and unlisted paths refused.            |
-| `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__/classes-cli-access.int.test.ts` in `services/api` | 1 passed against a PostgreSQL container: ingress required, program created and retried, workspace isolation, permissions. |
-| `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__ --exclude "**/*.int.test.ts"` in `services/api`   | 26 passed in 12 files.                                                                                                    |
-| `pnpm --filter corely-cli typecheck`                                                                                            | Passed.                                                                                                                   |
-| `pnpm --filter @corely/api typecheck`                                                                                           | Passed.                                                                                                                   |
-| `pnpm --filter @corely/web typecheck`                                                                                           | Passed.                                                                                                                   |
-| `pnpm exec eslint` on the changed source files                                                                                  | No errors. The three test files are outside the lint configuration.                                                       |
-| `pnpm arch:check`                                                                                                               | Passed.                                                                                                                   |
-| `pnpm exec prettier --check` on the changed files                                                                               | Passed.                                                                                                                   |
-| `pnpm exec tsx apps/cli/src/index.ts classes --help`                                                                            | Lists every classes action.                                                                                               |
+| Command or manual check                                                                                                         | Result and limits                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm exec tsx --test "apps/cli/src/*.test.ts"`                                                                                 | 92 passed, 9 of them new in `classes-commands.test.ts`. The existing CRM cases pass unchanged.                                                            |
+| `pnpm exec vitest run --config vitest.config.ts src/app/corely-sso-ingress.spec.ts` in `apps/web`                               | 19 passed, 2 of them new: every forwarded classes route, and billing, applications and unlisted paths refused.                                            |
+| `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__/classes-cli-access.int.test.ts` in `services/api` | 1 passed against a PostgreSQL container: ingress required, program created and retried, one key used in two workspaces, workspace isolation, permissions. |
+| `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__ --exclude "**/*.int.test.ts"` in `services/api`   | 26 passed in 12 files.                                                                                                                                    |
+| `pnpm --filter corely-cli typecheck`                                                                                            | Passed.                                                                                                                                                   |
+| `pnpm --filter @corely/api typecheck`                                                                                           | Passed.                                                                                                                                                   |
+| `pnpm --filter @corely/web typecheck`                                                                                           | Passed.                                                                                                                                                   |
+| `pnpm exec eslint` on the changed source files                                                                                  | No errors. The three test files are outside the lint configuration.                                                                                       |
+| `pnpm arch:check`                                                                                                               | Passed.                                                                                                                                                   |
+| `pnpm exec prettier --check` on the changed files                                                                               | Passed.                                                                                                                                                   |
+| `pnpm exec tsx apps/cli/src/index.ts classes --help`                                                                            | Lists every classes action.                                                                                                                               |
 
 Not run: the full unit and integration suites, E2E, and a signed-in run against a deployed
 instance.
@@ -65,7 +71,9 @@ Not applicable. No interface changed; the CLI help text is covered by a test.
 
 ## Impact and remaining work
 
-- No contract, storage or migration change. Existing web behaviour is unchanged.
+- No contract, storage or migration change. Web callers see one difference: a retry key reused in
+  another workspace of the tenant is now a new request there. Keys stored before the deployment are
+  not matched afterwards.
 - The commands work against an installation only after the proxy and API changes are deployed.
 - The CLI package version is not bumped; publishing is release work.
 - Follow-up candidates: adding students from the CLI, and drafted attendance and grades from a

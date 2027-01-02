@@ -15,6 +15,7 @@ import type { ClockPort } from "../ports/clock.port";
 import type { AuditPort } from "../ports/audit.port";
 import type { ClassesSettingsRepositoryPort } from "../ports/classes-settings-repository.port";
 import { resolveTenantScope } from "../helpers/resolve-scope";
+import { workspaceRetryKey } from "../helpers/retry-key";
 import { assertCanClasses, assertCanSessionManage } from "../../policies/assert-can-classes";
 import type { ClassSessionEntity } from "../../domain/entities/classes.entities";
 import {
@@ -58,7 +59,11 @@ export class CreateRecurringSessionsUseCase {
     }
 
     if (input.idempotencyKey) {
-      const cached = await this.idempotency.get(this.actionKey, tenantId, input.idempotencyKey);
+      const cached = await this.idempotency.get(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey)
+      );
       if (cached?.body) {
         const cachedSessions = this.fromJson(cached.body);
         return attachBillingStatusToSessions(this.repo, tenantId, workspaceId, cachedSessions);
@@ -131,9 +136,14 @@ export class CreateRecurringSessionsUseCase {
     });
 
     if (input.idempotencyKey) {
-      await this.idempotency.store(this.actionKey, tenantId, input.idempotencyKey, {
-        body: this.toJson(created),
-      });
+      await this.idempotency.store(
+        this.actionKey,
+        tenantId,
+        workspaceRetryKey(workspaceId, input.idempotencyKey),
+        {
+          body: this.toJson(created),
+        }
+      );
     }
 
     return attachBillingStatusToSessions(this.repo, tenantId, workspaceId, created);

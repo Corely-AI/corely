@@ -11,8 +11,12 @@ import {
   type RouteGroup,
 } from "./crm-commands";
 
-/** The API takes the retry key from the X-Idempotency-Key header on these creates. */
-const deduplicated: Partial<CrmRoute> = { idempotency: "header" };
+/**
+ * The API takes the retry key from the X-Idempotency-Key header on these writes. It stores the
+ * result only after the write has finished, so the CLI sends each of them once and leaves a
+ * repeat to the user.
+ */
+const deduplicated: Partial<CrmRoute> = { idempotency: "header", manualRetry: true };
 const remove: Partial<CrmRoute> = { body: undefined, confirm: true };
 /** Students are customer records with the student role, which the API fixes on these routes. */
 const student: Partial<CrmRoute> = { base: "customers" };

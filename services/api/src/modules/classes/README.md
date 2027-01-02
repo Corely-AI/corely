@@ -45,7 +45,10 @@ A signed-in Corely CLI session can use the program, class group, session, enrolm
 milestone and resource routes with the user's own permissions (`corely classes --help`). The
 Backoffice proxy forwards an exact list of those routes and methods. Settings, billing, billing
 plans, invoice generation and applications are not forwarded. `corely classes students` uses the
-Party module's student routes (`/customers/students`), not a classes route. See the
+Party module's student routes (`/customers/students`), not a classes route. Retry keys on the
+program, class group, session, enrolment, attendance, milestone and resource writes are scoped to
+the workspace. These writes store the retry result after the write, not in one transaction with
+it, so the CLI sends each of them once. See the
 [Corely CLI guide](../../../../../docs/backend/corely-cli.md#classes).
 
 ## Billing Rules
