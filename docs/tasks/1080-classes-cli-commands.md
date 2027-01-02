@@ -4,7 +4,7 @@
 
 - Issue: [#1080](https://github.com/Corely-AI/corely/issues/1080). No parent or dependency.
 - Branch and intended PR base: `1080-classes-cli-commands`, cut from `development` at `404715283`.
-- PR: not opened yet.
+- PR: [#1082](https://github.com/Corely-AI/corely/pull/1082) (Draft).
 - Goal: a signed-in tutor sets up a program and runs a class from the CLI with the same
   permissions and validation as Backoffice.
 - Scope exclusions: billing, applications, delegated agent operations, lesson content, storage
