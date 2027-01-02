@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Input, Label, LoadingSkeleton } from "@corely/ui";
 import type { CreateMilestoneTask, EmployeeTask, Milestone, TaskAssignee } from "@corely/contracts";
+import { deviceTimezone, localInstant } from "../tasks/local-time";
 import type { InitiativesClient } from "./initiatives-client";
 import type { InitiativesCopy } from "./initiatives-copy";
 
@@ -155,6 +156,7 @@ export function MilestoneTaskForm({
   const [title, setTitle] = useState("");
   const [ownerStaffId, setOwner] = useState("");
   const [due, setDue] = useState("");
+  const [invalidTime, setInvalidTime] = useState(false);
   const assignees = useLoaded<TaskAssignee[]>((signal) => client.taskAssignees(signal), [client]);
   if (!assignees.data) {
     return (
@@ -167,11 +169,11 @@ export function MilestoneTaskForm({
       className={formClass}
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit({
-          title: title.trim(),
-          ownerStaffId,
-          dueAt: due ? new Date(due).toISOString() : null,
-        });
+        const dueAt = due ? localInstant(due) : null;
+        setInvalidTime(Boolean(due) && !dueAt);
+        if (!due || dueAt) {
+          onSubmit({ title: title.trim(), ownerStaffId, dueAt });
+        }
       }}
     >
       <LockedFields busy={busy}>
@@ -208,16 +210,27 @@ export function MilestoneTaskForm({
           <Input
             id="milestone-task-due"
             type="datetime-local"
+            aria-describedby="milestone-task-zone"
             value={due}
             onChange={(event) => setDue(event.target.value)}
           />
+          <p id="milestone-task-zone" className="text-xs text-muted-foreground">
+            {t.dueInputZone.replace("{zone}", deviceTimezone())}
+          </p>
         </div>
         <p className="text-xs text-muted-foreground sm:col-span-2">{t.taskHint}</p>
+        {invalidTime && (
+          <p role="alert" className="text-sm text-destructive sm:col-span-2">
+            {t.invalidTime}
+          </p>
+        )}
       </LockedFields>
       <FormActions t={t} label={t.createTask} busy={busy} onCancel={onCancel} />
     </form>
   );
 }
+
+const OFFERED_TASKS = 20;
 
 /** Finds tasks the signed-in person may see and links one. */
 export function MilestoneLinkForm({
@@ -238,7 +251,17 @@ export function MilestoneLinkForm({
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const found = useLoaded<EmployeeTask[]>(
-    async (signal) => (await client.searchTasks(query, signal)).items,
+    async (signal) => {
+      // Recently changed tasks come first, and those are often the ones already linked.
+      const unlinked: EmployeeTask[] = [];
+      for (let page = 1; ; page += 1) {
+        const { items, pageSize, total } = await client.searchTasks(query, page, signal);
+        unlinked.push(...items.filter(({ id }) => !linkedTaskIds.includes(id)));
+        if (unlinked.length >= OFFERED_TASKS || page * pageSize >= total) {
+          return unlinked.slice(0, OFFERED_TASKS);
+        }
+      }
+    },
     [client, query]
   );
   const options = found.data?.filter(({ id }) => !linkedTaskIds.includes(id));

@@ -345,10 +345,7 @@ export function InitiativeDetail({
           locale={locale}
           onChange={setInitiative}
           onReload={reloadKeepingInput}
-          onAccessLost={(kind) => {
-            setInitiative(undefined);
-            setLoadError(kind);
-          }}
+          onAccessLost={(kind) => void recheckAccess(kind)}
         />
         <InitiativeHistory
           t={t}

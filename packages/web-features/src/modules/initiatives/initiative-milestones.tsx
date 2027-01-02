@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Badge, Button, LoadingSkeleton } from "@corely/ui";
@@ -34,17 +34,21 @@ export function InitiativeMilestones({
   const [revision, setRevision] = useState(0);
   const [panel, setPanel] = useState<Panel>(null);
   const { busy, error, clearError, run } = useCommand(onAccessLost);
+  const taskCommands = useRef(0);
   const { hash } = useLocation();
   const { id, version, milestones } = initiative;
-  const editable =
-    initiative.access.canManage && !initiative.archivedAt && initiative.status !== "COMPLETED";
+  const { canManage } = initiative.access;
+  const editable = canManage && !initiative.archivedAt && initiative.status !== "COMPLETED";
 
   useEffect(() => {
     const controller = new AbortController();
+    // The answer to a later command is newer than this read and must not be replaced by it.
+    const before = taskCommands.current;
+    const current = () => !controller.signal.aborted && before === taskCommands.current;
     setTasksFailed(false);
     void client.tasks(id, controller.signal).then(
-      (result) => !controller.signal.aborted && setTasks(result),
-      () => !controller.signal.aborted && setTasksFailed(true)
+      (result) => current() && setTasks(result),
+      () => current() && setTasksFailed(true)
     );
     return () => controller.abort();
   }, [client, id, version, revision]);
@@ -60,22 +64,39 @@ export function InitiativeMilestones({
     clearError();
     setPanel(next);
   };
-  /** Milestone commands change the initiative record at its loaded version. */
-  const change = (path: string, fields: object = {}, method: "POST" | "PATCH" = "POST") => {
+  /**
+   * Milestone commands change the initiative record at its loaded version. Only a command sent
+   * from the open panel closes it; another one must not discard what was typed there.
+   */
+  const change = (
+    path: string,
+    fields: object = {},
+    { method = "POST", fromPanel = false }: { method?: "POST" | "PATCH"; fromPanel?: boolean } = {}
+  ) => {
     const body = { version, ...fields };
     void run(
       [method, path, body],
       (key) => client.command(method, `/${id}/milestones${path}`, body, key),
       (updated) => {
-        setPanel(null);
+        if (fromPanel) {
+          setPanel(null);
+        }
         onChange(updated);
       }
     );
   };
-  const changeTasks = (command: unknown, send: (key: string) => Promise<InitiativeTasks>) =>
+  const changeTasks = (
+    command: unknown,
+    send: (key: string) => Promise<InitiativeTasks>,
+    { fromPanel = false } = {}
+  ) =>
     void run(command, send, (updated) => {
-      setPanel(null);
+      if (fromPanel) {
+        setPanel(null);
+      }
+      taskCommands.current += 1;
       setTasks(updated);
+      setTasksFailed(false);
     });
   const move = (index: number, offset: 1 | -1) => {
     const milestoneIds = milestones.map((milestone) => milestone.id);
@@ -99,6 +120,7 @@ export function InitiativeMilestones({
     </div>
   );
 
+  const adding = canManage && panel?.kind === "add";
   function panelContent(milestone: Milestone) {
     switch (panel?.kind) {
       case "edit":
@@ -107,7 +129,9 @@ export function InitiativeMilestones({
             t={t}
             milestone={milestone}
             busy={busy}
-            onSubmit={(fields) => change(`/${milestone.id}`, fields, "PATCH")}
+            onSubmit={(fields) =>
+              change(`/${milestone.id}`, fields, { method: "PATCH", fromPanel: true })
+            }
             onCancel={() => open(null)}
           />
         );
@@ -118,8 +142,10 @@ export function InitiativeMilestones({
             client={client}
             busy={busy}
             onSubmit={(task) =>
-              changeTasks(["task", milestone.id, task], (key) =>
-                client.createTask(id, milestone.id, task, key)
+              changeTasks(
+                ["task", milestone.id, task],
+                (key) => client.createTask(id, milestone.id, task, key),
+                { fromPanel: true }
               )
             }
             onCancel={() => open(null)}
@@ -133,8 +159,10 @@ export function InitiativeMilestones({
             linkedTaskIds={tasks?.items.map((task) => task.id) ?? []}
             busy={busy}
             onSelect={(taskId) =>
-              changeTasks(["link", milestone.id, taskId], (key) =>
-                client.linkTask(id, milestone.id, taskId, key)
+              changeTasks(
+                ["link", milestone.id, taskId],
+                (key) => client.linkTask(id, milestone.id, taskId, key),
+                { fromPanel: true }
               )
             }
             onCancel={() => open(null)}
@@ -152,7 +180,11 @@ export function InitiativeMilestones({
               {t.confirmRemoveMilestone}
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" disabled={busy} onClick={() => change(`/${milestone.id}/remove`)}>
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => change(`/${milestone.id}/remove`, {}, { fromPanel: true })}
+              >
                 {t.confirm}
               </Button>
               <Button size="sm" variant="outline" disabled={busy} onClick={() => open(null)}>
@@ -172,17 +204,18 @@ export function InitiativeMilestones({
         <h2 id="initiative-milestones" className="text-lg font-semibold">
           {t.milestones}
         </h2>
-        {editable && panel?.kind !== "add" && (
+        {editable && !adding && (
           <Button
             size="sm"
             variant="outline"
+            disabled={busy}
             onClick={() => open({ kind: "add", milestoneId: "" })}
           >
             {t.addMilestone}
           </Button>
         )}
       </div>
-      {milestones.length === 0 && panel?.kind !== "add" && (
+      {milestones.length === 0 && !(editable && adding) && (
         <p className="text-sm text-muted-foreground">{t.noMilestones}</p>
       )}
       {milestones.length > 0 && tasks?.available === false && (
@@ -196,9 +229,14 @@ export function InitiativeMilestones({
           </Button>
         </div>
       )}
+      {tasks?.items.some((task) => task.dueAt) && (
+        <p className="text-sm text-muted-foreground">
+          {t.dueZone.replace("{zone}", tasks.timezone)}
+        </p>
+      )}
       <ol className="space-y-3">
         {milestones.map((milestone, index) => {
-          const active = panel?.milestoneId === milestone.id;
+          const active = canManage && panel?.milestoneId === milestone.id;
           return (
             <li
               key={milestone.id}
@@ -232,7 +270,8 @@ export function InitiativeMilestones({
               ) : (
                 !tasksFailed && <LoadingSkeleton variant="list" label={t.loadingTasks} />
               )}
-              {active && panelContent(milestone)}
+              {/* Hidden, not removed: what was typed is there again after a reopen or restore. */}
+              {active && <div hidden={!editable}>{panelContent(milestone)}</div>}
               {active && errorMessage}
               {editable && !active && (
                 <div className="flex flex-wrap gap-2">
@@ -310,13 +349,15 @@ export function InitiativeMilestones({
           );
         })}
       </ol>
-      {panel?.kind === "add" && (
-        <MilestoneForm
-          t={t}
-          busy={busy}
-          onSubmit={(fields) => change("", fields)}
-          onCancel={() => open(null)}
-        />
+      {adding && (
+        <div hidden={!editable}>
+          <MilestoneForm
+            t={t}
+            busy={busy}
+            onSubmit={(fields) => change("", fields, { fromPanel: true })}
+            onCancel={() => open(null)}
+          />
+        </div>
       )}
       {!milestones.some((milestone) => milestone.id === panel?.milestoneId) && errorMessage}
     </section>
