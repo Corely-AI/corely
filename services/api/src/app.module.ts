@@ -48,6 +48,7 @@ import { WebsiteModule } from "./modules/website";
 import { ClassesModule } from "./modules/classes";
 import { BookingModule } from "./modules/booking";
 import { OperationsTodayModule } from "./modules/operations-today/operations-today.module";
+import { HiringModule } from "./modules/hiring/hiring.module";
 import { TasksModule } from "./modules/tasks/tasks.module";
 import { RemoteMcpModule } from "./modules/remote-mcp/remote-mcp.module";
 import { KnowledgeModule } from "./modules/knowledge/knowledge.module";
@@ -143,6 +144,7 @@ import { FinanceInboxModule } from "./modules/finance-inbox/finance-inbox.module
     ClassesModule,
     BookingModule,
     PeopleModule,
+    HiringModule,
     TasksModule,
     RemoteMcpModule,
     OperationsTodayModule,
