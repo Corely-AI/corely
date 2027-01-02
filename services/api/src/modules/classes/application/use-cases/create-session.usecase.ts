@@ -55,14 +55,6 @@ export class CreateSessionUseCase {
     const settings = normalizeBillingSettings(
       (await this.settingsRepo.getSettings(tenantId, workspaceId)) ?? DEFAULT_PREPAID_SETTINGS
     );
-    if (settings.billingBasis === "SCHEDULED_SESSIONS") {
-      const monthKey = getMonthKeyForInstant(new Date(input.startsAt));
-      const locked = await this.repo.isMonthLocked(tenantId, workspaceId, monthKey);
-      if (locked) {
-        const detail = monthLockedDetail(settings.billingMonthStrategy);
-        throw new ForbiddenError(detail, "Classes:MonthLocked", { publicMessage: detail });
-      }
-    }
 
     const session = await runKeyedWrite<ClassSessionEntity>(
       { uow: this.uow, idempotency: this.idempotency },
@@ -75,6 +67,16 @@ export class CreateSessionUseCase {
         fromJson: (body) => this.fromJson(body),
         isOwn: (result) => result.workspaceId === workspaceId,
         write: async (tx) => {
+          // Checked here so that a repeat still gets its first result after the month is locked.
+          if (settings.billingBasis === "SCHEDULED_SESSIONS") {
+            const monthKey = getMonthKeyForInstant(new Date(input.startsAt));
+            const locked = await this.repo.isMonthLocked(tenantId, workspaceId, monthKey, tx);
+            if (locked) {
+              const detail = monthLockedDetail(settings.billingMonthStrategy);
+              throw new ForbiddenError(detail, "Classes:MonthLocked", { publicMessage: detail });
+            }
+          }
+
           const now = this.clock.now();
           const session: ClassSessionEntity = {
             id: this.idGenerator.newId(),

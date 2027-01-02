@@ -32,6 +32,12 @@
   one transaction and lock the key first, so an automatic or manual repeat cannot add a second
   record. They reuse `UnitOfWorkPort` and the idempotency store's `lock`. The port takes an
   optional timeout, because a long session series can need more than Prisma's 5 second default.
+- Repeats: the month lock for `sessions create` and `attendance set` is checked only when there is
+  no stored result, so a repeat returns the first result after the month is locked. A repeated
+  `groups create` with a start or end date no longer fails.
+- Session update: the session, its audit entry and attendance filled in by the `AUTO_FULL` setting
+  are saved in one transaction. Before, a failure left the session done without attendance, and a
+  repeat did not fill it.
 - Key scope: the stored action name includes the workspace. Callers choose the key but not the
   action, so no key can match another workspace's result. Results stored under the plain action
   before the deployment are still returned, but only when the record belongs to the caller's
@@ -56,7 +62,7 @@ Checked on the branch with Node 22.21.1 and Docker 29.9.2 on Windows.
 | `pnpm exec tsx --test "apps/cli/src/*.test.ts"`                                                                                 | 91 passed, 8 of them new in `classes-commands.test.ts`. The existing CRM cases pass unchanged.                                                                                                                                                                          |
 | `pnpm exec vitest run --config vitest.config.ts src/app/corely-sso-ingress.spec.ts` in `apps/web`                               | 19 passed, 2 of them new: every forwarded classes route, and billing, applications and unlisted paths refused.                                                                                                                                                          |
 | `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__/classes-cli-access.int.test.ts` in `services/api` | 1 passed against a PostgreSQL container: ingress required, program created and retried, one key used in two workspaces, workspace isolation, permissions, 12 web-only routes refused for a CLI session, and every checked route refused while the app is off.           |
-| `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__/keyed-writes.int.test.ts` in `services/api`       | 5 passed against a PostgreSQL container: simultaneous requests with one key, a key containing another workspace's identifier, rollback and clean repeat after a failed write, results stored before the scope change for all nine writes, and a series of 731 sessions. |
+| `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__/keyed-writes.int.test.ts` in `services/api`       | 8 passed against a PostgreSQL container: simultaneous requests with one key, a key containing another workspace's identifier, rollback and clean repeat after a failed write, results stored before the scope change for all nine writes, and a series of 731 sessions. |
 | `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__ --exclude "**/*.int.test.ts"` in `services/api`   | 26 passed in 12 files.                                                                                                                                                                                                                                                  |
 | `pnpm --filter corely-cli typecheck`                                                                                            | Passed.                                                                                                                                                                                                                                                                 |
 | `pnpm --filter @corely/api typecheck`                                                                                           | Passed.                                                                                                                                                                                                                                                                 |

@@ -103,6 +103,8 @@ export class CreateClassGroupUseCase {
   private fromJson(body: any): ClassGroupEntity {
     return {
       ...body,
+      startAt: body.startAt ? new Date(body.startAt) : null,
+      endAt: body.endAt ? new Date(body.endAt) : null,
       createdAt: new Date(body.createdAt),
       updatedAt: new Date(body.updatedAt),
     } as ClassGroupEntity;

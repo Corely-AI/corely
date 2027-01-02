@@ -282,9 +282,10 @@ export class PrismaClassesRepository implements ClassesRepositoryPort {
     tenantId: string,
     workspaceId: string,
     sessionId: string,
-    updates: Partial<ClassSessionEntity>
+    updates: Partial<ClassSessionEntity>,
+    tx?: TransactionContext
   ): Promise<ClassSessionEntity> {
-    return updateSession(this.prisma, tenantId, sessionId, updates);
+    return updateSession(getPrismaClient(this.prisma, tx), tenantId, sessionId, updates);
   }
 
   async findSessionById(
@@ -368,9 +369,15 @@ export class PrismaClassesRepository implements ClassesRepositoryPort {
   async listAttendanceBySession(
     tenantId: string,
     workspaceId: string,
-    sessionId: string
+    sessionId: string,
+    tx?: TransactionContext
   ): Promise<ClassAttendanceEntity[]> {
-    return listAttendanceBySession(this.prisma, tenantId, workspaceId, sessionId);
+    return listAttendanceBySession(
+      getPrismaClient(this.prisma, tx),
+      tenantId,
+      workspaceId,
+      sessionId
+    );
   }
 
   async bulkUpsertAttendance(

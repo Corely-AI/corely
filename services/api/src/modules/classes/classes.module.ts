@@ -219,14 +219,16 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         settingsRepo: ClassesSettingsRepositoryPort,
         audit,
         clock: ClockPort,
-        idGenerator: IdGeneratorPort
-      ) => new UpdateSessionUseCase(repo, settingsRepo, audit, clock, idGenerator),
+        idGenerator: IdGeneratorPort,
+        uow: UnitOfWorkPort
+      ) => new UpdateSessionUseCase(repo, settingsRepo, audit, clock, idGenerator, uow),
       inject: [
         CLASSES_REPOSITORY_PORT,
         CLASSES_SETTINGS_REPOSITORY_PORT,
         AUDIT_PORT,
         CLOCK_PORT_TOKEN,
         ID_GENERATOR_TOKEN,
+        UNIT_OF_WORK,
       ],
     },
     {
