@@ -136,6 +136,24 @@ export const identityPermissions: PermissionGroup[] = [
     ],
   },
   {
+    id: "team-meetings",
+    label: "Meeting notes",
+    permissions: [
+      {
+        key: "meetings.participate",
+        group: "team-meetings",
+        label: "Organize meetings and read the meetings one attends",
+      },
+      // Manage opens every meeting of the workspace, including those the person does not attend.
+      {
+        key: "meetings.manage",
+        group: "team-meetings",
+        label: "Read and change every meeting in the workspace",
+        danger: true,
+      },
+    ],
+  },
+  {
     id: "learning",
     label: "Training",
     permissions: [

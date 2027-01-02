@@ -58,6 +58,11 @@ authorized workspace menu in the sidebar and command palette. **All apps** stays
 available in the sidebar. Dashboard, workspace settings and subscription billing
 use the general menu. Class billing belongs to Classes.
 
+The routes of each app are listed by app ID in
+`apps/web/src/app/backoffice-navigation.ts`. A route that is not listed shows the
+menus of all apps, so a new app adds its routes there together with its manifest
+and a case in `backoffice-navigation.spec.ts`.
+
 Implemented-module entries reuse their owner's existing menu ID and route. The
 server resolves that exact entry from the app's permission/capability-filtered menu
 group and checks installed dependencies. Hidden or revoked entries do not grant a

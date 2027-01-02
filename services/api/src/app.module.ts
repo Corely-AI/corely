@@ -56,6 +56,7 @@ import { PeopleModule } from "./modules/people/people.module";
 import { OperationalRequestsModule } from "./modules/requests/requests.module";
 import { ShiftsModule } from "./modules/shifts/shifts.module";
 import { AssetsFollowUpModule } from "./modules/assets/assets-follow-up.module";
+import { TeamMeetingsModule } from "./modules/team-meetings/team-meetings.module";
 import { LearningAssignmentsModule } from "./modules/learning/learning-assignments.module";
 import { InitiativesWorkModule } from "./modules/initiatives/initiatives-work.module";
 import { BudgetsModule } from "./modules/budgets/budgets.module";
@@ -153,6 +154,7 @@ import { FinanceInboxModule } from "./modules/finance-inbox/finance-inbox.module
     ShiftsModule,
     TimeModule,
     AssetsFollowUpModule,
+    TeamMeetingsModule,
     LearningAssignmentsModule,
     InitiativesWorkModule,
     BudgetsModule,

@@ -5,6 +5,7 @@ import { peopleAppManifest } from "../../../people/people.manifest";
 import { shiftsAppManifest } from "../../../shifts/shifts.manifest";
 import { hiringAppManifest } from "../../../hiring/hiring.manifest";
 import { assetsAppManifest } from "../../../assets/assets.manifest";
+import { teamMeetingsAppManifest } from "../../../team-meetings/team-meetings.manifest";
 import { learningAppManifest } from "../../../learning/learning.manifest";
 import { initiativesAppManifest } from "../../../initiatives/initiatives.manifest";
 import { budgetsAppManifest } from "../../../budgets/budgets.manifest";
@@ -144,6 +145,7 @@ export class AppRegistry implements AppRegistryPort {
     this.register(timeAppManifest);
     this.register(hiringAppManifest);
     this.register(assetsAppManifest);
+    this.register(teamMeetingsAppManifest);
     this.register(learningAppManifest);
     this.register(initiativesAppManifest);
     this.register(budgetsAppManifest);

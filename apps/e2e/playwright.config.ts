@@ -24,6 +24,7 @@ export default defineConfig({
     "**/invoice-links/**",
     "**/requests/**",
     "**/hiring/**",
+    "**/team-meetings/**",
     "**/time/**",
     "**/shifts/**",
     "**/expense-claims/**",

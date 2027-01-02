@@ -10,7 +10,8 @@ import {
 } from "../modules/settings/settings-navigation";
 import { isLegacyInvoiceEntry } from "./router/legacy-invoice-observation";
 
-// Group IDs are the app IDs emitted by the workspace menu API.
+// Group IDs are the app IDs emitted by the workspace menu API. Every app with Backoffice pages needs
+// an entry: on a route that is not listed the sidebar falls back to the menus of all apps.
 const appRoutes = {
   accounting: ["/accounting/*"],
   "ai-copilot": ["/assistant/*", "/copilot"],
@@ -51,6 +52,7 @@ const appRoutes = {
   shifts: ["/shifts/*"],
   sign: ["/sign/*"],
   tasks: ["/tasks/*"],
+  "team-meetings": ["/team-meetings/*"],
   tax: ["/tax/*", "/taxes", "/settings/tax", "/income-statement/*"],
   time: ["/time/*"],
   website: ["/website/*"],

@@ -35,6 +35,7 @@ const groups: WorkspaceNavigationGroup[] = [
   "sign",
   "tasks",
   "tax",
+  "team-meetings",
   "website",
 ].map((id, order) => ({ id, order, labelKey: id, defaultLabel: id, items: [] }));
 
@@ -102,6 +103,10 @@ describe("Backoffice app navigation", () => {
     ["/income-statement/child/2026", "tax"],
     ["/taxes", "tax"],
     ["/settings/tax", "tax"],
+    ["/team-meetings", "team-meetings"],
+    ["/team-meetings/new", "team-meetings"],
+    ["/team-meetings/decisions", "team-meetings"],
+    ["/team-meetings/meeting", "team-meetings"],
     ["/website/pages/page/edit", "website"],
   ])("selects the owning app group for %s", (pathname, appId) => {
     expect(resolveBackofficeNavigation(pathname, groups)).toEqual({
