@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { DataModule } from "@corely/data";
-import { OUTBOX_PORT, AUDIT_PORT } from "@corely/kernel";
+import { OUTBOX_PORT, AUDIT_PORT, UNIT_OF_WORK, type UnitOfWorkPort } from "@corely/kernel";
 import { KernelModule } from "@/shared/kernel/kernel.module";
 import { ID_GENERATOR_TOKEN, type IdGeneratorPort } from "@/shared/ports/id-generator.port";
 import { CLOCK_PORT_TOKEN, type ClockPort } from "@/shared/ports/clock.port";
@@ -111,14 +111,16 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         audit,
         idempotency: IdempotencyStoragePort,
         idGenerator: IdGeneratorPort,
-        clock: ClockPort
-      ) => new CreateClassGroupUseCase(repo, audit, idempotency, idGenerator, clock),
+        clock: ClockPort,
+        uow: UnitOfWorkPort
+      ) => new CreateClassGroupUseCase(repo, audit, idempotency, idGenerator, clock, uow),
       inject: [
         CLASSES_REPOSITORY_PORT,
         AUDIT_PORT,
         IDEMPOTENCY_STORAGE_PORT_TOKEN,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
+        UNIT_OF_WORK,
       ],
     },
     {
@@ -145,8 +147,10 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         audit,
         idempotency: IdempotencyStoragePort,
         idGenerator: IdGeneratorPort,
-        clock: ClockPort
-      ) => new CreateSessionUseCase(repo, settingsRepo, audit, idempotency, idGenerator, clock),
+        clock: ClockPort,
+        uow: UnitOfWorkPort
+      ) =>
+        new CreateSessionUseCase(repo, settingsRepo, audit, idempotency, idGenerator, clock, uow),
       inject: [
         CLASSES_REPOSITORY_PORT,
         CLASSES_SETTINGS_REPOSITORY_PORT,
@@ -154,6 +158,7 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         IDEMPOTENCY_STORAGE_PORT_TOKEN,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
+        UNIT_OF_WORK,
       ],
     },
     {
@@ -164,7 +169,8 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         audit,
         idempotency: IdempotencyStoragePort,
         idGenerator: IdGeneratorPort,
-        clock: ClockPort
+        clock: ClockPort,
+        uow: UnitOfWorkPort
       ) =>
         new CreateRecurringSessionsUseCase(
           repo,
@@ -172,7 +178,8 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
           audit,
           idempotency,
           idGenerator,
-          clock
+          clock,
+          uow
         ),
       inject: [
         CLASSES_REPOSITORY_PORT,
@@ -181,6 +188,7 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         IDEMPOTENCY_STORAGE_PORT_TOKEN,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
+        UNIT_OF_WORK,
       ],
     },
     {
@@ -234,14 +242,16 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         audit,
         idempotency: IdempotencyStoragePort,
         idGenerator: IdGeneratorPort,
-        clock: ClockPort
-      ) => new UpsertEnrollmentUseCase(repo, audit, idempotency, idGenerator, clock),
+        clock: ClockPort,
+        uow: UnitOfWorkPort
+      ) => new UpsertEnrollmentUseCase(repo, audit, idempotency, idGenerator, clock, uow),
       inject: [
         CLASSES_REPOSITORY_PORT,
         AUDIT_PORT,
         IDEMPOTENCY_STORAGE_PORT_TOKEN,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
+        UNIT_OF_WORK,
       ],
     },
     {
@@ -263,9 +273,18 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         audit,
         idempotency: IdempotencyStoragePort,
         idGenerator: IdGeneratorPort,
-        clock: ClockPort
+        clock: ClockPort,
+        uow: UnitOfWorkPort
       ) =>
-        new BulkUpsertAttendanceUseCase(repo, settingsRepo, audit, idempotency, idGenerator, clock),
+        new BulkUpsertAttendanceUseCase(
+          repo,
+          settingsRepo,
+          audit,
+          idempotency,
+          idGenerator,
+          clock,
+          uow
+        ),
       inject: [
         CLASSES_REPOSITORY_PORT,
         CLASSES_SETTINGS_REPOSITORY_PORT,
@@ -273,6 +292,7 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         IDEMPOTENCY_STORAGE_PORT_TOKEN,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
+        UNIT_OF_WORK,
       ],
     },
     {
@@ -369,14 +389,16 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         audit,
         idempotency: IdempotencyStoragePort,
         idGenerator: IdGeneratorPort,
-        clock: ClockPort
-      ) => new CreateProgramUseCase(repo, audit, idempotency, idGenerator, clock),
+        clock: ClockPort,
+        uow: UnitOfWorkPort
+      ) => new CreateProgramUseCase(repo, audit, idempotency, idGenerator, clock, uow),
       inject: [
         CLASSES_REPOSITORY_PORT,
         AUDIT_PORT,
         IDEMPOTENCY_STORAGE_PORT_TOKEN,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
+        UNIT_OF_WORK,
       ],
     },
     {
@@ -431,14 +453,16 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         audit,
         idempotency: IdempotencyStoragePort,
         idGenerator: IdGeneratorPort,
-        clock: ClockPort
-      ) => new CreateCohortFromProgramUseCase(repo, audit, idempotency, idGenerator, clock),
+        clock: ClockPort,
+        uow: UnitOfWorkPort
+      ) => new CreateCohortFromProgramUseCase(repo, audit, idempotency, idGenerator, clock, uow),
       inject: [
         CLASSES_REPOSITORY_PORT,
         AUDIT_PORT,
         IDEMPOTENCY_STORAGE_PORT_TOKEN,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
+        UNIT_OF_WORK,
       ],
     },
     {
@@ -580,8 +604,9 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         outbox,
         idempotency: IdempotencyStoragePort,
         idGenerator: IdGeneratorPort,
-        clock: ClockPort
-      ) => new CreateMilestoneUseCase(repo, audit, outbox, idempotency, idGenerator, clock),
+        clock: ClockPort,
+        uow: UnitOfWorkPort
+      ) => new CreateMilestoneUseCase(repo, audit, outbox, idempotency, idGenerator, clock, uow),
       inject: [
         CLASSES_REPOSITORY_PORT,
         AUDIT_PORT,
@@ -589,6 +614,7 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         IDEMPOTENCY_STORAGE_PORT_TOKEN,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
+        UNIT_OF_WORK,
       ],
     },
     {
@@ -638,8 +664,9 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         outbox,
         idempotency: IdempotencyStoragePort,
         idGenerator: IdGeneratorPort,
-        clock: ClockPort
-      ) => new CreateResourceUseCase(repo, audit, outbox, idempotency, idGenerator, clock),
+        clock: ClockPort,
+        uow: UnitOfWorkPort
+      ) => new CreateResourceUseCase(repo, audit, outbox, idempotency, idGenerator, clock, uow),
       inject: [
         CLASSES_REPOSITORY_PORT,
         AUDIT_PORT,
@@ -647,6 +674,7 @@ import { ReorderResourcesUseCase } from "./application/use-cases/reorder-resourc
         IDEMPOTENCY_STORAGE_PORT_TOKEN,
         ID_GENERATOR_TOKEN,
         CLOCK_PORT_TOKEN,
+        UNIT_OF_WORK,
       ],
     },
     {

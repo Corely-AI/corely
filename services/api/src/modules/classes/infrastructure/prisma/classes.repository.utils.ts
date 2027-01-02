@@ -1,3 +1,18 @@
+import { getPrismaClient, type PrismaService } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
+
+/** Runs in the caller's transaction when there is one; a transaction client cannot open another. */
+export const joinTransaction = <T>(
+  prisma: PrismaService,
+  joined: TransactionContext | undefined,
+  run: (
+    tx: Pick<
+      PrismaService,
+      "classAttendance" | "classProgramSessionTemplate" | "classProgramMilestoneTemplate"
+    >
+  ) => Promise<T>
+): Promise<T> => (joined ? run(getPrismaClient(prisma, joined)) : prisma.$transaction(run));
+
 export const parseSort = (
   sort: string | string[] | undefined,
   allowed: string[],

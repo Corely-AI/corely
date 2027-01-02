@@ -3,7 +3,6 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { request } from "@corely/api-client";
 import {
   classesCommandList,
   classesRoutes,
@@ -58,8 +57,6 @@ test("creates a program with its templates from a JSON file and sends a retry ke
   // The API reads the key from the header, so the body stays as the tutor wrote it.
   assert.deepEqual(calls[0].options?.body, program);
   const key = calls[0].options?.idempotencyKey as string;
-  // Sent once: the API stores the retry result only after the write has finished.
-  assert.deepEqual(calls[0].options?.retry, { maxAttempts: 1 });
   assert.match(key, /^[0-9a-f-]{36}$/);
   assert.match(stderr(), new RegExp(`--idempotency-key ${key}`));
 });
@@ -119,39 +116,7 @@ test("records attendance with the caller's retry key in the header", async () =>
   assert.equal(calls[0].path, "classes/sessions/session-1/attendance");
   assert.equal(calls[0].options?.method, "PUT");
   assert.equal(calls[0].options?.idempotencyKey, "lesson-3");
-  assert.deepEqual(calls[0].options?.retry, { maxAttempts: 1 });
   assert.deepEqual(calls[0].options?.body, JSON.parse(data));
-});
-
-test("sends a keyed write once and asks the user to check before repeating it", async (t) => {
-  const fetchMock = t.mock.method(
-    globalThis,
-    "fetch",
-    async () => new Response(null, { status: 502 })
-  );
-  const options = {
-    workspace,
-    data: '{"classGroupId":"group-1","startsAt":"2027-02-01T17:00:00.000Z"}',
-    "idempotency-key": "series-1",
-  };
-  const command = parseClassesCommand(["classes", "sessions", "create-recurring"], options);
-  await assert.rejects(
-    runClassesCommand(command, options, "ws-1", (path, requestOptions) =>
-      request({ url: `https://corely.example/${path}`, ...requestOptions })
-    ),
-    {
-      code: "OUTCOME_UNKNOWN",
-      message:
-        /Check whether it was applied\. If it was not, run it again with --idempotency-key series-1\./,
-    }
-  );
-  // A gateway error does not prove the API stopped, so the same key is not sent again.
-  assert.equal(fetchMock.mock.callCount(), 1);
-  const [, init] = fetchMock.mock.calls[0].arguments as [
-    unknown,
-    { headers: Record<string, string> },
-  ];
-  assert.equal(init.headers["X-Idempotency-Key"], "series-1");
 });
 
 test("requires --yes to delete and sends no body", async () => {
@@ -271,10 +236,9 @@ test("lists every action in help and keeps every path on a teaching route", () =
           : /^(programs|class-groups|sessions|enrollments|milestones|resources)(\/|$)/
       );
       assert.doesNotMatch(route.path, /billing|invoice|settings|applications|approve|\.\./);
-      // Only writes the API deduplicates take a key, and the CLI never repeats one itself.
+      // Only creates the API deduplicates may be retried.
       if (route.idempotency) {
         assert.equal(route.idempotency, "header");
-        assert.equal(route.manualRetry, true);
         assert.notEqual(route.method, "GET");
       }
     }

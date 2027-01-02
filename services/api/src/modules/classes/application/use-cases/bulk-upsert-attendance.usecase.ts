@@ -1,5 +1,5 @@
 import { ForbiddenError, NotFoundError, ValidationFailedError } from "@corely/domain";
-import { RequireTenant, type UseCaseContext } from "@corely/kernel";
+import { RequireTenant, type UseCaseContext, type UnitOfWorkPort } from "@corely/kernel";
 import type { BulkUpsertAttendanceInput } from "@corely/contracts";
 import type { ClassesRepositoryPort } from "../ports/classes-repository.port";
 import type { IdempotencyStoragePort } from "../ports/idempotency.port";
@@ -8,7 +8,7 @@ import type { ClockPort } from "../ports/clock.port";
 import type { AuditPort } from "../ports/audit.port";
 import type { ClassesSettingsRepositoryPort } from "../ports/classes-settings-repository.port";
 import { resolveTenantScope } from "../helpers/resolve-scope";
-import { workspaceRetryKey } from "../helpers/retry-key";
+import { runKeyedWrite } from "../helpers/keyed-write";
 import { assertCanClasses } from "../../policies/assert-can-classes";
 import { resolveBillableForStatus } from "../../domain/rules/attendance.rules";
 import { getMonthKeyForInstant } from "../helpers/billing-period";
@@ -26,7 +26,8 @@ export class BulkUpsertAttendanceUseCase {
     private readonly audit: AuditPort,
     private readonly idempotency: IdempotencyStoragePort,
     private readonly idGenerator: IdGeneratorPort,
-    private readonly clock: ClockPort
+    private readonly clock: ClockPort,
+    private readonly uow: UnitOfWorkPort
   ) {}
 
   async execute(
@@ -77,59 +78,56 @@ export class BulkUpsertAttendanceUseCase {
       }
     }
 
-    if (input.idempotencyKey) {
-      const cached = await this.idempotency.get(
-        this.actionKey,
+    return runKeyedWrite(
+      { uow: this.uow, idempotency: this.idempotency },
+      {
+        actionKey: this.actionKey,
         tenantId,
-        workspaceRetryKey(workspaceId, input.idempotencyKey)
-      );
-      if (cached?.body) {
-        return this.fromJson(cached.body);
+        workspaceId,
+        key: input.idempotencyKey,
+        toJson: (result) => this.toJson(result),
+        fromJson: (body) => this.fromJson(body),
+        isOwn: (result) =>
+          result.length > 0 && result.every((item) => item.workspaceId === workspaceId),
+        write: async (tx) => {
+          const now = this.clock.now();
+          const entities: ClassAttendanceEntity[] = input.items.map((item) => ({
+            id: this.idGenerator.newId(),
+            tenantId,
+            workspaceId,
+            sessionId: input.sessionId,
+            enrollmentId: item.enrollmentId,
+            status: item.status,
+            billable: resolveBillableForStatus(item.status, item.billable),
+            note: item.note ?? null,
+            createdAt: now,
+            updatedAt: now,
+          }));
+
+          const saved = await this.repo.bulkUpsertAttendance(
+            tenantId,
+            workspaceId,
+            input.sessionId,
+            entities,
+            tx
+          );
+
+          await this.audit.log(
+            {
+              tenantId,
+              userId: ctx.userId ?? "system",
+              action: "classes.attendance.bulk_updated",
+              entityType: "ClassSession",
+              entityId: input.sessionId,
+              metadata: { count: saved.length },
+            },
+            tx
+          );
+
+          return saved;
+        },
       }
-    }
-
-    const now = this.clock.now();
-    const entities: ClassAttendanceEntity[] = input.items.map((item) => ({
-      id: this.idGenerator.newId(),
-      tenantId,
-      workspaceId,
-      sessionId: input.sessionId,
-      enrollmentId: item.enrollmentId,
-      status: item.status,
-      billable: resolveBillableForStatus(item.status, item.billable),
-      note: item.note ?? null,
-      createdAt: now,
-      updatedAt: now,
-    }));
-
-    const saved = await this.repo.bulkUpsertAttendance(
-      tenantId,
-      workspaceId,
-      input.sessionId,
-      entities
     );
-
-    await this.audit.log({
-      tenantId,
-      userId: ctx.userId ?? "system",
-      action: "classes.attendance.bulk_updated",
-      entityType: "ClassSession",
-      entityId: input.sessionId,
-      metadata: { count: saved.length },
-    });
-
-    if (input.idempotencyKey) {
-      await this.idempotency.store(
-        this.actionKey,
-        tenantId,
-        workspaceRetryKey(workspaceId, input.idempotencyKey),
-        {
-          body: this.toJson(saved),
-        }
-      );
-    }
-
-    return saved;
   }
 
   private toJson(items: ClassAttendanceEntity[]) {

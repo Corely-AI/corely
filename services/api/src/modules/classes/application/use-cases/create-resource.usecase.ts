@@ -1,5 +1,10 @@
 import { NotFoundError } from "@corely/domain";
-import { RequireTenant, type OutboxPort, type UseCaseContext } from "@corely/kernel";
+import {
+  RequireTenant,
+  type OutboxPort,
+  type UseCaseContext,
+  type UnitOfWorkPort,
+} from "@corely/kernel";
 import type { CreateClassGroupResourceInput } from "@corely/contracts/classes";
 import type { ClassesRepositoryPort } from "../ports/classes-repository.port";
 import type { IdempotencyStoragePort } from "../ports/idempotency.port";
@@ -7,7 +12,7 @@ import type { IdGeneratorPort } from "../ports/id-generator.port";
 import type { ClockPort } from "../ports/clock.port";
 import type { AuditPort } from "../ports/audit.port";
 import { resolveTenantScope } from "../helpers/resolve-scope";
-import { workspaceRetryKey } from "../helpers/retry-key";
+import { runKeyedWrite } from "../helpers/keyed-write";
 import { assertCanCohortResourcesManage } from "../../policies/assert-can-classes";
 import { validateResourcePayload } from "../../domain/rules/resource.rules";
 import { CLASSES_RESOURCE_CREATED_EVENT } from "../../domain/events/monthly-invoices-generated.event";
@@ -23,7 +28,8 @@ export class CreateResourceUseCase {
     private readonly outbox: OutboxPort,
     private readonly idempotency: IdempotencyStoragePort,
     private readonly idGenerator: IdGeneratorPort,
-    private readonly clock: ClockPort
+    private readonly clock: ClockPort,
+    private readonly uow: UnitOfWorkPort
   ) {}
 
   async execute(
@@ -48,66 +54,67 @@ export class CreateResourceUseCase {
       url: input.url,
     });
 
-    if (input.idempotencyKey) {
-      const cached = await this.idempotency.get(
-        this.actionKey,
-        tenantId,
-        workspaceRetryKey(workspaceId, input.idempotencyKey)
-      );
-      if (cached?.body) {
-        return this.fromJson(cached.body);
-      }
-    }
-
-    const now = this.clock.now();
-    const resource = await this.repo.createResource({
-      id: this.idGenerator.newId(),
-      tenantId,
-      workspaceId,
-      classGroupId: input.classGroupId,
-      type: input.type,
-      title: input.title,
-      documentId: input.documentId ?? null,
-      url: input.url ?? null,
-      visibility: input.visibility ?? "ENROLLED_ONLY",
-      sortOrder: input.sortOrder ?? 0,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    await this.outbox.enqueue({
-      tenantId,
-      eventType: CLASSES_RESOURCE_CREATED_EVENT,
-      payload: {
+    return runKeyedWrite(
+      { uow: this.uow, idempotency: this.idempotency },
+      {
+        actionKey: this.actionKey,
         tenantId,
         workspaceId,
-        classGroupId: input.classGroupId,
-        resourceId: resource.id,
-        at: now.toISOString(),
-      },
-    });
+        key: input.idempotencyKey,
+        toJson: (result) => this.toJson(result),
+        fromJson: (body) => this.fromJson(body),
+        isOwn: (result) => result.workspaceId === workspaceId,
+        write: async (tx) => {
+          const now = this.clock.now();
+          const resource = await this.repo.createResource(
+            {
+              id: this.idGenerator.newId(),
+              tenantId,
+              workspaceId,
+              classGroupId: input.classGroupId,
+              type: input.type,
+              title: input.title,
+              documentId: input.documentId ?? null,
+              url: input.url ?? null,
+              visibility: input.visibility ?? "ENROLLED_ONLY",
+              sortOrder: input.sortOrder ?? 0,
+              createdAt: now,
+              updatedAt: now,
+            },
+            tx
+          );
 
-    await this.audit.log({
-      tenantId,
-      userId: ctx.userId ?? "system",
-      action: "classes.resource.created",
-      entityType: "ClassGroupResource",
-      entityId: resource.id,
-      metadata: { classGroupId: input.classGroupId, type: resource.type },
-    });
+          await this.outbox.enqueue(
+            {
+              tenantId,
+              eventType: CLASSES_RESOURCE_CREATED_EVENT,
+              payload: {
+                tenantId,
+                workspaceId,
+                classGroupId: input.classGroupId,
+                resourceId: resource.id,
+                at: now.toISOString(),
+              },
+            },
+            tx
+          );
 
-    if (input.idempotencyKey) {
-      await this.idempotency.store(
-        this.actionKey,
-        tenantId,
-        workspaceRetryKey(workspaceId, input.idempotencyKey),
-        {
-          body: this.toJson(resource),
-        }
-      );
-    }
+          await this.audit.log(
+            {
+              tenantId,
+              userId: ctx.userId ?? "system",
+              action: "classes.resource.created",
+              entityType: "ClassGroupResource",
+              entityId: resource.id,
+              metadata: { classGroupId: input.classGroupId, type: resource.type },
+            },
+            tx
+          );
 
-    return resource;
+          return resource;
+        },
+      }
+    );
   }
 
   private toJson(entity: ClassGroupResourceEntity) {

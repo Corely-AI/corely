@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "@corely/data";
+import { PrismaService, getPrismaClient } from "@corely/data";
+import type { TransactionContext } from "@corely/kernel";
 import type {
   ClassAttendanceEntity,
   ClassBillingInvoiceLinkEntity,
@@ -108,8 +109,11 @@ import {
 export class PrismaClassesRepository implements ClassesRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createClassGroup(group: ClassGroupEntity): Promise<ClassGroupEntity> {
-    return createClassGroup(this.prisma, group);
+  async createClassGroup(
+    group: ClassGroupEntity,
+    tx?: TransactionContext
+  ): Promise<ClassGroupEntity> {
+    return createClassGroup(getPrismaClient(this.prisma, tx), group);
   }
 
   async updateClassGroup(
@@ -124,9 +128,15 @@ export class PrismaClassesRepository implements ClassesRepositoryPort {
   async findClassGroupById(
     tenantId: string,
     workspaceId: string,
-    classGroupId: string
+    classGroupId: string,
+    tx?: TransactionContext
   ): Promise<ClassGroupEntity | null> {
-    return findClassGroupById(this.prisma, tenantId, workspaceId, classGroupId);
+    return findClassGroupById(
+      getPrismaClient(this.prisma, tx),
+      tenantId,
+      workspaceId,
+      classGroupId
+    );
   }
 
   async listClassGroups(
@@ -162,8 +172,11 @@ export class PrismaClassesRepository implements ClassesRepositoryPort {
     return replaceClassGroupInstructors(this.prisma, tenantId, workspaceId, classGroupId, members);
   }
 
-  async createProgram(program: ClassProgramEntity): Promise<ClassProgramEntity> {
-    return createProgram(this.prisma, program);
+  async createProgram(
+    program: ClassProgramEntity,
+    tx?: TransactionContext
+  ): Promise<ClassProgramEntity> {
+    return createProgram(getPrismaClient(this.prisma, tx), program);
   }
 
   async updateProgram(
@@ -200,42 +213,69 @@ export class PrismaClassesRepository implements ClassesRepositoryPort {
     tenantId: string,
     workspaceId: string,
     programId: string,
-    items: ClassProgramSessionTemplateEntity[]
+    items: ClassProgramSessionTemplateEntity[],
+    tx?: TransactionContext
   ): Promise<ClassProgramSessionTemplateEntity[]> {
-    return replaceProgramSessionTemplates(this.prisma, tenantId, workspaceId, programId, items);
+    return replaceProgramSessionTemplates(this.prisma, tenantId, workspaceId, programId, items, tx);
   }
 
   async replaceProgramMilestoneTemplates(
     tenantId: string,
     workspaceId: string,
     programId: string,
-    items: ClassProgramMilestoneTemplateEntity[]
+    items: ClassProgramMilestoneTemplateEntity[],
+    tx?: TransactionContext
   ): Promise<ClassProgramMilestoneTemplateEntity[]> {
-    return replaceProgramMilestoneTemplates(this.prisma, tenantId, workspaceId, programId, items);
+    return replaceProgramMilestoneTemplates(
+      this.prisma,
+      tenantId,
+      workspaceId,
+      programId,
+      items,
+      tx
+    );
   }
 
   async listProgramSessionTemplates(
     tenantId: string,
     workspaceId: string,
-    programId: string
+    programId: string,
+    tx?: TransactionContext
   ): Promise<ClassProgramSessionTemplateEntity[]> {
-    return listProgramSessionTemplates(this.prisma, tenantId, workspaceId, programId);
+    return listProgramSessionTemplates(
+      getPrismaClient(this.prisma, tx),
+      tenantId,
+      workspaceId,
+      programId
+    );
   }
 
   async listProgramMilestoneTemplates(
     tenantId: string,
     workspaceId: string,
-    programId: string
+    programId: string,
+    tx?: TransactionContext
   ): Promise<ClassProgramMilestoneTemplateEntity[]> {
-    return listProgramMilestoneTemplates(this.prisma, tenantId, workspaceId, programId);
+    return listProgramMilestoneTemplates(
+      getPrismaClient(this.prisma, tx),
+      tenantId,
+      workspaceId,
+      programId
+    );
   }
 
-  async createSession(session: ClassSessionEntity): Promise<ClassSessionEntity> {
-    return createSession(this.prisma, session);
+  async createSession(
+    session: ClassSessionEntity,
+    tx?: TransactionContext
+  ): Promise<ClassSessionEntity> {
+    return createSession(getPrismaClient(this.prisma, tx), session);
   }
 
-  async upsertSession(session: ClassSessionEntity): Promise<ClassSessionEntity> {
-    return upsertSession(this.prisma, session);
+  async upsertSession(
+    session: ClassSessionEntity,
+    tx?: TransactionContext
+  ): Promise<ClassSessionEntity> {
+    return upsertSession(getPrismaClient(this.prisma, tx), session);
   }
 
   async updateSession(
@@ -269,10 +309,11 @@ export class PrismaClassesRepository implements ClassesRepositoryPort {
     workspaceId: string,
     classGroupId: string,
     studentClientId: string,
-    data: ClassEnrollmentEntity
+    data: ClassEnrollmentEntity,
+    tx?: TransactionContext
   ): Promise<ClassEnrollmentEntity> {
     return upsertEnrollment(
-      this.prisma,
+      getPrismaClient(this.prisma, tx),
       tenantId,
       workspaceId,
       classGroupId,
@@ -336,9 +377,10 @@ export class PrismaClassesRepository implements ClassesRepositoryPort {
     tenantId: string,
     workspaceId: string,
     sessionId: string,
-    items: ClassAttendanceEntity[]
+    items: ClassAttendanceEntity[],
+    tx?: TransactionContext
   ): Promise<ClassAttendanceEntity[]> {
-    return bulkUpsertAttendance(this.prisma, tenantId, workspaceId, sessionId, items);
+    return bulkUpsertAttendance(this.prisma, tenantId, workspaceId, sessionId, items, tx);
   }
 
   async listMilestonesByClassGroup(
@@ -349,8 +391,11 @@ export class PrismaClassesRepository implements ClassesRepositoryPort {
     return listMilestonesByClassGroup(this.prisma, tenantId, workspaceId, classGroupId);
   }
 
-  async createMilestone(milestone: ClassMilestoneEntity): Promise<ClassMilestoneEntity> {
-    return createMilestone(this.prisma, milestone);
+  async createMilestone(
+    milestone: ClassMilestoneEntity,
+    tx?: TransactionContext
+  ): Promise<ClassMilestoneEntity> {
+    return createMilestone(getPrismaClient(this.prisma, tx), milestone);
   }
 
   async updateMilestone(
@@ -407,8 +452,11 @@ export class PrismaClassesRepository implements ClassesRepositoryPort {
     return listResourcesByClassGroup(this.prisma, tenantId, workspaceId, classGroupId);
   }
 
-  async createResource(resource: ClassGroupResourceEntity): Promise<ClassGroupResourceEntity> {
-    return createResource(this.prisma, resource);
+  async createResource(
+    resource: ClassGroupResourceEntity,
+    tx?: TransactionContext
+  ): Promise<ClassGroupResourceEntity> {
+    return createResource(getPrismaClient(this.prisma, tx), resource);
   }
 
   async updateResource(
@@ -559,7 +607,12 @@ export class PrismaClassesRepository implements ClassesRepositoryPort {
     return deleteBillingInvoiceLinks(this.prisma, tenantId, workspaceId, billingRunId);
   }
 
-  async isMonthLocked(tenantId: string, workspaceId: string, month: string): Promise<boolean> {
-    return isMonthLocked(this.prisma, tenantId, workspaceId, month);
+  async isMonthLocked(
+    tenantId: string,
+    workspaceId: string,
+    month: string,
+    tx?: TransactionContext
+  ): Promise<boolean> {
+    return isMonthLocked(getPrismaClient(this.prisma, tx), tenantId, workspaceId, month);
   }
 }

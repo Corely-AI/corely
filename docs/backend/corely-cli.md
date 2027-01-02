@@ -451,15 +451,12 @@ permissions and workspace membership. `--data` takes the request body in the sha
 schema in `packages/contracts/src/classes` expects. A program stores an outline only. Lesson
 text, exercises and answer keys are not part of it.
 
-Every write is sent once; the CLI does not repeat it. For the create actions and
-`attendance set` it also sends a retry key, prints a generated one to stderr, and accepts your
-own with `--idempotency-key`. If the CLI reports that Corely did not confirm one of these,
-check whether the record exists before running the command again. Repeating it with the same
-key returns the first result once that request has finished. A request that failed part way is
-not stored, so repeating it can leave a partial record next to the new one. A key applies
-within the workspace it was used in. `students create` is different: the student and its retry
-result are saved together, so repeating it with the same key is always safe, and the key applies
-to your account across the tenant. Deleting a program, milestone or resource needs `--yes`.
+The API deduplicates the create actions and `attendance set`. For those the CLI sends a retry
+key, prints a generated one to stderr, and accepts your own with `--idempotency-key`. The
+records and the retry result are saved together, so repeating a command with the same key
+returns the first result, or starts again if the first request failed. A key applies within the
+workspace it was used in; for `students create` it applies to your account across the tenant.
+Other writes are sent once. Deleting a program, milestone or resource needs `--yes`.
 
 Billing settings, billing runs, month locks, enrolment billing plans, invoice generation and
 applications are not available from the CLI. Use Backoffice for those.

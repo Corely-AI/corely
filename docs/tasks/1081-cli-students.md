@@ -33,7 +33,7 @@
   returns 404.
 - Retry keys: `students create` is marked as deduplicated because `CreateCustomerUseCase` reads
   the key. The use case saves the student and the retry result in one transaction, so a repeat with
-  the same key is safe. Like the other classes commands, both writes are sent once.
+  the same key is safe. `students update` is sent once.
 
 Observed and left unchanged:
 
@@ -48,7 +48,7 @@ Checked on the branch with Node 22.21.1 and Docker 29.9.2 on Windows.
 
 | Command or manual check                                                                                                         | Result and limits                                                                                                                                                                                                                          |
 | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pnpm exec tsx --test "apps/cli/src/*.test.ts"`                                                                                 | 93 passed, 1 of them new (student commands). The route-table check now covers the student routes.                                                                                                                                          |
+| `pnpm exec tsx --test "apps/cli/src/*.test.ts"`                                                                                 | 92 passed, 1 of them new (student commands). The route-table check now covers the student routes.                                                                                                                                          |
 | `pnpm exec vitest run --config vitest.config.ts src/app/corely-sso-ingress.spec.ts` in `apps/web`                               | 19 passed. The two classes cases now include 4 forwarded student routes and 16 refused customer routes.                                                                                                                                    |
 | `pnpm exec vitest run --config vitest.config.ts src/modules/party/__tests__/students-cli-access.int.test.ts` in `services/api`  | 1 passed against a PostgreSQL container: ingress required, student created with a retry, fixed role, list and search, update, non-students refused, other customer routes refuse a CLI token, enrolment, workspace isolation, permissions. |
 | `pnpm exec vitest run --config vitest.config.ts src/modules/classes/__tests__/classes-cli-access.int.test.ts` in `services/api` | 1 passed.                                                                                                                                                                                                                                  |
