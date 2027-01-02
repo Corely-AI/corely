@@ -66,6 +66,13 @@ validation in the prepare-pull-request skill. Only
 English, German and Vietnamese were looked at in a browser. The other seven locales are checked by
 key parity only and their wording was not reviewed by a native speaker.
 
+### Review fix, 2 January 2027
+
+Pressing Enter in a link field saved the path and dropped the typed link, and so did saving with a
+link that was not added yet. Enter now adds the link. Saving with a half-entered link is refused
+with a message (new copy key in ten locales). Checked with the component tests for the editor, not
+in a browser, so there is no new screenshot.
+
 ## UI/UX evidence
 
 Captured by the Playwright run above. Desktop is 1366×850 and phone is 390×844, both in the dark
