@@ -258,8 +258,14 @@ export async function teamMeetingsFixture(
     await prisma.$queryRaw`SELECT 1`;
     return readableLinks.get(userId)?.has(linkKey(link)) ?? false;
   };
+  let linksDown = false;
   const links: AgendaLinksPort = {
-    canRead: (link, ctx) => isReadable(link, ctx.userId),
+    canRead: async (link, ctx) => {
+      if (linksDown) {
+        throw new Error("Synthetic Knowledge outage");
+      }
+      return isReadable(link, ctx.userId);
+    },
     titleOf: async (link, ctx) =>
       (await isReadable(link, ctx.userId)) ? `Title of ${link.id}` : null,
   };
@@ -444,6 +450,10 @@ export async function teamMeetingsFixture(
     workspaceA2,
     workspaceB,
     users,
+    /** Makes checking a new link fail, as when Knowledge or Documents cannot answer. */
+    setLinksDown(down: boolean) {
+      linksDown = down;
+    },
     /** Makes the next audit write fail inside the command transaction. */
     failNextAuditWrite() {
       failNextAudit = true;

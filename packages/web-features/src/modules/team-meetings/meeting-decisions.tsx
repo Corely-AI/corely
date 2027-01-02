@@ -15,7 +15,7 @@ import {
   type TeamMeetingsCopy,
   type TeamMeetingsErrorKind,
 } from "./team-meetings-copy";
-import { personName } from "./meeting-form";
+import { FormFields, personName } from "./meeting-form";
 import type { RunMeetingCommand } from "./meeting-agenda";
 
 /** What a follow-up task comes from: an agenda item or a decision of the meeting. */
@@ -230,39 +230,41 @@ export function ItemDecisions({
       onSubmit={(event) => void save(event)}
       noValidate
     >
-      <Label htmlFor={fieldId}>{correcting ? t.correction : t.decisionText}</Label>
-      <Textarea
-        id={fieldId}
-        ref={field}
-        maxLength={TEAM_MEETINGS_LIMITS.decisionTextMax}
-        aria-describedby={`${fieldId}-hint`}
-        value={draft.text}
-        onChange={(event) => {
-          setInvalid(false);
-          if (error && !needsReload(error)) {
-            onClearError();
-          }
-          setDraft({ ...draft, text: event.target.value });
-        }}
-      />
-      <p id={`${fieldId}-hint`} className="text-xs text-muted-foreground">
-        {correcting ? t.correctionHint : t.decisionHint}
-      </p>
-      {invalid ? (
-        <p role="alert" className="text-sm text-destructive">
-          {correcting ? t.invalidCorrection : t.invalidDecision}
+      <FormFields saving={busy}>
+        <Label htmlFor={fieldId}>{correcting ? t.correction : t.decisionText}</Label>
+        <Textarea
+          id={fieldId}
+          ref={field}
+          maxLength={TEAM_MEETINGS_LIMITS.decisionTextMax}
+          aria-describedby={`${fieldId}-hint`}
+          value={draft.text}
+          onChange={(event) => {
+            setInvalid(false);
+            if (error && !needsReload(error)) {
+              onClearError();
+            }
+            setDraft({ ...draft, text: event.target.value });
+          }}
+        />
+        <p id={`${fieldId}-hint`} className="text-xs text-muted-foreground">
+          {correcting ? t.correctionHint : t.decisionHint}
         </p>
-      ) : (
-        failure
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
-          {draft.mode === "edit" ? t.saveDecision : formTitle}
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => open(null)}>
-          {t.cancel}
-        </Button>
-      </div>
+        {invalid ? (
+          <p role="alert" className="text-sm text-destructive">
+            {correcting ? t.invalidCorrection : t.invalidDecision}
+          </p>
+        ) : (
+          failure
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={busy}>
+            {draft.mode === "edit" ? t.saveDecision : formTitle}
+          </Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => open(null)}>
+            {t.cancel}
+          </Button>
+        </div>
+      </FormFields>
     </form>
   );
 

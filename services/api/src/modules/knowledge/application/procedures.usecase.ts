@@ -111,7 +111,8 @@ export class ProceduresUseCase implements PublishedProcedureReader, SupportKnowl
     return this.supportDraftPolicy?.canManage(ctx, tx) ?? Promise.resolve(false);
   }
 
-  private async authorize(ctx: UseCaseContext, tx?: TransactionContext) {
+  /** Knowledge read access for the trusted request context; refuses everyone else. */
+  async authorize(ctx: UseCaseContext, tx?: TransactionContext) {
     const { tenantId, workspaceId, userId } = ctx;
     if (!tenantId || !workspaceId || !userId) {
       throw new ForbiddenException("Workspace membership required");

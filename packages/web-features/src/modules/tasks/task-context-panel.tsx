@@ -17,6 +17,7 @@ const sourceRoutes = {
   equipment: "/equipment/",
   // An internal team meeting, not a Booking appointment.
   meeting: "/team-meetings/",
+  training: "/learning/assignments/",
 } as const satisfies Record<Exclude<TaskSource["kind"], "milestone">, string>;
 
 const text = {
@@ -44,6 +45,7 @@ const text = {
     procedure: "Procedure",
     equipment: "Equipment",
     meeting: "Meeting",
+    training: "Training",
     milestone: "Milestone",
   },
   de: {
@@ -70,6 +72,7 @@ const text = {
     procedure: "Anleitung",
     equipment: "Ausstattung",
     meeting: "Besprechung",
+    training: "Schulung",
     milestone: "Meilenstein",
   },
   vi: {
@@ -96,6 +99,7 @@ const text = {
     procedure: "Quy trình",
     equipment: "Thiết bị",
     meeting: "Cuộc họp",
+    training: "Đào tạo",
     milestone: "Cột mốc",
   },
 } as const;

@@ -12,6 +12,12 @@ const heading = (page: Page, name: string, level = 1) =>
   page.getByRole("heading", { level, name, exact: true });
 
 const weekly = "Weekly operations sync";
+/** When a manager moves the meeting, and how the date field shows it in the browser's timezone. */
+const moved = inDays(3, 9);
+const movedLocal = new Date(moved)
+  .toLocaleString("sv-SE", { timeZone: "Europe/Berlin" })
+  .slice(0, 16)
+  .replace(" ", "T");
 const delays = "Delivery delays in week 2";
 const cover = "Holiday cover for the front desk";
 const followUp = "Follow-up on open actions";
@@ -164,7 +170,7 @@ test("an organizer records a meeting and its agenda; a participant suggests; oth
     const current = await f.getMeeting(f.manager, meeting.id);
     await f.updateMeeting(f.manager, meeting.id, {
       title: weekly,
-      startsAt: inDays(3, 9),
+      startsAt: moved,
       durationMinutes: 45,
       organizerStaffId: f.staff.organizer,
       participantStaffIds: everyone,
@@ -177,7 +183,7 @@ test("an organizer records a meeting and its agenda; a participant suggests; oth
     await organizer.getByRole("button", { name: "Reload" }).click();
     await expect(organizer.getByRole("alert")).toHaveCount(0);
     await expect(organizer.getByLabel("Duration in minutes (optional)")).toHaveValue("30");
-    await expect(organizer.getByLabel("Date and time")).toHaveValue(/T10:00$/);
+    await expect(organizer.getByLabel("Date and time")).toHaveValue(movedLocal);
     await organizer.getByRole("button", { name: "Save changes" }).click();
     await expect(saved(organizer)).toBeVisible();
     await expect(organizer.getByText("30 min")).toBeVisible();
@@ -186,7 +192,9 @@ test("an organizer records a meeting and its agenda; a participant suggests; oth
   await test.step("the next meeting takes over the people and the unfinished items", async () => {
     await organizer.getByRole("button", { name: "Start next meeting" }).click();
     const dialog = organizer.getByRole("dialog", { name: "Start next meeting" });
-    await expect(dialog.getByLabel("Date and time of the next meeting")).toHaveValue(/T10:00$/);
+    await expect(dialog.getByLabel("Date and time of the next meeting")).toHaveValue(
+      new RegExp(`${movedLocal.slice(-6)}$`)
+    );
     await capture(organizer, "desktop-en-copy-dialog");
     await dialog
       .getByLabel("Title (optional, otherwise the same as this meeting)")

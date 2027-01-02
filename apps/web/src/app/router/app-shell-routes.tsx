@@ -75,6 +75,7 @@ import { shiftsRoutes } from "./app-shell-shifts-routes";
 import { hiringRoutes } from "./app-shell-hiring-routes";
 import { assetsRoutes } from "./app-shell-assets-routes";
 import { teamMeetingsRoutes } from "./app-shell-team-meetings-routes";
+import { learningRoutes } from "./app-shell-learning-routes";
 import { initiativesRoutes } from "./app-shell-initiatives-routes";
 import { BudgetsPage } from "../../modules/budgets/budgets-page";
 import { helpdeskRoutes } from "./app-shell-helpdesk-routes";
@@ -272,6 +273,7 @@ export const appShellRoutes = (
       {shiftsRoutes}
       {assetsRoutes}
       {teamMeetingsRoutes}
+      {learningRoutes}
       {initiativesRoutes}
       {hiringRoutes}
       <Route
