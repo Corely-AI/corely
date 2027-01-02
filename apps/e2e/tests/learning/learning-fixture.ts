@@ -120,6 +120,33 @@ export async function learningFixture(request: APIRequestContext) {
         managerStaffId: managerStaffId ?? null,
       })
     ).id;
+  const archiveStaff = async (id: string) => {
+    const { version } = await read<{ version: number }>(`/people/staff/${id}`);
+    await post(`/people/staff/${id}/archive`, { version });
+  };
+  /** Assigns a published path as the training owner and returns each record's id by staff id. */
+  const assign = async (pathId: string, staffIds: string[], dueDate: string | null = null) => {
+    const result = await send<{ items: { id: string; staff: { staffId: string } }[] }>(
+      "POST",
+      "/learning/assignments",
+      { pathId, staffIds, dueDate }
+    );
+    return new Map(result.items.map((item) => [item.staff.staffId, item.id]));
+  };
+  /** Marks steps as done on someone's behalf, as the training owner. */
+  const attest = async (assignmentId: string, stepIds: string[]) => {
+    for (const stepId of stepIds) {
+      const { version, steps } = await read<{
+        version: number;
+        steps: { step: { id: string; procedureVersion?: number | null } }[];
+      }>(`/learning/assignments/${assignmentId}`);
+      await post(`/learning/assignments/${assignmentId}/steps/${stepId}/attest`, {
+        version,
+        procedureVersion:
+          steps.find(({ step }) => step.id === stepId)?.step.procedureVersion ?? null,
+      });
+    }
+  };
   /** Runs the outbox now, as the background runner does, so due follow-up tasks are created. */
   const runOutbox = async () => {
     const response = await request.post(`${apiUrl}/internal/background/outbox/run`, {
@@ -142,6 +169,9 @@ export async function learningFixture(request: APIRequestContext) {
     procedure,
     archiveProcedure,
     republishProcedure,
+    archiveStaff,
+    assign,
+    attest,
     runOutbox,
     path,
     publishPath,

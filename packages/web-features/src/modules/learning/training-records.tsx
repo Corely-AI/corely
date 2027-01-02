@@ -178,7 +178,11 @@ export function TrainingRecords({
                     </TableCell>
                     <TableCell>{item.path.name}</TableCell>
                     <TableCell>
-                      <AssignmentStatusBadge t={t} status={item.status} />
+                      <AssignmentStatusBadge
+                        t={t}
+                        status={item.status}
+                        askedAgain={item.reattestationOpen}
+                      />
                     </TableCell>
                     <TableCell>{progressText(t, item.progress)}</TableCell>
                     <TableCell>

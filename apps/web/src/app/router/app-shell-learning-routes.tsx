@@ -30,6 +30,8 @@ export const learningRoutes = (
         ["/learning/records", "records"],
         ["/learning/records/assign", "assign"],
         ["/learning/assignments/:assignmentId", "assignment"],
+        ["/learning/overview", "overview"],
+        ["/learning/overview/:pathId", "pathOverview"],
       ] as const
     ).map(([path, view]) => (
       <Route

@@ -31,6 +31,13 @@ const replaySchema = z
           created: z.number().int().nonnegative(),
         })
         .strict(),
+      z
+        .object({
+          kind: z.literal("reattestation"),
+          requested: z.number().int().nonnegative(),
+          remaining: z.number().int().nonnegative(),
+        })
+        .strict(),
     ]),
   })
   .strict();

@@ -2,10 +2,13 @@ import type { ApiClient } from "@corely/auth-client";
 import {
   AssignTrainingResultSchema,
   MyTrainingSchema,
+  ReattestationResultSchema,
   TrainingAssignOptionsSchema,
   TrainingAssignmentListSchema,
   TrainingAssignmentViewSchema,
+  TrainingOverviewSchema,
   TrainingPathListSchema,
+  TrainingPathOverviewSchema,
   TrainingPathViewSchema,
   TrainingProcedureOptionsSchema,
   TrainingStaffOptionsSchema,
@@ -26,19 +29,20 @@ export interface RecordListFilter {
 
 /** Paths are relative to `/learning`; every command carries an Idempotency-Key. */
 export function createLearningClient(api: Pick<ApiClient, "request">, workspaceId: string) {
-  async function request(
+  async function request<T = unknown>(
     path: string,
     options: RequestInit = {},
     signal?: AbortSignal,
-    key?: string
-  ): Promise<unknown> {
+    key?: string,
+    parseJson = true
+  ): Promise<T> {
     if (!workspaceId) {
       throw new Error("Workspace required");
     }
-    return api.request(
+    return api.request<T>(
       `/learning${path}`,
       { ...options, headers: { ...options.headers, "X-Workspace-Id": workspaceId } },
-      { workspaceScope: "none", signal, idempotencyKey: key }
+      { workspaceScope: "none", signal, idempotencyKey: key, parseJson }
     );
   }
   const id = encodeURIComponent;
@@ -103,6 +107,32 @@ export function createLearningClient(api: Pick<ApiClient, "request">, workspaceI
     ) =>
       TrainingAssignmentViewSchema.parse(
         await post(`/assignments/${id(assignmentId)}/${action}`, body, key)
+      ),
+    overview: async (signal: AbortSignal) =>
+      TrainingOverviewSchema.parse(await request("/overview", {}, signal)),
+    pathOverview: async (pathId: string, signal: AbortSignal) =>
+      TrainingPathOverviewSchema.parse(await request(`/overview/${id(pathId)}`, {}, signal)),
+    /** The overview rows the reader may see, for every published path or for one. */
+    overviewCsv: async (pathId?: string) => {
+      const query = pathId ? `?${new URLSearchParams({ pathId })}` : "";
+      const response = await request<Response>(
+        `/overview/csv${query}`,
+        { method: "GET" },
+        undefined,
+        undefined,
+        false
+      );
+      return response.blob();
+    },
+    /** Asks everyone who did this step on an older procedure version to mark it as done again. */
+    requestReattestation: async (
+      pathId: string,
+      stepId: string,
+      body: { procedureVersion: number; dueDate: string | null },
+      key: string
+    ) =>
+      ReattestationResultSchema.parse(
+        await post(`/paths/${id(pathId)}/steps/${id(stepId)}/reattestation`, body, key)
       ),
     /** Path-returning commands: create, update, publish, archive and name a reviewer. */
     pathCommand: async (method: "POST" | "PATCH", path: string, body: unknown, key: string) =>

@@ -1,13 +1,15 @@
 # Learning: training paths and completion records
 
-[LEARN-01 / #1055](https://github.com/Corely-AI/corely/issues/1055) and
-[LEARN-02 / #1056](https://github.com/Corely-AI/corely/issues/1056) under
+[LEARN-01 / #1055](https://github.com/Corely-AI/corely/issues/1055),
+[LEARN-02 / #1056](https://github.com/Corely-AI/corely/issues/1056) and
+[LEARN-03 / #1057](https://github.com/Corely-AI/corely/issues/1057) under
 [EP-LEARNING / #1054](https://github.com/Corely-AI/corely/issues/1054) add the
 `learning` domain module (product app "Corely Learning", runtime `appId`
 `learning`). A training path is an ordered list of steps. Each step points at a
 procedure published in Knowledge or at an approved web link. A path is assigned
 to staff, and each person's record states which steps were marked as done, by
-whom and when. Implementation
+whom and when. An overview shows who is outstanding, and a training owner can
+ask for a step again after its procedure was republished. Implementation
 proceeds under a bounded maintainer exception recorded in the
 [Learning decision](../products/corely/learning.md). Customer demand is **not
 validated** and the app ships `defaultEnabled: false`.
@@ -35,6 +37,12 @@ No Prisma schema, table or migration is added. Storage follows the
 [persistence strategy](../architecture/DATABASE_PERSISTENCE_STRATEGY.md) for
 small modules. One outbox event type is emitted, `learning.assignment.due`,
 and handled by `TrainingAssignmentDueHandler` in the API-hosted outbox runner.
+
+### Change to the assistant
+
+`ai-copilot` registers two read-only Learning tools through
+`learning/public` (`buildLearningTools`), and `AiCopilotModule` imports
+`LearningAssignmentsModule` for them. See [Assistant tools](#assistant-tools).
 
 ### Change to Knowledge
 
@@ -64,6 +72,7 @@ the commands that call Tasks live in a second module,
 | ---------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `workspace:<id>:paths`             | path id                                 | `TrainingPath` (name, description, owner, status, steps, `version`)                                     |
 | `workspace:<id>:assignments`       | assignment id                           | `TrainingAssignment` (path, staff, due date, reviewer, completions, confirmation, follow-up, `version`) |
+|                                    |                                         | plus `earlierCompletions` and `reattestation` since #1057. Older rows read as empty and `null`          |
 | `workspace:<id>:assignment-claims` | hash of path id and staff id            | the assignment id. Insert-only, so a second record for the pair cannot be stored                        |
 | `workspace:<id>:replays`           | hash of acting user and idempotency key | request fingerprint and the ids of the records the command returned                                     |
 
@@ -125,6 +134,71 @@ writer.
   withdrawn and its path is still published. An archived path leaves "open".
 - Limits: 5000 assignments per workspace, 50 staff per assign command.
 
+### Overview
+
+The overview covers published paths and current staff. Each record falls into
+one group:
+
+| Group        | Record                                                                 |
+| ------------ | ---------------------------------------------------------------------- |
+| `completed`  | Completed                                                              |
+| `overdue`    | Not completed, and the due date has passed                             |
+| `inProgress` | Everything else that is assigned, including "waiting for confirmation" |
+
+Withdrawn records are left out. A training owner sees every published path and
+every current staff member. A manager with `learning.records.read` sees direct
+reports, and only the paths at least one of them was assigned. A path without
+such a record answers 404 for the manager, as do drafts, archived paths and
+paths of another workspace. Everyone else gets 403.
+
+### Procedures that were published again
+
+A completion stores the procedure version that was published when the step was
+marked as done. When Knowledge publishes the procedure again, that completion
+is shown as made on an older version. This is read-time only: nothing is
+stored, nothing is reopened and nobody is asked anything. The mark appears only
+when the reader can open the procedure in Knowledge.
+
+Asking again is a training owner's decision, per step:
+
+- The request names the published version the owner saw. If Knowledge has
+  published another one since, the request is refused with
+  `PROCEDURE_VERSION_CHANGED`.
+- It applies to current staff whose record is not withdrawn and whose
+  completion of that step is on an older version. Completions on the current
+  version are left alone.
+- The earlier completion moves to the record's history with the time and the
+  account that asked. The step is open again. A completed record is open
+  again, its completion date is kept in `reattestation.completedBefore`, and a
+  reviewer's confirmation has to be given again.
+- An optional due date replaces the record's due date. Without one, a record
+  that was completed gets no due date and an open record keeps its own.
+- One request changes at most 200 records and reports how many are left. The
+  records are stored in one statement, and follow-up tasks are left to the
+  outbox, so a full batch fits into one transaction.
+  Repeating the request takes the next ones.
+- Attesting the step again works as before and records the new version. The
+  history stays on the record.
+
+### Staff who have left
+
+An archived staff profile keeps its records. They stay readable under Training
+records, marked as no longer on staff, with `completed`, `withdrawn` and `all`
+filters. They are left out of the overview, of its counts and export, of the
+`open`, `overdue` and `awaitingConfirmation` filters, of a reviewer's queue and
+of re-attestation. They are never overdue, and a due follow-up is settled as
+`none` instead of creating a task. The path overview states how many such
+records exist.
+
+### Export
+
+`GET /learning/overview/csv` returns the overview rows the reader may see, for
+every published path or for one (`pathId`). Columns: path, person, group,
+status, steps done and total, due date, assigned and completed time, steps
+done on an older version, when re-attestation was asked and the reviewer. Cells
+that a spreadsheet would read as a formula are neutralised. Each export writes
+`learning.overview.exported` with the row count and scope, and no names.
+
 ### Follow-up through Tasks
 
 An assignment with a due date gets one task if the person still has a step to
@@ -141,6 +215,12 @@ and a Tasks idempotency key made of the assignment id, the due date and the time
 of assignment. Its title names neither the path nor the person. Reopened
 training with another due date gets a task of its own. With the same due date
 the existing task stands.
+
+A re-attestation request resets the follow-up when it reopens a completed
+record, sets a new due date or finds it blocked, and queues it again. Delivery
+then acts as the training owner who asked, since whoever assigned the training
+may have left. The Tasks key also contains the request time, so a new task is
+created although the first one exists.
 
 | Follow-up state | Meaning                                                                 |
 | --------------- | ----------------------------------------------------------------------- |
@@ -164,6 +244,21 @@ Tasks owns it.
 
 Everyone else gets 404 for a record, as does any reader in another workspace
 or tenant. A command on a visible record the reader may not change answers 403.
+
+## Assistant tools
+
+Both tools read only. They need the assistant to be enabled and the caller's
+own permissions, and they change nothing and send nothing.
+
+| Tool                         | Needs                           | Returns                                                                                                                                                |
+| ---------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `learning_suggestProcedures` | `paths.read` + `paths.manage`   | Published procedures the caller can open that match a query and are not in the named path, each with its Knowledge link, and the link to edit the path |
+| `learning_prepareReminder`   | `paths.read` + `records.manage` | For one published path: counts per group, the earliest due date and the changed procedures. No names. States that nothing is sent                      |
+
+A suggestion becomes a step only when the training owner adds it in the path
+editor. Reminder text is drafted by the assistant from the counts and is the
+owner's to send. Learning has no send action. Without the assistant, the path
+editor's procedure picker and the overview give the same information.
 
 ### What a reader sees
 
@@ -189,7 +284,8 @@ procedure steps show as unavailable and new ones cannot be added. Links work.
 | `learning.records.manage` | Assign, see every record, attest on behalf, confirm for others, withdraw (sensitive) | Owner and admin. Grant it explicitly. |
 
 `learning.records.manage` works only together with `learning.paths.read`. The
-"Training records" menu item shows with either records permission.
+"Training records" and "Training overview" menu items show with either records
+permission.
 
 The app must be enabled for the tenant (`app.learning.enabled`). Menu
 visibility and route guards are not the authorization; the API checks both on
@@ -199,30 +295,35 @@ every request.
 
 All routes need an authenticated member and the `X-Workspace-Id` header.
 
-| Route                                                 | Permission                                  | Purpose                                                        |
-| ----------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------- |
-| `GET /learning/paths`                                 | read                                        | Search, filter by status, page                                 |
-| `POST /learning/paths`                                | manage                                      | Create a draft                                                 |
-| `GET /learning/paths/:pathId`                         | read                                        | Path with resolved steps                                       |
-| `PATCH /learning/paths/:pathId`                       | manage                                      | Replace name, description, owner and steps                     |
-| `POST /learning/paths/:pathId/publish`                | manage                                      | Publish a draft                                                |
-| `POST /learning/paths/:pathId/archive`                | manage                                      | Archive                                                        |
-| `GET /learning/procedure-options`                     | manage                                      | Published procedures the caller can read, by title             |
-| `POST /learning/paths/:pathId/reviewer`               | manage                                      | Name or clear the reviewer                                     |
-| `GET /learning/staff-options`                         | manage                                      | Current staff by name, for the reviewer picker                 |
-| `GET /learning/my-training`                           | own.read                                    | Own records, and records waiting for the reader's confirmation |
-| `GET /learning/assignments`                           | records.manage or records.read              | Records, filtered by status, path and person                   |
-| `POST /learning/assignments`                          | records.manage                              | Assign a path to staff                                         |
-| `GET /learning/assign-options`                        | records.manage                              | Published paths and current staff                              |
-| `GET /learning/assignments/:id`                       | see "Who sees a record"                     | One record with its steps                                      |
-| `POST /learning/assignments/:id/steps/:stepId/attest` | own.attest on own record, or records.manage | Mark a step as done                                            |
-| `POST /learning/assignments/:id/confirm`              | named reviewer or records.manage            | Confirm completion                                             |
-| `POST /learning/assignments/:id/withdraw`             | records.manage                              | Withdraw open training                                         |
+| Route                                                      | Permission                                  | Purpose                                                        |
+| ---------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------- |
+| `GET /learning/paths`                                      | read                                        | Search, filter by status, page                                 |
+| `POST /learning/paths`                                     | manage                                      | Create a draft                                                 |
+| `GET /learning/paths/:pathId`                              | read                                        | Path with resolved steps                                       |
+| `PATCH /learning/paths/:pathId`                            | manage                                      | Replace name, description, owner and steps                     |
+| `POST /learning/paths/:pathId/publish`                     | manage                                      | Publish a draft                                                |
+| `POST /learning/paths/:pathId/archive`                     | manage                                      | Archive                                                        |
+| `GET /learning/procedure-options`                          | manage                                      | Published procedures the caller can read, by title             |
+| `POST /learning/paths/:pathId/reviewer`                    | manage                                      | Name or clear the reviewer                                     |
+| `GET /learning/staff-options`                              | manage                                      | Current staff by name, for the reviewer picker                 |
+| `GET /learning/my-training`                                | own.read                                    | Own records, and records waiting for the reader's confirmation |
+| `GET /learning/assignments`                                | records.manage or records.read              | Records, filtered by status, path and person                   |
+| `POST /learning/assignments`                               | records.manage                              | Assign a path to staff                                         |
+| `GET /learning/assign-options`                             | records.manage                              | Published paths and current staff                              |
+| `GET /learning/assignments/:id`                            | see "Who sees a record"                     | One record with its steps                                      |
+| `POST /learning/assignments/:id/steps/:stepId/attest`      | own.attest on own record, or records.manage | Mark a step as done                                            |
+| `POST /learning/assignments/:id/confirm`                   | named reviewer or records.manage            | Confirm completion                                             |
+| `POST /learning/assignments/:id/withdraw`                  | records.manage                              | Withdraw open training                                         |
+| `GET /learning/overview`                                   | records.manage or records.read              | Published paths with counts per group                          |
+| `GET /learning/overview/:pathId`                           | records.manage or records.read              | People per group, changed procedures, count of leavers         |
+| `GET /learning/overview/csv`                               | records.manage or records.read              | The overview rows as CSV, optionally for one path              |
+| `POST /learning/paths/:pathId/steps/:stepId/reattestation` | records.manage                              | Ask for a step again after its procedure was republished       |
 
 Web routes: `/learning/paths`, `/learning/paths/new`,
 `/learning/paths/:pathId`, `/learning/paths/:pathId/edit`, `/learning/my`,
-`/learning/records`, `/learning/records/assign` and
-`/learning/assignments/:assignmentId`.
+`/learning/records`, `/learning/records/assign`,
+`/learning/assignments/:assignmentId`, `/learning/overview` and
+`/learning/overview/:pathId`.
 
 ## Errors
 
@@ -265,17 +366,27 @@ assign command, whose row carries the follow-up state. Metadata holds the
 workspace id, path id, staff id, version, due date, follow-up state and, for an
 attestation, the step id and procedure version. It holds no names.
 
+Re-attestation writes `learning.assignment.reattestation-requested` on each
+changed record (step id, the requested and the earlier procedure version) and
+one `learning.path.reattestation-requested` on the path (step id, version, due
+date, how many records changed and how many are left). An export writes
+`learning.overview.exported` on entity type `TrainingOverview`.
+
 A failed audit write rolls the command back.
 
 ## Not implemented
 
-Overviews, re-attestation after a procedure is republished, assistant tools and
-export (#1057). There is no restore for archived paths, no sharing of paths
-between workspaces and no notification when a path changes or training is
-assigned: the follow-up task is the only prompt. An attestation cannot be
-retracted and a due date cannot be changed without withdrawing and assigning
-again. A manager sees direct reports only, and not staff who have left. A task
-that already exists stays open when training is completed or withdrawn.
+There is no restore for archived paths, no sharing of paths between workspaces
+and no notification when a path changes, training is assigned or a step is
+asked for again: the follow-up task is the only prompt, and Learning sends no
+message. Re-attestation is never requested automatically and cannot be undone
+in bulk. It covers procedure steps only; a link has no version. An attestation
+cannot be retracted and a due date cannot be changed without withdrawing and
+assigning again, or asking for a step again. A manager sees direct reports
+only, and not staff who have left. A task that already exists stays open when
+training is completed, withdrawn or asked for again. The overview reads every
+assignment of the workspace per request (at most 5000) and is not paged. The
+assistant tools were tested directly; no model run was part of the tests.
 
 ## Tests
 
@@ -285,7 +396,12 @@ that already exists stays open when training is completed or withdrawn.
   `LEARNING_TEST_DATABASE_URL` names a disposable `learning_test_*` database.
   The assignment suites also need `DATABASE_URL` set when the files are loaded.
 - `packages/web-features/src/modules/learning/*.spec.tsx`: list, detail and
-  editor states, My training, records, the assign form, the record detail and
-  the reviewer picker.
+  editor states, My training, records, the assign form, the record detail, the
+  reviewer picker, the overview, asking again and the export.
 - `apps/e2e/playwright.learning.config.ts`: owner, reader, assigned person,
-  manager, reviewer and refused members in a browser against a running API.
+  manager, reviewer and refused members in a browser against a running API,
+  including a republished procedure, asking again, a leaver and the CSV file.
+- #1057 adds `training-reattestation.spec.ts`, `learning-tools.spec.ts` and
+  `training-overview.int.test.ts`: groups per permitted scope, a republished
+  procedure, the owner's request with its refusals, replay and rollback, staff
+  who have left, and the export's scope.

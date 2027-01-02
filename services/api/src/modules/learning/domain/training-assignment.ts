@@ -61,19 +61,32 @@ export function awaitsPerson(assignment: TrainingAssignment, path: TrainingPath)
   return path.status === "published" && (status === "notStarted" || status === "inProgress");
 }
 
-/** Past the due date, still expected of the person, and the path is still in use. */
-export function isOverdue(
+/**
+ * Still expected of the person: not completed, not withdrawn, the path is still in use and the
+ * person is current staff. Someone who has left owes nothing; their record is kept as history.
+ */
+export function isOutstanding(
   assignment: TrainingAssignment,
   path: TrainingPath,
-  today: string
+  staffCurrent = true
 ): boolean {
   const status = assignmentStatus(assignment, path);
   return (
+    staffCurrent && path.status === "published" && status !== "completed" && status !== "withdrawn"
+  );
+}
+
+/** Outstanding and past the due date. */
+export function isOverdue(
+  assignment: TrainingAssignment,
+  path: TrainingPath,
+  today: string,
+  staffCurrent = true
+): boolean {
+  return (
     assignment.dueDate !== null &&
     assignment.dueDate < today &&
-    path.status === "published" &&
-    status !== "completed" &&
-    status !== "withdrawn"
+    isOutstanding(assignment, path, staffCurrent)
   );
 }
 
@@ -81,26 +94,33 @@ export function matchesAssignment(
   assignment: TrainingAssignment,
   path: TrainingPath,
   filter: TrainingAssignmentFilter,
-  today: string
+  today: string,
+  staffCurrent = true
 ): boolean {
   const status = assignmentStatus(assignment, path);
   switch (filter) {
     case "all":
       return true;
     case "open":
-      return status !== "completed" && status !== "withdrawn" && path.status === "published";
+      return isOutstanding(assignment, path, staffCurrent);
     case "overdue":
-      return isOverdue(assignment, path, today);
+      return isOverdue(assignment, path, today, staffCurrent);
+    case "awaitingConfirmation":
+      return staffCurrent && status === filter;
     default:
       return status === filter;
   }
 }
 
 /** Overdue first, then by due date, then the most recently assigned. */
-export function compareAssignments(today: string, paths: ReadonlyMap<string, TrainingPath>) {
+export function compareAssignments(
+  today: string,
+  paths: ReadonlyMap<string, TrainingPath>,
+  isCurrent: (staffId: string) => boolean = () => true
+) {
   const rank = (assignment: TrainingAssignment) => {
     const path = paths.get(assignment.pathId);
-    return path && isOverdue(assignment, path, today) ? 0 : 1;
+    return path && isOverdue(assignment, path, today, isCurrent(assignment.staffId)) ? 0 : 1;
   };
   return (left: TrainingAssignment, right: TrainingAssignment) =>
     rank(left) - rank(right) ||
@@ -146,6 +166,8 @@ export function newAssignment(
     assignedByUserId: context.actorUserId,
     assignedAt: at,
     completions: [],
+    earlierCompletions: [],
+    reattestation: null,
     confirmation: null,
     completedAt: null,
     withdrawnAt: null,
@@ -291,7 +313,7 @@ export function confirmCompletion(
 }
 
 /** Stamps completion once nothing is outstanding and any required confirmation is given. */
-function settle(
+export function settle(
   assignment: TrainingAssignment,
   path: TrainingPath,
   at: string

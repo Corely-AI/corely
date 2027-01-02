@@ -14,23 +14,43 @@ export const assignmentStatusLabels = {
   withdrawn: "stWithdrawn",
 } as const satisfies Record<TrainingAssignmentStatus, keyof LearningCopy>;
 
+/** The status, and in words when a changed step was asked for again and is still open. */
 export function AssignmentStatusBadge({
   t,
   status,
+  askedAgain = false,
 }: {
   t: LearningCopy;
   status: TrainingAssignmentStatus;
+  askedAgain?: boolean;
 }) {
   return (
-    <Badge
-      className="whitespace-nowrap"
-      variant={
-        status === "completed" ? "default" : status === "withdrawn" ? "outline" : "secondary"
-      }
-    >
-      {t[assignmentStatusLabels[status]]}
-    </Badge>
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <Badge
+        className="whitespace-nowrap"
+        variant={
+          status === "completed" ? "default" : status === "withdrawn" ? "outline" : "secondary"
+        }
+      >
+        {t[assignmentStatusLabels[status]]}
+      </Badge>
+      {askedAgain && (
+        <Badge className="whitespace-nowrap" variant="outline">
+          {t.askedAgainBadge}
+        </Badge>
+      )}
+    </span>
   );
+}
+
+/** Saves a private export without keeping its object URL. */
+export function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 /** A staff member by name. Someone who left keeps their name, with a note. */

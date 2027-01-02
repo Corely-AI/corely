@@ -7,5 +7,7 @@ export { MyTraining } from "./my-training";
 export { TrainingRecords } from "./training-records";
 export { AssignTraining } from "./assign-training";
 export { AssignmentDetail } from "./assignment-detail";
+export { TrainingOverview } from "./training-overview";
+export { PathOverview } from "./path-overview";
 export { createLearningClient, type LearningClient } from "./learning-client";
 export { commandErrorKind, learningCopy } from "./learning-copy";

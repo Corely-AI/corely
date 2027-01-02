@@ -8,18 +8,20 @@ import { AssignTraining } from "./assign-training";
 import { AssignmentDetail } from "./assignment-detail";
 import { createLearningClient } from "./learning-client";
 import { MyTraining } from "./my-training";
+import { PathOverview } from "./path-overview";
+import { TrainingOverview } from "./training-overview";
 import { TrainingRecords } from "./training-records";
 
-/** Routed entry for assigned training and completion records. */
+/** Routed entry for assigned training, completion records and the overview. */
 export function TrainingRecordsPage({
   view,
 }: {
-  view: "mine" | "records" | "assign" | "assignment";
+  view: "mine" | "records" | "assign" | "assignment" | "overview" | "pathOverview";
 }) {
   const { activeWorkspaceId } = useWorkspace();
   const { user } = useAuth();
   const { i18n } = useTranslation();
-  const { assignmentId = "" } = useParams();
+  const { assignmentId = "", pathId = "" } = useParams();
   const locale = i18n.language.split("-")[0];
   const client = useMemo(
     () => createLearningClient(apiClient, activeWorkspaceId ?? ""),
@@ -34,6 +36,17 @@ export function TrainingRecordsPage({
           key={`${scopeKey}:${assignmentId}`}
           client={client}
           assignmentId={assignmentId}
+          locale={locale}
+        />
+      );
+    case "overview":
+      return <TrainingOverview key={scopeKey} client={client} locale={locale} />;
+    case "pathOverview":
+      return (
+        <PathOverview
+          key={`${scopeKey}:${pathId}`}
+          client={client}
+          pathId={pathId}
           locale={locale}
         />
       );

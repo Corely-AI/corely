@@ -32,6 +32,8 @@ export const LEARNING_LIMITS = {
   assignmentsPerWorkspace: 5000,
   /** Staff chosen in one assign command. */
   assignStaffMax: 50,
+  /** Records reopened by one re-attestation request; the rest is reported as remaining. */
+  reattestationBatch: 200,
 } as const;
 
 export const LearningIdempotencyKeyPattern = /^[\w-]{1,160}$/;

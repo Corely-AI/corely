@@ -11,9 +11,11 @@ import { ExtTaskContextAdapter } from "../../tasks/infrastructure/ext-task-conte
 import { ExtTaskRepositoryAdapter } from "../../tasks/infrastructure/ext-task-repository.adapter";
 import { tasksAppManifest } from "../../tasks/tasks.manifest";
 import { TrainingAssignmentsController } from "../adapters/http/training-assignments.controller";
+import { TrainingOverviewController } from "../adapters/http/training-overview.controller";
 import { AssignmentViews } from "../application/assignment-views";
 import { TrainingAssignmentsUseCase } from "../application/training-assignments.usecase";
 import { TrainingFollowUps } from "../application/training-follow-ups";
+import { TrainingOverviewUseCase } from "../application/training-overview.usecase";
 import { TrainingSourceAccess } from "../application/training-source-access";
 import { TrainingFollowUpTasksAdapter } from "../infrastructure/follow-up-tasks.adapter";
 import { learningFixture, type FixtureParts } from "./learning-fixture";
@@ -49,6 +51,7 @@ export async function assignmentsFixture(prisma: PrismaService) {
   const clock: ClockPort = { now: () => new Date(instant) };
   const built: {
     followUps?: TrainingFollowUps;
+    overviews?: TrainingOverviewUseCase;
     taskContext?: TaskContextUseCase;
     tasks?: EmployeeTasksUseCase;
     taskRepo?: ExtTaskRepositoryAdapter;
@@ -87,8 +90,27 @@ export async function assignmentsFixture(prisma: PrismaService) {
     const followUps = new TrainingFollowUps(
       parts.repo,
       parts.access,
+      parts.directory,
       followUpTasks,
       outbox,
+      parts.audit,
+      parts.clock
+    );
+    const views = new AssignmentViews(
+      parts.directory,
+      parts.visibility,
+      parts.stepViews,
+      followUpTasks
+    );
+    const overviews = new TrainingOverviewUseCase(
+      parts.repo,
+      parts.access,
+      parts.runner,
+      parts.visibility,
+      views,
+      parts.directory,
+      parts.stepViews,
+      followUps,
       parts.audit,
       parts.clock
     );
@@ -97,17 +119,20 @@ export async function assignmentsFixture(prisma: PrismaService) {
       parts.access,
       parts.runner,
       parts.visibility,
-      new AssignmentViews(parts.directory, parts.visibility, parts.stepViews, followUpTasks),
+      views,
       parts.directory,
       parts.stepViews,
       followUps,
       parts.audit,
       parts.clock
     );
-    Object.assign(built, { followUps, taskContext, tasks, taskRepo });
+    Object.assign(built, { followUps, overviews, taskContext, tasks, taskRepo });
     return {
-      controllers: [TrainingAssignmentsController],
-      providers: [{ provide: TrainingAssignmentsUseCase, useValue: assignments }],
+      controllers: [TrainingAssignmentsController, TrainingOverviewController],
+      providers: [
+        { provide: TrainingAssignmentsUseCase, useValue: assignments },
+        { provide: TrainingOverviewUseCase, useValue: overviews },
+      ],
     };
   };
 
@@ -122,13 +147,14 @@ export async function assignmentsFixture(prisma: PrismaService) {
     },
     extend,
   });
-  const { followUps, taskContext, tasks, taskRepo } = built;
-  if (!followUps || !taskContext || !tasks || !taskRepo) {
+  const { followUps, overviews, taskContext, tasks, taskRepo } = built;
+  if (!followUps || !overviews || !taskContext || !tasks || !taskRepo) {
     throw new Error("Assignments fixture was not built");
   }
   return {
     ...base,
     followUps,
+    overviews,
     taskContext,
     tasks,
     taskRepo,

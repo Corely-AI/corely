@@ -18,6 +18,7 @@ import {
 import { awaitsPerson, followUpTaskTitle, utcDate } from "../domain/training-assignment";
 import { recordAssignment, type AssignmentActor as Actor } from "./assignment-audit";
 import { LearningAccessService, RecordPermissionSets } from "./learning-access.service";
+import { LearningDirectory } from "./learning-directory";
 import {
   TRAINING_FOLLOW_UP_TASKS,
   type TrainingFollowUpTasksPort,
@@ -25,11 +26,19 @@ import {
 import { LEARNING_REPOSITORY, type LearningRepositoryPort } from "./ports/learning-repository.port";
 
 /**
- * One task for each time the training is assigned with a due date. A reopened record with
- * another date gets a task of its own: the earlier one may be long done.
+ * One task for each time the training is assigned with a due date, and one more for each request
+ * to attest a changed step again: the earlier task may be long done by then.
  */
-const followUpKey = ({ id, dueDate, assignedAt }: TrainingAssignment) =>
-  `learning-due-${id}-${dueDate}-${Date.parse(assignedAt)}`;
+const followUpKey = ({ id, dueDate, assignedAt, reattestation }: TrainingAssignment) =>
+  ["learning-due", id, dueDate, Date.parse(assignedAt)]
+    .concat(reattestation ? Date.parse(reattestation.requestedAt) : [])
+    .join("-");
+
+/** The training owner who last asked: whoever assigned the training may have left since. */
+const askedBy = ({ assignedAt, assignedByUserId, reattestation }: TrainingAssignment) =>
+  reattestation && reattestation.requestedAt >= assignedAt
+    ? reattestation.requestedByUserId
+    : assignedByUserId;
 
 /** A follow-up for a later day is created from this time (UTC). */
 const FOLLOW_UP_TIME = "T06:00:00.000Z";
@@ -45,6 +54,7 @@ export class TrainingFollowUps {
   constructor(
     @Inject(LEARNING_REPOSITORY) private readonly repo: LearningRepositoryPort,
     private readonly access: LearningAccessService,
+    private readonly directory: LearningDirectory,
     @Inject(TRAINING_FOLLOW_UP_TASKS) private readonly tasks: TrainingFollowUpTasksPort,
     @Inject(OUTBOX_PORT) private readonly outbox: OutboxPort,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
@@ -52,7 +62,7 @@ export class TrainingFollowUps {
   ) {}
 
   /**
-   * Creates the follow-up of a due assignment on behalf of the person who assigned it. Their
+   * Creates the follow-up of a due assignment on behalf of the person who asked for it. Their
    * access and the record are checked again; a repeated delivery finds it already handled.
    */
   async deliverDue(tenantId: string, raw: unknown): Promise<void> {
@@ -63,13 +73,14 @@ export class TrainingFollowUps {
       if (assignment?.followUp.status !== "scheduled" || assignment.dueDate !== dueDate) {
         return;
       }
-      const actor = { scope, userId: assignment.assignedByUserId };
+      const actor = { scope, userId: askedBy(assignment) };
       const path = await this.repo.getPath(scope, assignment.pathId, tx);
-      if (!path || !awaitsPerson(assignment, path)) {
-        // Nothing is expected of the person any more.
+      const staff = (await this.directory.staffById(scope, tx)).get(assignment.staffId);
+      if (!path || !awaitsPerson(assignment, path) || staff?.archived !== false) {
+        // Nothing is expected of the person any more, also when they have left.
         return this.save(actor, assignment, "none", null, tx);
       }
-      const ctx: UseCaseContext = { ...scope, userId: assignment.assignedByUserId };
+      const ctx: UseCaseContext = { ...scope, userId: actor.userId };
       try {
         await this.access.authorize(ctx, RecordPermissionSets.manage, tx);
       } catch (error) {

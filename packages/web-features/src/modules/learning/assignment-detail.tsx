@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { CheckCircle2 } from "lucide-react";
-import { Button, LoadingSkeleton } from "@corely/ui";
+import { Badge, Button, LoadingSkeleton } from "@corely/ui";
 import { PageHeader, PageLayout } from "@corely/web-shared/shared/crud";
 import type { TrainingAssignmentView } from "@corely/contracts";
 import {
@@ -123,10 +123,18 @@ export function AssignmentDetail({
     );
   }
   const fallback = record && !record.mine ? "/learning/records" : "/learning/my";
-  const backTo = from === "/learning/records" || from === "/learning/my" ? from : fallback;
+  const fromOverview = Boolean(from?.startsWith("/learning/overview"));
+  const backTo =
+    from && (from === "/learning/records" || from === "/learning/my" || fromOverview)
+      ? from
+      : fallback;
   const back = {
     to: backTo,
-    label: backTo === "/learning/my" ? t.backToMine : t.backToRecords,
+    label: fromOverview
+      ? t.backToOverview
+      : backTo === "/learning/my"
+        ? t.backToMine
+        : t.backToRecords,
   };
   if (!record) {
     return (
@@ -170,7 +178,7 @@ export function AssignmentDetail({
         }
       />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <AssignmentStatusBadge t={t} status={record.status} />
+        <AssignmentStatusBadge t={t} status={record.status} askedAgain={record.reattestationOpen} />
         <span>{progressText(t, record.progress)}</span>
         <span>
           {t.due}: <DueDate t={t} locale={locale} item={record} />
@@ -191,6 +199,18 @@ export function AssignmentDetail({
         </div>
       </dl>
       <div className="max-w-3xl space-y-1 text-sm">
+        {record.reattestation && (
+          <p>
+            {fill(t.askedAgainNote, {
+              date: formatInstant(record.reattestation.requestedAt, locale),
+              name: person(record.reattestation.requestedBy.name),
+            })}
+            {record.reattestation.completedBefore &&
+              ` ${fill(t.completedBeforeNote, {
+                date: formatInstant(record.reattestation.completedBefore, locale),
+              })}`}
+          </p>
+        )}
         {record.status === "awaitingConfirmation" && (
           <p>
             {record.reviewer?.staffId === record.staff.staffId ? t.awaitingOwnNote : t.awaitingNote}
@@ -261,7 +281,7 @@ export function AssignmentDetail({
           <p className="text-sm">{fill(t.onBehalfNote, { name: staffName(t, record.staff) })}</p>
         )}
         <ol className="divide-y rounded-lg border">
-          {record.steps.map(({ step, done }, index) => (
+          {record.steps.map(({ step, done, earlier }, index) => (
             <li key={step.id} className="flex flex-wrap gap-3 p-4">
               <span
                 className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium"
@@ -284,6 +304,23 @@ export function AssignmentDetail({
                     </span>
                   </p>
                 )}
+                {done?.olderVersion && step.kind === "procedure" && (
+                  <p className="flex flex-wrap items-center gap-2 text-sm">
+                    <Badge variant="outline">{t.olderVersionBadge}</Badge>
+                    {step.procedureVersion !== null &&
+                      fill(t.olderVersionNote, { current: step.procedureVersion })}
+                  </p>
+                )}
+                {earlier.map((entry) => (
+                  <p key={entry.replacedAt} className="text-sm text-muted-foreground">
+                    {fill(t.earlierDone, {
+                      date: formatInstant(entry.attestedAt, locale),
+                      name: person(entry.attestedBy.name),
+                    })}
+                    {entry.procedureVersion !== null &&
+                      ` · ${t.attestedVersion} ${entry.procedureVersion}`}
+                  </p>
+                ))}
               </div>
               {!done && access.canAttest && (
                 <Button
